@@ -186,6 +186,12 @@ if (navigator.xr && navigator.xr.isSessionSupported)
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 6000);   // 0.99.32: the fifth mode's sky is 3 km off
+// 1.0.6, 22 Nov (Christian: "The rover is still partially pixelated" on a phone, after the texture change): the speckle
+// is depth fighting - a phone's screen depth buffer is often 16-bit, which at near 0.1 m and 2 m away tells surfaces
+// apart only 0.6 mm apart, and the rover model has faces closer than that (a software render with exact depth shows
+// no speckle).  On a phone the near plane is 0.3 m: three times finer depth; the rover's nearest point is 0.65 m from
+// the pivot and the eye moves at most about 0.3 m from it.  A headset keeps 0.1 m (its hand panel comes close).
+if (DEVICE === 'phone') { camera.near = 0.3; camera.updateProjectionMatrix(); }
 // On a screen one eye's panorama is shown: the left (layer 1) or the right (layer 2), chosen in the bar (0.97.18).
 // In a headset three.js gives its left camera layer 1 and its right camera layer 2 ON TOP OF this camera's layers,
 // so this camera must carry neither while a session runs - else one eye would be given both panoramas.
