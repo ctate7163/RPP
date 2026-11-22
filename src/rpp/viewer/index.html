@@ -694,6 +694,14 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
           t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true;
           t.colorSpace = rs.triangles != null ? THREE.NoColorSpace : THREE.SRGBColorSpace;
           t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          // (Christian, 22 Nov 2026: "On smartphone, the rover is partially pixelated"): the rover's texture is
+          // an atlas of small separate pieces (one per seen triangle, a single texel for the unseen ones), so where two
+          // neighboring triangles take their colors from far-apart pieces the GPU picks a coarse mipmap level - an
+          // average of unrelated pieces - and the rover shows a speckle along every triangle edge (worst on a phone).
+          // Its texture is now read at full resolution only: no mipmaps.
+          if (rs.triangles != null && me.name === 'rover') {
+            t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;
+          }
           t.needsUpdate = true;
           shared.set(key, t); textures = [t];
         }
@@ -1417,7 +1425,8 @@ document.documentElement.addEventListener('mouseleave', () => hover.set(0, 0));
 // moves it TILT_M along the screen's right or up; how it is held is followed slowly (TILT_RECENTER_S), so a new grip
 // becomes the middle again.  ?tilt=-1 turns the direction round, ?tilt=0 (or ?still=1, or P) turns it off.  iOS asks
 // for leave to read the tilt at the first touch.
-const TILT_M = 0.08, TILT_FULL_DEG = 15, TILT_RECENTER_S = 6;
+// 1.0.6, 22 Nov (Christian: "please double the pivot motion from tilting the phone"): TILT_M 0.08 -> 0.16 m
+const TILT_M = 0.16, TILT_FULL_DEG = 15, TILT_RECENTER_S = 6;
 const tiltSign = (() => { const v = new URLSearchParams(location.search).get('tilt'); return v == null ? 1 : Number(v) || 0; })();
 let eyeReach = HOVER_M;
 const tilt = { base: null, t: 0, on: false };
