@@ -108,6 +108,12 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
                font-weight: 700; color: #fc6; background: #222c; border: 1px solid #f90; border-radius: 4px; padding: 1px 5px; }
   /* 1.0.1: a phone's fingers - larger targets for the buttons (the device class: body data-device) */
   body[data-device="phone"] #nav button, body[data-device="phone"] #compass button, body[data-device="phone"] #home { min-width: 44px; min-height: 44px; }
+  /* 1.0.6, 22 Nov (Christian: "some text overlaps on the smartphone view"): on a narrow screen the station line (#foot)
+     and the triangle count (#diag) met in the strip left of the buttons, under the VR button - on a phone the count is
+     left out and the station line sits above the VR button, its words wrapped within the strip */
+  body[data-device="phone"] #diag { display: none; }
+  body[data-device="phone"] #foot { bottom: 72px; right: 12px; max-width: calc(100% - 200px); }
+  body[data-device="phone"] #credit { bottom: 150px; }
   #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1;
          font-size: 16px; text-shadow: 0 0 6px #000; }
 </style>
