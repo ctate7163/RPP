@@ -74,12 +74,20 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   /* 0.99.1 (Christian, 16 Nov 2026: "make the made by and code text solid black (0.99.39: the code line removed). The Rover Pho Viewer font should
      have blue fill and orange outsides, the same colors as used in the blue circle and the orange on the maps"):
      the credit black, 9 px (11 px, gray until 0.98.29); the title in the welcome view light blue in orange */
-  #credit { position: fixed; left: 10px; bottom: 44px; color: #000; font-size: 9px; font-weight: 400; z-index: 2; }
+  #credit { position: fixed; left: 10px; bottom: 82px; color: #000; font-size: 9px; font-weight: 400; z-index: 2; }
   #credit a { color: #000; }
   #foot { position: fixed; left: 10px; bottom: 10px; right: 170px; color: #bbb; font-size: 12px; z-index: 2; text-shadow: 0 0 4px #000;
           display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
   #ver { color: #999; }
-  #diag { position: fixed; right: 170px; bottom: 10px; color: #888; font-size: 11px; z-index: 2; text-shadow: 0 0 4px #000; text-align: right; }
+  /* 1.0.6, 22 Nov (Christian: "remove those statements. put a frames per second and resolution on the lower left on top
+     of the view version and 3d asset info ... Move the max texture note to the left side of the frame as a forth
+     line"): the lower left, top to bottom - frames per second and the drawing size (#perf); the viewer's version and
+     page date with the RPP version and date the station was made (#ver); the station line (#note); what the device
+     can show (#dev).  The lower-right line (#diag: compressed formats, "16K eye as one texture") is gone */
+  #perf, #dev { color: #888; font-size: 11px; }
+  /* and "Move the ENTER VR box a little higher so that it does not go infront of the the bottom line. Give the box an
+     orange outline" */
+  #VRButton { bottom: 48px !important; border: 1px solid #ff9500 !important; }
   /* 0.99.37 (Christian, 19 Nov 2026: "Move the NEWSo buttons up a little so that the top of N box is level with the top left
      bar"): the N button's top at the bar's buttons' top (8 px; 52 px before); the bar keeps clear of the cross */
   #compass { position: fixed; right: 12px; top: 8px; z-index: 3; display: grid;     /* 0.98.28: upper right (was mid-right) */
@@ -111,9 +119,8 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   /* 1.0.6, 22 Nov (Christian: "some text overlaps on the smartphone view"): on a narrow screen the station line (#foot)
      and the triangle count (#diag) met in the strip left of the buttons, under the VR button - on a phone the count is
      left out and the station line sits above the VR button, its words wrapped within the strip */
-  body[data-device="phone"] #diag { display: none; }
-  body[data-device="phone"] #foot { bottom: 72px; right: 12px; max-width: calc(100% - 200px); }
-  body[data-device="phone"] #credit { bottom: 150px; }
+  body[data-device="phone"] #foot { bottom: 100px; right: 12px; max-width: calc(100% - 200px); }
+  body[data-device="phone"] #credit { bottom: 190px; }
   #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1;
          font-size: 16px; text-shadow: 0 0 6px #000; }
 </style>
@@ -141,9 +148,8 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   <button id="nextSt" title="next station (right arrow)" aria-label="next station"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
 </div>
 <div id="msg">loading the list ...</div>
-<div id="foot"><div id="ver"></div><div id="note"></div></div>
+<div id="foot"><div id="perf"></div><div id="ver"></div><div id="note"></div><div id="dev" title="what this device can show"></div></div>
 <div id="credit"></div>
-<div id="diag" title="what this device can show"></div>
 <script type="module">
 import * as THREE from 'three';
 import { VRButton } from './vendor/VRButton.js';
@@ -819,8 +825,11 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.0.6';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '22 Nov 19:40';
-$('ver').textContent = `RPV viewer ${RPV_VERSION} (page of ${RPV_PAGE})`;
+const RPV_PAGE = '22 Nov 22:30';
+function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
+  $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
+}
+setVer('');
 const CREDIT = 'Created by Christian Tate at MSSS';   // 0.99.14 (Christian, 17 Nov 2026: 'remove the "for research purposes" phrase')
 // 0.99.39 (Christian, 19 Nov 2026: "remove the code: ... text from the welcome screen"): the credit alone, no link to
 // the repository (in the welcome view and on a screen)
@@ -1186,11 +1195,13 @@ async function loadCenter() {
     msg(`could not load ${url}: ${e.message || e}`);
   }
 }
+const dayOf = iso => { const d = new Date(iso + 'T12:00:00Z'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
 var noteParts = null;                                            // [station, its note, variant, size, rendered with] (var: setEye may ask first)
 function setNote() {
   if (!noteParts) return;
   const size = screenEye === 'center' && centerSize ? `${centerSize} (center)` : noteParts[3];
-  $('note').textContent = [noteParts[0], noteParts[1], noteParts[2], size, noteParts[4]].filter(Boolean).join('  |  ');
+  $('note').textContent = [noteParts[0], noteParts[1], noteParts[2], size].filter(Boolean).join('  |  ');
+  setVer(noteParts[4]);
 }
 
 async function show() {
@@ -1270,7 +1281,7 @@ async function show() {
     if (faceAfterLoad) { faceAz(faceAfterLoad); faceAfterLoad = null; }
     if (infoPanel.visible) drawInfo();
     noteParts = [p.title || p.id, p.note, modeLabel(), whole ? `${(vr.station_mesh.triangles || 0).toLocaleString()} triangles` : size,
-                 (p.rpp || p.mppp) ? `rendered with RPP ${p.rpp || p.mppp}` : ''];
+                 (p.rpp || p.mppp) ? `rendered with RPP ${p.rpp || p.mppp}` + (p.published ? ` (${dayOf(p.published)})` : '') : ''];
     setNote();
     msg('');
     prefetchNeighbors();                                         // 1.0.6: the next and previous stations' 3D files
@@ -1446,7 +1457,8 @@ let yaw = 0, pitch = 0, drag = null;
 // P turns it off and on; ?still=1 opens with it off.  Only where there is a 3D surface to see it on.
 // 0.99.38 (Christian, 19 Nov 2026: "remove the swaying"): no sway.  0.99.39 (Christian: "the curser should move 5 cm"):
 // the pointer moves the eye by up to 5 cm again (2 cm in 0.99.38)
-const NECK_M = 0.15, HOVER_M = 0.05;
+// 1.0.6, 22 Nov (Christian: "Double the magnitude of the pc browser pivot motion following the curser"): 10 cm
+const NECK_M = 0.15, HOVER_M = 0.10;
 let motionOn = new URLSearchParams(location.search).get('still') !== '1';
 const hover = new THREE.Vector2(), hoverNow = new THREE.Vector2(), eyeMove = new THREE.Vector3();
 const eyeFwd = new THREE.Vector3(), eyeRight = new THREE.Vector3(), eyeUp = new THREE.Vector3();
@@ -1687,7 +1699,18 @@ function holdNearPivot() {
   const L = offHead.length();
   if (L > lim) fixed.position.addScaledVector(offHead, (L - lim) / L);
 }
+// 1.0.6, 22 Nov: frames per second and the drawing size, on the top line of the lower left, twice a second
+let perfN = 0, perfT0 = performance.now();
+function perfTick() {
+  perfN++;
+  const t = performance.now();
+  if (t - perfT0 < 500) return;
+  const gl = renderer.getContext();
+  $('perf').textContent = `${Math.round(perfN * 1000 / (t - perfT0))} fps  |  ${gl.drawingBufferWidth} x ${gl.drawingBufferHeight}`;
+  perfN = 0; perfT0 = t;
+}
 renderer.setAnimationLoop(() => {
+  perfTick();
   const dt = Math.min(clock.getDelta(), 0.1);
   lookByKeys(dt);
   turnMarkText();
@@ -1731,8 +1754,7 @@ function diagnostics() {
               bc7: ext('EXT_texture_compression_bptc'), s3tc: ext('WEBGL_compressed_texture_s3tc'),
               anisotropy: renderer.capabilities.getMaxAnisotropy(), memoryGB: navigator.deviceMemory || null, xr: !!navigator.xr };
   const fmt = ['astc', 'etc2', 'bc7', 's3tc'].filter(k => d[k]).join(' ') || 'none';
-  $('diag').textContent = `max texture ${d.maxTexture} | compressed: ${fmt}` + (d.memoryGB ? ` | memory >= ${d.memoryGB} GB` : '') +
-    ` | 16K eye as one texture: ${d.maxTexture >= 16384 ? 'yes' : 'no'}`;
+  $('dev').textContent = `max texture ${d.maxTexture}` + (d.memoryGB ? `  |  memory >= ${d.memoryGB} GB` : '');
   console.log('RPP viewer diagnostics', JSON.stringify(d));
   window.rppDiagnostics = d;
   // 0.98.28: what the page shows, for checks (read only): station, variant, view, and the azimuth / elevation looked at on a screen
