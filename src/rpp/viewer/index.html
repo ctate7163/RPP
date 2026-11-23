@@ -358,13 +358,19 @@ const ROVER_FRAG = `
     float vt = (row - rows.x) / rows.y;
     float dux = dFdx(ua), duy = dFdy(ua);
     dux -= floor(dux + 0.5); duy -= floor(duy + 0.5);
-    vec3 c = min(texture2DGradEXT(colorMap, vec2(u, vt), vec2(dux, dFdx(vt)), vec2(duy, dFdy(vt))).rgb * gain, 1.0);
+    vec3 c0 = texture2DGradEXT(colorMap, vec2(u, vt), vec2(dux, dFdx(vt)), vec2(duy, dFdy(vt))).rgb;
+    vec3 c = min(c0 * gain, 1.0);
     vec2 q = vec2((fract(ua) * panoSize.x - 0.5 - rangeOffset) / rangeStep, (row - 0.5 - rows.x - rangeOffset) / rangeStep);
     vec2 i0 = floor(q), f = q - i0;
     float lit = mix(mix(seen(i0, dist), seen(i0 + vec2(1.0, 0.0), dist), f.x),
                     mix(seen(i0 + vec2(0.0, 1.0), dist), seen(i0 + vec2(1.0, 1.0), dist), f.x), f.y);
     if (overOwn > 0.5) {                 // 1.0.6: over the 3D file's own rover - only where the pivot sees it
       if (lit < 0.5) discard;
+      // 1.0.6, 23 Nov (Christian, Sol1968_Z34: "The marble Mt zcam rover is mostly gray"): a Mastcam-Z panorama has no
+      // frames below its pan, and its rover rows are the flat fill gray (grey_rgb, 143) - there the file's own rover
+      // (the Navcam run's, textured from its frames) shows instead
+      vec3 dg = abs(c0 - gray);
+      if (max(dg.r, max(dg.g, dg.b)) < 0.018) discard;
       gl_FragColor = vec4(c, 1.0);
       return;
     }
@@ -828,7 +834,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.0.6';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '23 Nov 09:55';
+const RPV_PAGE = '23 Nov 10:20';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
