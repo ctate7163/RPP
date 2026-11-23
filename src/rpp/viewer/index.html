@@ -376,6 +376,7 @@ const ROVER_FRAG = `
 // mast axis (Christian, 18 Nov 2026: "there should be fading where the mesh meets the sky sphere"): into the panorama
 // behind it (fourth mode) or into the surface that runs on to the horizon (fifth mode).  The textures are shown as
 // they are stored (no color conversion), like the rover surface's.
+const SHELL_PANO_M = 90;                                         // 1.0.6: the fifth mode's shell beyond: the panorama
 const MESH_VERT = `
   varying vec2 vUv; varying float vR;
   void main() { vUv = uv; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -628,7 +629,7 @@ async function showRover(rs, opt = {}) {
   if (!rs || !rs.file) { dropRover(); return; }
   const made = [];
   try {
-    let fadeU = null;
+    let fadeU = null, domeOpen = false;
     const over = !!opt.roverOver && !opt.normals && !opt.distance;          // 1.0.6: both rovers, the projected one on top
     const second = opt.rover && opt.rover.file && rs.triangles != null && (over || !opt.roverOver);
     for (const [file, isMain] of [[rs, true]].concat(second ? [[opt.rover, false]] : [])) {
@@ -636,6 +637,7 @@ async function showRover(rs, opt = {}) {
                                             skipRover: isMain && !!second && !over,
                                             skipHorizon: isMain && !!rs.noHorizon, skin: isMain ? opt.skin : null });
       if (got.fade) fadeU = got.fade;
+      if (got.domeLeft) domeOpen = true;
       made.push(...got.made);
       if (id !== roverId) break;
     }
@@ -647,7 +649,8 @@ async function showRover(rs, opt = {}) {
     meshFade = fadeU; fadeBase = fadeU ? fadeU.clone() : null;
     wholeScene = !!rs.whole && made.some(m => m.userData.kind === 'horizon');     // the fifth mode: no panorama behind
     surfState = { file: rs.file, noHorizon: !!rs.noHorizon, drive: !!(rs.drive && rs.whole), shader: opt.normals ? 'n' : opt.distance ? 'd' : 'c', skin: opt.skin || null };
-    if (wholeScene) for (const k in spheres) spheres[k].visible = false;
+    if (wholeScene && !domeOpen) for (const k in spheres) spheres[k].visible = false;   // 1.0.6: the panorama is the sky
+    else if (domeOpen) for (const k in spheres) spheres[k].visible = true;
     anchored = false;
   } catch (e) {
     console.warn('rover surface', e);
@@ -665,7 +668,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
     const image = async (i, opt) => { const iv = view(doc.images[i].bufferView); return createImageBitmap(new Blob([new Uint8Array(buf, bin + (iv.byteOffset || 0), iv.byteLength)], { type: doc.images[i].mimeType }), opt); };
     const pr = doc.asset && doc.asset.extras && doc.asset.extras.projection;
     const made = [], shared = new Map();
-    let fadeU = null;
+    let fadeU = null, domeLeft = false;
     if (opt.normals || opt.distance) {                           // 0.99.38: the surfaces' own normals, no textures (0.99.41: or their distance)
       for (const me of doc.meshes) for (const prim of me.primitives) {
         const kind = pr ? 'rover' : (me.name || 'rover');
@@ -692,7 +695,21 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
       if (opt.skipHorizon && !pr && me.name === 'horizon') continue;           // 0.99.40: its shell left out
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(arr(prim.attributes.POSITION, Float32Array, 3), 3));
-      g.setIndex(new THREE.BufferAttribute(arr(prim.indices, Uint32Array, 1), 1));
+      // 1.0.6, 22 Nov (Christian, Hippo Pools: "skylines to the north clip a nearby hill and have sky artifacts"): the
+      // fifth mode's shell beyond the mesh - the far field (100 and 300 m, which also carries the sky up to 30 deg) and
+      // the dome - was colored from the full 3D texture, where the sky has a few texels per degree and, below the
+      // texture's one skyline circle and on the far field, the frames' own colors with their edges: bands with straight
+      // sides, and hills cut where the shell's skyline is lower than theirs.  The shell's triangles whose corners are
+      // all farther than SHELL_PANO_M are now left out and the panorama behind shows there: its sky is the one smooth
+      // fit and its hills are whole.  (The parallax lost: under 0.6 deg out there for a head 1 m off the pivot.)
+      { let idx = arr(prim.indices, Uint32Array, 1);
+        if (!pr && me.name === 'horizon' && rs.whole) {
+          const P = g.attributes.position.array, lim2 = SHELL_PANO_M ** 2, onDome = k => P[3 * k] ** 2 + P[3 * k + 1] ** 2 + P[3 * k + 2] ** 2 > lim2;
+          const keep = [];
+          for (let q = 0; q < idx.length; q += 3) if (!(onDome(idx[q]) && onDome(idx[q + 1]) && onDome(idx[q + 2]))) keep.push(idx[q], idx[q + 1], idx[q + 2]);
+          if (keep.length < idx.length) { idx = new Uint32Array(keep); domeLeft = true; }
+        }
+        g.setIndex(new THREE.BufferAttribute(idx, 1)); }
       let mat, textures, baseTex = null;
       if (pr) {                                                  // 0.98.14: the model, colored from the pivot
         const col = new THREE.Texture(await image(0));
@@ -754,7 +771,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
       m.visible = roverOn || m.userData.kind !== 'rover';
       made.push(m);
     }
-    return { made, fade: fadeU };
+    return { made, fade: fadeU, domeLeft };
   }
 }
 
@@ -825,7 +842,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.0.6';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '22 Nov 22:30';
+const RPV_PAGE = '22 Nov 23:30';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -937,9 +954,12 @@ function solsOf(p) {
   const m = /^Sol(\d+)/.exec(p.id || '');
   return (p.sols && p.sols.length) ? p.sols : (m ? [parseInt(m[1], 10)] : []);
 }
+// 1.0.6, 22 Nov (Christian: "In the RPV list of sites, remove "Sid" from the titles"): "Chal Rocks and Sid" is
+// "Chal Rocks" (the stations published before the site list's change keep the old name in their entry)
+const tidyName = t => (t || '').replace(/\s+and\s+Sid\b/g, '');
 function siteName(p) {                                        // the title without the station label (lists before 0.98.19)
-  const t = (p.site_name || (p.title || '').replace(p.id || '\u0000', '')).replace(/\s+/g, ' ').trim();
-  return t || p.title || p.id || '';
+  const t = tidyName(p.site_name || (p.title || '').replace(p.id || '\u0000', '')).replace(/\s+/g, ' ').trim();
+  return t || tidyName(p.title) || p.id || '';
 }
 function menuLabel(p) {
   if (p.welcome) return p.title || 'Welcome';
@@ -1073,7 +1093,7 @@ function views(p, v) {
 // color"): the labels; the keys stay "dcs color" and "raw color"
 const VIEW_LABEL = { 'normal': 'normal map', 'range log': 'distance map', 'range linear': 'distance map linear',
                      'standard': 'standard color', 'enhanced local': 'enhanced color', 'enhanced': 'enhanced (global)',
-                     'dcs color': 'decorrelation stretch', 'raw color': 'original color' };
+                     'dcs color': 'decor. stretch', 'raw color': 'original color' };   // 1.0.6, 22 Nov: "Abreviate "decorrelation stretch" to "decor. stretch"
 const viewLabel = k => VIEW_LABEL[k] || k;
 
 // 0.99.40 (Christian, 19 Nov 2026: "change the mode banner to be just for the terrain. the terrain can be terrain stereo,
@@ -1280,7 +1300,7 @@ async function show() {
     $('home').classList.toggle('athome', !!p.welcome);
     if (faceAfterLoad) { faceAz(faceAfterLoad); faceAfterLoad = null; }
     if (infoPanel.visible) drawInfo();
-    noteParts = [p.title || p.id, p.note, modeLabel(), whole ? `${(vr.station_mesh.triangles || 0).toLocaleString()} triangles` : size,
+    noteParts = [tidyName(p.title) || p.id, p.note, modeLabel(), whole ? `${(vr.station_mesh.triangles || 0).toLocaleString()} triangles` : size,
                  (p.rpp || p.mppp) ? `rendered with RPP ${p.rpp || p.mppp}` + (p.published ? ` (${dayOf(p.published)})` : '') : ''];
     setNote();
     msg('');
