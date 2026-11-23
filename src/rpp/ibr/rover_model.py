@@ -44,17 +44,26 @@ _cache: Dict[str, Any] = {}
 # corner).  The stern cross piece: the 0.72 m wide one at x -1.71..-1.47 with its fittings.  (For an hour the nudge
 # was on the high-gain antenna - the wrong piece.)
 PART_NUDGE = [{"name": "stern cross piece", "part": "body", "box": ((-1.73, -0.37, -0.48), (-1.43, 0.37, -0.04)),
-               "down_m": 0.01, "clockwise_deg": 2.0}]
+               "down_m": 0.01, "clockwise_deg": 2.0},
+              # 1.0.7 (Christian, 22 Nov 2026, Van Zyl, circled: "a pole that needs to go down one cm in the model"): the
+              # 9.4 cm pole on its square plate at the back right of the deck (x -0.62, y 0.60), beside the panel of
+              # colored dots; its plate and nut stay
+              {"name": "pole at the back right", "part": "body", "box": ((-0.63, 0.585, -0.28), (-0.608, 0.607, -0.181)),
+               "down_m": 0.01}]
 
 
 # 1.0.7 (Christian, 22 Nov 2026, Sol0461 in the phone view, circled: "there's a cylinder in the 3d rover model in red
-# that should be removed"): pieces of a part dropped from the model - the connected pieces of ``part`` that lie wholly
-# inside ``box`` (RMECH, as for PART_NUDGE).  The circled one is a cylinder 8 cm long, 3 cm across, with its end cap
-# (92 + 44 triangles) on the deck at x 0.25..0.32, y 0.35..0.43 (0.67 m below the pivot, 0.49 m off the mast's axis,
-# next to the dark box with the round knob).  The model has two more of the same at x 0.16..0.23, y -0.49..-0.40 and
-# x -0.52..-0.44, y 0.03..0.07 - the three fittings by which the rover hung from the descent stage - left in until
-# Christian says.
-PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.25, 0.345, -0.225), (0.325, 0.435, -0.170))}]
+# that should be removed"; then "Remove the cylinders if they are not in the images"): pieces of a part dropped from
+# the model - the connected pieces of ``part`` that lie wholly inside ``box`` (RMECH, as for PART_NUDGE).  The circled
+# one is a cylinder 8 cm long, 3 cm across, with its end cap (92 + 44 triangles) on the deck at x 0.25..0.32,
+# y 0.35..0.43 (0.67 m below the pivot, 0.49 m off the mast's axis, next to the dark box with the round knob).  The
+# model has two more of the same, at the same height: on the left of the deck and at the back on the center line -
+# the three points the rover hung from under the descent stage.  The panoramas' own range cannot tell whether they
+# are in the images (the rover-shown runs take the model's depth there), but the circled one is not, and the three
+# are one design: all three go.
+PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.25, 0.345, -0.225), (0.325, 0.435, -0.170))},
+               {"name": "deck cylinder, left", "part": "body", "box": ((0.155, -0.49, -0.225), (0.233, -0.397, -0.170))},
+               {"name": "deck cylinder, back", "part": "body", "box": ((-0.523, 0.029, -0.225), (-0.437, 0.074, -0.170))}]
 
 
 def _remove_mask(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]) -> np.ndarray:
