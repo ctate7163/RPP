@@ -123,8 +123,9 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   /* 1.0.6, 22 Nov (Christian: "some text overlaps on the smartphone view"): on a narrow screen the station line (#foot)
      and the triangle count (#diag) met in the strip left of the buttons, under the VR button - on a phone the count is
      left out and the station line sits above the VR button, its words wrapped within the strip */
-  body[data-device="phone"] #foot { bottom: 116px; right: 12px; max-width: calc(100% - 200px); }   /* 1.0.6, 23 Nov: above the raised VR box */
-  body[data-device="phone"] #credit { bottom: 206px; }
+  /* 1.0.6, 23 Nov (Christian: "Move the lower left text down to the bottom. It can be behind the enter vr button") */
+  body[data-device="phone"] #foot { bottom: 10px; right: 12px; max-width: calc(100% - 200px); }
+  body[data-device="phone"] #credit { bottom: 100px; }
   #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1;
          font-size: 16px; text-shadow: 0 0 6px #000; }
 </style>
@@ -838,7 +839,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.0.6';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '23 Nov 10:25';
+const RPV_PAGE = '23 Nov 10:30';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
