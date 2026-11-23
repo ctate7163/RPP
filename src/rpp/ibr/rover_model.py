@@ -47,6 +47,47 @@ PART_NUDGE = [{"name": "stern cross piece", "part": "body", "box": ((-1.73, -0.3
                "down_m": 0.01, "clockwise_deg": 2.0}]
 
 
+# 1.0.7 (Christian, 22 Nov 2026, Sol0461 in the phone view, circled: "there's a cylinder in the 3d rover model in red
+# that should be removed"): pieces of a part dropped from the model - the connected pieces of ``part`` that lie wholly
+# inside ``box`` (RMECH, as for PART_NUDGE).  The circled one is a cylinder 8 cm long, 3 cm across, with its end cap
+# (92 + 44 triangles) on the deck at x 0.25..0.32, y 0.35..0.43 (0.67 m below the pivot, 0.49 m off the mast's axis,
+# next to the dark box with the round knob).  The model has two more of the same at x 0.16..0.23, y -0.49..-0.40 and
+# x -0.52..-0.44, y 0.03..0.07 - the three fittings by which the rover hung from the descent stage - left in until
+# Christian says.
+PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.25, 0.345, -0.225), (0.325, 0.435, -0.170))}]
+
+
+def _remove_mask(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]) -> np.ndarray:
+    """True for the faces of :data:`PART_REMOVE`; what was dropped goes into ``meta0["removed"]``."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    drop = np.zeros(len(F0), bool)
+    for spec in PART_REMOVE:
+        if spec["part"] not in meta0["parts"]:
+            continue
+        sel = np.flatnonzero(P0 == meta0["parts"].index(spec["part"]))
+        if not len(sel):
+            continue
+        Fp = F0[sel]
+        _, inv = np.unique(np.round(V0 * 1e4).astype(np.int64), axis=0, return_inverse=True)
+        inv = np.asarray(inv).ravel()
+        Fw = inv[Fp]
+        n = int(inv.max()) + 1
+        g = coo_matrix((np.ones(3 * len(Fw)), (np.r_[Fw[:, 0], Fw[:, 1], Fw[:, 2]], np.r_[Fw[:, 1], Fw[:, 2], Fw[:, 0]])), shape=(n, n))
+        _, lab = connected_components(g, directed=False)
+        fl = lab[Fw[:, 0]]
+        lo, hi = np.asarray(spec["box"][0], float), np.asarray(spec["box"][1], float)
+        vmin = np.full((n, 3), np.inf)
+        vmax = -vmin
+        np.minimum.at(vmin, lab[inv], V0)
+        np.maximum.at(vmax, lab[inv], V0)
+        inside = np.unique(fl[((vmin[fl] >= lo) & (vmax[fl] <= hi)).all(axis=1)])
+        hit = sel[np.isin(fl, inside)]
+        drop[hit] = True
+        meta0.setdefault("removed", {})[spec["name"]] = {"pieces": int(len(inside)), "faces": int(len(hit))}
+    return drop
+
+
 def _nudge(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]) -> None:
     """:data:`PART_NUDGE` applied to ``V0`` in place; what was moved goes into ``meta0["nudged"]``."""
     from scipy.sparse import coo_matrix
@@ -94,6 +135,8 @@ def load(parts: Optional[Sequence[str]] = None) -> Tuple[np.ndarray, np.ndarray,
         d = np.load(FILE)
         V0, F0, P0, meta0 = d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], json.loads(str(d["meta"]))
         _nudge(V0, F0, P0, meta0)                                # 1.0.1: a piece set by eye against the Navcam frames
+        keep = ~_remove_mask(V0, F0, P0, meta0)                  # 1.0.7: pieces the rover does not have
+        F0, P0 = F0[keep], P0[keep]
         _cache["raw"] = (V0, F0, P0, meta0)
     V, F, P, meta = _cache["raw"]
     if parts is not None:
