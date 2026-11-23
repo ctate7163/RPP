@@ -73,7 +73,8 @@ def _parser() -> argparse.ArgumentParser:
                     "built by --regen); 0.95.2 (Christian, 30 Oct): off - only the images of the standard pipeline")
     ap.add_argument("--workers", type=int, default=8, help="--regen processes (default 8; 1 if spawn gives trouble)")
     ap.add_argument("--epochs", type=int, default=10, help="10 = the rpp_mask_v3 recipe (TrainConfig default 6)")
-    ap.add_argument("--quad-split-above", type=int, default=None, help="e.g. 4000: 5120 px frames as quadrants")
+    ap.add_argument("--quad-split-above", type=int, default=None, help="frames with a longer side as four quadrants "
+                    "(default 4000 since 1.0.7: the 5120 px Navcam/Hazcam frames; 0 = never split)")
     ap.add_argument("--init-from", default=None, help="start from a ConvNeXtSeg checkpoint (fine-tune); 0.99.19: a "
                     "released model's name too (rpp_mask_v3: fetched into the cache when it is not there)")
     ap.add_argument("--lr", type=float, default=None, help="0.99.19: the learning rate (default 5e-5; a fine-tune from "
@@ -171,6 +172,8 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
             a.color_matrix = r["color_matrix"]
         if a.quad_split_above is None and r.get("quad_split_above"):
             a.quad_split_above = int(r["quad_split_above"])
+    if a.quad_split_above is None:                     # 1.0.7: on unless 0 is given
+        a.quad_split_above = 4000
     if (a.gray_red or a.gray_prob is not None) and not a.photometric:
         ap.error("--gray-prob / --gray-red act inside the lighting augmentation: add --photometric (or --recipe A, B, C)")
     if not 0.0 <= a.gray_red <= 1.0 or (a.gray_prob is not None and not 0.0 <= a.gray_prob <= 1.0):

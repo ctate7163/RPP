@@ -520,12 +520,13 @@ class TrainConfig:
     canvas: Optional[Tuple[int, int]] = (1664, 1248)
     fpn_width: int = 256
     stride4: bool = True                  # stride-4 skip in the decoder (sharper boundaries)
-    # v0p6 option, OFF by default: frames with a long side > quad_split_above px are trained -
+    # v0p6 option (on by default since 1.0.7, Christian 22 Nov 2026: "For future mask training run, make
+    # quad_split_above default"; 0 or None turns it off): frames with a long side > quad_split_above px are trained -
     # and inferred - as four quadrants overlapping by quad_overlap px.  4000 would split only the
     # 5120 px Navcam/Hazcam frames (whole: 0.32x on the canvas; quadrants: 0.63x, the scale 2560 px
     # frames get whole); 2500 also the 2560 px frames (quadrants enlarged 1.22x, ~2x samples per
     # epoch).  Quadrants whose core is pure padding are skipped (skip_empty_quads).
-    quad_split_above: Optional[int] = None
+    quad_split_above: Optional[int] = 4000
     quad_overlap: int = 64
     skip_empty_quads: bool = True
     # v0p10 defaults (requested 24 Sep 2026 after the base/tiny comparison): 6 epochs, lr 5e-5

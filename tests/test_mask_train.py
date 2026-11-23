@@ -257,7 +257,7 @@ def test_defaults_requested_22sep_to_24sep():
     c = TrainConfig()
     assert (c.backbone, c.epochs, c.batch_size, c.lr, c.weight_decay, c.threshold, c.input_size) == \
            ("convnext_tiny", 6, 4, 5e-5, 5e-3, 0.5, 1648)                     # v0p10 (24 Sep)
-    assert (c.stride4, c.quad_split_above, c.quad_overlap, c.skip_empty_quads) == (True, None, 64, True)
+    assert (c.stride4, c.quad_split_above, c.quad_overlap, c.skip_empty_quads) == (True, 4000, 64, True)
     assert (c.precision, c.print_every, c.val_preview_every, c.n_val_preview) == ("auto", 50, 200, 10)
     assert (c.hflip, c.num_workers, c.pretrained, c.pretrained_file, c.init_from) == (True, 2, True, "auto", None)
     assert c.canvas == (1664, 1248)
