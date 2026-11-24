@@ -1,0 +1,270 @@
+"""1.0.7: a check of a station's full 3D model against its finished panorama, and of how it holds up off the pivot.
+
+Christian, 24 Nov 2026: "While building continuously test for quality and consistency in the ods and full 3d outputs."
+
+The model's terrain and shell are drawn as the viewer draws them (the shell behind, the terrain over it, fading out
+over ``fade_m``) by casting rays - no graphics card:
+
+* **from the pivot** (:func:`compare_with_panorama`): the picture against the panorama's left eye, direction for
+  direction - the mean and the 95th percentile of the color difference (8-bit levels) and the share of pixels more
+  than ``BAD_LEVELS`` off, for the near terrain, the shell and the sky; and the two skylines against each other;
+* **off the pivot** (:func:`off_pivot`): from eyes above and beside it, the share of directions that meet nothing
+  (holes) and the share that meet a triangle seen almost edge on across a depth step (a curtain).
+
+``python -m rpp.ibr.model_check FOLDER [PREFIX]`` writes ``<prefix>_model_check.json`` (and with ``--images`` the
+pictures side by side) into the station's terrain-only folder; :func:`check_folder` is what the station run calls.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+import numpy as np
+
+PathLike = Union[str, Path]
+log = logging.getLogger("rpp.ibr")
+
+BAD_LEVELS = 24.0               # a pixel this far from the panorama (mean over the channels, 8-bit levels) is "off"
+EL_RANGE = (-35.0, 35.0)
+TERRAIN_SMOOTH_DEG = 1.0
+WIDTH = 4096
+CURTAIN_COS = 0.035             # a triangle seen at under 2 deg from its plane ...
+CURTAIN_NEAR_M = 150.0          # ... within this distance: a curtain's pixel
+OFF_EYES = ((0.0, 1.0, 0.0), (0.0, 0.5, 0.0), (0.5, 0.3, 0.0), (0.0, 0.3, 0.5))    # x east, y up, z south (m)
+LIMITS = {"shell_mean": 4.0, "shell_bad": 0.02, "terrain_mean": 6.0, "holes": 0.002, "curtains": 0.004}
+
+
+def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[Dict[str, Any]]:
+    """The terrain and the shell of ``folder``: [{"name", "V", "F", "uv", "tex" (BGR uint8)}].  The shell of
+    :mod:`rpp.ibr.shell` when it is there (``old_shell``: the one on the terrain's texture, as until 1.0.6)."""
+    import cv2
+    d = Path(folder)
+    p = f"{prefix + '_' if prefix else ''}"
+    z = np.load(d / f"{p}station_scape_terrain.npz")
+    tex = cv2.imread(str(d / f"{p}station_scape_terrain.jpg"), cv2.IMREAD_COLOR)
+    parts = [{"name": "terrain", "V": z["V"].astype(np.float32), "F": z["F"].astype(np.uint32), "uv": z["uv"].astype(np.float32), "tex": tex}]
+    f = d / f"{p}station_scape_shell.npz"
+    if f.is_file() and not old_shell:
+        s = np.load(f)
+        parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32), "uv": s["uv"].astype(np.float32),
+                      "tex": cv2.imread(str(d / f"{p}station_scape_shell.jpg"), cv2.IMREAD_COLOR)})
+    elif "shell_V" in z:
+        parts.append({"name": "horizon", "V": z["shell_V"].astype(np.float32), "F": z["shell_F"].astype(np.uint32),
+                      "uv": z["shell_uv"].astype(np.float32), "tex": tex})
+    return parts
+
+
+class Caster:
+    """One part ready for rays (open3d)."""
+
+    def __init__(self, part: Dict[str, Any]):
+        import open3d as o3d
+        self.o3d = o3d
+        self.part = part
+        self.scene = o3d.t.geometry.RaycastingScene()
+        self.scene.add_triangles(o3d.core.Tensor(np.ascontiguousarray(part["V"], np.float32)),
+                                 o3d.core.Tensor(np.ascontiguousarray(part["F"], np.uint32)))
+        V, F = part["V"].astype(np.float64), part["F"]
+        n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+        self.normal = n / np.maximum(np.linalg.norm(n, axis=1), 1e-20)[:, None]
+        tv = V[F]
+        r = np.linalg.norm(tv, axis=2)
+        self.depth_ratio = r.max(axis=1) / np.maximum(r.min(axis=1), 1e-6)
+
+    def cast(self, o: np.ndarray, d: np.ndarray) -> Dict[str, np.ndarray]:
+        rays = np.concatenate([np.broadcast_to(o, d.shape), d], axis=1).astype(np.float32)
+        h = self.scene.cast_rays(self.o3d.core.Tensor(rays))
+        t = h["t_hit"].numpy()
+        hit = np.isfinite(t)
+        prim = np.where(hit, h["primitive_ids"].numpy().astype(np.int64), 0)
+        bc = h["primitive_uvs"].numpy()
+        F, uv = self.part["F"], self.part["uv"]
+        w0 = 1.0 - bc[:, 0] - bc[:, 1]
+        tuv = uv[F[prim, 0]] * w0[:, None] + uv[F[prim, 1]] * bc[:, :1] + uv[F[prim, 2]] * bc[:, 1:2]
+        tex = self.part["tex"]
+        th, tw = tex.shape[:2]
+        x = np.floor((tuv[:, 0] % 1.0) * tw).astype(np.int64) % tw
+        y = np.clip(np.floor(tuv[:, 1] * th).astype(np.int64), 0, th - 1)
+        col = tex[y, x].astype(np.float32)
+        col[~hit] = 0
+        cosv = np.abs((self.normal[prim] * d).sum(axis=1))
+        return {"t": t, "hit": hit, "rgb": col, "cos": np.where(hit, cosv, 1.0), "ratio": np.where(hit, self.depth_ratio[prim], 1.0)}
+
+
+def directions(width: int, el_range: Tuple[float, float], azimuth0_deg: float = 0.0):
+    ppd = width / 360.0
+    h = int(round((el_range[1] - el_range[0]) * ppd))
+    el = el_range[1] - (np.arange(h) + 0.5) / ppd
+    az = azimuth0_deg + (np.arange(width) + 0.5) / ppd
+    E, A = np.meshgrid(np.radians(el), np.radians(az), indexing="ij")
+    d = np.stack([np.cos(E) * np.sin(A), np.sin(E), -np.cos(E) * np.cos(A)], axis=-1).reshape(-1, 3)
+    return d, h, el
+
+
+def draw(casters: Sequence[Caster], eye, width: int = WIDTH, el_range: Tuple[float, float] = EL_RANGE, azimuth0_deg: float = 0.0,
+         fade_m: Tuple[float, float] = (18.0, 20.0)) -> Dict[str, np.ndarray]:
+    """The model seen from ``eye`` (m about the pivot) as an equirectangular band: {"rgb" (h, w, 3) BGR float, "hit"
+    (h, w) 0 nothing / 1 terrain / 2 shell, "t", "curtain" (h, w) bool, "alpha" the terrain's share}."""
+    d, h, el = directions(width, el_range, azimuth0_deg)
+    o = np.asarray(eye, np.float32)[None]
+    by = {c.part["name"]: c for c in casters}
+    out = np.zeros((len(d), 3), np.float32)
+    hitk = np.zeros(len(d), np.uint8)
+    tt = np.full(len(d), np.inf, np.float32)
+    curtain = np.zeros(len(d), bool)
+    alpha = np.zeros(len(d), np.float32)
+    if "horizon" in by:
+        r = by["horizon"].cast(o, d)
+        out[r["hit"]] = r["rgb"][r["hit"]]
+        hitk[r["hit"]] = 2
+        tt = np.where(r["hit"], r["t"], tt)
+        curtain |= r["hit"] & (r["cos"] < CURTAIN_COS) & (r["ratio"] > 1.5) & (r["t"] < CURTAIN_NEAR_M)
+    if "terrain" in by:
+        r = by["terrain"].cast(o, d)
+        X = o + d * np.where(r["hit"], r["t"], 0.0)[:, None]
+        hd = np.hypot(X[:, 0], X[:, 2])
+        a = np.where(r["hit"], 1.0 - np.clip((hd - fade_m[0]) / max(fade_m[1] - fade_m[0], 1e-6), 0.0, 1.0), 0.0).astype(np.float32)
+        a = a * a * (3.0 - 2.0 * a) if False else a
+        out = out * (1.0 - a[:, None]) + r["rgb"] * a[:, None]
+        hitk = np.where(a > 0.5, 1, hitk).astype(np.uint8)
+        hitk = np.where((a > 0) & (hitk == 0), 1, hitk).astype(np.uint8)
+        tt = np.where(a > 0.5, r["t"], tt)
+        curtain = np.where(a > 0.5, False, curtain)
+        alpha = a
+    return {"rgb": out.reshape(h, width, 3), "hit": hitk.reshape(h, width), "t": tt.reshape(h, width),
+            "curtain": curtain.reshape(h, width), "alpha": alpha.reshape(h, width), "el": el}
+
+
+def pano_band(eye_img: np.ndarray, width: int = WIDTH, el_range: Tuple[float, float] = EL_RANGE) -> np.ndarray:
+    """The panorama's eye (row 0 the zenith) on the grid of :func:`draw` (same first azimuth as the eye's column 0)."""
+    import cv2
+    H, W = eye_img.shape[:2]
+    r0, r1 = int(round((90.0 - el_range[1]) / 180.0 * H)), int(round((90.0 - el_range[0]) / 180.0 * H))
+    ppd = width / 360.0
+    return cv2.resize(eye_img[r0:r1], (width, int(round((el_range[1] - el_range[0]) * ppd))), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+
+def compare_with_panorama(pic: Dict[str, np.ndarray], pano: np.ndarray, sky_t_m: float = 2900.0) -> Dict[str, Any]:
+    """The pivot's picture ``pic`` (:func:`draw`) against the panorama band ``pano`` (:func:`pano_band`)."""
+    import cv2
+    # a little smoothing first: the model's picture is sampled texel by texel, the panorama's band is an area mean - on
+    # bright stones the two differ by tens of levels a pixel without being a pixel apart
+    diff = np.abs(cv2.GaussianBlur(pic["rgb"], (0, 0), 1.5) - cv2.GaussianBlur(pano, (0, 0), 1.5)).mean(axis=2)
+    seen = pano.max(axis=2) > 0
+    # the near terrain is seen by the left eye from 3 cm beside the pivot: its rocks stand up to a degree off, so it is
+    # compared smoothed over TERRAIN_SMOOTH_DEG (tone and color, not the place of every stone)
+    sig = TERRAIN_SMOOTH_DEG * pano.shape[1] / 360.0
+    diff_s = np.abs(cv2.GaussianBlur(pic["rgb"], (0, 0), sig) - cv2.GaussianBlur(pano, (0, 0), sig)).mean(axis=2)
+    zones = {"terrain": (pic["hit"] == 1), "shell": (pic["hit"] == 2) & (pic["t"] < sky_t_m), "sky": (pic["hit"] == 2) & (pic["t"] >= sky_t_m)}
+    rec: Dict[str, Any] = {"nothing": round(float((pic["hit"] == 0).mean()), 5)}
+    for k, m in zones.items():
+        m = m & seen
+        if m.sum() < 100:
+            rec[k] = None
+            continue
+        v = (diff_s if k == "terrain" else diff)[m]
+        rec[k] = {"share": round(float(m.mean()), 4), "mean": round(float(v.mean()), 2), "p95": round(float(np.percentile(v, 95)), 2),
+                  "bad": round(float((v > BAD_LEVELS).mean()), 4)}
+    far = (pic["hit"] == 2) & seen
+    if far.sum() > 100:
+        # the color difference by direction around the compass (30 deg sectors), where it is largest
+        w = diff.shape[1]
+        sect = [float(diff[:, i * w // 12:(i + 1) * w // 12][far[:, i * w // 12:(i + 1) * w // 12]].mean()) if far[:, i * w // 12:(i + 1) * w // 12].any() else 0.0
+                for i in range(12)]
+        rec["shell_mean_by_30deg"] = [round(x, 1) for x in sect]
+    return rec
+
+
+def off_pivot(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = OFF_EYES, width: int = 2048) -> Dict[str, Any]:
+    rec = {}
+    for e in eyes:
+        pic = draw(casters, e, width=width, el_range=(-25.0, 25.0))
+        rec["%+.1f,%+.1f,%+.1f" % tuple(e)] = {"holes": round(float((pic["hit"] == 0).mean()), 5),
+                                              "curtains": round(float(pic["curtain"].mean()), 5)}
+    rec["worst_holes"] = max(v["holes"] for v in rec.values())
+    rec["worst_curtains"] = max(v["curtains"] for k, v in rec.items() if isinstance(v, dict))
+    return rec
+
+
+def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell: bool = False, out_dir: Optional[PathLike] = None) -> Dict[str, Any]:
+    """The model of the terrain-only ``folder`` checked; the record is written to ``<prefix>_model_check.json``."""
+    import cv2
+    from .shell import _left_eye
+    t0 = time.time()
+    d = Path(folder)
+    od = Path(out_dir) if out_dir else d
+    p = f"{prefix + '_' if prefix else ''}"
+    parts = load_parts(d, prefix, old_shell=old_shell)
+    casters = [Caster(q) for q in parts]
+    az0 = 0.0
+    try:
+        az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
+    except (OSError, ValueError):
+        pass
+    eye_f = _left_eye(d, prefix)
+    rec: Dict[str, Any] = {"station": prefix, "shell": "1.0.6 (on the terrain's texture)" if (old_shell or not (d / f"{p}station_scape_shell.npz").is_file()) else "1.0.7 (the panorama's)"}
+    pic = draw(casters, (0.0, 0.0, 0.0), azimuth0_deg=az0)
+    pano = None
+    if eye_f is not None:
+        pano = pano_band(cv2.imread(str(eye_f), cv2.IMREAD_COLOR))
+        rec["pivot"] = compare_with_panorama(pic, pano)
+    rec["off_pivot"] = off_pivot(casters)
+    pv = rec.get("pivot") or {}
+    flags = []
+    if pv.get("shell") and pv["shell"]["mean"] > LIMITS["shell_mean"]:
+        flags.append(f"the shell is {pv['shell']['mean']} levels off the panorama (limit {LIMITS['shell_mean']})")
+    if pv.get("shell") and pv["shell"]["bad"] > LIMITS["shell_bad"]:
+        flags.append(f"{100 * pv['shell']['bad']:.1f} % of the shell's pixels are off the panorama")
+    if pv.get("sky") and pv["sky"]["mean"] > LIMITS["shell_mean"]:
+        flags.append(f"the sky is {pv['sky']['mean']} levels off the panorama")
+    if pv.get("terrain") and pv["terrain"]["mean"] > LIMITS["terrain_mean"]:
+        flags.append(f"the near terrain is {pv['terrain']['mean']} levels off the panorama")
+    if rec["off_pivot"]["worst_holes"] > LIMITS["holes"]:
+        flags.append(f"holes off the pivot: {100 * rec['off_pivot']['worst_holes']:.2f} % of the view")
+    if rec["off_pivot"]["worst_curtains"] > LIMITS["curtains"]:
+        flags.append(f"curtains off the pivot: {100 * rec['off_pivot']['worst_curtains']:.2f} % of the view")
+    rec["flags"] = flags
+    rec["seconds"] = round(time.time() - t0, 1)
+    tag = "_old" if old_shell else ""
+    (od / f"{p}model_check{tag}.json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    if images:
+        rows = [pic["rgb"]]
+        if pano is not None:
+            rows += [pano, np.repeat(np.clip(np.abs(pic["rgb"] - pano).mean(axis=2) * 4, 0, 255)[..., None], 3, axis=2)]
+        up = draw(casters, OFF_EYES[0], azimuth0_deg=az0)
+        cur = up["rgb"].copy()
+        cur[up["curtain"]] = (0, 0, 255)
+        cur[up["hit"] == 0] = (255, 0, 255)
+        rows.append(cur)
+        cv2.imwrite(str(od / f"{p}model_check{tag}.jpg"), np.clip(np.concatenate(rows, axis=0), 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    log.info("model check %s: %s", prefix, "; ".join(flags) or "no flag")
+    return rec
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("folder")
+    ap.add_argument("prefix", nargs="?", default=None)
+    ap.add_argument("--images", action="store_true")
+    ap.add_argument("--old-shell", action="store_true")
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO)
+    prefix = a.prefix
+    if prefix is None:
+        f = sorted(Path(a.folder).glob("*station_scape_terrain.npz"))
+        if not f:
+            print("no full 3D terrain in", a.folder)
+            return 1
+        prefix = f[0].name[:-len("_station_scape_terrain.npz")]
+    rec = check_folder(a.folder, prefix, images=a.images, old_shell=a.old_shell, out_dir=a.out)
+    print(json.dumps(rec, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
