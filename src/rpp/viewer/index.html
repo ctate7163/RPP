@@ -684,7 +684,9 @@ function fileOfStation(q) {                                      // the 3D file 
 }
 function picturesOfStation(q) {                                  // 1.0.6, 23 Nov: what the page would open at q besides
   if (!q) return { glbs: [], blobs: [] };                        // its 3D file, in this terrain mode and color view
-  const here = variants(panos[cur.s] || {})[cur.v] || {}, k = viewName();
+  // 1.0.6, 23 Nov (Christian: "No need to preload the other color versions"): standard color only - the view a new
+  // station opens in
+  const here = variants(panos[cur.s] || {})[cur.v] || {}, k = 'standard';
   const vs = variants(q), v = vs.find(x => x.key === here.key) || vs[0];
   if (!v) return { glbs: [], blobs: [] };
   const abs = f => f ? new URL(f, base).href : null, glbs = [], blobs = [];
@@ -914,7 +916,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.0.6';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '23 Nov 17:50';
+const RPV_PAGE = '23 Nov 17:55';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -1438,7 +1440,8 @@ function step(what, d) {
     for (let i = 1; i <= names.length; i++) { const j = (cur.w + i) % names.length; if (color(names[j])) { cur.w = j; break; } }
     show(); return;
   }
-  if (what === 's') { const wn = leaveName(); cur.s = (cur.s + d + panos.length) % panos.length; pick(panos[cur.s], mode === 'drive' ? 'drive' : want, wn); }   // 0.99.40: the terrain mode and the rover kept
+  // 1.0.6, 23 Nov (Christian: "Go back to standard color when switching sites"): a new station opens in standard color
+  if (what === 's') { const wn = 'standard'; cur.s = (cur.s + d + panos.length) % panos.length; pick(panos[cur.s], mode === 'drive' ? 'drive' : want, wn); }   // 0.99.40: the terrain mode and the rover kept
   if (what === 'v') {                                            // 0.99.40: the next terrain mode (V; headset: right grip)
     const ms = modesOf(p).map(x => x[0]), i = ms.indexOf(mode === 'drive' ? 'full' : mode);
     want = ms[(i + d + ms.length) % Math.max(ms.length, 1)] || 'stereo';
@@ -1541,7 +1544,7 @@ function fromHash(first) {
 }
 
 const blurAfter = e => { if (e && e.target && e.target.blur) e.target.blur(); };   // 0.99.37: the keys back to the page
-$('station').onchange = e => { const wn = leaveName(); cur.s = +e.target.value; pick(panos[cur.s] || {}, want, wn); show(); blurAfter(e); };
+$('station').onchange = e => { const wn = 'standard'; cur.s = +e.target.value; pick(panos[cur.s] || {}, want, wn); show(); blurAfter(e); };
 $('variant').onchange = e => { want = e.target.value; pick(panos[cur.s] || {}, want, viewName()); show(); blurAfter(e); };   // 0.99.40: a terrain mode
 $('view').onchange = e => { cur.w = +e.target.value; show(); blurAfter(e); };
 $('eye').onchange = e => { setEye(e.target.value); blurAfter(e); };
