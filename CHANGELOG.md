@@ -56,6 +56,17 @@ Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panora
   "half-res color, full-res detail"): the stretch runs on the picture smoothed (1 px) and binned 2 x 2; the full-size
   detail comes back on the first principal component only (`color_products.dcs_view`).  Olifants: the color noise at
   the pixel scale 5.9 -> 2.4 levels, the detail kept.
+- **What stands in front of the terrain part is not terrain** (`sky.off_terrain`; Wildcat Ridge, "the floating artifact
+  ... Try something new"): the masked mesh there has a wall 4 to 8 m from the pivot, from the ground to 7 deg over the
+  horizon, painted with the ground and sky behind it - in the panorama's depth, not in the one-sheet terrain part.  The
+  center depth is compared with the terrain part seen from the pivot: near surface in front of it (or where it has
+  nothing) takes its depth, or the depth around it.  The shell also draws the near quads the terrain part does not cover.
+- Painted skins: only within 16 m (a far skin stays a surface of the shell: taken out, the crest's picture stayed on the
+  far shell - Wildcat Ridge) and only as smooth as the sky (Taylorfjellet: 40 square degrees of pale ground were taken).
+- Model check: the largest piece not drawn or 40 levels off the panorama, in square degrees (limit 5).
+- **Enhanced color** ("find the black level, clip just below it, then gamma correct so that the brightest parts of the
+  terrain are just barely not saturated ... on an ods by ods basis"): black 10 % under the terrain band's 0.5 % point,
+  gamma 2.2, the band's 99.9 % point at 249 of 255, from each station's 16-bit panorama (`linear16.tone_enhanced2`).
 - Viewer, in a headset: a change of station fades through black ("A short fade would be great") - 0.18 s out once the
   next station's files are in hand, the surfaces changed behind the veil, 0.32 s in.  On a screen nothing fades.
 - Viewer: the head may be 2 m to the side of the pivot (1 m before) and 1 m under it, but no more than 10 cm over the

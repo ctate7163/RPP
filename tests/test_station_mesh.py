@@ -347,7 +347,7 @@ def test_full_3d_texture_color_skins_and_their_listing(tmp_path):
     (tmp_path / (stem + ".json")).write_text(_json.dumps({"texels_per_deg": 10.0}))
     (tmp_path / "ods.json").write_text(_json.dumps({"linear16": {"exposure16": 1.0, "white_balance": [1.1, 1.0, 1.4]}}))
     lv = tmp_path / "tone_levels.json"
-    lv.write_text(_json.dumps({"enhanced_gamma_stretch_s_levels": [150.0, 20.0, 200.0, 100.0],
+    lv.write_text(_json.dumps({"enhanced_gamma_stretch_s_levels": [150.0, 20.0, 200.0, 100.0], "enhanced_black_white_levels_v1": [20.0, 200.0],
                                "color_products_parameters_v2": {"white_linear_8bit_units": 255.0,
                                    "tone": {"base_median_log": -1.0, "base_compression": 0.5, "display_median": 0.3},
                                    "dcs": {"mean_bgr": [0.5, 0.5, 0.5], "matrix_bgr": np.eye(3).tolist()}}}))

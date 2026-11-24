@@ -440,7 +440,7 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
     the panoramas' angles.  White texels (65535: the sky, unused) stay white; a view whose parameters the file does not
     hold (no color products made yet) is left out."""
     import cv2
-    from .linear16 import (ENH_LOCAL_SIGMA_FRAC, desaturate, local_contrast, shared_value, tone_enhanced, tone_pipeline)
+    from .linear16 import (ENH2_KEY, ENH_LOCAL_SIGMA_FRAC, desaturate, local_contrast, shared_value, tone_enhanced2, tone_pipeline)
     white = (a16 == 65535).all(axis=-1)
     empty = (a16 == 0).all(axis=-1)
     H, W = a16.shape[:2]
@@ -455,7 +455,7 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
             stored = json.loads(Path(levels_file).read_text(encoding="utf-8"))
         except ValueError:
             stored = {}
-    lv = stored.get("enhanced_gamma_stretch_s_levels")
+    lv = stored.get(ENH2_KEY)                                     # 1.0.7: black level, gamma, white
     params = stored.get("color_products_parameters_v2")
     tpd = max(float(texels_per_deg), 1e-3)
     raw = np.empty((H, W, 3), np.uint8)
@@ -480,7 +480,7 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
         xs = a16[r0:r1].astype(np.float32) / np.float32(k16)             # BGR, 8-bit linear units
         raw[r0:r1] = np.rint(tone_pipeline(xs * gain / wb_bgr if wb_bgr is not None else xs * gain)).astype(np.uint8)
         if enh is not None:
-            enh[r0:r1] = np.rint(desaturate(tone_enhanced(xs, *lv))).astype(np.uint8)
+            enh[r0:r1] = np.rint(desaturate(tone_enhanced2(xs, *lv))).astype(np.uint8)
         if params:
             fy = H / ga.shape[0]
             s0, s1 = max(0, int(r0 / fy) - 2), min(ga.shape[0], int(np.ceil(r1 / fy)) + 2)

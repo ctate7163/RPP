@@ -36,7 +36,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-CLEAN_VERSION = 1
+CLEAN_VERSION = 5
 CLEAN_NAME = "ods_depth_clean.npz"
 SETTINGS_FILE = "post_display.json"
 ROWS_DEG = (45.0, -20.0)        # the rows looked at: elevation from / to
@@ -44,9 +44,17 @@ SEED_WEIGHT = 0.5               # the render's sky weight above this is sky for 
 BACK_TOL = 0.15                 # background: within this (log) of its column's sky, every channel
 PAINT_TOL = 0.05                # painted: within this (log) of the local background, every channel
 PAINT_PASSES = 8
+SMOOTH_MIN, SMOOTH_X_SKY = 0.015, 4.0   # a painted piece's median local contrast (log, sigma 2 px): at most this, or x the sky's
+PAINT_MAX_M = 16.0              # painted pixels count within this distance over the ground (the terrain part's)
+FLOAT_PIECES = False            # in_front is not run: off_terrain finds what stands in front of the terrain part
+OFF_RADIUS_M, OFF_FRONT, OFF_MIN_DEG2, OFF_MIN_EL_DEG = 19.0, 0.75, 0.1, -60.0
+FLOAT_ROWS_DEG = (60.0, -75.0)
+FLOAT_STEP, FLOAT_BEHIND, FLOAT_SHARE = 1.12, 1.3, 0.92
+FLOAT_MIN_DEG2, FLOAT_MAX_DEG2, FLOAT_MAX_M = 0.02, 400.0, 60.0
 REACH_DEG = 1.0                 # the local background: a Gaussian of this sigma over the background's pixels
 RIM_RINGS = 2                   # drop_faces: the rings of rim triangles that go with a skin
 LOOSE_MAX_FACES = 2000          # ... and the pieces of fewer triangles that the cut leaves loose
+PAINT_SMALL_DEG2 = 2.0
 PAINT_GROW_DEG = 0.25           # the hanging pixels grown by this before they are painted (an eye's parallax)
 
 
@@ -103,7 +111,7 @@ def find(rng: np.ndarray, eye: np.ndarray, weight: Optional[np.ndarray] = None) 
         seed = (wf > SEED_WEIGHT) & ~surf
     else:
         seed = ~surf & (el > 20.0)[:, None]
-    out = {"painted": np.zeros((H, W), bool), "hanging": np.zeros((H, W), bool), "background": 0.0, "rows": [r0, r1]}
+    out = {"painted": np.zeros((H, W), bool), "hanging": np.zeros((H, W), bool), "floating": np.zeros((H, W), bool), "background": 0.0, "rows": [r0, r1]}
     if seed.sum() < 1000:
         return out
     # each column's sky: its lowest degree of seed pixels, evened over 2 deg of azimuth
@@ -132,10 +140,155 @@ def find(rng: np.ndarray, eye: np.ndarray, weight: Optional[np.ndarray] = None) 
         painted |= new
         if grown < 0.01 * (W / 360.0) ** 2:
             break
+    # only where the terrain part is (PAINT_MAX_M over the ground): a skin farther off stays a surface of the shell,
+    # painted with sky as it is - taken out, the crest's own picture was left on the far shell behind it (Wildcat Ridge)
+    painted &= (R * np.cos(np.radians(el))[:, None] < PAINT_MAX_M)
+    # ... and only a piece as smooth as the sky: the frames' sky has no texture, the ground has.  Pale ground beside a
+    # hazy far slope has the background's color too (Taylorfjellet, 12 to 15 m off and under the horizon: 40 square
+    # degrees of real ground were taken, and the model had holes) - its local contrast is ten times the sky's
+    if painted.any():
+        Lm = np.log(E.mean(axis=2))
+        bl = lambda q: cv2.GaussianBlur(q, (0, 0), 2.0)          # noqa: E731
+        sd = np.sqrt(np.maximum(bl(Lm * Lm) - bl(Lm) ** 2, 0.0))
+        lim = max(SMOOTH_MIN, SMOOTH_X_SKY * float(np.median(sd[back]))) if back.any() else SMOOTH_MIN
+        npc, labp = cv2.connectedComponents(painted.astype(np.uint8), connectivity=8)
+        if npc > 1:
+            idx = labp[painted]
+            order = np.argsort(idx, kind="stable")
+            cuts = np.flatnonzero(np.diff(idx[order])) + 1
+            meds = np.array([np.median(g) for g in np.split(sd[painted][order], cuts)])
+            ids = idx[order][np.concatenate([[0], cuts])]
+            ok = np.zeros(npc, bool)
+            ok[ids] = meds <= lim
+            painted &= ok[labp]
+        out["smooth_limit"] = round(lim, 4)
     out["painted"][r0:r1] = painted
     r2 = np.where(out["painted"], np.inf, rng)
     j = ground_joined(r2)
     out["hanging"] = np.isfinite(r2) & (r2 > 0) & ~np.isfinite(j)
+    r2[out["hanging"]] = np.inf
+    out["floating"] = in_front(r2) if FLOAT_PIECES else np.zeros((H, W), bool)
+    return out
+
+
+def terrain_depth(V: np.ndarray, F: np.ndarray, shape: Tuple[int, int], azimuth0_deg: float = 0.0, step: int = 4) -> Optional[np.ndarray]:
+    """The terrain part (``V``, ``F``: m about the pivot, x east, y up, z south) seen from the pivot as a depth image of
+    ``shape`` (H, W; equirectangular, row 0 the zenith; inf where no triangle is) - rays every ``step`` pixels (open3d).
+    None without open3d."""
+    import cv2
+    try:
+        import open3d as o3d
+    except Exception:                                            # noqa: BLE001
+        return None
+    H, W = shape
+    h, w = max(2, H // step), max(4, W // step)
+    el = np.radians(90.0 - (np.arange(h) + 0.5) / h * 180.0)[:, None]
+    az = np.radians((np.arange(w) + 0.5) / w * 360.0 + azimuth0_deg)[None, :]
+    d = np.stack([np.cos(el) * np.sin(az), np.sin(el) * np.ones_like(az), -np.cos(el) * np.cos(az)], axis=-1).astype(np.float32)
+    rays = np.concatenate([np.zeros_like(d), d], axis=-1).reshape(-1, 6)
+    sc = o3d.t.geometry.RaycastingScene()
+    sc.add_triangles(o3d.core.Tensor(np.ascontiguousarray(V, np.float32)), o3d.core.Tensor(np.ascontiguousarray(F, np.uint32)))
+    t = sc.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy().reshape(h, w)
+    return cv2.resize(t, (W, H), interpolation=cv2.INTER_NEAREST)
+
+
+def off_terrain(rng: np.ndarray, td: np.ndarray) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """1.0.7 (Wildcat Ridge - Christian: "the floating artifact in wildcat ridge is still there ... Try something new"):
+    the near surface of the center depth ``rng`` that is NOT the terrain part (``td``, :func:`terrain_depth`) - within
+    OFF_RADIUS_M of the pivot over the ground, and either in front of the terrain part (nearer than OFF_FRONT x its
+    depth) or where the terrain part has nothing.  The terrain part is the one sheet of ground within 20 m; a wall of
+    mesh that stands on it (Wildcat Ridge: 4 to 8 m from the pivot, from the ground to 7 deg over the horizon, painted
+    with the ground and sky the frames saw behind it) is in the masked mesh and so in the panorama's depth, but not in
+    that sheet.  Such pixels (pieces of OFF_MIN_DEG2 or more) take the terrain part's depth where it has one, else the
+    depth of what surrounds them (:func:`fill_behind`).  (the depth cleaned, the mask, a record)."""
+    import cv2
+    H, W = rng.shape
+    el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    surf = np.isfinite(rng) & (rng > 0)
+    hit = np.isfinite(td)
+    on = hit & (rng >= OFF_FRONT * td)
+    x = surf & ~on & (rng * np.cos(np.radians(el))[:, None] < OFF_RADIUS_M) & (el > OFF_MIN_EL_DEG)[:, None]
+    x = cv2.morphologyEx(x.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(x, connectivity=8)
+    px_deg2 = (W / 360.0) ** 2
+    big = np.zeros(n, bool)
+    big[1:] = st[1:, 4] >= OFF_MIN_DEG2 * px_deg2
+    m = big[lab]
+    rec = {"off_terrain_deg2": round(float(m.sum()) / px_deg2, 3), "pieces": int(big.sum()),
+           "largest_deg2": round(float(st[1:, 4].max()) / px_deg2, 3) if n > 1 else 0.0}
+    if not m.any():
+        return rng, m, rec
+    m = cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0     # with the pieces' edge pixels
+    m &= surf
+    out = rng.astype(np.float32).copy()
+    front = m & hit
+    out[front] = td[front]
+    out = fill_behind(out, m & ~hit)
+    return out, m, rec
+
+
+def in_front(rng: np.ndarray) -> np.ndarray:
+    """The pieces of a center depth that float: a piece of smooth depth (no step over FLOAT_STEP between neighbors)
+    that is nearer than everything just beyond its edge - sky, or a surface FLOAT_BEHIND times farther - on
+    FLOAT_SHARE of its rim.  A rock on the ground meets the ground at its foot; a sheet of mesh in the air meets nothing
+    (Wildcat Ridge: a sheet 6 m from the pivot, 1 m wide, painted with the ground and the sky the frames saw behind
+    it).  The piece that holds the bottom rows (the ground under the pivot) and the large ones are never taken."""
+    import cv2
+    H, W = rng.shape
+    r0, r1 = max(0, int(H * (90.0 - FLOAT_ROWS_DEG[0]) / 180.0)), min(H, int(np.ceil(H * (90.0 - FLOAT_ROWS_DEG[1]) / 180.0)))
+    R = rng[r0:r1]
+    surf = np.isfinite(R) & (R > 0)
+    L = np.where(surf, np.log(np.maximum(R, 1e-3)), np.float32(20.0)).astype(np.float32)
+    k = np.float32(np.log(FLOAT_STEP))
+    brk = np.zeros_like(surf)
+    for ax in (0, 1):                                            # a step to the next pixel, down or to the right (the seam too)
+        d = np.abs(L - np.roll(L, -1, axis=ax)) > k
+        if ax == 0:
+            d[-1] = False
+        brk |= d | np.roll(d, 1, axis=ax)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((surf & ~brk).astype(np.uint8), connectivity=4)
+    out = np.zeros((H, W), bool)
+    px_deg2 = (W / 360.0) ** 2
+    lo, hi = max(12, int(FLOAT_MIN_DEG2 * px_deg2)), int(FLOAT_MAX_DEG2 * px_deg2)
+    bottom = set(np.unique(lab[-3:]).tolist())
+    kb, ke = 9, 5
+    for i in range(1, n):
+        x, y, w, h, area = (int(v) for v in st[i])
+        if area < lo or area > hi or i in bottom or x == 0 or x + w >= W:
+            continue
+        m = 10
+        y0, y1, x0, x1 = max(0, y - m), min(R.shape[0], y + h + m), max(0, x - m), min(W, x + w + m)
+        C = (lab[y0:y1, x0:x1] == i)
+        if float(np.median(R[y0:y1, x0:x1][C])) > FLOAT_MAX_M:
+            continue
+        c8 = C.astype(np.uint8)
+        ring = (cv2.dilate(c8, np.ones((kb, kb), np.uint8)) > 0) & ~(cv2.dilate(c8, np.ones((ke, ke), np.uint8)) > 0)
+        if ring.sum() < 8:
+            continue
+        Lc = cv2.dilate(np.where(C, L[y0:y1, x0:x1], np.float32(-20.0)), np.ones((2 * kb + 1, 2 * kb + 1), np.uint8))   # the piece's farthest depth nearby
+        far = L[y0:y1, x0:x1] > Lc + np.float32(np.log(FLOAT_BEHIND))
+        if float(far[ring].mean()) >= FLOAT_SHARE:
+            out[r0 + y0:r0 + y1, x0:x1] |= cv2.dilate(c8, np.ones((ke, ke), np.uint8)) > 0     # with its edge pixels
+    return out & np.isfinite(rng)
+
+
+def fill_behind(rng: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """``rng`` with the pixels of ``mask`` (floating pieces) given the depth of what surrounds them (each piece
+    inpainted in log depth; sky where the surroundings are sky).  A copy."""
+    import cv2
+    out = rng.astype(np.float32).copy()
+    n, lab, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    H, W = rng.shape
+    for i in range(1, n):
+        x, y, w, h = (int(v) for v in st[i, :4])
+        m = 12
+        y0, y1, x0, x1 = max(0, y - m), min(H, y + h + m), max(0, x - m), min(W, x + w + m)
+        blk = out[y0:y1, x0:x1]
+        Lb = np.where(np.isfinite(blk) & (blk > 0), np.log(np.maximum(blk, 1e-3)), np.float32(np.log(1e5))).astype(np.float32)
+        f = cv2.inpaint(Lb, (lab[y0:y1, x0:x1] == i).astype(np.uint8), 5, cv2.INPAINT_TELEA)
+        mm = lab[y0:y1, x0:x1] == i
+        v = np.exp(f[mm])
+        blk[mm] = np.where(v > 3e4, np.inf, v)
     return out
 
 
@@ -167,7 +320,8 @@ def clean_masks(folder: PathLike, prefix: str, force: bool = False) -> Optional[
                     shape = tuple(int(x) for x in z["shape"])
                     n = shape[0] * shape[1]
                     return {"painted": np.unpackbits(z["painted"])[:n].reshape(shape).astype(bool),
-                            "hanging": np.unpackbits(z["hanging"])[:n].reshape(shape).astype(bool), "record": rec}
+                            "hanging": np.unpackbits(z["hanging"])[:n].reshape(shape).astype(bool),
+                            "floating": np.unpackbits(z["floating"])[:n].reshape(shape).astype(bool), "record": rec}
         except Exception:                                        # noqa: BLE001 - found again
             pass
     with np.load(dep) as z:
@@ -180,16 +334,22 @@ def clean_masks(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     px_deg2 = (W / 360.0) ** 2
     rec = {"version": CLEAN_VERSION, "made_from": stamp, "eye": eye_f.name, "sky_weight": wf.name if weight is not None else None,
            "painted_deg2": round(float(r["painted"].sum()) / px_deg2, 3), "hanging_deg2": round(float(r["hanging"].sum()) / px_deg2, 4),
-           "painted_near_deg2": round(float((r["painted"] & (rng < 30.0)).sum()) / px_deg2, 3),
+           "floating_deg2": round(float(r["floating"].sum()) / px_deg2, 3),
            "background_share": round(r["background"], 4),
            "rule": f"background: no surface, within {BACK_TOL} (log) of the column's sky, joined to the render's sky; painted: "
                    f"surface within {PAINT_TOL} (log) of the background's local mean (sigma {REACH_DEG} deg), joined to it; "
                    f"hanging: near surface then left without a way to the ground"}
-    np.savez_compressed(out, painted=np.packbits(r["painted"]), hanging=np.packbits(r["hanging"]), shape=np.array([H, W]),
+    # what the views paint over: the hanging pixels, and the SMALL painted pieces - a small one may stand before the
+    # terrain, not the sky (Wildcat Ridge: the top of the wall, a pale square on the ridge's foot); a large one is sky on sky
+    npc, labp, stp, _ = cv2.connectedComponentsWithStats(r["painted"].astype(np.uint8), connectivity=8)
+    smallp = np.zeros(npc, bool)
+    smallp[1:] = stp[1:, 4] <= PAINT_SMALL_DEG2 * px_deg2
+    r["paint"] = r["hanging"] | smallp[labp]
+    np.savez_compressed(out, painted=np.packbits(r["painted"]), hanging=np.packbits(r["hanging"]), floating=np.packbits(r["floating"]), paint=np.packbits(r["paint"]), shape=np.array([H, W]),
                         record=json.dumps(rec))
-    log.info("sky: %s - %.2f deg2 of surface painted with the background (%.2f within 30 m), %.3f deg2 hanging",
-             d.name, rec["painted_deg2"], rec["painted_near_deg2"], rec["hanging_deg2"])
-    return {"painted": r["painted"], "hanging": r["hanging"], "record": rec}
+    log.info("sky: %s - %.2f deg2 of near surface painted with the background, %.3f deg2 hanging, %.2f deg2 floating",
+             d.name, rec["painted_deg2"], rec["hanging_deg2"], rec["floating_deg2"])
+    return {"painted": r["painted"], "hanging": r["hanging"], "floating": r["floating"], "record": rec}
 
 
 def clean_range(folder: PathLike, prefix: str, rng: Optional[np.ndarray] = None) -> Tuple[Optional[np.ndarray], Dict[str, Any]]:
@@ -209,7 +369,7 @@ def clean_range(folder: PathLike, prefix: str, rng: Optional[np.ndarray] = None)
         m = None
     if m is None or m["painted"].shape != rng.shape:
         return rng, {}
-    out = rng.copy()
+    out = fill_behind(rng, m["floating"]) if m["floating"].any() else rng.copy()
     out[m["painted"] | m["hanging"]] = np.inf
     return out, m["record"]
 
@@ -296,7 +456,7 @@ def _paint_mask(out: Path) -> Optional[np.ndarray]:
         try:
             with np.load(f, allow_pickle=False) as z:
                 shape = tuple(int(x) for x in z["shape"])
-                h = np.unpackbits(z["hanging"])[:shape[0] * shape[1]].reshape(shape)
+                h = np.unpackbits(z["paint" if "paint" in z.files else "hanging"])[:shape[0] * shape[1]].reshape(shape)
             if h.any():
                 k = max(1, int(round(PAINT_GROW_DEG * shape[1] / 360.0)))
                 mask = cv2.dilate(h, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0

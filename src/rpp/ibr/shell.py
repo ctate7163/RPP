@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 3
+SHELL_VERSION = 4
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
@@ -120,7 +120,7 @@ def ground_joined(rng: np.ndarray, near_max_m: float = 120.0) -> np.ndarray:
 
 def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM_M, dome_m: float = DOME_M,
                 az_step_deg: float = AZ_STEP_DEG, el_step_deg: float = EL_STEP_DEG, rise_m: float = RISE_M,
-                refine: bool = True) -> Dict[str, Any]:
+                refine: bool = True, covered: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """The shell of the center depth image ``rng`` (H x W equirectangular, row 0 the zenith, the left edge of column 0
     at ``azimuth0_deg`` east of north; meters from the pivot, infinity or 0 without a surface).
 
@@ -253,6 +253,12 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
     stepq = step.ravel()
     # front layer: the quads without a step that reach beyond the near terrain
     front = ~stepq & ((hd_f[q] >= from_m).any(axis=0) | beyond[q].any(axis=0))
+    if covered is not None:                                      # 1.0.7: and the near quads the terrain part does not cover
+        ch, cw = covered.shape                                   # (``covered``: an equirectangular mask, row 0 the zenith,
+        cy = np.clip(((90.0 - EL.ravel()) / 180.0 * ch).astype(int), 0, ch - 1)   # column 0 at azimuth0)
+        cx = (((AZ.ravel() - azimuth0_deg) % 360.0) / 360.0 * cw).astype(int) % cw
+        unc = ~covered[cy, cx]
+        front |= ~stepq & unc[q].any(axis=0)
     # back layer: every quad with a back vertex - the step quads (their near corners at the far depth), the skirt behind
     # the near surface, and the quads that join the skirt's last ring to the near surface again (a floor under the
     # skirt: an eye farther off than RISE_M sees a stretched picture there, not a hole)
@@ -462,8 +468,22 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
         rng = z["range"]
     from .sky import clean_range                                 # 1.0.7: without the mesh that hangs in the sky
     rng, clean = clean_range(d, prefix, rng)
-    sh = build_shell(rng, azimuth0_deg)
-    sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "painted_near_deg2", "hanging_deg2")} if clean else None
+    covered, off = None, {}
+    try:                                                         # 1.0.7: what stands in front of the terrain part is not terrain
+        from .sky import off_terrain, terrain_depth
+        tf = d / f"{p}station_scape_terrain.npz"
+        if tf.is_file():
+            with np.load(tf) as zt:
+                td = terrain_depth(zt["V"], zt["F"], rng.shape, azimuth0_deg)
+            if td is not None:
+                rng, _, off = off_terrain(rng, td)
+                covered = np.isfinite(td)
+                del td
+    except Exception as e:                                       # noqa: BLE001 - the depth as it is
+        log.warning("shell: the depth was not compared with the terrain part (%s: %s)", type(e).__name__, e)
+    sh = build_shell(rng, azimuth0_deg, covered=covered)
+    sh["record"]["off_terrain"] = off or None
+    sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "hanging_deg2", "floating_deg2")} if clean else None
     rng_clean = rng
     del rng
     eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
@@ -480,6 +500,8 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
     tm = texture_map(sk_max, sh["record"]["lowest_el_deg"], eye.shape[1], eye.shape[0])
     uv = texture_uv(sh["el"], sh["az"], tm, azimuth0_deg)
     near = near_mask(rng_clean, eye.shape[:2], float(sh["record"]["from_m"]))
+    if covered is not None:                                      # only where the terrain part is in front
+        near &= cv2.resize(covered.astype(np.uint8), (eye.shape[1], eye.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
     del rng_clean
     tex = cut_texture(behind_the_near(eye, near), tm)
     del eye
@@ -534,14 +556,14 @@ def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.
     try:
         from .sky import clean_masks, drop_faces
         m = clean_masks(d, stem[:-1] if stem.endswith("_") else stem)
-        if m is not None and (m["painted"].any() or m["hanging"].any()):
+        if m is not None and (m["painted"].any() or m["hanging"].any() or m["floating"].any()):
             with np.load(d / f"{stem}ods_centre_depth.npz") as zd:
                 rng = zd["range"]
             try:
                 az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
             except (OSError, ValueError):
                 az0 = 0.0
-            keep = drop_faces(V, F, rng, m["painted"] | m["hanging"], az0)
+            keep = drop_faces(V, F, rng, m["painted"] | m["hanging"] | m["floating"], az0)
             dropped = int((~keep).sum())
             F = F[keep]
     except Exception as e:                                       # noqa: BLE001 - the terrain as it was made

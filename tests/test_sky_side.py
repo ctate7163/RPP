@@ -71,3 +71,19 @@ def test_dcs_view_takes_the_color_noise_down():
     chroma = lambda a: float((a - a.mean(axis=2, keepdims=True)).std())                   # noqa: E731
     assert d.shape == noisy.shape and 0 <= d.min() and d.max() <= 1
     assert chroma(d) < 0.6 * chroma(plain)
+
+
+def test_off_terrain_takes_the_wall_and_keeps_the_ground():
+    from rpp.ibr import sky
+    H, W = 360, 720
+    el = np.radians(90 - (np.arange(H) + 0.5) / H * 180)[:, None] * np.ones((1, W))
+    ground = np.where(el < -0.02, 2.0 / np.maximum(np.sin(-el), 1e-6), np.inf).astype(np.float32)   # the ground 2 m under the pivot
+    td = np.where(ground * np.cos(el) < 20.0, ground, np.inf).astype(np.float32)                     # the terrain part: within 20 m
+    rng = ground.copy()
+    rng[170:230, 300:330] = 5.0                              # a wall 5 m off, from 5 deg over the horizon to 25 deg under it
+    out, m, rec = sky.off_terrain(rng, td)
+    assert m[175:212, 305:325].all() and rec["pieces"] == 1   # to where the wall is 25 % in front of the ground
+    assert not m[:, :280].any() and not m[240:].any()        # the ground itself is not taken
+    assert np.allclose(out[205, 310], ground[205, 310], rtol=0.05)       # the depth of the terrain part where it has one
+    assert not np.isfinite(out[172, 310]) or out[172, 310] > 20.0        # over the horizon: what is around it (sky)
+    assert np.array_equal(out[:, :280], rng[:, :280])

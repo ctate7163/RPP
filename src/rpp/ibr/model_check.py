@@ -34,7 +34,8 @@ WIDTH = 4096
 CURTAIN_COS = 0.035             # a triangle seen at under 2 deg from its plane ...
 CURTAIN_NEAR_M = 150.0          # ... within this distance: a curtain's pixel
 OFF_EYES = ((0.0, 1.0, 0.0), (0.0, 0.5, 0.0), (0.5, 0.3, 0.0), (0.0, 0.3, 0.5))    # x east, y up, z south (m)
-LIMITS = {"shell_mean": 4.0, "shell_bad": 0.02, "terrain_mean": 6.0, "holes": 0.002, "curtains": 0.004}
+LIMITS = {"shell_mean": 4.0, "shell_bad": 0.02, "terrain_mean": 6.0, "holes": 0.002, "curtains": 0.004, "wrong_deg2": 5.0}
+LOCAL_LEVELS = 40.0
 
 
 def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[Dict[str, Any]]:
@@ -172,6 +173,12 @@ def compare_with_panorama(pic: Dict[str, np.ndarray], pano: np.ndarray, sky_t_m:
         v = (diff_s if k == "terrain" else diff)[m]
         rec[k] = {"share": round(float(m.mean()), 4), "mean": round(float(v.mean()), 2), "p95": round(float(np.percentile(v, 95)), 2),
                   "bad": round(float((v > BAD_LEVELS).mean()), 4)}
+    # 1.0.7: the largest piece that is plainly wrong - nothing drawn, or LOCAL_LEVELS off the panorama - in square
+    # degrees: a patch of a few degrees is lost in the means above (Wildcat Ridge: a blurred patch with black holes)
+    wrong = (((pic["hit"] == 0) | ((pic["hit"] == 2) & (diff > LOCAL_LEVELS))) & seen).astype(np.uint8)   # not the near terrain: the left eye's parallax
+    wrong = cv2.morphologyEx(wrong, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    nw, _, stw, _ = cv2.connectedComponentsWithStats(wrong, connectivity=8)
+    rec["largest_wrong_deg2"] = round(float(stw[1:, 4].max()) / (pano.shape[1] / 360.0) ** 2, 3) if nw > 1 else 0.0
     far = (pic["hit"] == 2) & seen
     if far.sum() > 100:
         # the color difference by direction around the compass (30 deg sectors), where it is largest
@@ -226,6 +233,8 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         flags.append(f"the sky is {pv['sky']['mean']} levels off the panorama")
     if pv.get("terrain") and pv["terrain"]["mean"] > LIMITS["terrain_mean"]:
         flags.append(f"the near terrain is {pv['terrain']['mean']} levels off the panorama")
+    if (pv.get("largest_wrong_deg2") or 0) > LIMITS["wrong_deg2"]:
+        flags.append(f"a piece of {pv['largest_wrong_deg2']} square degrees is not drawn or far off the panorama, from the pivot")
     if rec["off_pivot"]["worst_holes"] > LIMITS["holes"]:
         flags.append(f"holes off the pivot: {100 * rec['off_pivot']['worst_holes']:.2f} % of the view")
     if rec["off_pivot"]["worst_curtains"] > LIMITS["curtains"]:
