@@ -281,7 +281,7 @@ def test_viewer_terrain_modes_rover_button_and_hidden_drive():
               "#title { font-weight: 600; margin-right: 6px; color: #fff; }", "#bar button#home, #compass button#faceO { color: #ff9500; }",
               "const MAP_ORANGE = '#ff9500';", "#nav button#roverBtn { color: #ff9500; }", "#nav button#roverBtn.on { color: #fff; border-color: #555; }",
               "noHorizon: true", "skipHorizon: isMain && !!rs.noHorizon",
-              "function stereoOrFull()", "pick(p, to, 'standard');", "const DIST_FRAG", "canSwap(sm, skinUrl) ? swapSkin(skinUrl, shellUrl)", "sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map'", "if (id !== swapId || rid !== roverId) { bmp.close(); return; }",
+              "function stereoOrFull()", "pick(p, to, 'standard');", "const DIST_FRAG", "canSwap(sm, skinUrl) ? swapSkin(skinUrl, shellUrl)", "sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map'", "if (id !== swapId || rid !== roverId) { bmp.close(); return undefined; }",
               "B: stereo / full 3D"):
         assert s in page, s
     nav = page[page.index('<div id="nav">'):page.index('<div id="msg">')]
