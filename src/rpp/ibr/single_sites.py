@@ -646,7 +646,8 @@ INSTANCE: Dict[str, Optional[str]] = {"name": None}   # 0.99.50: --instance - it
 
 
 NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the runner and the publishing (panos.json, Hugging Face, Sketchfab)
-                   "station_mesh.py")                         # 1.0.5: the full 3D model has its own stamp (model_code)
+                   "station_mesh.py",                         # 1.0.5: the full 3D model has its own stamp (model_code)
+                   "shell.py", "model_check.py")              # 1.0.7: made from finished products, with their own stamps
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
@@ -1187,6 +1188,60 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
+def _scape_prefix(folder: Path) -> Optional[str]:
+    f = next(iter(sorted(folder.glob("*_station_scape_terrain.npz"))), None)
+    return f.name[:-len("_station_scape_terrain.npz")] if f else None
+
+
+def post_model(folder: Path) -> None:
+    """1.0.7: what is made from a station's FINISHED products, every time the station is finished (made now or by an
+    earlier run): the full 3D model's shell from the panorama (:mod:`rpp.ibr.shell`).  Never fails the run."""
+    prefix = _scape_prefix(folder)
+    if prefix is None:
+        return
+    try:
+        from .shell import write_shell
+        rec = write_shell(folder, prefix)
+        if rec:
+            print(f"######## {folder.name}: shell from the panorama - {rec.get('triangles')} triangles, texture "
+                  f"{'x'.join(str(x) for x in rec.get('texture_px') or [])}, {len(rec.get('skins') or {})} skin(s)", flush=True)
+    except Exception as e:                                       # noqa: BLE001 - the model keeps its shell of before
+        print(f"######## {folder.name}: the shell from the panorama was not made ({type(e).__name__}: {e})", flush=True)
+
+
+MODEL_CHECKS = "model_checks.json"                               # in the output root: every station's check, for one look
+
+
+def check_model(folder: Path, out_root: PathLike, label: str) -> None:
+    """1.0.7 (Christian, 24 Nov 2026: "continuously test for quality and consistency in the ods and full 3d outputs"):
+    the full 3D model drawn from the pivot against the panorama and from eyes off the pivot
+    (:mod:`rpp.ibr.model_check`); the record beside the model and, one line a station, in ``model_checks.json`` of the
+    output root.  Never fails the run."""
+    prefix = _scape_prefix(folder)
+    if prefix is None:
+        return
+    try:
+        from .model_check import check_folder
+        rec = check_folder(folder, prefix, images=True)
+    except Exception as e:                                       # noqa: BLE001
+        rec = {"failed": f"{type(e).__name__}: {e}", "flags": [f"the check did not run ({type(e).__name__}: {e})"]}
+    f = Path(out_root) / MODEL_CHECKS
+    try:
+        allc = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        allc = {}
+    pv = rec.get("pivot") or {}
+    allc[label] = {"rpp": _rpp_version(), "checked": time.strftime("%Y-%m-%dT%H:%M:%S"), "shell": rec.get("shell"),
+                   "terrain_mean": (pv.get("terrain") or {}).get("mean"), "shell_mean": (pv.get("shell") or {}).get("mean"),
+                   "sky_mean": (pv.get("sky") or {}).get("mean"), "holes": (rec.get("off_pivot") or {}).get("worst_holes"),
+                   "curtains": (rec.get("off_pivot") or {}).get("worst_curtains"), "flags": rec.get("flags") or []}
+    try:
+        f.write_text(json.dumps(allc, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+    print(f"######## {label}: model check - " + ("; ".join(rec.get("flags") or []) or "no flag"), flush=True)
+
+
 def install(dest: PathLike) -> Path:
     d = Path(dest)
     d.mkdir(parents=True, exist_ok=True)
@@ -1544,7 +1599,10 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                 if r["label"] in labels:
                     try:
                         _sm.assemble(Path(r["out"]))
-                        _sm.assemble_scape(Path(r["out"]))       # 0.99.32: the fifth mode
+                        post_model(Path(r["out"]))               # 1.0.7: the shell from the finished panorama
+                        from .shell import assemble_scape as _assemble_scape
+                        _assemble_scape(Path(r["out"]))          # 0.99.32: the fifth mode (1.0.7: with that shell)
+                        check_model(Path(r["out"]), out_root, r["label"])   # 1.0.7: against the panorama, off the pivot
                     except Exception as e:               # noqa: BLE001
                         print(f"station mesh of {r['label']}: failed ({e})")
         if not a.publish:

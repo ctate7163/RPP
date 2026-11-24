@@ -174,6 +174,16 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
            "dome_m": rec.get("dome_m") or 3000.0, "whole": True, "experimental": True, "parts": list(rec.get("parts") or [])}
     if skins:
         out["skins"] = skins
+    if (rec.get("parts") or {}).get("shell"):                    # 1.0.7: the shell has its own texture (rpp.ibr.shell)
+        from .shell import skin_files as shell_skin_files        # ... and its own color skins
+        shell_skins = {}
+        for key, f in shell_skin_files(folder).items():
+            dst_s = (Path(pano_dir) if pano_dir else web / "panos") / f.name
+            if not (dst_s.is_file() and dst_s.stat().st_mtime >= f.stat().st_mtime):
+                shutil.copy2(f, dst_s)
+            shell_skins[key] = "panos/" + f.name
+        out["shell"] = {"version": rec["parts"]["shell"].get("version"), "skins": shell_skins}
+        out["parts"] = [k for k in out["parts"] if k != "shell"]
     return out
 
 

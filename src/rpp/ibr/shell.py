@@ -441,3 +441,50 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
             if (d / name).is_file():
                 out[key] = d / name
     return out
+
+
+def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
+    """``<prefix>_station_scape.glb`` in ``folder`` with this module's shell: the meshes "terrain" (the near terrain
+    and its texture, as :mod:`rpp.ibr.station_mesh` made them), "horizon" (the shell, with its OWN texture) and "rover".
+    Without a shell of this module in the folder: :func:`rpp.ibr.station_mesh.assemble_scape` (the shell on the
+    terrain's texture).  (Here and not in ``station_mesh``: that module's text is the stamp of the model's parts - a
+    change to it makes every station's terrain texture again.)"""
+    from . import station_mesh as SM
+    d = Path(folder)
+    tp = SM._part_files(d, "scape")
+    if tp is None:
+        return None
+    stem = tp[0].name[:-len(SM.PART["scape"] + ".npz")]
+    sp = (d / f"{stem}{PART}.npz", d / f"{stem}{PART}.jpg", d / f"{stem}{PART}.json")
+    if not all(f.is_file() for f in sp):
+        return SM.assemble_scape(folder, rover_folder, out)
+    rp = SM._part_files(Path(rover_folder) if rover_folder else d / "with_rover", "rover")
+    recs: Dict[str, Any] = {}
+    with np.load(tp[0]) as z:
+        parts = [("terrain", z["V"], z["F"], z["uv"], tp[1].read_bytes())]
+    with np.load(sp[0]) as zs:
+        parts.append(("horizon", zs["V"], zs["F"], zs["uv"], sp[1].read_bytes()))
+    for key, f in (("terrain", tp[2]), ("shell", sp[2])):
+        try:
+            recs[key] = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            recs[key] = {}
+    if rp is not None:
+        with np.load(rp[0]) as z:
+            parts.append(("rover", z["V"], z["F"], z["uv"], SM.glb_texture(rp[1], "rover")))
+        try:
+            recs["rover"] = json.loads(rp[2].read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            recs["rover"] = {}
+    glb = Path(out) if out else d / (stem + SM.SCAPE_SUFFIX)
+    t = recs["terrain"]
+    extras = {"station_scape": {"frame": "meters about the pivot: x east, y up, z south", "parts": [p[0] for p in parts],
+                                "shell": {"version": recs["shell"].get("version"), "texture": "its own: the panorama's left eye"},
+                                "fade_m": t.get("fade_m") or list(SM.FADE_M), "dome_m": recs["shell"].get("dome_m", DOME_M),
+                                "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", SM.VIEW_RADIUS_M)}}
+    glb.write_bytes(SM.glb_bytes(parts, extras))
+    rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
+           "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
+    glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    log.info("shell: %s - %s, %d triangles, %.1f MB", glb.name, " + ".join(p[0] for p in parts), rec["triangles"], rec["bytes"] / 1e6)
+    return rec
