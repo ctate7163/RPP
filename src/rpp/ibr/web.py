@@ -807,7 +807,10 @@ def install_viewer(web_dir: PathLike, source: Optional[PathLike] = None) -> bool
     """The page (``index.html`` and ``vendor/``) from the package (:mod:`rpp.viewer`) into ``web_dir`` when that is
     another folder.  False when the page is not found."""
     from ..viewer import page_dir
-    src = Path(source) if source else page_dir()
+    # 1.0.7: RPP_VIEWER_SRC - the page of another folder (a second run's checkout would put its own, older or newer,
+    # page up at every station it publishes: both runs then take the page of one place)
+    env = rpp_env.get("RPP_VIEWER_SRC")
+    src = Path(source) if source else (Path(env) if env and (Path(env) / "index.html").is_file() else page_dir())
     web = Path(web_dir)
     if not (src / "index.html").is_file():
         return False

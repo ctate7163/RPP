@@ -1223,6 +1223,17 @@ def post_current(run: Dict[str, Any]) -> bool:
     return rec.get("post") == POST_VERSION and rec.get("ods") == _ods_stamps(run) and bool(rec.get("uploaded", True))
 
 
+def stop_requested(stop_file: Optional[PathLike]) -> bool:
+    """True when ``stop_file`` is there and does not say "run" (its first word: a file that cannot be deleted from afar
+    is switched by its text - "run" / "pause")."""
+    if not stop_file:
+        return False
+    try:
+        return (Path(stop_file).read_text(encoding="utf-8", errors="replace").split() or ["stop"])[0].lower() not in ("run", "go")
+    except OSError:
+        return False
+
+
 def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
@@ -1235,7 +1246,7 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
           f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer)", flush=True)
     bad = n = 0
     for r in todo:
-        if stop_file and Path(stop_file).is_file():
+        if stop_requested(stop_file):
             print(f"single-sites: {stop_file} is there - stopped before {r['label']}", flush=True)
             break
         base = Path(r["out"])
@@ -1433,7 +1444,8 @@ def add_parser(sub) -> None:
                         "panorama, the model's check), is published and uploaded, one station at a time; a station done "
                         "this way is left alone the next time (post.json in its folder)")
     p.add_argument("--stop-file", metavar="FILE", default=None,
-                   help="1.0.7: --finish-made ends before its next station when this file is there")
+                   help="1.0.7: --finish-made ends before its next station when this file is there (and its first "
+                        "word is not 'run')")
     p.add_argument("--list", action="store_true", help="the stations of the config")
     p.add_argument("--dry-run", action="store_true", help="the commands, not run")
     p.add_argument("--install", metavar="DIR", default=None, help=f"write {BAT_NAME} (and make_square.bat) into DIR and stop")

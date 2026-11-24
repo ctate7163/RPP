@@ -108,3 +108,5 @@ def test_made_since_and_post_stamp(tmp_path):
     stop = tmp_path / "stop.txt"
     stop.write_text("x")
     assert SS.finishing_pass([run], "1.0.6", finish, upload=True, stop_file=stop) == 0 and len(calls) == 1
+    stop.write_text("run")                                       # the file's text switches it
+    assert SS.finishing_pass([run], "1.0.6", finish, upload=True, stop_file=stop) == 0 and len(calls) == 2
