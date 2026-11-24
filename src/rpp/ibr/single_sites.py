@@ -1188,6 +1188,82 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
+POST_VERSION = 1                 # of the post steps (post_model): a station finished under another number is finished again
+POST_FILE = "post.json"
+
+
+def _version_tuple(v: Any) -> Tuple[int, ...]:
+    import re
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or "0").split("rc")[0].split("dev")[0])[:3]) or (0,)
+
+
+def _ods_stamps(run: Dict[str, Any]) -> Optional[List[str]]:
+    """The "finished" times of the station's panorama steps (one a variant), or None when one did not end well."""
+    out = []
+    for v in run.get("variants") or []:
+        vout = Path(run["out"]) / ("with_rover" if v == "rover" else "")
+        rec = _read(step_record(vout, "ods"))
+        if rec.get("exit") != 0 or not (vout / STEP_OUTPUT["ods"]).is_file():
+            return None
+        out.append(f"{v}:{rec.get('finished')}:{rec.get('rpp')}")
+    return out or None
+
+
+def made_since(run: Dict[str, Any], version: str) -> bool:
+    """1.0.7: True when every variant's panorama of this station ended well under RPP ``version`` or newer and the
+    full 3D model's terrain is there - whatever the code's key says now (the post steps work from finished products)."""
+    st = _ods_stamps(run)
+    if st is None or not any(Path(run["out"]).glob("*_station_scape_terrain.npz")):
+        return False
+    return all(_version_tuple(x.rsplit(":", 1)[-1]) >= _version_tuple(version) for x in st)
+
+
+def post_current(run: Dict[str, Any]) -> bool:
+    rec = _read(Path(run["out"]) / POST_FILE)
+    return rec.get("post") == POST_VERSION and rec.get("ods") == _ods_stamps(run) and bool(rec.get("uploaded", True))
+
+
+def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None) -> int:
+    """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
+    depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
+    run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
+    with :func:`post_model`, checked, published, uploaded) and ``post.json`` in the station's folder.  Nothing is
+    rendered.  A station another run holds (its lock) is left for the next pass; the pass ends before the next
+    station when ``stop_file`` is there."""
+    todo = [r for r in runs if made_since(r, version) and not post_current(r)]
+    print(f"single-sites --finish-made {version}: {len(todo)} station(s) to finish of {len(runs)} "
+          f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer)", flush=True)
+    bad = n = 0
+    for r in todo:
+        if stop_file and Path(stop_file).is_file():
+            print(f"single-sites: {stop_file} is there - stopped before {r['label']}", flush=True)
+            break
+        base = Path(r["out"])
+        lock = FileLock(base / STATION_LOCK)
+        if not lock.acquire(blocking=False):
+            print(f"single-sites: {r['label']} left for the next pass - another run holds it", flush=True)
+            continue
+        t0 = time.time()
+        try:
+            stamps = _ods_stamps(r)
+            finish.failed = False
+            msg = finish([r["label"]])
+            ok = not getattr(finish, "failed", False)
+            if ok or not upload:
+                (base / POST_FILE).write_text(json.dumps({"post": POST_VERSION, "ods": stamps, "rpp": _rpp_version(), "uploaded": bool(ok),
+                                                          "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "message": str(msg)[:300]}, indent=1), encoding="utf-8")
+            bad += 0 if ok else 1
+            n += 1
+            print(f"######## {r['label']}: finished in {(time.time() - t0) / 60:.1f} min - {msg}", flush=True)
+        except Exception as e:                                   # noqa: BLE001 - the next station still runs
+            bad += 1
+            print(f"######## {r['label']}: the finishing failed ({type(e).__name__}: {e})", flush=True)
+        finally:
+            lock.release()
+    print(f"single-sites --finish-made: {n} station(s) finished, {bad} with a failure", flush=True)
+    return 1 if bad else 0
+
+
 def _scape_prefix(folder: Path) -> Optional[str]:
     f = next(iter(sorted(folder.glob("*_station_scape_terrain.npz"))), None)
     return f.name[:-len("_station_scape_terrain.npz")] if f else None
@@ -1351,6 +1427,13 @@ def add_parser(sub) -> None:
                    help="run stations whose block has not finished its alignment too (default: skipped)")
     p.add_argument("--check-done", action="store_true", help="1.0.5: nothing run - exit 0 when every station of the run "
                    "is made as these arguments would make it (its steps and its full 3D model up to date), else 1")
+    p.add_argument("--finish-made", metavar="VERSION", default=None,
+                   help="1.0.7: no mesh, depth map or panorama is made - every station whose panoramas a run of RPP VERSION "
+                        "or newer finished gets what is made from finished products (the full 3D model's shell from the "
+                        "panorama, the model's check), is published and uploaded, one station at a time; a station done "
+                        "this way is left alone the next time (post.json in its folder)")
+    p.add_argument("--stop-file", metavar="FILE", default=None,
+                   help="1.0.7: --finish-made ends before its next station when this file is there")
     p.add_argument("--list", action="store_true", help="the stations of the config")
     p.add_argument("--dry-run", action="store_true", help="the commands, not run")
     p.add_argument("--install", metavar="DIR", default=None, help=f"write {BAT_NAME} (and make_square.bat) into DIR and stop")
@@ -1563,6 +1646,12 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         a._ran = [r["label"] for r in runs]
         if not runs:
             return 0
+    if a.dry_run and getattr(a, "finish_made", None):
+        for r in runs:
+            state = ("not made by RPP %s or newer" % a.finish_made) if not made_since(r, a.finish_made) else \
+                    ("done (post %d)" % POST_VERSION if post_current(r) else "to finish: shell, check, publish, upload")
+            print(f"{r['label']}: {state}")
+        return 0
     if a.dry_run and getattr(a, "recolor", False):
         for r in runs:
             print(f"{r['label']}: recolor {r['out']} ({', '.join(r['variants'])}) and upload")
@@ -1663,6 +1752,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         finish.failed = getattr(finish, "failed", False) or not ok
         return msg
 
+    if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
+        return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
+                              stop_file=getattr(a, "stop_file", None))
     each = (lambda run: finish([run["label"]])) if (a.publish and not a.publish_only and not a.squares_only) else None
     rc = 0 if (a.publish and a.publish_only) else run_all(runs, out_root, squares_only=a.squares_only, retone=a.retone,
                                                           force=getattr(a, "force", False), after_station=each)

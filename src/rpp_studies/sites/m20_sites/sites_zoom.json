@@ -2,7 +2,7 @@
  {
   "id": 1,
   "key": "cluster1",
-  "site": "oeb_landing_site",
+  "site": "butler_landing",
   "name": "OEB Landing Site",
   "region": "crater_floor_seitah",
   "kind": "cluster",
@@ -106,7 +106,7 @@
  {
   "id": 3,
   "key": "chal_rocks_large",
-  "site": "chal_rocks_large",
+  "site": "chal_rocks",
   "name": "Chal Rocks",
   "region": "crater_floor_seitah",
   "kind": "sites.json",
@@ -785,7 +785,7 @@
  {
   "id": 18,
   "key": "cluster11",
-  "site": "belva_crater_large",
+  "site": "belva_crater",
   "name": "Belva Crater",
   "region": "upper_fan_belva",
   "kind": "cluster",
@@ -1171,6 +1171,42 @@
  },
  {
   "id": 28,
+  "key": "curtis_ridge",
+  "site": "curtis_ridge",
+  "name": "Curtis Ridge",
+  "region": "margin_unit_neretva_vallis",
+  "kind": "sites.json",
+  "cx": 4345621.79,
+  "cy": 1094761.61,
+  "lon": 77.2930793,
+  "lat": 18.4692906,
+  "half_size_m": 30.0,
+  "runs": [
+   [
+    1298,
+    1304
+   ]
+  ],
+  "first": 1298,
+  "first_all": 1298,
+  "n360": 4,
+  "npart": 2,
+  "ninterp": 0,
+  "zpanos": [],
+  "nz": 0,
+  "members": [
+   486,
+   487,
+   488,
+   489,
+   490,
+   491
+  ],
+  "n360_sites_json": 4,
+  "nz_sites_json": 0
+ },
+ {
+  "id": 29,
   "key": "cluster15",
   "site": "pico_turquino",
   "name": "Pico Turquino",
@@ -1212,7 +1248,7 @@
   "nz_sites_json": 0
  },
  {
-  "id": 29,
+  "id": 30,
   "key": "rio_chiquito",
   "site": "rio_chiquito",
   "name": "Rio Chiquito",
@@ -1246,7 +1282,7 @@
   "nz_sites_json": 1
  },
  {
-  "id": 30,
+  "id": 31,
   "key": "cluster16",
   "site": "south_arm",
   "name": "South Arm",
@@ -1286,7 +1322,7 @@
   "nz_sites_json": 1
  },
  {
-  "id": 31,
+  "id": 32,
   "key": "cluster17",
   "site": "witch_hazel_hill",
   "name": "Witch Hazel Hill",
@@ -1335,7 +1371,7 @@
   "nz_sites_json": 1
  },
  {
-  "id": 32,
+  "id": 33,
   "key": "cluster18",
   "site": "bell_island",
   "name": "Bell Island",
@@ -1376,7 +1412,7 @@
   "nz_sites_json": 0
  },
  {
-  "id": 33,
+  "id": 34,
   "key": "cluster19",
   "site": "taylorfjellet",
   "name": "Taylorfjellet",
@@ -1420,7 +1456,7 @@
   "nz_sites_json": 2
  },
  {
-  "id": 34,
+  "id": 35,
   "key": "plankeholmane",
   "site": "plankeholmane",
   "name": "Plankeholmane",
@@ -1466,7 +1502,7 @@
   "nz_sites_json": 1
  },
  {
-  "id": 35,
+  "id": 36,
   "key": "cluster21",
   "site": "origny",
   "name": "Origny",
@@ -1508,10 +1544,10 @@
    643
   ],
   "n360_sites_json": 8,
-  "nz_sites_json": 1
+  "nz_sites_json": 0
  },
  {
-  "id": 36,
+  "id": 37,
   "key": "cluster22",
   "site": "vingeanne",
   "name": "Vingeanne",
@@ -1550,7 +1586,7 @@
   "nz_sites_json": 1
  },
  {
-  "id": 37,
+  "id": 38,
   "key": "olifants",
   "site": "olifants",
   "name": "Olifants",
@@ -1591,7 +1627,7 @@
   "nz_sites_json": 2
  },
  {
-  "id": 38,
+  "id": 39,
   "key": "groloy",
   "site": "groloy",
   "name": "Groloy",
@@ -1632,7 +1668,7 @@
   "nz_sites_json": 1
  },
  {
-  "id": 39,
+  "id": 40,
   "key": "cluster23",
   "site": "hippo_pools",
   "name": "Hippo Pools",
@@ -1674,7 +1710,7 @@
   "nz_sites_json": 0
  },
  {
-  "id": 40,
+  "id": 41,
   "key": "marble_mountain",
   "site": "marble_mountain",
   "name": "Marble Mountain",

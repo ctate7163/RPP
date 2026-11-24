@@ -1,0 +1,110 @@
+"""1.0.7: the full 3D model's shell from the finished panorama (rpp.ibr.shell) and the finishing pass."""
+import json
+
+import numpy as np
+
+
+def _depth(H=1024, W=2048, h=2.0, wall=None):
+    """Level ground ``h`` m under the pivot out to 80 m, the sky above; ``wall`` = (az0, az1, top_el_deg, range_m)."""
+    el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    az = (np.arange(W) + 0.5) / W * 360.0
+    r = np.full((H, W), np.inf, np.float32)
+    below = el < 0
+    t = h / np.sin(np.radians(-el[below]))
+    r[below] = np.where(t <= 80.0, t, np.inf)[:, None]
+    if wall:
+        a0, a1, top, d = wall
+        m = (el[:, None] < top) & (az[None, :] >= a0) & (az[None, :] < a1)
+        r = np.where(m, np.minimum(r, d), r)
+    return r
+
+
+def test_shell_of_level_ground_is_one_layer_and_colored_by_direction():
+    from rpp.ibr import shell
+    sh = shell.build_shell(_depth())
+    rec = sh["record"]
+    assert rec["version"] == shell.SHELL_VERSION and rec["triangles"] > 10000
+    V = sh["V"].astype(float)
+    assert np.isfinite(V).all() and np.linalg.norm(V, axis=1).max() <= shell.DOME_M * 1.001
+    front = sh["layer"] == 0                                     # a front vertex is colored by its own direction
+    r = np.linalg.norm(V[front], axis=1)
+    el = np.degrees(np.arcsin(V[front][:, 1] / r))
+    assert np.abs(el - sh["el"][front]).max() < 1e-3
+    tm = shell.texture_map(5.0, rec["lowest_el_deg"], 8192, 4096)
+    uv = shell.texture_uv(sh["el"], sh["az"], tm)
+    assert uv[:, 1].min() >= 0 and uv[:, 1].max() <= 1 and uv[:, 0].min() >= 0 and uv[:, 0].max() <= 1.01
+    assert tm["el_hi"] >= shell.TEX_MIN_HI_DEG and tm["rows"] <= shell.TEX_MAX_ROWS
+
+
+def test_a_wall_gets_a_back_layer_behind_it_and_no_curtain():
+    from rpp.ibr import shell
+    sh = shell.build_shell(_depth(wall=(100.0, 140.0, 6.0, 25.0)))
+    rec = sh["record"]
+    assert rec["step_quads"] > 50 and rec["back_quads"] > rec["step_quads"]      # the skirt behind the wall
+    V, F, layer = sh["V"].astype(float), sh["F"], sh["layer"]
+    r = np.linalg.norm(V, axis=1)[F]
+    ratio = r.max(axis=1) / r.min(axis=1)
+    front = (layer[F] == 0).all(axis=1)
+    near = r.min(axis=1) < 100.0
+    assert (ratio[front & near] <= shell.STEP_RATIO * 1.05).all()                 # no front triangle spans the step
+    back = (layer[F] == 1).any(axis=1)
+    az = np.degrees(np.arctan2(V[:, 0], -V[:, 2])) % 360
+    behind = back & (r.min(axis=1) > 60.0) & ((az[F] > 101) & (az[F] < 139)).all(axis=1)
+    assert behind.sum() > 100                                                     # far surface behind the wall
+    order = r.mean(axis=1)
+    assert order[0] >= order[-1]                                                  # far to near
+
+
+def test_texture_cut_follows_the_eye_and_the_folder_files(tmp_path):
+    import cv2
+    from rpp.ibr import shell
+    H, W = 1024, 2048
+    eye = np.zeros((H, W, 3), np.uint8)
+    eye[..., 0] = (np.arange(H) * 255 // H)[:, None]             # the row in blue
+    eye[..., 2] = (np.arange(W) * 255 // W)[None, :]             # the column in red
+    cv2.imwrite(str(tmp_path / "S_ods_left.png"), eye)
+    np.savez_compressed(tmp_path / "S_ods_centre_depth.npz", range=_depth(H, W, wall=(10.0, 40.0, 4.0, 30.0)))
+    rec = shell.write_shell(tmp_path, "S")
+    assert rec and (tmp_path / "S_station_scape_shell.npz").is_file() and (tmp_path / "S_station_scape_shell.jpg").is_file()
+    assert shell.shell_current(tmp_path, "S") and shell.write_shell(tmp_path, "S")["triangles"] == rec["triangles"]
+    tex = cv2.imread(str(tmp_path / "S_station_scape_shell.jpg"))
+    z = np.load(tmp_path / "S_station_scape_shell.npz")
+    V, uv, layer = z["V"].astype(float), z["uv"], z["layer"]
+    i = np.flatnonzero((layer == 0) & (np.linalg.norm(V, axis=1) < 100))[::97]
+    r = np.linalg.norm(V[i], axis=1)
+    el = np.degrees(np.arcsin(V[i, 1] / r))
+    az = np.degrees(np.arctan2(V[i, 0], -V[i, 2])) % 360
+    x = np.clip((uv[i, 0] % 1.0) * tex.shape[1], 0, tex.shape[1] - 1).astype(int)
+    y = np.clip(uv[i, 1] * tex.shape[0], 0, tex.shape[0] - 1).astype(int)
+    got_row = tex[y, x, 0].astype(float) / 255 * H
+    got_col = tex[y, x, 2].astype(float) / 255 * W
+    assert np.median(np.abs(got_row - (90.0 - el) / 180.0 * H)) < 6
+    d = np.abs(got_col - az / 360.0 * W)
+    assert np.median(np.minimum(d, W - d)) < 12
+
+
+def test_made_since_and_post_stamp(tmp_path):
+    from rpp.ibr import single_sites as SS
+    base = tmp_path / "Sol0001"
+    (base / "with_rover").mkdir(parents=True)
+    run = {"label": "Sol0001", "out": str(base), "variants": ["rover", "masked"], "commands": []}
+    assert not SS.made_since(run, "1.0.6")
+    for d, ver in ((base, "1.0.6"), (base / "with_rover", "1.0.6")):
+        (d / "ods.json").write_text("{}")
+        (d / "step_ods.json").write_text(json.dumps({"exit": 0, "rpp": ver, "finished": "2026-11-23T00:00:00"}))
+    assert not SS.made_since(run, "1.0.6")                       # no full 3D terrain yet
+    (base / "Sol0001_station_scape_terrain.npz").write_bytes(b"x")
+    assert SS.made_since(run, "1.0.6") and not SS.made_since(run, "1.0.7") and not SS.post_current(run)
+    calls = []
+
+    def finish(labels):
+        calls.append(list(labels))
+        return "published"
+    assert SS.finishing_pass([run], "1.0.6", finish, upload=True) == 0 and calls == [["Sol0001"]]
+    assert SS.post_current(run)
+    assert SS.finishing_pass([run], "1.0.6", finish, upload=True) == 0 and len(calls) == 1      # left alone the next time
+    (base / "step_ods.json").write_text(json.dumps({"exit": 0, "rpp": "1.0.6", "finished": "2026-11-24T00:00:00"}))
+    assert not SS.post_current(run)                              # made again: finished again
+    stop = tmp_path / "stop.txt"
+    stop.write_text("x")
+    assert SS.finishing_pass([run], "1.0.6", finish, upload=True, stop_file=stop) == 0 and len(calls) == 1

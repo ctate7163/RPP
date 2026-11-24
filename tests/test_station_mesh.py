@@ -274,14 +274,14 @@ def test_viewer_terrain_modes_rover_button_and_hidden_drive():
               "d.style.display = vs.some(q => q.key === 'drive3d')", 'id="driveBtn"',
               "stickTurn += Math.sign(x)", "Math.min(1, stickL + tt)), Math.max(-1, Math.min(1, stickR - tt))",
               "} else if (Math.abs(x) > STICK_DEAD) {", "$('driveBtn').onclick = driveToggle;",
-              "if (isWhole(vr)) return null;", "if (!whole) {", "rk !== 'no-rover'", "roverOn = false, roverId = 0",
+              "if (isWhole(vr)) return null;", "if (!whole) {", "rk !== 'no-rover'", "roverOn = true, roverId = 0",
               "c.addEventListener('squeezestart', () => roverToggle());", "session.end(); return;",
               "grip: rover on / off   |   hold Y: leave VR", 'id="driveBeta"', "if (down && !bDone && now - bDown > HOLD_B_MS) { bDone = true; driveByHold(); }",
               "outlineWidth: 0.14, spacing: 0.12", "az, 24, 40, 10.5", "const on = welcome.visible || infoPanel.visible;",
               "#title { font-weight: 600; margin-right: 6px; color: #fff; }", "#bar button#home, #compass button#faceO { color: #ff9500; }",
               "const MAP_ORANGE = '#ff9500';", "#nav button#roverBtn { color: #ff9500; }", "#nav button#roverBtn.on { color: #fff; border-color: #555; }",
               "noHorizon: true", "skipHorizon: isMain && !!rs.noHorizon",
-              "function stereoOrFull()", "pick(p, to, 'standard');", "const DIST_FRAG", "canSwap(sm, skinUrl) ? swapSkin(skinUrl)", "sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map'", "if (id !== swapId || rid !== roverId) { bmp.close(); return; }",
+              "function stereoOrFull()", "pick(p, to, 'standard');", "const DIST_FRAG", "canSwap(sm, skinUrl) ? swapSkin(skinUrl, shellUrl)", "sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map'", "if (id !== swapId || rid !== roverId) { bmp.close(); return; }",
               "B: stereo / full 3D"):
         assert s in page, s
     nav = page[page.index('<div id="nav">'):page.index('<div id="msg">')]
@@ -1428,4 +1428,4 @@ def test_the_viewer_keeps_the_old_station_until_the_new_one_is_up():
     i = page.index("async function showRover(")
     body = page[i:page.index("async function loadSurface(")]
     assert body.index("dropRover();                                                 // 1.0.6") > body.index("await loadSurface(")
-    assert "const buf = await fetchGlb(" in page and "prefetchNeighbors();" in page and "GLB_CACHE = 4" in page
+    assert "const buf = await fetchGlb(" in page and "prefetchNeighbors();" in page and "GLB_CACHE = 6" in page

@@ -9,6 +9,31 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.0.7 — 24 Nov 2026 (branch v1p01)
+Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panorama is made again for it.
+
+- **The full 3D model's shell is made from the finished panorama** (`rpp.ibr.shell`; "the shell should hold the whole
+  view ... How can we ensure that the full-3d horizon should be nearly identical to the ods?").  Until 1.0.6 the shell
+  shared the near terrain's disc texture, where everything above one circle had about 1.5 texels a degree and took a
+  model of the sky: a hill above the circle was cut off (Hippo Pools, Marble Mountain, Taylorfjellet, Bright Angel),
+  and the far texels below it kept the frames' own colors and edges.  The shell now has its own picture, cut from the
+  panorama's left eye, and a vertex is colored by its direction from the pivot - from the pivot the shell is the
+  panorama.  Its geometry is the panorama's center depth.  Measured against the panorama (8-bit levels; shell, sky):
+  Olifants 5.1, 0.5 -> 1.0, 0.4; Bright Angel 11.6, 15.7 -> 1.3, 0.8; Hippo Pools 8.6, 9.3 -> 0.9, 0.4.
+- **Two layers at a depth step** ("carve ... from a vantage point above the pivot"; the chain of stretched triangles
+  along Olifants' far ground).  The one-sheet shell joined a crest to what lies behind it with a curtain along the line
+  of sight.  The quads across a step are now left out of the front layer; a back layer at the far depth runs on behind
+  the near surface as far as an eye 1 m off the pivot sees past the crest.  Curtain pixels seen from 1 m above the
+  pivot: Olifants 2.07 % -> 0.25 %, Bright Angel 1.23 % -> 0.09 %, Hippo Pools 1.61 % -> 0.12 %; no holes.
+- **Every model is checked** (`rpp.ibr.model_check`, `model_checks.json` in the output root; "continuously test for
+  quality and consistency in the ods and full 3d outputs"): drawn from the pivot against the panorama, and from eyes
+  off the pivot for holes and curtains.
+- **`rpp single-sites --finish-made 1.0.6`**: the stations a 1.0.6 run finished get the shell, the check, the
+  publishing and the upload, one at a time (`post.json`), while that run goes on; `--stop-file`.
+- The viewer: the shell's own color skins (`station_mesh.shell.skins`); the changes of 23-24 Nov (the original color
+  from the standard picture, the other stations' discs, the info page, standard color at a new station, the rover
+  shown by default).
+
 ## 1.0.6 — 22 Nov 2026 (branch v1p01)
 The panoramas change (the sky above the frames, small islands of other frames' colors), so every station is made
 again, not only its model.
