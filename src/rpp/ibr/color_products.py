@@ -292,6 +292,38 @@ def white_balance(out: Path) -> Optional[np.ndarray]:
     return np.asarray(wb, np.float32)
 
 
+DCS_PRE_SIGMA_PX = 1.0               # 1.0.7: the Gaussian at full resolution before the picture is binned 2 x 2
+DCS_HALO = 16                        # rows about a strip (even)
+
+
+def dcs_view(g: np.ndarray, mu: np.ndarray, T: np.ndarray, wrap: bool = False) -> np.ndarray:
+    """1.0.7 (Christian, 24 Nov 2026: "The decorrelation stretch should be smoothed at full resolution and binned to
+    one half resolution before running the stretch.  I think that will help reduce the graininess" - and of the two
+    ways offered, "half-res color, full-res detail"): the dcs view (0 ... 1) of the gamma view ``g`` (n, W, 3).  The
+    stretch amplifies the weak components - the color differences - 10 to 30 times and the pixel noise with them, so it
+    runs on ``g`` smoothed (DCS_PRE_SIGMA_PX) and binned 2 x 2; back at full size, the detail the binning took
+    (``g`` less the binned picture) is put in along the first principal component only - the brightness, the
+    component the stretch amplifies least - with that component's own gain.  ``wrap``: the columns close around a
+    panorama."""
+    import cv2
+    n, W = g.shape[:2]
+    if wrap:
+        pad = 4
+        gp = np.concatenate([g[:, -pad:], g, g[:, :pad]], axis=1)
+        gs = cv2.GaussianBlur(gp, (0, 0), DCS_PRE_SIGMA_PX)[:, pad:-pad]
+    else:
+        gs = cv2.GaussianBlur(g, (0, 0), DCS_PRE_SIGMA_PX)
+    gh = cv2.resize(gs, ((W + 1) // 2, (n + 1) // 2), interpolation=cv2.INTER_AREA)
+    del gs
+    dh = np.clip((gh - mu) @ T.T + np.float32(DCS_MID), 0.0, 1.0).astype(np.float32)
+    d = cv2.resize(dh, (W, n), interpolation=cv2.INTER_LINEAR)
+    w, E = np.linalg.eigh(0.5 * (np.asarray(T, np.float64) + np.asarray(T, np.float64).T))
+    i = int(np.argmin(w))                                        # the first principal component: the smallest gain
+    e1 = E[:, i].astype(np.float32)
+    det = ((g - cv2.resize(gh, (W, n), interpolation=cv2.INTER_LINEAR)) @ e1) * np.float32(w[i])
+    return np.clip(d + det[..., None] * e1, 0.0, 1.0)
+
+
 def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quality: int = 95,
                          levels_file: Optional[PathLike] = None) -> Dict[str, Any]:
     """The raw color, enhanced tone and dcs color squares of ``out_dir`` from its 16-bit eye panoramas (see the
@@ -302,10 +334,13 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
     out = Path(out_dir)
     pre = f"{prefix}_" if prefix else ""
     k16 = UNITS_PER_8BIT * _exposure16(out)
+    from .sky import display_gain, paint_eye
+    gain = np.float32(display_gain(out))                         # 1.0.7: the original-color view takes the standard view's gain
     wb = white_balance(out)
     layers = center_layers(out)
     sky_w = cv2.imread(str(out / f"{pre}{SKY_WEIGHT_NAME}"), cv2.IMREAD_GRAYSCALE)
-    rec: Dict[str, Any] = {"rule": RULE, "eyes": {},
+    rec: Dict[str, Any] = {"rule": RULE, "eyes": {}, "display_gain": float(gain),
+                           "dcs": f"the stretch on the picture smoothed (sigma {DCS_PRE_SIGMA_PX} px) and binned 2 x 2; the full-size detail on the first principal component",
                            "white_balance_divided_rgb": None if wb is None else wb.tolist(),
                            "raw_brightness_x": None if wb is None else round(float(wb[0] / raw_divisor(wb)[2]), 4),
                            "center_depth": layers.get("file"), "rover_layer": layers.get("rover_file")}
@@ -317,7 +352,7 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
         a16 = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
         if a16 is None or a16.dtype != np.uint16:
             raise FileNotFoundError(f"{f}: no 16-bit panorama")
-        a16 = a16[..., :3]
+        a16 = paint_eye(out, np.ascontiguousarray(a16[..., :3]))     # 1.0.7: the mesh that hung in the sky painted over
         H, W = a16.shape[:2]
         if not squares:
             squares = {t: np.empty((2 * H, W, 3), np.uint8) for t in TAGS}
@@ -356,14 +391,15 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
             off = min(max(0, int(round(r0 - s0 * fy))), max(0, n - (r1 - r0)))
             up = lambda q, nearest=False: cv2.resize(q[s0:s1], (W, n), interpolation=cv2.INTER_NEAREST if nearest else cv2.INTER_LINEAR)[off:off + (r1 - r0)]   # noqa: E731
             dst = slice(half * H + r0, half * H + r1)
-            squares["raw"][dst] = np.rint(tone_pipeline(xs / wb_bgr if wb_bgr is not None else xs)).astype(np.uint8)
+            squares["raw"][dst] = np.rint(tone_pipeline(xs * gain / wb_bgr if wb_bgr is not None else xs * gain)).astype(np.uint8)
             Ls = np.log(_lum(xs) / ref)                                  # enhanced tone
             base = up(ga) * Ls + up(gb)
             yt = _tone_display(xs, Ls, base, tp["base_median_log"], tp["base_compression"])
             squares["enhtone"][dst] = np.rint(255.0 * _tone_stretch(yt, tp.get("display_median", 0.5))).astype(np.uint8)
             del base, Ls, yt
-            g = np.clip(xs / ref, 0.0, 1.0) ** (1.0 / GAMMA)            # dcs color
-            d = np.clip((g - mu) @ T.T + mu_out, 0.0, 1.0)
+            h0, h1 = max(0, r0 - DCS_HALO), min(H, r1 + DCS_HALO)       # dcs color (1.0.7: dcs_view)
+            g = np.clip(a16[h0:h1].astype(np.float32) / np.float32(k16 * ref), 0.0, 1.0) ** np.float32(1.0 / GAMMA)
+            d = dcs_view(g, mu, T, wrap=True)[r0 - h0:r1 - h0]
             wt = up(white4, True) > 0
             n_white += int(wt.sum())
             d[wt] = 1.0
@@ -411,6 +447,8 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
     out: Dict[str, np.ndarray] = {}
     wb = white_balance(Path(folder))
     wb_bgr = raw_divisor(wb)
+    from .sky import display_gain
+    gain = np.float32(display_gain(folder))
     stored: Dict[str, Any] = {}
     if levels_file is not None and Path(levels_file).is_file():
         try:
@@ -440,7 +478,7 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
     for r0 in range(0, H, STRIP_ROWS):
         r1 = min(H, r0 + STRIP_ROWS)
         xs = a16[r0:r1].astype(np.float32) / np.float32(k16)             # BGR, 8-bit linear units
-        raw[r0:r1] = np.rint(tone_pipeline(xs / wb_bgr if wb_bgr is not None else xs)).astype(np.uint8)
+        raw[r0:r1] = np.rint(tone_pipeline(xs * gain / wb_bgr if wb_bgr is not None else xs * gain)).astype(np.uint8)
         if enh is not None:
             enh[r0:r1] = np.rint(desaturate(tone_enhanced(xs, *lv))).astype(np.uint8)
         if params:
@@ -453,8 +491,9 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
             yt = _tone_display(xs, Ls, up(ga) * Ls + up(gb), tp["base_median_log"], tp["base_compression"])
             enht[r0:r1] = np.rint(255.0 * _tone_stretch(yt, tp.get("display_median", 0.5))).astype(np.uint8)
             del Ls, yt
-            g = np.clip(xs / ref, 0.0, 1.0) ** (1.0 / GAMMA)
-            d = np.clip((g - mu) @ T.T + mu_out, 0.0, 1.0)
+            h0, h1 = max(0, r0 - DCS_HALO), min(H, r1 + DCS_HALO)
+            g = np.clip(a16[h0:h1].astype(np.float32) / np.float32(k16 * ref), 0.0, 1.0) ** np.float32(1.0 / GAMMA)
+            d = dcs_view(g, mu, T)[r0 - h0:r1 - h0]
             d[xs.max(axis=2) <= 0] = 0.0
             dcs[r0:r1] = np.rint(255.0 * d).astype(np.uint8)
             del g, d

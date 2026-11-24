@@ -34,6 +34,32 @@ Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panora
   from the standard picture, the other stations' discs, the info page, standard color at a new station, the rover
   shown by default).
 
+- **The mesh that hangs in the sky is taken out** (`rpp.ibr.sky`; "here is one of those artifacts" - stretched white
+  triangles along the ridge at Olifants; "the floating artifact ... Try something new").  The masked mesh has skins
+  from a near ridge up into the sky; the frames saw sky there, so the skins are painted with sky - invisible from the
+  pivot, white curtains from anywhere else, with rock-colored slivers at their ends (the dark dashes over the ridge).
+  From the panorama's center depth and its 16-bit left eye: the surface pixels that have the color of the background
+  beside them and are joined to it ("painted"), and the near surface this leaves without a way to the ground
+  ("hanging").  Both are out of the depth the shell is built from, the terrain's triangles there are left out of the
+  model (with two rings of rim and the pieces cut loose), and the hanging pixels are painted over in every eye.
+  Olifants: 77 square degrees painted (39 within 30 m); Bright Angel 4.9; Hippo Pools none.
+- **The shell's picture behind the near terrain is the far side's** ("When carving out the sky do it from a vantage
+  point above the pivot ... jagged lines from the carving").  Where the terrain part is in front (nearer than 16 m) the
+  shell's texture is painted with the far side around it, and a step's far-side vertices are colored 0.12 deg to the
+  far side: an eye above the pivot no longer finds the ridge's own picture - its rim as dark steps and dashes - on the
+  far shell behind the ridge.
+- **The display step** (`single_sites.post_display`, `post_display.json`): a finished station's 8-bit views and
+  textures again from its 16-bit panoramas (about 2 minutes), with "make the ecams 5% dimmer and leave the zcam images
+  where they are" - a Navcam station's standard and original-color views and textures x 0.95 on the linear values, a
+  Mastcam-Z station's as they were - and the hanging pixels painted.
+- **Decorrelation stretch** ("smoothed at full resolution and binned to one half resolution before running the stretch";
+  "half-res color, full-res detail"): the stretch runs on the picture smoothed (1 px) and binned 2 x 2; the full-size
+  detail comes back on the first principal component only (`color_products.dcs_view`).  Olifants: the color noise at
+  the pixel scale 5.9 -> 2.4 levels, the detail kept.
+- Viewer: the head may be 2 m to the side of the pivot (1 m before) and 1 m under it, but no more than 10 cm over the
+  cameras' height - past a limit the site comes along ("The height of the pivot should be limited to 10 cm above the
+  ncam height ... The lateral extent of the pivot should be expanded from 1 m to 2 m").
+
 ## 1.0.6 — 22 Nov 2026 (branch v1p01)
 The panoramas change (the sky above the frames, small islands of other frames' colors), so every station is made
 again, not only its model.

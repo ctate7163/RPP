@@ -741,7 +741,8 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         a = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
         if a is None or a.dtype != np.uint16:
             raise FileNotFoundError(f"{f}: no 16-bit panorama")
-        a = a[..., :3].astype(np.float32) / k16                      # 8-bit linear units, BGR
+        from .sky import paint_eye                                   # 1.0.7: the mesh that hung in the sky painted over
+        a = paint_eye(out, np.ascontiguousarray(a[..., :3])).astype(np.float32) / k16   # 8-bit linear units, BGR
         if lv is None:
             lv, _ = shared_value(levels_file, "enhanced_gamma_stretch_s_levels", lambda: enhanced_levels(a))
         if sky_w is not None:                                        # 0.97.13: the sky smoothed, in linear units
@@ -788,18 +789,27 @@ def retone(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quality: int 
     out = Path(out_dir)
     pre = f"{prefix}_" if prefix else ""
     levels, imgs = None, {}
+    from .sky import display_gain, paint_eye
+    gain = display_gain(out)                                         # 1.0.7: the station's display gain (post_display.json; 1 without)
     for eye in ("left", "right"):
         f = out / f"{pre}ods_{eye}_16.png"
         a = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
         if a is None or a.dtype != np.uint16:
             raise FileNotFoundError(f"{f}: no 16-bit panorama")
-        a = a[..., :3].astype(np.float32)
+        a = paint_eye(out, np.ascontiguousarray(a[..., :3])).astype(np.float32)   # 1.0.7: the mesh that hung in the sky painted over
         if levels is None:
-            k16 = 64.0 * _exposure16(out)
+            k16 = 64.0 * _exposure16(out) / gain
             levels = (0.0, 0.0)
         v = np.rint(tone_pipeline(a / k16)).astype(np.uint8)        # 0.98.0: the pipeline's 8-bit scale (auto levels before)
         cv2.imwrite(str(out / f"{pre}ods_{eye}.png"), v)
         imgs[eye] = v
+        del a
+    fc = out / f"{pre}ods_centre_16.png"                             # 1.0.7: and the center panorama (the rover's surface is cut from it)
+    if fc.is_file():
+        a = cv2.imread(str(fc), cv2.IMREAD_UNCHANGED)
+        if a is not None and a.dtype == np.uint16:
+            a = paint_eye(out, np.ascontiguousarray(a[..., :3])).astype(np.float32)
+            cv2.imwrite(str(out / f"{pre}ods_centre.png"), np.rint(tone_pipeline(a / k16)).astype(np.uint8))
         del a
     other = "right" if top == "left" else "left"
     sq = np.vstack([imgs[top], imgs[other]])

@@ -52,7 +52,8 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 2
+SHELL_VERSION = 3
+SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
 EL_STEP_DEG = 0.25
@@ -228,6 +229,17 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
         skirt = B & ~seed & (fsrc >= 0)
         col_el[skirt] = EL.ravel()[fsrc[skirt]]
         col_az[skirt] = AZ.ravel()[fsrc[skirt]]
+        # 1.0.7: a seed is colored a little to the far side of its own direction (SEED_NUDGE_DEG toward the far corner):
+        # at the silhouette itself the picture's pixel is half the near surface, and an eye off the pivot saw it drawn out
+        # into a dark line along every step
+        sd = seed & (seed_far.reshape(nr, na) >= 0)
+        if sd.any():
+            fi = seed_far.reshape(nr, na)[sd]
+            de = EL.ravel()[fi] - EL[sd]
+            da = (AZ.ravel()[fi] - AZ[sd] + 180.0) % 360.0 - 180.0
+            f = np.minimum(1.0, SEED_NUDGE_DEG / np.maximum(np.hypot(de, da * np.cos(np.radians(EL[sd]))), 1e-6))
+            col_el[sd] = EL[sd] + f * de
+            col_az[sd] = AZ[sd] + f * da
     # directions and positions
     def xyz(el, az, t):
         e, a = np.radians(el), np.radians(az)
@@ -348,6 +360,71 @@ def _stacked_left(path: Path) -> Optional[np.ndarray]:
     return im[: im.shape[0] // 2]
 
 
+NEAR_MARGIN_M = 1.0              # the shell's picture is the far side's where the surface is nearer than from_m less this
+BEHIND_SIGMAS_DEG = (0.5, 2.0, 8.0)
+
+
+def near_mask(rng: np.ndarray, shape: Tuple[int, int], from_m: float = FROM_M) -> np.ndarray:
+    """Where the center depth ``rng`` has a surface nearer (over the ground) than ``from_m`` less NEAR_MARGIN_M - the
+    terrain part's own ground - as a mask of ``shape`` (the eye's), grown by two pixels."""
+    import cv2
+    H, W = rng.shape
+    el = np.radians(90.0 - (np.arange(H) + 0.5) / H * 180.0)
+    near = (np.isfinite(rng) & (rng > 0) & (rng * np.cos(el)[:, None] < from_m - NEAR_MARGIN_M)).astype(np.uint8)
+    if (H, W) != tuple(shape):
+        near = cv2.resize(near, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST)
+    return cv2.dilate(near, np.ones((5, 5), np.uint8)) > 0
+
+
+def behind_the_near(eye: np.ndarray, near: np.ndarray) -> np.ndarray:
+    """1.0.7 (Christian, 24 Nov 2026: "When carving out the sky do it from a vantage point above the pivot ... the viewer
+    raises above the pivot to peek over a hill a little and sees jagged lines from the carving"): the eye picture for
+    the shell, with the near terrain's pixels (``near``) painted with what is around them of the far side - the mean of
+    the far pixels within BEHIND_SIGMAS_DEG, the nearest scale that has any; then the far pixel above in the column.
+    From the pivot those pixels of the shell are behind the terrain part and never seen; from above it, the picture of a
+    ridge used to stay on the far shell behind the ridge itself - its rim as dark steps and dashes in the sky.  A copy;
+    rows without near pixels are not touched."""
+    import cv2
+    H, W = eye.shape[:2]
+    rows = np.flatnonzero(near.any(axis=1))
+    if not len(rows):
+        return eye
+    r0, r1 = max(0, int(rows.min()) - 8), min(H, int(rows.max()) + 9)
+    top = max(0, r0 - int(3 * BEHIND_SIGMAS_DEG[-1] * W / 360.0))          # the far side above, for the widest mean
+    E = eye[top:r1].astype(np.float32)
+    N = near[top:r1]
+    far = (~N).astype(np.float32)
+    fill = np.zeros_like(E)
+    done = ~N
+    for sg_deg in BEHIND_SIGMAS_DEG:
+        sg = sg_deg * W / 360.0
+        scale = max(1, int(sg // 4))                                       # the wide means on a smaller picture
+        if scale > 1:
+            small = lambda a: cv2.resize(a, (max(8, W // scale), max(8, a.shape[0] // scale)), interpolation=cv2.INTER_AREA)   # noqa: E731
+            big = lambda a: cv2.resize(a, (W, E.shape[0]), interpolation=cv2.INTER_LINEAR)                                     # noqa: E731
+        else:
+            small = big = lambda a: a                                      # noqa: E731
+        pad = int(3 * sg / scale) + 1
+        wrap = lambda a: np.concatenate([a[:, -pad:], a, a[:, :pad]], axis=1)                                                   # noqa: E731
+        blur = lambda a: cv2.GaussianBlur(wrap(small(a)), (0, 0), sg / scale)[:, pad:-pad]                                      # noqa: E731
+        den = big(blur(far))
+        num = big(blur(E * far[..., None]))
+        ok = ~done & (den > 0.05)
+        fill[ok] = num[ok] / den[ok][:, None]
+        done |= ok
+    out = eye.copy()
+    blk = out[top:r1]
+    m = N & done
+    blk[m] = np.clip(np.rint(fill[m]), 0, 255).astype(eye.dtype)
+    left = N & ~done                                                       # no far side within reach: the column's, from above
+    if left.any():
+        for r in range(1, blk.shape[0]):
+            c = left[r]
+            if c.any():
+                blk[r, c] = blk[r - 1, c]
+    return out
+
+
 def shell_current(folder: PathLike, prefix: str) -> bool:
     """True when ``folder`` holds a shell of this version made from the depth file and the eye that are there now."""
     d = Path(folder)
@@ -383,7 +460,11 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
             azimuth0_deg = 0.0
     with np.load(dep) as z:
         rng = z["range"]
+    from .sky import clean_range                                 # 1.0.7: without the mesh that hangs in the sky
+    rng, clean = clean_range(d, prefix, rng)
     sh = build_shell(rng, azimuth0_deg)
+    sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "painted_near_deg2", "hanging_deg2")} if clean else None
+    rng_clean = rng
     del rng
     eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
     if eye is None:
@@ -398,7 +479,9 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
         log.warning("shell: no skyline of the panorama (%s) - the texture's band to %.0f deg", e, TEX_MIN_HI_DEG)
     tm = texture_map(sk_max, sh["record"]["lowest_el_deg"], eye.shape[1], eye.shape[0])
     uv = texture_uv(sh["el"], sh["az"], tm, azimuth0_deg)
-    tex = cut_texture(eye, tm)
+    near = near_mask(rng_clean, eye.shape[:2], float(sh["record"]["from_m"]))
+    del rng_clean
+    tex = cut_texture(behind_the_near(eye, near), tm)
     del eye
     stem = f"{p}{PART}"
     cv2.imwrite(str(d / (stem + ".jpg")), tex, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
@@ -443,6 +526,29 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
     return out
 
 
+def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.ndarray, int]:
+    """1.0.7: the terrain part's triangles without the skins that hang in the sky (:func:`rpp.ibr.sky.drop_faces` - the
+    surface the panorama's center sees in the pixels painted with the background); (F, the number left out).
+    ``stem``: the files' prefix with its underscore."""
+    dropped = 0
+    try:
+        from .sky import clean_masks, drop_faces
+        m = clean_masks(d, stem[:-1] if stem.endswith("_") else stem)
+        if m is not None and (m["painted"].any() or m["hanging"].any()):
+            with np.load(d / f"{stem}ods_centre_depth.npz") as zd:
+                rng = zd["range"]
+            try:
+                az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
+            except (OSError, ValueError):
+                az0 = 0.0
+            keep = drop_faces(V, F, rng, m["painted"] | m["hanging"], az0)
+            dropped = int((~keep).sum())
+            F = F[keep]
+    except Exception as e:                                       # noqa: BLE001 - the terrain as it was made
+        log.warning("shell: the terrain's sky side was not cleaned (%s: %s)", type(e).__name__, e)
+    return F, dropped
+
+
 def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
     """``<prefix>_station_scape.glb`` in ``folder`` with this module's shell: the meshes "terrain" (the near terrain
     and its texture, as :mod:`rpp.ibr.station_mesh` made them), "horizon" (the shell, with its OWN texture) and "rover".
@@ -461,7 +567,9 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     rp = SM._part_files(Path(rover_folder) if rover_folder else d / "with_rover", "rover")
     recs: Dict[str, Any] = {}
     with np.load(tp[0]) as z:
-        parts = [("terrain", z["V"], z["F"], z["uv"], tp[1].read_bytes())]
+        tV, tF, tuv = z["V"], z["F"], z["uv"]
+    tF, dropped = terrain_faces(d, stem, tV, tF)
+    parts = [("terrain", tV, tF, tuv, tp[1].read_bytes())]
     with np.load(sp[0]) as zs:
         parts.append(("horizon", zs["V"], zs["F"], zs["uv"], sp[1].read_bytes()))
     for key, f in (("terrain", tp[2]), ("shell", sp[2])):
@@ -485,6 +593,7 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     glb.write_bytes(SM.glb_bytes(parts, extras))
     rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
            "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
+    rec["terrain_triangles_in_the_sky_left_out"] = dropped
     glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
     log.info("shell: %s - %s, %d triangles, %.1f MB", glb.name, " + ".join(p[0] for p in parts), rec["triangles"], rec["bytes"] / 1e6)
     return rec

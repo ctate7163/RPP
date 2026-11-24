@@ -647,7 +647,7 @@ INSTANCE: Dict[str, Optional[str]] = {"name": None}   # 0.99.50: --instance - it
 
 NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the runner and the publishing (panos.json, Hugging Face, Sketchfab)
                    "station_mesh.py",                         # 1.0.5: the full 3D model has its own stamp (model_code)
-                   "shell.py", "model_check.py")              # 1.0.7: made from finished products, with their own stamps
+                   "shell.py", "model_check.py", "sky.py")    # 1.0.7: made from finished products, with their own stamps
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
@@ -1188,7 +1188,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 1                 # of the post steps (post_model): a station finished under another number is finished again
+POST_VERSION = 2                 # of the post steps (post_model): a station finished under another number is finished again
 POST_FILE = "post.json"
 
 
@@ -1278,6 +1278,49 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
 def _scape_prefix(folder: Path) -> Optional[str]:
     f = next(iter(sorted(folder.glob("*_station_scape_terrain.npz"))), None)
     return f.name[:-len("_station_scape_terrain.npz")] if f else None
+
+
+DISPLAY_VERSION = 1
+ECAM_DISPLAY_GAIN = 0.95         # Christian, 24 Nov 2026: "In the next run, make the ecams 5% dimmer and leave the zcam
+#                                  images where they are" - a Navcam station's standard and original-color views (and
+#                                  its model's textures), on the linear values before the tone curve
+
+
+def post_display(folder: Path, zcam: bool) -> bool:
+    """1.0.7: a finished station's 8-bit views and textures made again from its 16-bit panoramas (no rendering:
+    :func:`rpp.ibr.linear16.retone`, every variant) with the station's display settings - written first to
+    ``post_display.json``: the gain (ECAM_DISPLAY_GAIN for a Navcam station, 1 for a Mastcam-Z one) and "paint" (the
+    mesh that hung in the sky painted over, :mod:`rpp.ibr.sky`) - and the decorrelation stretch of 1.0.7.  Once for
+    the panoramas that are there (their 16-bit files' stamps); True when the views were made.  Never fails the run."""
+    from .sky import SETTINGS_FILE, clean_masks, settings
+    folders = [d for d in (folder, folder / "with_rover") if any(d.glob("*ods_left_16.png")) and any(d.glob("*ods_right_16.png"))]
+    if not folders:
+        return False
+    try:
+        stamp = [f"{f.parent.name}/{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}"
+                 for d in folders for f in sorted(d.glob("*ods_*_16.png")) if "depth" not in f.name]
+        want = {"version": DISPLAY_VERSION, "gain": 1.0 if zcam else ECAM_DISPLAY_GAIN, "paint": 1, "made_from": stamp}
+        cur = settings(folder)
+        if cur.get("done") and all(cur.get(k) == v for k, v in want.items()):
+            return False
+        t0 = time.time()
+        from .linear16 import retone
+        pre = lambda d: next(iter(sorted(d.glob("*ods_left_16.png")))).name[:-len("ods_left_16.png")].rstrip("_")   # noqa: E731
+        (folder / SETTINGS_FILE).write_text(json.dumps({**want, "done": False}, indent=1), encoding="utf-8")
+        m = clean_masks(folder, pre(folder))                     # before the views: what they paint over
+        for d in folders:
+            retone(d, pre(d), top="left", levels_file=folder / TONE_FILE)
+        (folder / SETTINGS_FILE).write_text(json.dumps({**want, "done": True, "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                        "sky_side": (m or {}).get("record"),
+                                                        "what": "gain: on the linear values of the standard and original-color views and the "
+                                                                "model's textures; paint: the mesh that hung in the sky painted over in every view"},
+                                                       indent=1), encoding="utf-8")
+        print(f"######## {folder.name}: the views again from the 16-bit panoramas in {(time.time() - t0) / 60:.1f} min - gain {want['gain']}, "
+              f"{'Mastcam-Z' if zcam else 'engineering cameras'}", flush=True)
+        return True
+    except Exception as e:                                       # noqa: BLE001 - the views of before stand
+        print(f"######## {folder.name}: the views were not made again ({type(e).__name__}: {e})", flush=True)
+        return False
 
 
 def post_model(folder: Path) -> None:
@@ -1684,6 +1727,10 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
 
     def finish(labels, quiet=False):
         """The rover surfaces (--rover-surface), the publishing and the upload of these stations; a line saying what happened."""
+        if getattr(a, "station_mesh", False) and not a.squares_only:      # 1.0.7: the display step, before what is cut from the views
+            for r in runs:
+                if r["label"] in labels:
+                    post_display(Path(r["out"]), is_zcam_station(st_cfg.get(r["label"]) or {}))
         if getattr(a, "rover_surface", False) and not a.squares_only:      # experimental: never fails the run
             from . import rover_surface as _rs
             _console_log()

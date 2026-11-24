@@ -1,0 +1,73 @@
+"""1.0.7: the mesh that hangs in the sky (rpp.ibr.sky), the shell's picture behind the near terrain, the dcs view."""
+import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+
+
+def _scene():
+    H, W = 360, 720
+    rng = np.full((H, W), np.inf, np.float32)
+    eye = np.empty((H, W, 3), np.uint16)
+    eye[:] = (20000, 20500, 21000)                      # the sky
+    rng[190:] = 10.0                                    # the ground, from 5 deg under the horizon down
+    eye[190:] = (6000, 9000, 14000)
+    rng[150:190, 100:200] = 9.0                         # a rock ridge that reaches 15 deg up
+    eye[150:190, 100:200] = (5000, 8000, 12000)
+    rng[120:150, 120:180] = 8.0                         # a skin from the ridge into the sky, painted with sky
+    rng[116:120, 130:140] = 8.0                         # and a rock-colored sliver at its end
+    eye[116:120, 130:140] = (5000, 8000, 12000)
+    return rng, eye
+
+
+def test_painted_and_hanging_found():
+    from rpp.ibr import sky
+    rng, eye = _scene()
+    r = sky.find(rng, eye)
+    assert r["painted"][121:149, 121:179].all()         # the skin, to its middle
+    assert not r["painted"][150:, :].any()              # neither the ridge nor the ground
+    assert r["hanging"][116:120, 130:140].all()         # the sliver, once the skin is gone
+    assert not r["hanging"][150:].any()
+
+
+def test_drop_faces_takes_the_skin_only():
+    from rpp.ibr import sky
+    rng, eye = _scene()
+    r = sky.find(rng, eye)
+    H, W = rng.shape
+
+    def tri(row, col, t):                               # a small triangle about a pixel's direction at range t
+        el, az = np.radians(90 - (row + 0.5) / H * 180), np.radians((col + 0.5) / W * 360)
+        c = np.array([np.cos(el) * np.sin(az), np.sin(el), -np.cos(el) * np.cos(az)]) * t
+        return [c + (0, 0.01, 0), c + (0.01, 0, 0), c + (0, 0, 0.01)]
+    V = np.array(tri(135, 150, 8.0) + tri(170, 150, 9.0) + tri(135, 150, 30.0), np.float32)
+    F = np.arange(9).reshape(3, 3)
+    keep = sky.drop_faces(V, F, rng, r["painted"] | r["hanging"])
+    assert keep.tolist() == [False, True, True]         # the skin; the ridge; a surface behind the skin stays
+
+
+def test_behind_the_near_paints_the_far_side():
+    from rpp.ibr import shell
+    rng, eye16 = _scene()
+    eye = (eye16 // 256).astype(np.uint8)
+    near = shell.near_mask(rng, eye.shape[:2], 17.0)
+    out = shell.behind_the_near(eye, near)
+    assert (out[100] == eye[100]).all()                 # the sky as it was
+    assert np.abs(out[160, 150].astype(int) - eye[100, 150].astype(int)).max() <= 2   # the ridge's place: sky
+    assert (eye[160, 150] != out[160, 150]).any()
+
+
+def test_dcs_view_takes_the_color_noise_down():
+    from rpp.ibr.color_products import dcs_view
+    g = np.random.default_rng(1)
+    base = np.clip(0.4 + 0.1 * g.standard_normal((64, 96, 1)).astype(np.float32).repeat(3, axis=2), 0, 1)
+    base = cv2.GaussianBlur(base, (0, 0), 4)
+    noisy = base + 0.004 * g.standard_normal(base.shape).astype(np.float32)
+    mu = np.full(3, 0.4, np.float32)
+    e = np.array([1, 1, 1], np.float32) / np.sqrt(3)
+    T = (2.0 * np.outer(e, e) + 20.0 * (np.eye(3) - np.outer(e, e))).astype(np.float32)   # brightness x 2, color x 20
+    d = dcs_view(noisy, mu, T)
+    plain = np.clip((noisy - mu) @ T.T + 0.5, 0, 1)
+    chroma = lambda a: float((a - a.mean(axis=2, keepdims=True)).std())                   # noqa: E731
+    assert d.shape == noisy.shape and 0 <= d.min() and d.max() <= 1
+    assert chroma(d) < 0.6 * chroma(plain)

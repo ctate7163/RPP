@@ -45,7 +45,11 @@ def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[D
     p = f"{prefix + '_' if prefix else ''}"
     z = np.load(d / f"{p}station_scape_terrain.npz")
     tex = cv2.imread(str(d / f"{p}station_scape_terrain.jpg"), cv2.IMREAD_COLOR)
-    parts = [{"name": "terrain", "V": z["V"].astype(np.float32), "F": z["F"].astype(np.uint32), "uv": z["uv"].astype(np.float32), "tex": tex}]
+    tF = z["F"]
+    if not old_shell:                                            # as the model is put together (1.0.7)
+        from .shell import terrain_faces
+        tF, _ = terrain_faces(d, p, z["V"], tF)
+    parts = [{"name": "terrain", "V": z["V"].astype(np.float32), "F": tF.astype(np.uint32), "uv": z["uv"].astype(np.float32), "tex": tex}]
     f = d / f"{p}station_scape_shell.npz"
     if f.is_file() and not old_shell:
         s = np.load(f)
