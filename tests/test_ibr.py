@@ -1863,7 +1863,7 @@ def test_exposure_and_enhanced_views(tmp_path):
     r = L.write_enhanced(tmp_path, "S1", levels_file=f)
     a = cv2.imread(r["files"]["enh"]); b = cv2.imread(r["files"]["enhlocal"])
     assert a.shape == (128, 128, 3) and b.shape == a.shape and r["files"]["enh"].endswith("S1_enh_360_3DTD.jpg")
-    assert "enhanced_black_white_levels_v1" in json.loads(f.read_text())
+    assert "enhanced_channel_levels_v2" in json.loads(f.read_text())
 
 
 def test_sky_sphere_and_range_merge():

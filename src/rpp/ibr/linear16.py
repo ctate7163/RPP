@@ -649,6 +649,43 @@ def tone_enhanced2(x: np.ndarray, black: float, white: float) -> np.ndarray:
     return np.clip(255.0 * g, 0.0, 255.0)
 
 
+ENH3_KEY = "enhanced_channel_levels_v2"
+ENH3_MID = 0.5                   # the gamma puts the terrain's median here (of the black-to-white span) ...
+ENH3_GAMMA_RANGE = (1.0, ENH_GAMMA)   # ... within these bounds
+ENH3_SATURATION = 1.45           # the colors' distance from their gray, after the stretch
+
+
+def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[float]:
+    """1.0.7, 24 Nov 17:20 (Christian: "The enhanced version should stretch and white balance the colors more to make
+    the blues and reds pop"): [black B, G, R, white B, G, R, gamma] of a linear equirectangular panorama (in the
+    array's channel order) - each channel's OWN black (ENH2_BLACK_UNDER x its ENH2_BLACK_PCT point of the terrain band)
+    and white (its ENH2_WHITE_PCT point): the stretch balances the terrain to gray, so what is bluer or redder than the
+    terrain's mean stands out; and the gamma that puts the stretched terrain's median at ENH3_MID (a scene already
+    bright in linear values gets none: gamma 2.2 on Olifants left it pale)."""
+    t = _terrain_band(x, seen)
+    if not len(t):
+        return [0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 1.0]
+    black = ENH2_BLACK_UNDER * np.percentile(t, ENH2_BLACK_PCT, axis=0)
+    white = np.maximum(np.percentile(t, ENH2_WHITE_PCT, axis=0), black + 1e-3)
+    med = float(np.median(np.clip((t - black) / (white - black), 1e-4, 1.0).mean(axis=1)))
+    gamma = float(np.clip(np.log(med) / np.log(ENH3_MID), *ENH3_GAMMA_RANGE))
+    return [float(v) for v in black] + [float(v) for v in white] + [gamma]
+
+
+def tone_enhanced3(x: np.ndarray, *lv: float) -> np.ndarray:
+    """Linear values -> 0..255 with the levels of :func:`enhanced_levels3`: each channel (x - black) / (white - black),
+    clipped at black; the gamma; the terrain's brightest at ENH2_WHITE_OUT of the range and a shoulder above it; then
+    the colors x ENH3_SATURATION about their gray."""
+    black, white, gamma = np.asarray(lv[0:3], np.float32), np.asarray(lv[3:6], np.float32), float(lv[6])
+    n = np.clip((np.asarray(x, np.float32) - black) / np.maximum(white - black, 1e-6), 0.0, None)
+    W = np.float32(ENH2_WHITE_OUT)
+    g = n ** np.float32(1.0 / gamma) * W
+    g = np.where(g > W, W + (1.0 - W) * (1.0 - np.exp(-(g - W) / (1.0 - W))), g)
+    gray = g.mean(axis=-1, keepdims=True)
+    g = gray + (g - gray) * np.float32(ENH3_SATURATION)
+    return np.clip(255.0 * g, 0.0, 255.0)
+
+
 def tone_enhanced(x: np.ndarray, ref: float, lo: float, hi: float, med: float) -> np.ndarray:
     """Linear values -> 0..255 by the rule above: gamma; the terrain's span ``lo``..``hi`` through the S-curve about
     ``med`` into ENH_OUT_LOW..ENH_OUT_HIGH of the range; a toe below it (black only at zero) and a shoulder above
@@ -774,10 +811,10 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         from .sky import paint_eye                                   # 1.0.7: the mesh that hung in the sky painted over
         a = paint_eye(out, np.ascontiguousarray(a[..., :3])).astype(np.float32) / k16   # 8-bit linear units, BGR
         if lv is None:
-            lv, _ = shared_value(levels_file, ENH2_KEY, lambda: enhanced_levels2(a))    # 1.0.7: black level, gamma, white
+            lv, _ = shared_value(levels_file, ENH3_KEY, lambda: enhanced_levels3(a))    # 1.0.7: each channel's black and white, gamma
         if sky_w is not None:                                        # 0.97.13: the sky smoothed, in linear units
             a, weights[eye] = smooth_sky(a, sky_w)
-        t = desaturate(tone_enhanced2(a, *lv))
+        t = tone_enhanced3(a, *lv)
         if sky_w is not None:                                        # the same noise in both eyes: no depth of its own
             noise = np.random.default_rng(20261113).uniform(-ENH_SKY_DITHER, ENH_SKY_DITHER, t.shape[:2]).astype(np.float32)
             t = np.clip(t + (noise * weights[eye])[..., None], 0.0, 255.0)
@@ -789,10 +826,11 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         sq = np.vstack([fn(eyes[top], top), fn(eyes[other], other)])
         files[tag] = str(out / f"{pre}{tag}_{STACK_NAME}.jpg")
         cv2.imwrite(files[tag], sq, [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])
-    return {"levels": {"black_8bit_linear_units": lv[0], "white_8bit_linear_units": lv[1]}, "files": files,
+    return {"levels": {"black_bgr_8bit_linear_units": list(lv[0:3]), "white_bgr_8bit_linear_units": list(lv[3:6]), "gamma": lv[6]}, "files": files,
             "rule_1p0p7": f"black = {ENH2_BLACK_UNDER} x the terrain band's {ENH2_BLACK_PCT} % point (darkest channel), clipped; gamma "
-                          f"{ENH_GAMMA}; the band's {ENH2_WHITE_PCT} % point (brightest channel) at {ENH2_WHITE_OUT} of the range; "
-                          f"saturation x {ENH_SATURATION}; enhlocal: the local contrast as before",
+                          f"that puts the terrain's median at {ENH3_MID} (within {ENH3_GAMMA_RANGE}); the band's {ENH2_WHITE_PCT} % point at {ENH2_WHITE_OUT} "
+                          f"of the range - each channel with its own black and white (the terrain balanced to gray); "
+                          f"saturation x {ENH3_SATURATION}; enhlocal: the local contrast as before",
             "sky": (f"smoothed: Gaussian sigma {ENH_SKY_SIGMA_DEG} deg over the sky above the skyline, no local contrast "
                     f"there, +/- {ENH_SKY_DITHER} level of noise" if sky_w is not None else "as rendered (no sky weight file)"),
             "rule": f"gamma {ENH_GAMMA} on linear / reference (the terrain band's {ENH_REF_PCT} % point; band: elevation "
