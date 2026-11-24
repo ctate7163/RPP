@@ -691,6 +691,12 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         entry: Dict[str, Any] = {"id": d.name, "title": d.name, "variants": [], "mppp": __version__, "rpp": __version__, "author": "Christian Tate",
                                  "published": time.strftime("%Y-%m-%d")}
         entry.update({k: v for k, v in ((titles or {}).get(d.name) or {}).items() if v is not None})
+        try:                                                     # 1.0.7: the version that RENDERED the panoramas (a station
+            sw = str(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("software") or "")   # finished by
+            if sw.startswith("RPP ") and sw[4:].strip() != __version__:      # --finish-made keeps its 1.0.6 panoramas)
+                entry["panorama_rpp"] = sw[4:].strip()
+        except (OSError, ValueError):
+            pass
         for key, sub, label in VARIANTS:
             files = station_files(d / sub) if (d / sub).is_dir() else {}
             got = {}

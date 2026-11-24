@@ -976,7 +976,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.0.7';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '24 Nov 13:40';
+const RPV_PAGE = '24 Nov 12:50';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -1507,7 +1507,7 @@ async function show() {
     if (faceAfterLoad) { faceAz(faceAfterLoad); faceAfterLoad = null; }
     if (infoPanel.visible) drawInfo();
     noteParts = [tidyName(p.title) || p.id, p.note, modeLabel(), whole ? `${(vr.station_mesh.triangles || 0).toLocaleString()} triangles` : size,
-                 (p.rpp || p.mppp) ? `rendered with RPP ${p.rpp || p.mppp}` + (p.published ? ` (${dayOf(p.published)})` : '') : ''];
+                 (p.rpp || p.mppp) ? (p.panorama_rpp ? `panoramas RPP ${p.panorama_rpp}, 3D model RPP ${p.rpp || p.mppp}` : `rendered with RPP ${p.rpp || p.mppp}`) + (p.published ? ` (${dayOf(p.published)})` : '') : ''];   // 1.0.7: a station finished from an earlier version's panoramas
     setNote();
     msg('');
     prefetchNeighbors();                                         // 1.0.6: the next and previous stations' 3D files
