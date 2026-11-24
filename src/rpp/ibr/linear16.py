@@ -649,7 +649,8 @@ def tone_enhanced2(x: np.ndarray, black: float, white: float) -> np.ndarray:
     return np.clip(255.0 * g, 0.0, 255.0)
 
 
-ENH3_KEY = "enhanced_channel_levels_v2"
+ENH3_KEY = "enhanced_channel_levels_v3"
+ENH3_BALANCE = 0.35             # how far the channels' levels go toward each channel's own (1: the terrain's mean gray)
 ENH3_MID = 0.5                   # the gamma puts the terrain's median here (of the black-to-white span) ...
 ENH3_GAMMA_RANGE = (1.0, ENH_GAMMA)   # ... within these bounds
 ENH3_SATURATION = 1.45           # the colors' distance from their gray, after the stretch
@@ -667,6 +668,15 @@ def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[f
         return [0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 1.0]
     black = ENH2_BLACK_UNDER * np.percentile(t, ENH2_BLACK_PCT, axis=0)
     white = np.maximum(np.percentile(t, ENH2_WHITE_PCT, axis=0), black + 1e-3)
+    # 24 Nov 17:47 (Christian, the far plain at Olifants: "The lower right enhanced color is too blue"): the balance in
+    # part only (ENH3_BALANCE of the way from one level for the three channels to each channel's own).  In full it
+    # makes the terrain's MEAN gray - the near, red ground's - so the grayer far ground toward the Sun came out blue
+    # (blue 35 levels over red; at 0.35 they are level, and the near rocks still stand blue-gray against the sand)
+    bc, wc = float(black.min()), float(np.exp(np.log(white).mean()))
+    black = bc + ENH3_BALANCE * (black - bc)
+    own = white
+    white = np.exp(np.log(wc) + ENH3_BALANCE * (np.log(white) - np.log(wc)))
+    white = black + (white - black) * float(np.max((own - black) / (white - black)))   # no channel's brightest terrain over the white
     med = float(np.median(np.clip((t - black) / (white - black), 1e-4, 1.0).mean(axis=1)))
     gamma = float(np.clip(np.log(med) / np.log(ENH3_MID), *ENH3_GAMMA_RANGE))
     return [float(v) for v in black] + [float(v) for v in white] + [gamma]

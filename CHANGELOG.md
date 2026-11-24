@@ -70,7 +70,8 @@ Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panora
 - Enhanced color, the same evening ("The enhanced version should stretch and white balance the colors more to make the
   blues and reds pop"): each channel with its OWN black and white from the terrain band (the terrain balanced to gray),
   the gamma that puts the terrain's median at mid-range (1 to 2.2; Olifants: 1.0), saturation x 1.45
-  (`linear16.tone_enhanced3`, levels `enhanced_channel_levels_v2`).
+  (`linear16.tone_enhanced3`, levels `enhanced_channel_levels_v3`).  The balance goes 0.35 of the way to each channel's
+  own levels ("The lower right enhanced color is too blue": in full, the far ground toward the Sun came out blue).
 - Viewer, in a headset: a change of station fades through black ("A short fade would be great") - 0.18 s out once the
   next station's files are in hand, the surfaces changed behind the veil, 0.32 s in.  On a screen nothing fades.
 - Viewer: the head may be 2 m to the side of the pivot (1 m before) and 1 m under it, but no more than 10 cm over the
