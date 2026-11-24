@@ -56,6 +56,8 @@ Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panora
   "half-res color, full-res detail"): the stretch runs on the picture smoothed (1 px) and binned 2 x 2; the full-size
   detail comes back on the first principal component only (`color_products.dcs_view`).  Olifants: the color noise at
   the pixel scale 5.9 -> 2.4 levels, the detail kept.
+- Viewer, in a headset: a change of station fades through black ("A short fade would be great") - 0.18 s out once the
+  next station's files are in hand, the surfaces changed behind the veil, 0.32 s in.  On a screen nothing fades.
 - Viewer: the head may be 2 m to the side of the pivot (1 m before) and 1 m under it, but no more than 10 cm over the
   cameras' height - past a limit the site comes along ("The height of the pivot should be limited to 10 cm above the
   ncam height ... The lateral extent of the pivot should be expanded from 1 m to 2 m").
