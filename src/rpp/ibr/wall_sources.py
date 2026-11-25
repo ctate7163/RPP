@@ -75,12 +75,40 @@ def tally(P: np.ndarray, rng: np.ndarray, cleaned: np.ndarray, mask: np.ndarray,
     return {"wall": wall, "near": near, "range": r}
 
 
-def find(folder: PathLike, copy_to: Optional[PathLike] = None) -> Dict[str, Any]:
+def _note(d: Path, text: str) -> None:
+    """A line in ``wall_sources_progress.txt`` of the station's folder, at once (25 Nov 2026: the first run on the PC
+    stood for an hour without a word - its output goes to the launcher's log only when it ends)."""
+    try:
+        with open(d / "wall_sources_progress.txt", "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {text}\n")
+    except OSError:
+        pass
+
+
+def find(folder: PathLike, copy_to: Optional[PathLike] = None, limit_min: float = 20.0) -> Dict[str, Any]:
+    import os
+    import threading
+    d = Path(folder)
+    t0 = time.time()
+    _note(d, f"start (limit {limit_min} min)")
+
+    def _give_up():                                              # never in the way of the stations' pass
+        _note(d, f"gave up after {limit_min} min")
+        os._exit(3)
+    guard = threading.Timer(limit_min * 60.0, _give_up)
+    guard.daemon = True
+    guard.start()
+    try:
+        return _find(d, copy_to, t0)
+    finally:
+        guard.cancel()
+
+
+def _find(d: Path, copy_to: Optional[PathLike], t0: float) -> Dict[str, Any]:
     from ..sfm.dense import read_ply_vertices
     from .sky import off_terrain, terrain_depth
     from .station_mesh import page_frame
-    d = Path(folder)
-    t0 = time.time()
+    _note(d, "modules in")
     st = json.loads((d / "station.json").read_text(encoding="utf-8"))
     dw = json.loads((d / "dense_workspace.json").read_text(encoding="utf-8"))
     cloud = Path(dw["points"])
@@ -96,7 +124,9 @@ def find(folder: PathLike, copy_to: Optional[PathLike] = None) -> Dict[str, Any]
         td = terrain_depth(z["V"], z["F"], rng.shape, az0)
     if td is None:
         raise RuntimeError("open3d is needed for the terrain part's depth")
+    _note(d, "the terrain part's depth made")
     cleaned, mask, off = off_terrain(rng, td)
+    _note(d, f"off the terrain part: {off}")
     rec: Dict[str, Any] = {"station": st.get("station"), "folder": str(d), "cloud": str(cloud), "off_terrain": off,
                            "rule": f"the cloud's points within {NEAR_M} m of the pivot, in a pixel the center depth has off the terrain "
                                    f"part, at {WALL_BAND} x that depth and nearer than {WALL_FRONT} x the terrain behind"}
@@ -104,12 +134,14 @@ def find(folder: PathLike, copy_to: Optional[PathLike] = None) -> Dict[str, Any]
         rec["note"] = "nothing stands in front of the terrain part"
     else:
         _, verts = read_ply_vertices(cloud)
+        _note(d, f"the cloud read: {len(verts)} points")
         X = np.stack([np.asarray(verts[k], np.float64) for k in ("x", "y", "z")], axis=1)
         P = page_frame(X, np.asarray(st["pivot_block_m"], float), np.asarray(st["east_block"], float),
                        np.asarray(st["up_block"], float), np.asarray(st["north_block"], float))
         del X
         t = tally(np.asarray(P, np.float64), rng, cleaned, mask, az0)
         wall_i, near_i = np.flatnonzero(t["wall"]), np.flatnonzero(t["near"] & ~t["wall"])
+        _note(d, f"{len(wall_i)} wall points, {len(near_i)} other near points")
         rec.update(points_in_cloud=int(len(P)), points_near=int(t["near"].sum()), wall_points=int(len(wall_i)),
                    wall_range_m=[round(float(v), 2) for v in np.percentile(t["range"][wall_i], [5, 50, 95])] if len(wall_i) else None)
         vis_f = Path(str(cloud) + ".vis")
@@ -117,7 +149,9 @@ def find(folder: PathLike, copy_to: Optional[PathLike] = None) -> Dict[str, Any]
             rest_i = near_i[::max(1, len(near_i) // 400000)]                 # a sample of the other near points
             both = np.unique(np.concatenate([wall_i, rest_i]))
             vis = dict(zip(both.tolist(), _vis_of(vis_f, both, len(P))))
+            _note(d, "the points' images read")
             names = _image_names(cloud.parent)
+            _note(d, f"image names: {len(names) if names else None}")
             n_img = 1 + max((int(v.max()) for v in vis.values() if len(v)), default=0)
             cw, cr = np.zeros(n_img, int), np.zeros(n_img, int)
             for i in wall_i.tolist():
@@ -159,8 +193,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("folder", type=Path)
     ap.add_argument("--copy-to", type=Path, default=None)
+    ap.add_argument("--limit-min", type=float, default=20.0, help="give up (exit 3) after this many minutes")
     a = ap.parse_args(argv)
-    rec = find(a.folder, a.copy_to)
+    rec = find(a.folder, a.copy_to, a.limit_min)
     print(f"{rec['station']}: {rec.get('wall_points', 0)} wall points; " + (", ".join(f"{r['image'][:28]} {r['share_of_wall']:.2f}" for r in (rec.get('images') or [])[:6]) or rec.get("note", "")), flush=True)
     return 0
 
