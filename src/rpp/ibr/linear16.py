@@ -649,7 +649,8 @@ def tone_enhanced2(x: np.ndarray, black: float, white: float) -> np.ndarray:
     return np.clip(255.0 * g, 0.0, 255.0)
 
 
-ENH3_KEY = "enhanced_channel_levels_v3"
+ENH3_KEY = "enhanced_channel_levels_v4"
+ENH3_GAMMA = 1.8                 # on the brightness: the shadows open (Olifants: the terrain's darkest 5 % from level 39 to about 80)
 ENH3_BALANCE = 0.35             # how far the channels' levels go toward each channel's own (1: the terrain's mean gray)
 ENH3_MID = 0.5                   # the gamma puts the terrain's median here (of the black-to-white span) ...
 ENH3_GAMMA_RANGE = (1.0, ENH_GAMMA)   # ... within these bounds
@@ -677,9 +678,20 @@ def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[f
     own = white
     white = np.exp(np.log(wc) + ENH3_BALANCE * (np.log(white) - np.log(wc)))
     white = black + (white - black) * float(np.max((own - black) / (white - black)))   # no channel's brightest terrain over the white
-    med = float(np.median(np.clip((t - black) / (white - black), 1e-4, 1.0).mean(axis=1)))
-    gamma = float(np.clip(np.log(med) / np.log(ENH3_MID), *ENH3_GAMMA_RANGE))
-    return [float(v) for v in black] + [float(v) for v in white] + [gamma]
+    # 24 Nov 19:43 (Christian: "The enhanced should see further into the shadows. Isn't that what gamma is supposed to
+    # do?"): it is - the gamma is ENH3_GAMMA for every station again (the rule that put the terrain's median at
+    # mid-range gave Olifants 1.06: no lift at all).  It acts on the brightness only (tone_enhanced3), so the colors
+    # do not fade with it as they did under the first version's gamma 2.2
+    # the brightest terrain just not saturated AFTER the gamma and the saturation: the band's ENH2_WHITE_PCT point of
+    # the brightest channel as it comes out, brought to the white
+    n = np.clip((t - black) / (white - black), 0.0, None)
+    lum = np.maximum(n.mean(axis=1, keepdims=True), 1e-6)
+    g = n * lum ** (1.0 / ENH3_GAMMA - 1.0)
+    g = g.mean(axis=1, keepdims=True) + (g - g.mean(axis=1, keepdims=True)) * ENH3_SATURATION
+    q = float(np.percentile(g.max(axis=1), ENH2_WHITE_PCT))
+    if q > 1.0:
+        white = black + (white - black) * q ** ENH3_GAMMA
+    return [float(v) for v in black] + [float(v) for v in white] + [float(ENH3_GAMMA)]
 
 
 def tone_enhanced3(x: np.ndarray, *lv: float) -> np.ndarray:
@@ -689,7 +701,8 @@ def tone_enhanced3(x: np.ndarray, *lv: float) -> np.ndarray:
     black, white, gamma = np.asarray(lv[0:3], np.float32), np.asarray(lv[3:6], np.float32), float(lv[6])
     n = np.clip((np.asarray(x, np.float32) - black) / np.maximum(white - black, 1e-6), 0.0, None)
     W = np.float32(ENH2_WHITE_OUT)
-    g = n ** np.float32(1.0 / gamma) * W
+    lum = np.maximum(n.mean(axis=-1, keepdims=True), 1e-6)       # the gamma on the brightness; the channels keep their ratios
+    g = n * (lum ** np.float32(1.0 / gamma - 1.0)) * W
     g = np.where(g > W, W + (1.0 - W) * (1.0 - np.exp(-(g - W) / (1.0 - W))), g)
     gray = g.mean(axis=-1, keepdims=True)
     g = gray + (g - gray) * np.float32(ENH3_SATURATION)
@@ -838,7 +851,7 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         cv2.imwrite(files[tag], sq, [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])
     return {"levels": {"black_bgr_8bit_linear_units": list(lv[0:3]), "white_bgr_8bit_linear_units": list(lv[3:6]), "gamma": lv[6]}, "files": files,
             "rule_1p0p7": f"black = {ENH2_BLACK_UNDER} x the terrain band's {ENH2_BLACK_PCT} % point (darkest channel), clipped; gamma "
-                          f"that puts the terrain's median at {ENH3_MID} (within {ENH3_GAMMA_RANGE}); the band's {ENH2_WHITE_PCT} % point at {ENH2_WHITE_OUT} "
+                          f"{ENH3_GAMMA} on the brightness (the channels keep their ratios); the band's {ENH2_WHITE_PCT} % point at {ENH2_WHITE_OUT} "
                           f"of the range - each channel with its own black and white (the terrain balanced to gray); "
                           f"saturation x {ENH3_SATURATION}; enhlocal: the local contrast as before",
             "sky": (f"smoothed: Gaussian sigma {ENH_SKY_SIGMA_DEG} deg over the sky above the skyline, no local contrast "

@@ -647,7 +647,7 @@ INSTANCE: Dict[str, Optional[str]] = {"name": None}   # 0.99.50: --instance - it
 
 NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the runner and the publishing (panos.json, Hugging Face, Sketchfab)
                    "station_mesh.py",                         # 1.0.5: the full 3D model has its own stamp (model_code)
-                   "shell.py", "model_check.py", "sky.py")    # 1.0.7: made from finished products, with their own stamps
+                   "shell.py", "model_check.py", "sky.py", "wall_sources.py")    # 1.0.7: made from finished products, with their own stamps
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
