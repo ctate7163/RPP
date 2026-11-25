@@ -32,14 +32,33 @@ WALL_FRONT = 0.85                # ... and nearer than this x the cleaned depth 
 
 
 def _image_names(workspace: Path) -> Optional[List[str]]:
-    """The dense workspace's images in COLMAP's fusion order (registered images by ascending id), or None."""
+    """The dense workspace's images in COLMAP's fusion order (registered images by ascending id), read from its
+    ``sparse/images.bin`` or ``images.txt`` here - no pycolmap in this process (25 Nov 2026: the first run on the PC
+    did not come back within an hour; why is not known, and this keeps one more library out of the process)."""
+    import struct
+    sp = workspace / "sparse"
+    got: List[tuple] = []
     try:
-        import pycolmap
-        rec = pycolmap.Reconstruction(str(workspace / "sparse"))
-        ids = sorted(int(i) for i in rec.reg_image_ids())
-        return [rec.images[i].name for i in ids]
+        if (sp / "images.bin").is_file():
+            b = (sp / "images.bin").read_bytes()
+            n, o = struct.unpack_from("<Q", b, 0)[0], 8
+            for _ in range(n):
+                image_id = struct.unpack_from("<I", b, o)[0]
+                o += 4 + 7 * 8 + 4
+                e = b.index(b"\x00", o)
+                name = b[o:e].decode("utf-8", "replace")
+                o = e + 1
+                o += 8 + 24 * struct.unpack_from("<Q", b, o)[0]
+                got.append((image_id, name))
+        elif (sp / "images.txt").is_file():
+            lines = [ln for ln in (sp / "images.txt").read_text(encoding="utf-8", errors="replace").splitlines() if not ln.startswith("#")]
+            for ln in lines[0::2]:
+                w = ln.split()
+                if len(w) >= 10:
+                    got.append((int(w[0]), w[9]))
     except Exception:                                            # noqa: BLE001 - the indices then
         return None
+    return [nm for _, nm in sorted(got)] or None
 
 
 def _vis_of(path: Path, wanted: np.ndarray, n_points: int) -> List[np.ndarray]:
@@ -102,6 +121,22 @@ def find(folder: PathLike, copy_to: Optional[PathLike] = None, limit_min: float 
         return _find(d, copy_to, t0)
     finally:
         guard.cancel()
+
+
+def run_limited(folder: PathLike, copy_to: Optional[PathLike], limit_min: float) -> int:
+    """The work in a child process that is ended after ``limit_min`` minutes whatever it is doing (a thread's timer
+    cannot end a process that stands inside a library call)."""
+    import subprocess
+    import sys
+    d = Path(folder)
+    cmd = [sys.executable, "-m", "rpp.ibr.wall_sources", str(d), "--inner", "--limit-min", str(limit_min)]
+    if copy_to:
+        cmd += ["--copy-to", str(copy_to)]
+    try:
+        return subprocess.run(cmd, timeout=limit_min * 60.0 + 30.0).returncode
+    except subprocess.TimeoutExpired:
+        _note(d, f"ended from outside after {limit_min} min")
+        return 3
 
 
 def _find(d: Path, copy_to: Optional[PathLike], t0: float) -> Dict[str, Any]:
@@ -169,7 +204,7 @@ def _find(d: Path, copy_to: Optional[PathLike], t0: float) -> Dict[str, Any]:
                              "this_station": (nm in own) if own else None})
             rec["images"] = rows
             rec["images_per_wall_point_median"] = float(np.median([len(vis[i]) for i in wall_i.tolist()]))
-            rec["names_from"] = "the dense workspace's sparse model (pycolmap), registered images by id" if names else "indices only (no pycolmap model)"
+            rec["names_from"] = "the dense workspace's sparse/images.bin or .txt, registered images by ascending id" if names else "indices only (no sparse model read)"
         elif len(wall_i):
             rec["note"] = f"{vis_f.name} is not there: no images per point"
     rec["seconds"] = round(time.time() - t0, 1)
@@ -194,7 +229,10 @@ def main(argv=None) -> int:
     ap.add_argument("folder", type=Path)
     ap.add_argument("--copy-to", type=Path, default=None)
     ap.add_argument("--limit-min", type=float, default=20.0, help="give up (exit 3) after this many minutes")
+    ap.add_argument("--inner", action="store_true", help="the work itself (the command without it starts this in a child)")
     a = ap.parse_args(argv)
+    if not a.inner:
+        return run_limited(a.folder, a.copy_to, a.limit_min)
     rec = find(a.folder, a.copy_to, a.limit_min)
     print(f"{rec['station']}: {rec.get('wall_points', 0)} wall points; " + (", ".join(f"{r['image'][:28]} {r['share_of_wall']:.2f}" for r in (rec.get('images') or [])[:6]) or rec.get("note", "")), flush=True)
     return 0
