@@ -87,3 +87,34 @@ def test_off_terrain_takes_the_wall_and_keeps_the_ground():
     assert np.allclose(out[205, 310], ground[205, 310], rtol=0.05)       # the depth of the terrain part where it has one
     assert not np.isfinite(out[172, 310]) or out[172, 310] > 20.0        # over the horizon: what is around it (sky)
     assert np.array_equal(out[:, :280], rng[:, :280])
+
+
+def test_clean_sky_takes_a_free_patch_and_keeps_a_distant_hill(tmp_path):
+    """Christian, 24 Nov 2026: "cleaning the sky without removing distant hill, Mt, and valleys"."""
+    import json
+    from rpp.ibr import sky
+    H, W = 512, 1024
+    glow = 1.0 + 0.3 * np.cos(np.radians((np.arange(W) + 0.5) / W * 360.0 - 30.0))     # brighter toward the Sun, azimuth 30
+    clean = (np.array([20000, 20500, 21000])[None, None, :] * glow[None, :, None] * np.ones((H, 1, 1))).astype(np.uint16)
+    eye = clean.copy()
+    eye[256:] = (6000, 9000, 14000)                          # the ground from the horizon down
+    eye[226:256, 300:420] = (12000, 13500, 16000)            # a distant hill, 10 deg high, hazy
+    eye[120:150, 700:800] = (eye[120:150, 700:800] * 0.85).astype(np.uint16)     # a dark patch free in the sky (a frame's edge)
+    weight = np.zeros((H, W), np.uint8)
+    weight[:210] = 255                                       # the render's weight: 1 well above the skyline ...
+    weight[210:250] = np.linspace(255, 0, 40).astype(np.uint8)[:, None]      # ... fading to 0 at it
+    weight[200:256, 290:430] = np.minimum(weight[200:256, 290:430], 120)     # (lower about the hill, as the render makes it)
+    rng = np.full((H, W), np.inf, np.float32)
+    rng[256:] = 10.0
+    cv2.imwrite(str(tmp_path / "S_ods_left_16.png"), eye)
+    cv2.imwrite(str(tmp_path / "S_ods_sky_weight.png"), weight)
+    np.savez(tmp_path / "S_ods_centre_depth.npz", range=rng)
+    (tmp_path / sky.SETTINGS_FILE).write_text(json.dumps({"sky": 1}))
+    r = sky.station_sky(tmp_path, "S")
+    assert r["record"]["kept_deg2"] > 0
+    out = sky.clean_sky(tmp_path, eye.copy())
+    assert np.array_equal(out[256:], eye[256:])              # the ground: as rendered
+    assert np.array_equal(out[226:256, 300:420], eye[226:256, 300:420])      # the hill: as rendered, to its last pixel
+    assert r["record"]["axis_azimuth_deg"] in (29, 30, 31)
+    patch = out[125:145, 710:790].astype(float) / clean[125:145, 710:790]
+    assert np.abs(patch - 1.0).max() < 0.03                  # the free patch: sky again (it was 15 % dark)

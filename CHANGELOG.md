@@ -77,6 +77,13 @@ Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panora
 - `python -m rpp.ibr.wall_sources FOLDER`: which images made the mesh in front of a station's terrain part (the cloud's
   points there and COLMAP's `fused.ply.vis`) - a report, nothing changed ("run the diagnostic first so that we know which
   images to exclude later").
+- **The sky is cleaned, the land in it is not touched** (`sky.station_sky`, `sky.clean_sky`; Christian, 24 Nov: each
+  station gets "cleaning the sky without removing distant hill, Mt, and valleys").  The smooth sky is the rendered sky
+  folded about the Sun's azimuth (where the two sides differ, the brighter: a frame's dark edge is on one side only).
+  A pixel takes it by the render's own sky weight - and not at all on a surface, nor where the picture is 4 % off the
+  smooth sky AND joined to the skyline side: distant hills, mountains, a valley's far rim and their haze stay exactly
+  as rendered.  One sky for both eyes and both variants.  Olifants: the dark patch 27 deg up is gone; Taylorfjellet and
+  Bright Angel: hills and skyline unchanged (a rectangle on Bright Angel's skyline is kept too - it is joined to it).
 - Viewer, in a headset: a change of station fades through black ("A short fade would be great") - 0.18 s out once the
   next station's files are in hand, the surfaces changed behind the veil, 0.32 s in.  On a screen nothing fades.
 - Viewer: the head may be 2 m to the side of the pivot (1 m before) and 1 m under it, but no more than 10 cm over the

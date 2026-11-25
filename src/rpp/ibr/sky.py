@@ -481,6 +481,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
     itself, changed in place, or as it is."""
     import cv2
     out = Path(out)
+    eye = clean_sky(out, eye)
     if not settings(out).get("paint"):
         return eye
     mask = _paint_mask(out)
@@ -496,4 +497,195 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
         mm = (lab[y0:y1, x0:x1] == i).astype(np.uint8)
         for c in range(3):
             eye[y0:y1, x0:x1, c] = cv2.inpaint(np.ascontiguousarray(eye[y0:y1, x0:x1, c]), mm, 3, cv2.INPAINT_TELEA)
+    return eye
+
+
+# ------------------------------------------------------------------------------------------------- the sky itself
+SKY_NAME = "ods_sky_clean.npz"
+SKY_VERSION = 1
+SKY_ALPHA_SHAPE = (1024, 2048)
+SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
+SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
+
+
+def sky_model_sym(eye: np.ndarray, weight: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """The sky of a linear eye panorama as a smooth picture, (180, 360, 3) at one degree in the eye's units: where the
+    render's ``weight`` is 1, the sky folded about the Sun's azimuth (the axis about which it is most alike) - where
+    the two sides agree their mean, where they differ the brighter (a frame's dark edge or vignette is on one side
+    only) - then smoothed (2 deg up, 6 deg around)."""
+    import cv2
+    from scipy import ndimage as ndi
+    e = cv2.resize(eye[..., :3].astype(np.float32), (1440, 720), interpolation=cv2.INTER_AREA)
+    w = cv2.resize(np.asarray(weight, np.float32), (1440, 720), interpolation=cv2.INTER_LINEAR)
+    w = w / (255.0 if w.max() > 1.5 else 1.0)
+    full = (w > 0.98).astype(np.float32)
+    den = cv2.resize(full, (360, 180), interpolation=cv2.INTER_AREA)
+    cell = cv2.resize(e * full[..., None], (360, 180), interpolation=cv2.INTER_AREA) / np.maximum(den[..., None], 1e-6)
+    ok = den > 0.9
+    if ok.sum() < 500:
+        raise ValueError("too little sky")
+    lb = np.where(ok, np.log(np.maximum(cell.mean(axis=2), 1.0)), np.nan)
+    best, az0 = None, 0
+    for a in range(180):                                         # the axis: mirror az -> 2a - az
+        m = lb[:, (2 * a - np.arange(360)) % 360]
+        dlt = np.abs(lb - m)
+        v = np.isfinite(dlt)
+        if v.sum() < 500:
+            continue
+        sc = float(np.mean(np.minimum(dlt[v], 0.3)))           # (the mean: half the sky is the fitted fill, alike about any axis)
+        if best is None or sc < best:
+            best, az0 = sc, a
+    idx = (2 * az0 - np.arange(360)) % 360
+    mc, mok = cell[:, idx], ok[:, idx]
+    lm = lb[:, idx]
+    both = ok & mok
+    sdiff = np.clip((np.abs(lb - lm) - 0.02) / 0.04, 0.0, 1.0)
+    bright = np.where((lm > lb)[..., None], mc, cell)
+    val = np.where(both[..., None], (1.0 - sdiff[..., None]) * 0.5 * (cell + mc) + sdiff[..., None] * bright,
+                   np.where(ok[..., None], cell, mc))
+    have = ok | mok
+    wgt = have.astype(np.float64)
+    sig = (2.0, 6.0)
+    for _ in range(6):                                           # the cells without sky: from those around, wider each time
+        num = ndi.gaussian_filter(np.where(have[..., None], val, 0.0) * 1.0, sigma=(sig[0], sig[1], 0), mode=("nearest", "wrap", "nearest"))
+        dn = ndi.gaussian_filter(wgt, sigma=sig, mode=("nearest", "wrap"))
+        fill = num / np.maximum(dn[..., None], 1e-9)
+        newly = ~have & (dn > 0.05)
+        val = np.where(newly[..., None], fill, val)
+        have = have | newly
+        wgt = have.astype(np.float64)
+        sig = (sig[0] * 2, sig[1] * 2)
+        if have.all():
+            break
+    val = np.where(have[..., None], val, np.nanmedian(np.where(ok[..., None], cell, np.nan), axis=(0, 1)))
+    model = ndi.gaussian_filter(val, sigma=(2.0, 6.0, 0), mode=("nearest", "wrap", "nearest")).astype(np.float32)
+    return model, {"axis_azimuth_deg": int(az0), "asymmetry_log_median": round(float(best or 0.0), 4), "sky_cells": int(ok.sum())}
+
+
+def _model_at(model: np.ndarray, shape: Tuple[int, int], rows: slice = slice(None)) -> np.ndarray:
+    import cv2
+    H, W = shape
+    pad = np.concatenate([model[:, -1:], model, model[:, :1]], axis=1)
+    ys = (np.arange(H)[rows] + 0.5) / H * 180.0 - 0.5
+    xs = (np.arange(W) + 0.5) / W * 360.0 - 0.5 + 1.0
+    return cv2.remap(pad, np.repeat(xs[None].astype(np.float32), len(ys), 0), np.repeat(ys[:, None].astype(np.float32), W, 1),
+                     cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[Dict[str, Any]]:
+    """1.0.7 (Christian, 24 Nov 2026: each station gets "cleaning the sky without removing distant hill, Mt, and
+    valleys"): the station's clean sky, found once from its terrain-only left 16-bit eye and kept in
+    ``<prefix>_ods_sky_clean.npz`` - the smooth sky (:func:`sky_model_sym`) and an ALPHA, how much of it each pixel
+    takes.  The alpha is the render's own sky weight (1 well above the skyline, 0 at it and under it), and it is 0
+
+    * where the center depth has a surface;
+    * where the picture is SKY_OFF from the smooth sky - something is there - and that something is joined to the
+      skyline side (the weight under SKY_EDGE_WEIGHT): a distant hill, a mountain, the far rim of a valley, the haze
+      over them.  They stay exactly as rendered, with a margin around them.
+
+    So only what hangs free in the sky is smoothed away: a frame's dark edge, a seam, the step between the imaged and
+    the fitted sky.  None without the 16-bit eye or the weight."""
+    import cv2
+    d, p = Path(folder), _pre(prefix)
+    eye_f, wf, dep = d / f"{p}ods_left_16.png", d / f"{p}ods_sky_weight.png", d / f"{p}ods_centre_depth.npz"
+    if not eye_f.is_file() or not wf.is_file():
+        return None
+    out = d / f"{p}{SKY_NAME}"
+    stamp = _stamp(eye_f, wf)
+    if out.is_file() and not force:
+        try:
+            with np.load(out, allow_pickle=False) as z:
+                rec = json.loads(str(z["record"]))
+                if rec.get("version") == SKY_VERSION and rec.get("made_from") == stamp:
+                    return {"model": z["model"], "alpha": z["alpha"], "record": rec}
+        except Exception:                                        # noqa: BLE001 - found again
+            pass
+    eye = cv2.imread(str(eye_f), cv2.IMREAD_UNCHANGED)
+    weight = cv2.imread(str(wf), cv2.IMREAD_GRAYSCALE)
+    model, rec = sky_model_sym(eye, weight)
+    ah, aw = SKY_ALPHA_SHAPE
+    w = cv2.resize(weight.astype(np.float32) / 255.0, (aw, ah), interpolation=cv2.INTER_LINEAR)
+    es = cv2.resize(eye[..., :3].astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA)
+    ms = _model_at(model, (ah, aw))
+    dev = np.abs(np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0))).max(axis=2)
+    thing = (dev > SKY_OFF) & (w > 0.02)
+    edge = w < SKY_EDGE_WEIGHT
+    kept = _joined(thing | edge, edge) & thing                   # joined to the skyline side: land, and its haze
+    k = max(3, int(round(0.7 * aw / 360.0)) | 1)
+    kept = cv2.dilate(kept.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
+    surface = np.zeros((ah, aw), bool)
+    if dep.is_file():
+        with np.load(dep) as z:
+            r = z["range"]
+        surface = cv2.resize((np.isfinite(r) & (r > 0)).astype(np.uint8), (aw, ah), interpolation=cv2.INTER_AREA) > 0
+        surface = cv2.dilate(surface.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    alpha = w * (~kept) * (~surface)
+    alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
+    px_deg2 = (aw / 360.0) ** 2
+    cleaned = alpha > 0.5
+    rec.update(version=SKY_VERSION, made_from=stamp, kept_deg2=round(float((kept & (w > 0.02)).sum()) / px_deg2, 2),
+               smoothed_deg2=round(float(cleaned.sum()) / px_deg2, 1),
+               change_log_median=round(float(np.median(dev[cleaned])), 4) if cleaned.any() else 0.0,
+               change_log_p99=round(float(np.percentile(dev[cleaned], 99)), 4) if cleaned.any() else 0.0,
+               rule=f"alpha = the render's sky weight; 0 on a surface, and 0 where the picture is {SKY_OFF} (log) off the smooth sky "
+                    f"and joined to the skyline side (weight under {SKY_EDGE_WEIGHT}): distant hills, mountains and valleys stay as rendered")
+    a8 = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
+    np.savez_compressed(out, model=model, alpha=a8, record=json.dumps(rec))
+    log.info("sky: %s - %.0f deg2 smoothed (median change %.3f log), %.1f deg2 of land in the sky zone kept as rendered; axis %d deg",
+             d.name, rec["smoothed_deg2"], rec["change_log_median"], rec["kept_deg2"], rec["axis_azimuth_deg"])
+    return {"model": model, "alpha": a8, "record": rec}
+
+
+_SKY: Dict[str, Any] = {}
+
+
+def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
+    """A 16-bit eye panorama of the folder ``out`` with the station's clean sky (:func:`station_sky`, the terrain-only
+    folder's - one sky for both eyes and both variants; not over the rover) - when the station's settings say "sky".
+    In place, in strips."""
+    import cv2
+    out = Path(out)
+    if eye.dtype != np.uint16 or not settings(out).get("sky"):
+        return eye
+    key = str(out.resolve())
+    if _SKY.get("key") != key:
+        base = base_folder(out)
+        f = next(iter(sorted(base.glob("*" + SKY_NAME))), None)
+        got = None
+        if f is not None:
+            try:
+                with np.load(f, allow_pickle=False) as z:
+                    got = (z["model"].astype(np.float32), z["alpha"].astype(np.float32) / 255.0)
+                if out != base:                                  # not over the rover
+                    dep = next(iter(sorted(out.glob("*ods_centre_depth.npz"))), None)
+                    if dep is not None:
+                        with np.load(dep) as z:
+                            if "rover" in z.files:
+                                ah, aw = got[1].shape
+                                rov = cv2.resize(z["rover"].astype(np.uint8), (aw, ah), interpolation=cv2.INTER_AREA) > 0
+                                rov = cv2.dilate(rov.astype(np.uint8), np.ones((35, 35), np.uint8)) > 0
+                                got = (got[0], got[1] * (~rov))
+            except Exception as e:                               # noqa: BLE001 - the sky as rendered
+                log.warning("sky: no clean sky for %s (%s)", out, e)
+                got = None
+        _SKY.update(key=key, got=got)
+    got = _SKY.get("got")
+    if got is None:
+        return eye
+    model, alpha = got
+    H, W = eye.shape[:2]
+    ah, aw = alpha.shape
+    rows = np.flatnonzero(alpha.max(axis=1) > 0)
+    if not len(rows):
+        return eye
+    r_end = min(H, int(np.ceil((rows.max() + 1) * H / ah)) + 1)
+    for r0 in range(0, r_end, 512):
+        r1 = min(r_end, r0 + 512)
+        ys = ((np.arange(r0, r1) + 0.5) / H * ah - 0.5).astype(np.float32)
+        xs = ((np.arange(W) + 0.5) / W * aw - 0.5).astype(np.float32)
+        a = cv2.remap(alpha, np.repeat(xs[None], r1 - r0, 0), np.repeat(ys[:, None], W, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[..., None]
+        m = _model_at(model, (H, W), slice(r0, r1))
+        blk = eye[r0:r1, :, :3].astype(np.float32)
+        seen = blk.max(axis=2, keepdims=True) > 0
+        eye[r0:r1, :, :3] = np.clip(np.rint(np.where(seen, blk * (1.0 - a) + m * a, blk)), 0, 65535).astype(np.uint16)
     return eye
