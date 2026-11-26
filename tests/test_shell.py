@@ -181,3 +181,36 @@ def test_regain_textures(tmp_path):
     SS.regain_textures(tmp_path)
     more = cv2.imread(str(tmp_path / "S_station_scape_terrain.jpg"))
     assert more[4, 4].mean() > half[4, 4].mean() + 10 and more[0, 0].min() >= 250 and half[0, 0].min() >= 250
+
+
+def test_the_finishing_pass_ends_after_a_station_when_newer_code_waits(tmp_path):
+    """1.0.8: after every station the pass asks whether a newer run file or a newer code bundle is there, and ends."""
+    import os
+    from rpp.ibr import single_sites as SS
+    runs = []
+    for lab in ("A", "B", "C"):
+        base = tmp_path / lab
+        base.mkdir()
+        (base / "ods.json").write_text("{}")
+        (base / "step_ods.json").write_text(json.dumps({"exit": 0, "rpp": "1.0.6", "finished": "2026-11-23T00:00:00"}))
+        (base / f"{lab}_station_scape_terrain.npz").write_bytes(b"x")
+        runs.append({"label": lab, "out": str(base), "variants": ["masked"], "commands": []})
+    b1, b2, nxt = tmp_path / "code_a.bundle", tmp_path / "code_b.bundle", tmp_path / "next.cmd"
+    b1.write_bytes(b"1")
+    os.utime(b1, (1000, 1000))
+    pat = str(tmp_path / "code_*.bundle")
+    assert SS.newer_code(nxt, pat, b1) is None and SS.newer_code() is None
+    done = []
+
+    def finish(labels):
+        done.extend(labels)
+        if labels == ["A"]:                                      # while A was made, a newer bundle came
+            b2.write_bytes(b"2")
+            os.utime(b2, (2000, 2000))
+        return "published"
+    check = lambda cur: (lambda: SS.newer_code(nxt, pat, cur))   # noqa: E731
+    assert SS.finishing_pass(runs, "1.0.6", finish, stop_check=check(b1)) == 0 and done == ["A"]
+    assert "newer" in SS.newer_code(nxt, pat, b1)
+    assert SS.finishing_pass(runs, "1.0.6", finish, stop_check=check(b2)) == 0 and done == ["A", "B", "C"]
+    nxt.write_text("x")
+    assert "is there" in SS.newer_code(nxt, pat, b2)

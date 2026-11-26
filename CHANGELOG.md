@@ -38,6 +38,10 @@ The development history before 1.0 is in
   station) when the display step was already done; they are made again from the 16-bit textures with it
   (`single_sites.regain_textures`), in the finishing pass and in a normal run.
 - Fixed: a finishing pass without `--upload` recorded the station as uploaded, so the pass with the upload left it out.
+- **Newer code is taken after the station under way** (`--stop-next`, `--stop-bundles`, `--stop-bundle-in-use` with
+  `--finish-made`; `single_sites.newer_code`): the finishing pass asks after every station whether a newer run
+  file or a newer code bundle waits, and ends there; the run file brings the code up to date and starts the order
+  again, so the process can be improved after each site.
 - The viewer page's own version is 1.0.8.
 
 ## 1.0.7 — 24 Nov 2026 (branch v1p01)

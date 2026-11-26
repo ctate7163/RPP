@@ -1309,8 +1309,26 @@ def stop_requested(stop_file: Optional[PathLike]) -> bool:
         return False
 
 
+def newer_code(next_file: Optional[PathLike] = None, bundles: Optional[str] = None, current: Optional[PathLike] = None) -> Optional[str]:
+    """1.0.8 (Christian, 26 Nov 2026: "We may start this and see mistakes, so we need a way to improve the process
+    after each site finishes"): what says that newer code waits - ``next_file`` is there (a newer run file), or the
+    newest file (by its time) matching the pattern ``bundles`` is not ``current`` (a newer code bundle) - else None.
+    The finishing pass asks after every station and ends there, so the run file takes the new code before the next."""
+    import glob as _glob
+    import os
+    if next_file and Path(next_file).is_file():
+        return f"{next_file} is there"
+    if bundles and current:
+        found = [x for x in _glob.glob(str(bundles)) if os.path.isfile(x)]
+        if found:
+            newest = max(found, key=lambda x: (os.path.getmtime(x), x))
+            if os.path.normcase(os.path.abspath(newest)) != os.path.normcase(os.path.abspath(str(current))):
+                return f"{newest} is newer than the code in use"
+    return None
+
+
 def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None,
-                   out_root: Optional[PathLike] = None, model_runner=None) -> int:
+                   out_root: Optional[PathLike] = None, model_runner=None, stop_check=None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
     run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
@@ -1331,6 +1349,10 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     for r in todo:
         if stop_requested(stop_file):
             print(f"single-sites: {stop_file} is there - stopped before {r['label']}", flush=True)
+            break
+        why = stop_check() if stop_check is not None else None    # 1.0.8: newer code waits - the run file takes it
+        if why:
+            print(f"single-sites: {why} - stopped before {r['label']}", flush=True)
             break
         base = Path(r["out"])
         lock = FileLock(base / STATION_LOCK)
@@ -1589,6 +1611,12 @@ def add_parser(sub) -> None:
                         "or newer finished gets what is made from finished products (the full 3D model's shell from the "
                         "panorama, the model's check), is published and uploaded, one station at a time; a station done "
                         "this way is left alone the next time (post.json in its folder)")
+    p.add_argument("--stop-next", metavar="FILE", default=None,
+                   help="1.0.8, with --finish-made: the pass ends before the next station when FILE is there (a newer run file)")
+    p.add_argument("--stop-bundles", metavar="PATTERN", default=None,
+                   help="1.0.8, with --finish-made and --stop-bundle-in-use: the pass ends before the next station when the "
+                        "newest file matching PATTERN is not the bundle in use (newer code waits)")
+    p.add_argument("--stop-bundle-in-use", metavar="FILE", default=None, help="1.0.8: see --stop-bundles")
     p.add_argument("--stop-file", metavar="FILE", default=None,
                    help="1.0.7: --finish-made ends before its next station when this file is there (and its first "
                         "word is not 'run')")
@@ -1919,7 +1947,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
 
     if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
-                              stop_file=getattr(a, "stop_file", None), out_root=out_root)
+                              stop_file=getattr(a, "stop_file", None), out_root=out_root,
+                              stop_check=lambda: newer_code(getattr(a, "stop_next", None), getattr(a, "stop_bundles", None),
+                                                            getattr(a, "stop_bundle_in_use", None)))
     each = (lambda run: finish([run["label"]])) if (a.publish and not a.publish_only and not a.squares_only) else None
     rc = 0 if (a.publish and a.publish_only) else run_all(runs, out_root, squares_only=a.squares_only, retone=a.retone,
                                                           force=getattr(a, "force", False), after_station=each)
