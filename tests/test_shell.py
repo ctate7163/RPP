@@ -214,3 +214,16 @@ def test_the_finishing_pass_ends_after_a_station_when_newer_code_waits(tmp_path)
     assert SS.finishing_pass(runs, "1.0.6", finish, stop_check=check(b2)) == 0 and done == ["A", "B", "C"]
     nxt.write_text("x")
     assert "is there" in SS.newer_code(nxt, pat, b2)
+
+
+def test_context_frames_are_the_blocks_own(tmp_path):
+    """1.0.8: a context name or pattern without a frame in the block's images is left out of the station's plan."""
+    from rpp.ibr import single_sites as SS
+    d = tmp_path / "blk" / "colmap" / "images"
+    d.mkdir(parents=True)
+    (d / "NLF_0001_A.png").write_bytes(b"")
+    assert SS.context_in_block(["NLF_0001_A.png", "NRF_0002_B.png", "N?F_0001_*.png"], tmp_path / "blk") == ["NLF_0001_A.png", "N?F_0001_*.png"]
+    assert SS.context_in_block(["x.png"], tmp_path / "none") == ["x.png"]
+    cfg = SS.load_config()
+    assert len(cfg["stations"]["Sol0960"]["context"]) == 3
+    assert not [c for c in cfg["stations"]["Sol0690_Z34"]["context"] if c[4:8] in ("0413", "0414", "0433")]

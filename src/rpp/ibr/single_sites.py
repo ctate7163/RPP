@@ -554,6 +554,7 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
         vs = [v for v in (variants or st.get("variants") or cfg.get("variants") or VARIANTS)]
         frames = dict(st.get("frames") or {})
         ctx = [n if str(n).lower().endswith(".png") else f"{n}.png" for n in (st.get("context") or [])]
+        ctx = context_in_block(ctx, work, lab)       # 1.0.8: only frames of the station's own block
         fa = frame_args(frames)
         if ctx:                                     # 0.97.15: context frames (another place or sol) - in the dense step
             fa += ["--add-images", *ctx]            # for the terrain (0.97.19: rpp dense --add-images, so a station
@@ -1221,6 +1222,22 @@ def made_since(run: Dict[str, Any], version: str) -> bool:
     if st is None or not any(Path(run["out"]).glob("*_station_scape_terrain.npz")):
         return False
     return all(_version_tuple(x.rsplit(":", 1)[-1]) >= _version_tuple(version) for x in st)
+
+
+def context_in_block(ctx: Sequence[str], work: PathLike, label: str = "") -> List[str]:
+    """1.0.8 (Christian, 26 Nov 2026: "in general for all stations, you can remove any image that is not in the same
+    block"): the context names and patterns that name a frame in the block's ``colmap/images``; the others are left
+    out, and said.  As they are when the block's image folder is not there (nothing to check against)."""
+    import fnmatch
+    d = Path(work) / "colmap" / "images"
+    if not ctx or not d.is_dir():
+        return list(ctx)
+    have = [f.name for f in d.iterdir()]
+    keep = [c for c in ctx if fnmatch.filter(have, c)]
+    if len(keep) != len(ctx):
+        print(f"single-sites: {label} - {len(ctx) - len(keep)} context name(s) are not in the block's images and are left out: "
+              + ", ".join(c for c in ctx if c not in keep)[:400], flush=True)
+    return keep
 
 
 def post_current(run: Dict[str, Any]) -> bool:
