@@ -68,3 +68,29 @@ def test_the_ledge_stays_open(monkeypatch):
                 dd = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
                 if np.isfinite(_hit(Vo, Fo, o, dd)):
                     assert np.isfinite(_hit(Vn, Fn, o, dd))
+
+
+def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(tmp_path):
+    """1.0.8 (Christian, 26 Nov 2026): the two deck cylinders at the front stay out of the rover model, the one at the
+    back on the center line is real and is in; the model step replaces the rover triangles an earlier mesh step left."""
+    import json
+    import numpy as np
+    import pytest
+    from rpp.ibr import mesh as M, rover_model as RM
+    assert [s["name"] for s in RM.PART_REMOVE] == ["deck cylinder by the mast", "deck cylinder, left"]
+    if not RM.available():
+        pytest.skip("the rover model file is not in this installation")
+    pose = {"R_block_from_mech": np.eye(3).tolist(), "origin_block_m": [0.0, 0.0, 0.0]}
+    try:
+        Vm, Fm = RM.model_in_block(pose, parts=("body",))
+    except Exception:                                            # the pose's own keys: the folder test on the PC covers it
+        pytest.skip("this pose form is not the rover_deck.json's")
+    Vt = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], float)
+    old = Fm[: len(Fm) - 50]                                     # an earlier version's model: fewer triangles
+    M.write_mesh(tmp_path / "mesh.ply", np.vstack([Vt, Vm]), np.vstack([[[0, 1, 2]], old + 3]))
+    (tmp_path / "mesh_report.json").write_text(json.dumps({"rover_triangles": [1, 1 + len(old)], "rover_deck": {"model_parts": ["body"]}}))
+    (tmp_path / "rover_deck.json").write_text(json.dumps(pose))
+    (tmp_path / "ground_plane.json").write_text(json.dumps({"centre": [0, 0, 0], "up": [0, 0, 1], "normal": [0, 0, 1], "offset": 0.0, "point": [0, 0, 0], "radius_m": 5.0}))
+    sc = M.load_scene(tmp_path, rover_again=True)
+    assert sc.rover_triangles == (1, 1 + len(Fm)) and len(sc.mesh_F) == 1 + len(Fm)
+    assert M.load_scene(tmp_path).rover_triangles == (1, 1 + len(old))

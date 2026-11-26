@@ -1766,7 +1766,25 @@ def build_station_mesh(points: np.ndarray, pivot: Sequence[float], out_dir: Path
     return rep
 
 
-def load_scene(out_dir: PathLike):
+def fresh_rover(out_dir: PathLike, mesh, mrep: Dict[str, Any]):
+    """1.0.8 (Christian, 26 Nov 2026: "retexture the new rover 3d model that has been cleaned of two cylinders"): the
+    station's mesh with its rover-model triangles (the last ones of ``mesh.ply``, as the mesh step of an earlier version
+    left them) replaced by the model as this code has it, at the same rover pose (``rover_deck.json``).  (mesh,
+    rover_triangles), or None when the folder has no rover model at the end of its mesh, no pose, or no model file."""
+    from . import rover_model
+    from .rover_deck import DECK_JSON
+    V, F = mesh
+    rt = mrep.get("rover_triangles")
+    parts = (mrep.get("rover_deck") or {}).get("model_parts")
+    f = Path(out_dir) / DECK_JSON
+    if not rt or int(rt[1]) != len(F) or not parts or not f.is_file() or not rover_model.available():
+        return None
+    Vm, Fm = rover_model.model_in_block(json.loads(f.read_text(encoding="utf-8")), parts=parts)
+    Fk = np.asarray(F, np.int64)[:int(rt[0])]
+    return (np.vstack([np.asarray(V, float), Vm]), np.vstack([Fk, np.asarray(Fm, np.int64) + len(V)])), (len(Fk), len(Fk) + len(Fm))
+
+
+def load_scene(out_dir: PathLike, rover_again: bool = False):
     """The :class:`rpp.ibr.raycast.Scene` of a station folder: the mesh, the ground plane and the sky (or the far
     sphere of a 0.96.0 prototype folder without ``ground_plane.json``)."""
     from .raycast import Scene
@@ -1774,6 +1792,15 @@ def load_scene(out_dir: PathLike):
     if not (out / "mesh.ply").is_file():
         raise FileNotFoundError(f"{out / 'mesh.ply'}: run rpp mesh first")
     mesh = read_mesh(out / "mesh.ply")
+    new_rt = None
+    if rover_again:                                             # 1.0.8: the model step - the rover model of this code
+        try:
+            got = fresh_rover(out, mesh, json.loads((out / "mesh_report.json").read_text(encoding="utf-8")))
+            if got is not None:
+                mesh, new_rt = got
+                log.info("mesh: the rover model taken again from this code - %d triangles", new_rt[1] - new_rt[0])
+        except Exception as e:                                  # noqa: BLE001 - the mesh's own rover triangles
+            log.warning("mesh: the rover model was not taken again (%s)", e)
     sphere = read_mesh(out / "far_sphere.ply") if (out / "far_sphere.ply").is_file() else None
     gp = out / "ground_plane.json"
     if gp.is_file():
@@ -1794,6 +1821,8 @@ def load_scene(out_dir: PathLike):
                 sc.terrain_triangles = (int(tt[0]), int(tt[1]))
         except (ValueError, TypeError, json.JSONDecodeError):
             pass
+    if new_rt is not None:
+        sc.rover_triangles = (int(new_rt[0]), int(new_rt[1]))
     return sc
 
 

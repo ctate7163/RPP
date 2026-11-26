@@ -566,6 +566,11 @@ CARVE_WALL_COS = 0.5           # a sheet triangle is a wall when its normal is t
 CARVE_GROW = 2                  # the mesh's triangles taken: those the rays reach, and this many rings of neighbors
 CARVE_MAX_TRIANGLES = 400_000
 CARVE_MAX_EDGE = (0.15, 0.01)   # a mesh triangle put in is at most this long (m, + x its range)
+CARVE_BACK_REACH = (1.5, 0.5)   # 26 Nov: a mesh triangle closes a hole only within this of the old sheet (x its range, + m)
+CARVE_BACK_PUSH_M = 0.02        # 26 Nov: ... and moved back to this far behind the mesh seen from the pivot (None: not moved)
+CARVE_BACK_RINGS = 4            # 26 Nov: a wall triangle put back brings this many rings of the wall around it
+CARVE_SLIVER_RINGS = 6          # 1.0.8: the sheet's walls this many rings around what was carved ...
+CARVE_SLIVER_OFF = (0.03, 0.004)  # ... and this far off the mesh (m, + x the range) are slivers, taken out too
 
 
 def _eye_rays(P, u, e1, e2):
@@ -575,6 +580,9 @@ def _eye_rays(P, u, e1, e2):
     EL, AZ = np.meshgrid(el, az, indexing="ij")
     D = (np.cos(EL)[..., None] * (np.cos(AZ)[..., None] * e1 + np.sin(AZ)[..., None] * e2) + np.sin(EL)[..., None] * u).reshape(-1, 3)
     return D, EL.shape, np.cos(EL.ravel()), np.radians(st) ** 2 * np.cos(EL.ravel())
+
+
+_CARVE_DEBUG: Dict[str, Any] = {}      # the last carving's masks, for the tests and for looking
 
 
 def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float,
@@ -671,8 +679,35 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
         rec["rounds"].append({"pieces": pieces, "m2": round(m2, 3), "sheet_triangles_out": out_r, "mesh_triangles_in": in_r})
         if not pieces or add_all.sum() > CARVE_MAX_TRIANGLES:
             break
+    # 1.0.8 (Sol0474: thin walls left standing across the opened ledges): a wall of the sheet near what was carved
+    # that stands off the mesh is a sliver the rays passed between - out too (the no-hole pass below puts back any
+    # whose going leaves a ray with nothing)
+    slivers = 0
+    if (~keepS).any() and CARVE_SLIVER_RINGS > 0:
+        import open3d as o3d
+        nS = triangle_normals(Vs, Fs)[0]
+        wall = np.abs(nS @ u) < CARVE_WALL_COS
+        near = np.zeros(len(Vs), bool)
+        near[Fs[~keepS].ravel()] = True
+        zone = np.zeros(len(Fs), bool)
+        for _g in range(CARVE_SLIVER_RINGS):
+            zone = near[Fs].any(axis=1)
+            near[Fs[zone].ravel()] = True
+        cand = np.flatnonzero(zone & keepS & wall)
+        if len(cand):
+            sc = o3d.t.geometry.RaycastingScene()
+            sc.add_triangles(o3d.core.Tensor(np.asarray(V, np.float32)), o3d.core.Tensor(np.asarray(F, np.uint32)))
+            c = Vs[Fs[cand]].mean(axis=1)
+            dist = sc.compute_distance(o3d.core.Tensor(c.astype(np.float32))).numpy()
+            off = dist > CARVE_SLIVER_OFF[0] + CARVE_SLIVER_OFF[1] * np.linalg.norm(c - P, axis=1)
+            keepS[cand[off]] = False
+            slivers = int(off.sum())
+            del sc
+    rec["slivers_out"] = slivers
     # no hole: a ray that met the old sheet and meets nothing now gets what the mesh has there (the ground under a
     # ledge); where the mesh has nothing either (a crack's slit), the old sheet's triangle back
+    _CARVE_DEBUG.clear()
+    _CARVE_DEBUG["before_check"] = keepS.copy()
     rco = _raycaster(Vs, Fs)
     rcm = _raycaster(V, F)
     back, more = 0, 0
@@ -690,7 +725,9 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
             li = np.flatnonzero(lost)
             tm2, im2 = _cast(rcm, o, D[li])
             okm = np.isfinite(tm2) & (im2 >= 0) & (im2 < len(F))
-            have = okm & ~add_all[np.where(okm, im2, 0)] & allowed[np.where(okm, im2, 0)]
+            near_back = np.isfinite(tm2) & (tm2 <= CARVE_BACK_REACH[0] * to[li] + CARVE_BACK_REACH[1])   # not a far
+            #                                                     surface met from below, through the ground (26 Nov)
+            have = okm & near_back & ~add_all[np.where(okm, im2, 0)] & allowed[np.where(okm, im2, 0)]
             if have.any() and _r < 3:
                 add = np.unique(im2[have])
                 mark = np.zeros(len(V), bool)
@@ -704,6 +741,15 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
             ids = np.unique(io[li])
             ids = ids[(ids >= 0) & (ids < len(Fs))]
             ids = ids[~keepS[ids]]
+            if len(ids) and CARVE_BACK_RINGS:                    # 26 Nov (Sol0474): one wall triangle put back is a
+                pick = np.zeros(len(Fs), bool)                   # sliver standing in the opening - the wall around it
+                pick[ids] = True                                 # comes back with it, a band of CARVE_BACK_RINGS rings
+                gone = ~keepS
+                for _g in range(CARVE_BACK_RINGS):
+                    vm = np.zeros(len(Vs), bool)
+                    vm[Fs[pick].ravel()] = True
+                    pick |= gone & vm[Fs].any(axis=1)
+                ids = np.flatnonzero(pick & gone)
             keepS[ids] = True
             back += len(ids)
             found += len(ids)
@@ -714,7 +760,32 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     rec["sheet_triangles_put_back"] = int(back)
     rec["sheet_triangles_out"] = int((~keepS).sum())
     rec["mesh_triangles"] = int(add_all.sum())
-    Vc, Fc, _ = combined()
+    Vc, Fc, _sel = combined()
+    # 26 Nov (Christian: the slivers "are definitely not in the depth maps or the fused mesh"): a wall put back does not
+    # stand where the old sheet had it, in front of the hollow; it is moved back, along the pivot's line of sight, to
+    # just behind the mesh's surface there - the mesh stays in front, and the wall only closes the hollow from behind
+    pb = np.flatnonzero((~_CARVE_DEBUG.get("before_check", keepS)) & keepS)
+    pushed = 0
+    if len(pb) and CARVE_BACK_PUSH_M is not None:
+        pos = np.full(len(Fs), -1, np.int64)
+        pos[_sel] = np.arange(len(_sel))
+        rows = pos[pb]
+        rows = rows[rows >= 0]
+        vids, inv = np.unique(Fc[rows], return_inverse=True)
+        Vn = Vc[vids].copy()
+        dvec = Vn - P
+        dist = np.linalg.norm(dvec, axis=1)
+        dirs = dvec / np.maximum(dist, 1e-9)[:, None]
+        rcm = _raycaster(V, F)
+        tm, _ = _cast(rcm, P, dirs)
+        del rcm
+        far = np.isfinite(tm) & (tm > dist)
+        Vn[far] = P + dirs[far] * (tm[far] + CARVE_BACK_PUSH_M)[:, None]
+        Fc[rows] = inv.reshape(-1, 3) + len(Vc)
+        Vc = np.vstack([Vc, Vn])
+        pushed = int(far.sum())
+    rec["walls_moved_back_vertices"] = pushed
+    _CARVE_DEBUG.update(after=keepS.copy(), sel=_sel)
     used = np.zeros(len(Vc), bool)
     used[Fc.ravel()] = True
     remap = np.cumsum(used) - 1

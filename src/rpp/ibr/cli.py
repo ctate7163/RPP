@@ -82,9 +82,9 @@ def _station(project, rec, a):
     return st, out
 
 
-def _scene(out: Path):
+def _scene(out: Path, rover_again: bool = False):
     from .mesh import load_scene
-    return load_scene(out)
+    return load_scene(out, rover_again=rover_again)
 
 
 def _png(names) -> list:
@@ -573,7 +573,7 @@ def cmd_ods(a: argparse.Namespace) -> int:
     project = _project(a.work)
     rec = _model(project)
     st, out = _station(project, rec, a)
-    scene = _scene(out)
+    scene = _scene(out, rover_again=bool(getattr(a, "station_mesh_only", False)))   # 1.0.8: the model step - the rover model of this code
     rep = render_station(project, rec, st, scene, out, width=a.width or "auto", ipd_m=a.ipd, sky_radius_m=("default" if a.sky_radius is None else a.sky_radius), pole_merge_deg=_pole_merge(a), families=a.cameras, scale=a.scale,
                          far_field=not a.no_far_field, geometry=not a.no_geometry, zcam_scale=a.zcam_scale, images=_own_frames(project, st, a),
                          context_images=_png(getattr(a, "context_images", None)), rows_per_chunk=a.rows_per_chunk, eyes=_eyes(a.eyes),

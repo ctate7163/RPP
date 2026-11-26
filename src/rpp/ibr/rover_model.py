@@ -62,8 +62,9 @@ PART_NUDGE = [{"name": "stern cross piece", "part": "body", "box": ((-1.73, -0.3
 # are in the images (the rover-shown runs take the model's depth there), but the circled one is not, and the three
 # are one design: all three go.
 PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.25, 0.345, -0.225), (0.325, 0.435, -0.170))},
-               {"name": "deck cylinder, left", "part": "body", "box": ((0.155, -0.49, -0.225), (0.233, -0.397, -0.170))},
-               {"name": "deck cylinder, back", "part": "body", "box": ((-0.523, 0.029, -0.225), (-0.437, 0.074, -0.170))}]
+               {"name": "deck cylinder, left", "part": "body", "box": ((0.155, -0.49, -0.225), (0.233, -0.397, -0.170))}]
+# 1.0.8 (Christian, 26 Nov 2026: "The third cylinder in the middle back is real, so leave that one in"): the one at
+# the back on the center line (x -0.52..-0.44, y 0.03..0.07) is in the model again; the two at the front stay out.
 
 
 def _remove_mask(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]) -> np.ndarray:

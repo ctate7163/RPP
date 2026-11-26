@@ -42,6 +42,16 @@ The development history before 1.0 is in
   `--finish-made`; `single_sites.newer_code`): the finishing pass asks after every station whether a newer run
   file or a newer code bundle waits, and ends there; the run file brings the code up to date and starts the order
   again, so the process can be improved after each site.
+- **No slivers in a carved opening** (Christian, 26 Nov: they "are definitely not in the depth maps or the fused
+  mesh").  They came from the carving's own no-hole pass: where the mesh is open behind a ledge, it put back
+  single wall triangles of the old sheet, each a strand standing in the opening.  A wall triangle put back now
+  brings the wall around it (`CARVE_BACK_RINGS`), a mesh triangle closes a hole only right behind the opening
+  (`CARVE_BACK_REACH`), and the sheet's walls beside a carved place that stand off the mesh go too
+  (`CARVE_SLIVER_RINGS`).  Where the mesh has no back to a hollow the sheet's wall stays whole.
+- **The rover model**: the deck cylinder at the back on the center line is real and is in again; the two at the
+  front stay out.  The model step takes the rover model as this code has it (`mesh.fresh_rover`,
+  `load_scene(rover_again=True)`) in place of the triangles an earlier mesh step left, and textures it.
+- **Frame gains** are held to 0.77 to 1.3 (`GAIN_RANGE`; 0.6 to 1.6 before).  This acts when a panorama is rendered.
 - The viewer page's own version is 1.0.8.
 
 ## 1.0.7 — 24 Nov 2026 (branch v1p01)
