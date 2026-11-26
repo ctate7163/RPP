@@ -27,6 +27,18 @@ The development history before 1.0 is in
   see-through unchanged.  About 90 s more per station.  A change to the terrain code: every station's full 3D model is
   made again (the panoramas are not).  Narrow pits stay raised as in 1.0.5 (keeping the ones the mast sees into
   reopened the Van Zyl test's crack).
+- **The finishing pass makes the model again** (`single-sites --finish-made`; `single_sites.model_again`).  A finished
+  station whose full 3D model is of other code gets the model alone first (`rpp ods --station-mesh-only`: the mesh and
+  its texture from the frames, no panorama), then the 1.0.7 post steps (the views, the shell from the panorama, the
+  check, the publishing, the upload) - also a station the post steps are current at.  A model step that fails leaves
+  the model of before; `post.json` says so ("model_tried") and it is not tried again until the code changes (or, for
+  a Mastcam-Z version whose rover is its Navcam station's, until that one is made).  `post.json` has the model step's
+  exit codes and minutes.  `--dry-run` says which stations get their model again.
+- Fixed: a model made alone wrote its 8-bit textures without the station's display gain (1.0.7: 0.95 at a Navcam
+  station) when the display step was already done; they are made again from the 16-bit textures with it
+  (`single_sites.regain_textures`), in the finishing pass and in a normal run.
+- Fixed: a finishing pass without `--upload` recorded the station as uploaded, so the pass with the upload left it out.
+- The viewer page's own version is 1.0.8.
 
 ## 1.0.7 — 24 Nov 2026 (branch v1p01)
 Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panorama is made again for it.

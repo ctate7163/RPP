@@ -1,5 +1,6 @@
 """1.0.7: the full 3D model's shell from the finished panorama (rpp.ibr.shell) and the finishing pass."""
 import json
+from pathlib import Path
 
 import numpy as np
 
@@ -110,3 +111,73 @@ def test_made_since_and_post_stamp(tmp_path):
     assert SS.finishing_pass([run], "1.0.6", finish, upload=True, stop_file=stop) == 0 and len(calls) == 1
     stop.write_text("run")                                       # the file's text switches it
     assert SS.finishing_pass([run], "1.0.6", finish, upload=True, stop_file=stop) == 0 and len(calls) == 2
+
+
+def test_finishing_pass_makes_a_stale_model_first(tmp_path, monkeypatch):
+    """1.0.8: a station whose full 3D model is of other code gets the model alone (--station-mesh-only) before the post
+    steps - also when its post steps are current; a model step that fails is not tried again by the same code."""
+    from rpp.ibr import single_sites as SS
+    from rpp.ibr import station_mesh as SM
+    base = tmp_path / "Sol0002"
+    (base / "with_rover").mkdir(parents=True)
+    cmds = [{"variant": v, "step": "ods", "argv": ["ods", "work", "--out", str(d), "--station-mesh"]}
+            for v, d in (("masked", base), ("rover", base / "with_rover"))]
+    run = {"label": "Sol0002", "out": str(base), "variants": ["masked", "rover"], "commands": cmds}
+    for d in (base, base / "with_rover"):
+        (d / "ods.json").write_text("{}")
+        (d / "step_ods.json").write_text(json.dumps({"exit": 0, "rpp": "1.0.6", "finished": "2026-11-23T00:00:00"}))
+    (base / "Sol0002_station_scape_terrain.npz").write_bytes(b"x")
+
+    def stamp(code):
+        for d, kinds in ((base, ("scape", "terrain")), (base / "with_rover", ("rover",))):
+            for k in kinds:
+                (d / f"Sol0002_{SM.PART[k]}.json").write_text(json.dumps({"model_code": code}))
+    stamp("older")
+    assert SS.stale_models(run) == ["masked", "rover"] and SS.model_wanted(run) == ["masked", "rover"]
+    ran, calls = [], []
+
+    def good(argv, fh):
+        assert "--station-mesh-only" in argv and "--station-mesh" not in argv
+        ran.append(argv[argv.index("--out") + 1])
+        kinds = ("rover",) if argv[argv.index("--out") + 1].endswith("with_rover") else ("scape", "terrain")
+        for k in kinds:
+            (Path(argv[argv.index("--out") + 1]) / f"Sol0002_{SM.PART[k]}.json").write_text(json.dumps({"model_code": SM.model_code()}))
+        return 0
+
+    def finish(labels):
+        calls.append((list(labels), list(ran)))                  # the model is there before the post steps
+        return "published"
+    assert SS.finishing_pass([run], "1.0.6", finish, upload=False, model_runner=good) == 0     # a trial without the upload
+    assert not SS.post_current(run) and not SS.stale_models(run)
+    assert ran == [str(base), str(base / "with_rover")] and calls == [(["Sol0002"], ran)]
+    post = json.loads((base / "post.json").read_text())
+    assert post["model_code"] == SM.model_code() and "model_tried" not in post and post["model"]["exit"] == {"masked": 0, "rover": 0}
+    assert SS.finishing_pass([run], "1.0.6", finish, model_runner=good) == 0                   # the upload: the model stands
+    assert len(ran) == 2 and len(calls) == 2
+    calls.pop(0)
+    assert SS.post_current(run) and not SS.stale_models(run)
+    assert SS.finishing_pass([run], "1.0.6", finish, model_runner=good) == 0 and len(calls) == 1     # left alone
+    stamp("older")                                               # the post steps current, the model of other code: again
+    assert SS.finishing_pass([run], "1.0.6", finish, model_runner=lambda argv, fh: 1) == 1 and len(calls) == 2
+    assert json.loads((base / "post.json").read_text())["model_tried"] == SM.model_code()
+    assert SS.stale_models(run) and not SS.model_wanted(run)     # the model of before stands; not tried at every pass
+    assert SS.finishing_pass([run], "1.0.6", finish, model_runner=good) == 0 and len(calls) == 2
+    monkeypatch.setattr(SM, "model_code", lambda: "newer")       # the code changes: tried again
+    assert SS.model_wanted(run) == ["masked", "rover"]
+
+
+def test_regain_textures(tmp_path):
+    """1.0.8: the model made alone writes its 8-bit texture without the station's display gain; this puts it in."""
+    import cv2
+    from rpp.ibr import single_sites as SS
+    a = np.full((8, 8, 3), 2000, np.uint16)
+    a[0, 0] = 65535
+    cv2.imwrite(str(tmp_path / "S_station_scape_terrain_16.png"), a)
+    assert SS.regain_textures(tmp_path) == []                    # no display settings: gain 1, nothing touched
+    (tmp_path / "post_display.json").write_text(json.dumps({"gain": 0.5}))
+    assert SS.regain_textures(tmp_path) == ["S_station_scape_terrain.jpg"]
+    half = cv2.imread(str(tmp_path / "S_station_scape_terrain.jpg"))
+    (tmp_path / "post_display.json").write_text(json.dumps({"gain": 0.95}))
+    SS.regain_textures(tmp_path)
+    more = cv2.imread(str(tmp_path / "S_station_scape_terrain.jpg"))
+    assert more[4, 4].mean() > half[4, 4].mean() + 10 and more[0, 0].min() >= 250 and half[0, 0].min() >= 250

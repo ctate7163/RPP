@@ -1142,6 +1142,11 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
                                 tm = time.time()
                                 rc = _run(["--station-mesh-only" if x == "--station-mesh" else x for x in c["argv"]], fh)
                                 codes[v]["model"] = rc
+                                if rc == 0:                # 1.0.8: its 8-bit textures with the station's display gain
+                                    try:
+                                        regain_textures(vout)
+                                    except Exception as e:     # noqa: BLE001
+                                        print(f"######## {run['label']} {v}: the textures kept without the display gain ({e})", flush=True)
                                 mins[v]["model"] = (time.time() - tm) / 60
                                 done.append(f"{run['label']} {v} model: exit {rc}, {(time.time() - tm) / 60:.1f} min")
                             continue
@@ -1223,6 +1228,76 @@ def post_current(run: Dict[str, Any]) -> bool:
     return rec.get("post") == POST_VERSION and rec.get("ods") == _ods_stamps(run) and bool(rec.get("uploaded", True))
 
 
+def _variant_folder(run: Dict[str, Any], variant: str) -> Path:
+    return Path(run["out"]) / ("with_rover" if variant == "rover" else "")
+
+
+def stale_models(run: Dict[str, Any]) -> List[str]:
+    """1.0.8: the variants of this station whose part of the full 3D model was made by other code than this
+    (:func:`model_stale`), in the order of the plan - [] when the plan makes no model."""
+    return [v for v in run.get("variants") or [] if _wants_model(run, v) and model_stale(_variant_folder(run, v), v)]
+
+
+def model_wanted(run: Dict[str, Any]) -> List[str]:
+    """1.0.8: :func:`stale_models`, less the station this code has tried already and failed at (``post.json``'s
+    "model_tried": its model of before stands until the code changes; not tried again at every pass)."""
+    v = stale_models(run)
+    return [] if v and _read(Path(run["out"]) / POST_FILE).get("model_tried") == _tried_key(run) else v
+
+
+def _tried_key(run: Dict[str, Any]) -> str:
+    """This code's stamp and, for a Mastcam-Z version whose rover is copied from its Navcam station
+    (``--rover-part-from``), the stamp of that rover: when the Navcam station's model is made, the copy is tried again."""
+    from .station_mesh import PART, model_code
+    key = model_code()
+    for c in run.get("commands", []):
+        if c["step"] == "ods" and "--rover-part-from" in c["argv"]:
+            src = Path(c["argv"][c["argv"].index("--rover-part-from") + 1])
+            key += "|" + ",".join(sorted(str(_read(j).get("model_code")) for j in src.glob(f"*_{PART['rover']}.json")))
+    return key
+
+
+def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional[PathLike] = None, runner=None) -> Dict[str, int]:
+    """1.0.8 (Christian, 25 Nov 2026: the overhangs kept - "every station's full 3D model is made again (the panoramas
+    are not)"): the station's panorama command of each of ``variants`` with ``--station-mesh-only`` - the model's mesh
+    and its texture from the frames, nothing rendered for the panorama - as :func:`run_all` does it for a station whose
+    steps are up to date.  Then the new textures' 8-bit files with the station's display gain (``post_display.json``:
+    the model made alone writes them without it).  {variant: exit code}."""
+    base = Path(run["out"])
+    codes: Dict[str, int] = {}
+    with open(base / "single_site_log.txt", "a", encoding="utf-8") as fh:
+        for c in run.get("commands", []):
+            v = c["variant"]
+            if c["step"] != "ods" or v not in variants or "--station-mesh" not in c["argv"]:
+                continue
+            if out_root is not None:
+                _status(Path(out_root), station=run["label"], variant=v, step="model", since=time.strftime("%Y-%m-%dT%H:%M:%S"))
+            t0 = time.time()
+            print(f"######## {run['label']} {v}: the full 3D model is made again (its code changed)", flush=True)
+            codes[v] = (runner or _run)(["--station-mesh-only" if x == "--station-mesh" else x for x in c["argv"]], fh)
+            print(f"######## {run['label']} {v}: model exit {codes[v]}, {(time.time() - t0) / 60:.1f} min", flush=True)
+            if codes[v] == 0:
+                try:
+                    regain_textures(_variant_folder(run, v))
+                except Exception as e:                           # noqa: BLE001 - the textures as the model step wrote them
+                    print(f"######## {run['label']} {v}: the textures kept without the display gain ({type(e).__name__}: {e})", flush=True)
+    return codes
+
+
+def regain_textures(folder: PathLike) -> List[str]:
+    """1.0.8: the 8-bit textures of the model parts in ``folder`` again from their 16-bit ones with the station's
+    display gain, as :func:`rpp.ibr.linear16.retone` makes them; [] (nothing touched) when the gain is 1."""
+    import numpy as np
+    from .linear16 import _exposure16, tone_pipeline
+    from .sky import display_gain
+    from .station_mesh import retone_textures
+    gain = float(display_gain(folder))
+    if abs(gain - 1.0) < 1e-6:
+        return []
+    k16 = 64.0 * _exposure16(folder) / gain
+    return retone_textures(folder, lambda b: np.rint(tone_pipeline(b / k16)).astype(np.uint8))
+
+
 def stop_requested(stop_file: Optional[PathLike]) -> bool:
     """True when ``stop_file`` is there and does not say "run" (its first word: a file that cannot be deleted from afar
     is switched by its text - "run" / "pause")."""
@@ -1234,16 +1309,24 @@ def stop_requested(stop_file: Optional[PathLike]) -> bool:
         return False
 
 
-def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None) -> int:
+def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None,
+                   out_root: Optional[PathLike] = None, model_runner=None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
     run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
     with :func:`post_model`, checked, published, uploaded) and ``post.json`` in the station's folder.  Nothing is
     rendered.  A station another run holds (its lock) is left for the next pass; the pass ends before the next
-    station when ``stop_file`` is there."""
-    todo = [r for r in runs if made_since(r, version) and not post_current(r)]
+    station when ``stop_file`` is there.
+
+    1.0.8: a station whose full 3D model is of other code gets the model first (:func:`model_again`: the mesh and its
+    texture, no panorama) - also a station the post steps are current at.  A model step that fails leaves the model of
+    before, and the station is finished with it; ``post.json`` then says so ("model_tried") and the model is not tried
+    again until the code changes."""
+    from .station_mesh import model_code
+    todo = [r for r in runs if made_since(r, version) and (not post_current(r) or model_wanted(r))]
     print(f"single-sites --finish-made {version}: {len(todo)} station(s) to finish of {len(runs)} "
-          f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer)", flush=True)
+          f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer; "
+          f"{sum(1 for r in todo if model_wanted(r))} with the full 3D model to make again)", flush=True)
     bad = n = 0
     for r in todo:
         if stop_requested(stop_file):
@@ -1257,12 +1340,26 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
         t0 = time.time()
         try:
             stamps = _ods_stamps(r)
+            want = model_wanted(r)
+            mcodes = model_again(r, want, out_root=out_root, runner=model_runner) if want else {}
+            model_min = round((time.time() - t0) / 60, 1)
+            model_ok = not any(mcodes.values()) and not (want and stale_models(r))
             finish.failed = False
             msg = finish([r["label"]])
             ok = not getattr(finish, "failed", False)
             if ok or not upload:
-                (base / POST_FILE).write_text(json.dumps({"post": POST_VERSION, "ods": stamps, "rpp": _rpp_version(), "uploaded": bool(ok),
-                                                          "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "message": str(msg)[:300]}, indent=1), encoding="utf-8")
+                rec = {"post": POST_VERSION, "ods": stamps, "rpp": _rpp_version(), "uploaded": bool(ok and upload),   # 1.0.8: a pass without the upload is not the last
+                       "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "message": str(msg)[:300]}
+                if want:
+                    rec.update(model={"variants": list(want), "exit": mcodes, "minutes": model_min},
+                               model_code=model_code())
+                    if not model_ok:
+                        rec["model_tried"] = _tried_key(r)
+                (base / POST_FILE).write_text(json.dumps(rec, indent=1), encoding="utf-8")
+            elif want and not model_ok:                          # not uploaded AND no model: the model is not tried at every pass
+                old = _read(base / POST_FILE)
+                (base / POST_FILE).write_text(json.dumps(dict(old, model_tried=_tried_key(r)), indent=1), encoding="utf-8")
+            ok = ok and model_ok
             bad += 0 if ok else 1
             n += 1
             print(f"######## {r['label']}: finished in {(time.time() - t0) / 60:.1f} min - {msg}", flush=True)
@@ -1488,7 +1585,7 @@ def add_parser(sub) -> None:
     p.add_argument("--check-done", action="store_true", help="1.0.5: nothing run - exit 0 when every station of the run "
                    "is made as these arguments would make it (its steps and its full 3D model up to date), else 1")
     p.add_argument("--finish-made", metavar="VERSION", default=None,
-                   help="1.0.7: no mesh, depth map or panorama is made - every station whose panoramas a run of RPP VERSION "
+                   help="1.0.7: no mesh, depth map or panorama is made (1.0.8: but the full 3D model alone, where its code changed) - every station whose panoramas a run of RPP VERSION "
                         "or newer finished gets what is made from finished products (the full 3D model's shell from the "
                         "panorama, the model's check), is published and uploaded, one station at a time; a station done "
                         "this way is left alone the next time (post.json in its folder)")
@@ -1711,6 +1808,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         for r in runs:
             state = ("not made by RPP %s or newer" % a.finish_made) if not made_since(r, a.finish_made) else \
                     ("done (post %d)" % POST_VERSION if post_current(r) else "to finish: shell, check, publish, upload")
+            if made_since(r, a.finish_made) and stale_models(r):     # 1.0.8
+                state = ("the full 3D model again (%s)%s, then shell, check, publish, upload"
+                         % (", ".join(stale_models(r)), "" if model_wanted(r) else " - tried by this code, not again"))
             print(f"{r['label']}: {state}")
         return 0
     if a.dry_run and getattr(a, "recolor", False):
@@ -1819,7 +1919,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
 
     if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
-                              stop_file=getattr(a, "stop_file", None))
+                              stop_file=getattr(a, "stop_file", None), out_root=out_root)
     each = (lambda run: finish([run["label"]])) if (a.publish and not a.publish_only and not a.squares_only) else None
     rc = 0 if (a.publish and a.publish_only) else run_all(runs, out_root, squares_only=a.squares_only, retone=a.retone,
                                                           force=getattr(a, "force", False), after_station=each)
