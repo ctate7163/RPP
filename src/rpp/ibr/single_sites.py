@@ -1363,7 +1363,7 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     # ``remake`` are made again by a normal run (``remaker``: mesh, maps, panorama, model - the dense cloud stays) when
     # the pass reaches them, once for this code (REMADE_FILE in the station's folder), then finished like the others
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
-                   and _read(Path(r["out"]) / REMADE_FILE).get("code") != code_key()}
+                   and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
     todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
     print(f"single-sites --finish-made {version}: {len(todo)} station(s) to finish of {len(runs)} "
           f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer; "
