@@ -227,3 +227,26 @@ def test_context_frames_are_the_blocks_own(tmp_path):
     cfg = SS.load_config()
     assert len(cfg["stations"]["Sol0960"]["context"]) == 3
     assert not [c for c in cfg["stations"]["Sol0690_Z34"]["context"] if c[4:8] in ("0413", "0414", "0433")]
+
+
+def test_the_finishing_pass_remakes_a_named_station_once(tmp_path):
+    """1.0.8: --remake - the named station is made again by a normal run when the pass reaches it, once for this code."""
+    from rpp.ibr import single_sites as SS
+    runs = []
+    for lab in ("A", "B"):
+        base = tmp_path / lab
+        base.mkdir()
+        (base / "ods.json").write_text("{}")
+        (base / "step_ods.json").write_text(json.dumps({"exit": 0, "rpp": "1.0.6", "finished": "2026-11-23T00:00:00"}))
+        (base / f"{lab}_station_scape_terrain.npz").write_bytes(b"x")
+        runs.append({"label": lab, "out": str(base), "variants": ["masked"], "commands": []})
+    order = []
+
+    def remaker(r):
+        order.append("remake " + r["label"])
+        (Path(r["out"]) / "step_ods.json").write_text(json.dumps({"exit": 0, "rpp": "1.0.8", "finished": "2026-11-26T00:00:00"}))
+        return 0
+    finish = lambda labels: order.append("finish " + labels[0]) or "published"    # noqa: E731
+    assert SS.finishing_pass(runs, "1.0.6", finish, remake=["B"], remaker=remaker) == 0
+    assert order == ["finish A", "remake B", "finish B"]
+    assert SS.finishing_pass(runs, "1.0.6", finish, remake=["B"], remaker=remaker) == 0 and len(order) == 3

@@ -51,7 +51,10 @@ The development history before 1.0 is in
 - **The rover model**: the deck cylinder at the back on the center line is real and is in again; the two at the
   front stay out.  The model step takes the rover model as this code has it (`mesh.fresh_rover`,
   `load_scene(rover_again=True)`) in place of the triangles an earlier mesh step left, and textures it.
-- **Frame gains** are held to 0.77 to 1.3 (`GAIN_RANGE`; 0.6 to 1.6 before).  This acts when a panorama is rendered.
+- **Frame gains** are held to 0.8 to 1.2 (`GAIN_RANGE`; 0.6 to 1.6 before).  This acts when a panorama is rendered.
+  Overlook Mountain's Mastcam-Z version (Sol1155_Z48) estimates gains now (it was rendered with `--no-gains`).
+- `single-sites --finish-made ... --remake LABEL ...`: the named stations are made again by a normal run (mesh,
+  maps, panorama, model; the dense cloud stays) when the finishing pass reaches them, once for this code.
 - **Context frames**: Airey Hill (Sol0960) has three of sol 991 (NCAM00301, NCAM00432, NCAM03991, right eye); Three
   Forks North Z34 (Sol0690_Z34) loses the 38 Navcam frames of sols 413, 414 and 433 (the first visit); and a context
   name without a frame in the station's own block is left out of every station's plan (`context_in_block`).

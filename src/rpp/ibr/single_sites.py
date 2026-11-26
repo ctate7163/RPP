@@ -1345,7 +1345,8 @@ def newer_code(next_file: Optional[PathLike] = None, bundles: Optional[str] = No
 
 
 def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None,
-                   out_root: Optional[PathLike] = None, model_runner=None, stop_check=None) -> int:
+                   out_root: Optional[PathLike] = None, model_runner=None, stop_check=None,
+                   remake: Sequence[str] = (), remaker=None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
     run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
@@ -1358,7 +1359,12 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     before, and the station is finished with it; ``post.json`` then says so ("model_tried") and the model is not tried
     again until the code changes."""
     from .station_mesh import model_code
-    todo = [r for r in runs if made_since(r, version) and (not post_current(r) or model_wanted(r))]
+    # 1.0.8 (Christian, 26 Nov 2026: "Rerender overlook mountain when the process gets to it"): the stations named in
+    # ``remake`` are made again by a normal run (``remaker``: mesh, maps, panorama, model - the dense cloud stays) when
+    # the pass reaches them, once for this code (REMADE_FILE in the station's folder), then finished like the others
+    todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
+                   and _read(Path(r["out"]) / REMADE_FILE).get("code") != code_key()}
+    todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
     print(f"single-sites --finish-made {version}: {len(todo)} station(s) to finish of {len(runs)} "
           f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer; "
           f"{sum(1 for r in todo if model_wanted(r))} with the full 3D model to make again)", flush=True)
@@ -1372,6 +1378,15 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
             print(f"single-sites: {why} - stopped before {r['label']}", flush=True)
             break
         base = Path(r["out"])
+        if r["label"] in todo_remake:
+            print(f"######## {r['label']}: made again by a normal run (asked for: --remake)", flush=True)
+            rc_ = remaker(r)
+            if rc_ == 0 and _ods_stamps(r) is not None:
+                (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S")}), encoding="utf-8")
+            else:
+                print(f"######## {r['label']}: the remake did not end well (exit {rc_}) - left for the next pass", flush=True)
+                bad += 1
+                continue
         lock = FileLock(base / STATION_LOCK)
         if not lock.acquire(blocking=False):
             print(f"single-sites: {r['label']} left for the next pass - another run holds it", flush=True)
@@ -1481,6 +1496,7 @@ def post_model(folder: Path) -> None:
         print(f"######## {folder.name}: the shell from the panorama was not made ({type(e).__name__}: {e})", flush=True)
 
 
+REMADE_FILE = "remade.json"                                   # 1.0.8: a station made again in a finishing pass (--remake)
 MODEL_CHECKS = "model_checks.json"                               # in the output root: every station's check, for one look
 
 
@@ -1628,6 +1644,9 @@ def add_parser(sub) -> None:
                         "or newer finished gets what is made from finished products (the full 3D model's shell from the "
                         "panorama, the model's check), is published and uploaded, one station at a time; a station done "
                         "this way is left alone the next time (post.json in its folder)")
+    p.add_argument("--remake", nargs="*", metavar="LABEL", default=None,
+                   help="1.0.8, with --finish-made: these stations are made again by a normal run (mesh, maps, panorama, "
+                        "model) when the pass reaches them, once for this code, then finished")
     p.add_argument("--stop-next", metavar="FILE", default=None,
                    help="1.0.8, with --finish-made: the pass ends before the next station when FILE is there (a newer run file)")
     p.add_argument("--stop-bundles", metavar="PATTERN", default=None,
@@ -1965,6 +1984,8 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
                               stop_file=getattr(a, "stop_file", None), out_root=out_root,
+                              remake=list(getattr(a, "remake", None) or []),
+                              remaker=lambda r: run_all([r], out_root, force=False),
                               stop_check=lambda: newer_code(getattr(a, "stop_next", None), getattr(a, "stop_bundles", None),
                                                             getattr(a, "stop_bundle_in_use", None)))
     each = (lambda run: finish([run["label"]])) if (a.publish and not a.publish_only and not a.squares_only) else None
