@@ -1260,8 +1260,11 @@ function setGain(p, k) {
 // the 3d model"): a whole variant (the full 3D terrain, and the drive on it) loads no panorama - its views are its own
 // texture (standard color) and the normal map
 const isWhole = q => !!(q && q.station_mesh && q.station_mesh.whole);
+const SHOW_DISTANCE = false;
 function views(p, v) {
-  const q = variants(p)[v] || {}, ks = Object.keys(q.views || {}).filter(k => k !== 'enhanced tone');   // 1.0.6, 23 Nov
+  // 1.0.8 (Christian, 26 Nov 2026: "remove the distance map from the viewer for now"): the range views are not listed
+  // (they stay in panos.json and in the upload; SHOW_DISTANCE brings them back)
+  const q = variants(p)[v] || {}, ks = Object.keys(q.views || {}).filter(k => k !== 'enhanced tone' && (SHOW_DISTANCE || !/^(distance|range)/.test(k)));   // 1.0.6, 23 Nov
   if (!isWhole(q)) return ks;
   const sk = (q.station_mesh && q.station_mesh.skins) || {};     // 0.99.41: the color skins of the full 3D texture
   const w = ks.filter(k => k === 'standard' || k === 'raw color' || sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map');
