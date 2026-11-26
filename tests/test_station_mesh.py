@@ -47,7 +47,9 @@ def test_terrain_texture_is_seen_from_above_the_pivot_and_hidden_faces_get_cells
     src = O.station_sources(proj, rec, st, scale=1.0)
     tp = SM.terrain_part(sc, src, st, size=1024, target=8000)
     r = tp["record"]
-    assert r["triangles"] <= 8000 and r["center_above_pivot_m"] == 0.0 and 70 < r["theta_max_deg"] < 88
+    carved = (r.get("top_sheet") or {}).get("seen_concave") or {}      # 1.0.8: the mesh's own triangles where it is
+    assert r["triangles"] <= 8000 + carved.get("mesh_triangles", 0)   # seen past the sheet come on top of the target
+    assert r["center_above_pivot_m"] == 0.0 and 70 < r["theta_max_deg"] < 88
     assert r["triangles_in_cells"] > 10 and r["hidden_from_center"] > 10 and r["disc_texels_colored"] > 0.6
     uv = tp["uv"]
     assert uv.min() >= 0 and uv.max() <= 1 and len(tp["V"]) == len(uv) and tp["F"].max() == len(uv) - 1
@@ -1002,6 +1004,7 @@ def test_the_viewers_terrain_is_one_sheet_with_smaller_triangles_near_the_rover(
     V = np.vstack([Vg, Vu, Vb])
     F = np.vstack([Fg, Fu + len(Vg), Fb + len(Vg) + len(Vu)])
     P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+    monkeypatch.setattr(SM, "TOP_CARVE_SEEN", False)                   # the sheet itself (1.0.8's carving: test_carve_seen)
     monkeypatch.setattr(SM, "TOP_ROCK_P95_MM", 1e6)                    # (the box's walls on a 5 cm grid: no limit here)
     Vt, Ft, rec = SM.top_sheet(V, F, P, up, 10.0, 40000, step_m=0.05)
     assert rec["no_surface"] == 0 and rec["pits_raised"] > 50 and 30000 < len(Ft) <= 40000
@@ -1092,7 +1095,7 @@ def test_cells_that_do_not_fit_are_given_up_from_far_to_near(tmp_path, monkeypat
     monkeypatch.setattr(SM, "layout_cells", tight)
     tp = SM.terrain_part(sc, src, st, size=512, target=5000)
     assert tp["record"]["cell_radius_m"] == 5.0 and seen[0] >= seen[1] >= seen[2]
-    assert tp["record"]["top_sheet"]["triangles"] <= 5000 and tp["record"]["under_a_sheet"] == 0
+    assert tp["record"]["top_sheet"]["triangles"] <= 5000 + ((tp["record"]["top_sheet"].get("seen_concave") or {}).get("mesh_triangles", 0)) and tp["record"]["under_a_sheet"] == 0
     assert "grown" in tp["record"]["cell_fill"] or tp["record"]["triangles_in_cells"] == 0
 
 
@@ -1109,7 +1112,7 @@ def test_the_full_3d_model_is_made_again_alone_when_only_its_code_changed(tmp_pa
     out.mkdir()
     O.render_station(proj, rec, st, sc, out, width=256, scale=1.0, rows_per_chunk=64, station_mesh="only", workers=1, prefix="Sol0091")
     part = json.loads((out / "Sol0091_station_scape_terrain.json").read_text())
-    assert part["model_code"] == SM.model_code() and part["top_sheet"]["triangles"] <= 5000
+    assert part["model_code"] == SM.model_code() and part["top_sheet"]["triangles"] <= 5000 + ((part["top_sheet"].get("seen_concave") or {}).get("mesh_triangles", 0))
     assert not SS.model_stale(out, "masked") and SS.model_stale(out, "rover")
     monkeypatch.setattr(SM, "model_code", lambda: "another")
     assert SS.model_stale(out, "masked")

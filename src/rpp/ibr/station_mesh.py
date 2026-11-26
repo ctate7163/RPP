@@ -465,6 +465,15 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
     k = max(3, int(round(TOP_PIT_WIDTH_M / g)) | 1)
     Hc = ndi.grey_closing(H, size=(k, k))
     pit = (Hc - H > TOP_PIT_DEPTH_M) & (H > -5e3)
+    if TOP_PIT_SEEN_KEEP and pit.any():                         # 1.0.8: a pit whose floor the mast sees is a real
+        try:                                                    # hollow, not a crack - it stays
+            pf = np.flatnonzero(pit.ravel())
+            pts = P + A.ravel()[pf][:, None] * e1 + B.ravel()[pf][:, None] * e2 + H.ravel()[pf].astype(float)[:, None] * u
+            seen = seen_from(rc, pts, P, tol_rel=3e-3, tol_m=0.01)
+            pit.ravel()[pf[seen]] = False
+            rec["pits_seen_kept"] = int(seen.sum())
+        except Exception as e:                                  # noqa: BLE001 - every pit raised, as in 1.0.5
+            log.warning("station mesh: the pits' visibility check failed (%s)", e)
     H = np.where(pit, Hc, H)
     rec["pits_raised"] = int(pit.sum())
     if ceiling is not None:                                     # 1.0.6: under the mast's skyline (SkyCeiling)
@@ -524,8 +533,192 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
         goal = int(goal * TOP_ROCK_MORE)
         log.info("station mesh: the rocks by the rover are %.1f mm off at 95 %% of places (limit %.1f) - simplified again to %d triangles",
                  rec["near_rocks"]["p95_mm"], TOP_ROCK_P95_MM, goal)
+    if TOP_CARVE_SEEN:
+        try:
+            Vn, Fn, rec["seen_concave"] = carve_seen(Vn, np.asarray(Fn, np.int64), V, F, P, u, R, fill=fill)
+        except Exception as e:                                  # noqa: BLE001 - the one sheet as it is
+            log.warning("station mesh: the sheet was not carved where the mast saw past it (%s)", e)
     rec.update(triangles=int(len(Fn)), near_m=TOP_NEAR_M, range_power=TOP_RANGE_POWER)
     return Vn, np.asarray(Fn, np.int64), rec
+
+
+TOP_PIT_SEEN_KEEP = False       # (tried in 1.0.8: a pit whose floor the mast sees kept - it reopened the 10 cm crack of the
+#                                 Van Zyl test, whose floor the mast sees too; narrow pits stay raised as in 1.0.5)
+TOP_CARVE_SEEN = True           # 1.0.8: the sheet is carved where the mesh is seen past it (see carve_seen)
+CARVE_STEP_DEG = 0.1            # the rays, this far apart
+CARVE_EL_DEG = (15.0, -88.0)    # ... from this elevation down to this
+CARVE_TOL = (0.02, 0.004)       # the sheet blocks a ray when it is nearer than the mesh by this (m, x the range) or more
+CARVE_MIN_M2 = 0.002            # a piece of blocked rays smaller than this (at the mesh's range) is noise
+CARVE_OPEN_PX = (3, 5)          # ... after an opening of this many rays (from the pivot, from the other eyes): a crack
+#                                 between two of the mesh's surfaces is a slit, and an opening takes it
+CARVE_EYES = ((0.0, 0.0, 0.0),
+              (1.5, 0.0, 0.0), (1.06, 1.06, 0.0), (0.0, 1.5, 0.0), (-1.06, 1.06, 0.0),
+              (-1.5, 0.0, 0.0), (-1.06, -1.06, 0.0), (0.0, -1.5, 0.0), (1.06, -1.06, 0.0),
+              (0.7, 0.7, -1.0), (-0.7, 0.7, -1.0), (-0.7, -0.7, -1.0), (0.7, -0.7, -1.0))
+#                                 the eyes (m east-ish, north-ish, up from the pivot) the mesh is looked at from: the
+#                                 viewer's volume - 2 m to the side, 1 m down, the mast's own height at most
+CARVE_CHECK_EYES = CARVE_EYES + tuple((round(2.0 * np.cos(np.radians(a)), 3), round(2.0 * np.sin(np.radians(a)), 3), 0.1)
+                                      for a in range(0, 360, 45)) + tuple((round(1.4 * np.cos(np.radians(a)), 3),
+                                      round(1.4 * np.sin(np.radians(a)), 3), -0.5) for a in range(45, 360, 90))
+#                                 the carving is checked from these too: 2 m to the side at 10 cm up, and lower
+CARVE_ROUNDS = 2
+CARVE_WALL_COS = 0.5           # a sheet triangle is a wall when its normal is this close to level (60 deg from up)
+CARVE_GROW = 2                  # the mesh's triangles taken: those the rays reach, and this many rings of neighbors
+CARVE_MAX_TRIANGLES = 400_000
+CARVE_MAX_EDGE = (0.15, 0.01)   # a mesh triangle put in is at most this long (m, + x its range)
+
+
+def _eye_rays(P, u, e1, e2):
+    st = float(CARVE_STEP_DEG)
+    el = np.radians(np.arange(CARVE_EL_DEG[0], CARVE_EL_DEG[1], -st))
+    az = np.radians(np.arange(0.0, 360.0, st))
+    EL, AZ = np.meshgrid(el, az, indexing="ij")
+    D = (np.cos(EL)[..., None] * (np.cos(AZ)[..., None] * e1 + np.sin(AZ)[..., None] * e2) + np.sin(EL)[..., None] * u).reshape(-1, 3)
+    return D, EL.shape, np.cos(EL.ravel()), np.radians(st) ** 2 * np.cos(EL.ravel())
+
+
+def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float,
+               fill: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """1.0.8 (Christian, 25 Nov 2026: "It looks like overhanging rock surfaces are filled in ... We definitely want
+    to keep real overhangs"; "the top should not be sampled straight down.  Still fill holes, but let rocks be
+    concave.  It should be one sheet for the most part, but make sure the holes we saw at Van Zyl are still fixed"):
+    the one sheet (Vs, Fs) made to agree with the mesh (V, F) wherever the mesh is SEEN past it.
+
+    Sampled straight down, the sheet holds one height per place, so a rock's face that leans out over its foot, the
+    hollow under a ledge, a scoop in a rock's side become a wall from the rim straight down.  From the pivot and from
+    eyes over the viewer's volume (``CARVE_EYES``), a ray that reaches the mesh's surface farther than the sheet (by
+    ``CARVE_TOL``) shows the sheet's wall is not there: the sheet's triangles that block such rays are taken out and the
+    mesh's own triangles the rays reach (with ``CARVE_GROW`` rings of neighbors) put in.  A crack between two of the
+    mesh's surfaces - the Van Zyl holes - is a slit; the opening (``CARVE_OPEN_PX``) and the least area
+    (``CARVE_MIN_M2``) leave it filled.  Last, from the eyes ``CARVE_CHECK_EYES``, a ray that met the old sheet and
+    meets nothing now gets the old sheet's triangle back: the carving makes no hole.  Returns (V, F, record)."""
+    import cv2
+    P, u = np.asarray(pivot, float), _unit(up)
+    e1 = _unit(np.cross(u, [1.0, 0.0, 0.0]) if abs(u[0]) < 0.9 else np.cross(u, [0.0, 1.0, 0.0]))
+    e2 = np.cross(u, e1)
+    D, shp, cosel, dO = _eye_rays(P, u, e1, e2)
+    Vs, Fs = np.asarray(Vs, float), np.asarray(Fs, np.int64)
+    rcm = _raycaster(V, F)
+
+    def eye_at(e):
+        return P + e[0] * e1 + e[1] * e2 + e[2] * u
+    mesh_hits = {}
+    for e in CARVE_EYES:
+        mesh_hits[e] = _cast(rcm, eye_at(e), D)
+    del rcm
+    keepS = np.ones(len(Fs), bool)
+    add_all = np.zeros(len(F), bool)
+    # the mesh's triangles that may come in: not the fill or its underlay, inside the radius, and not long ones (an
+    # underlay's triangles are a meter across; the measured surface's a centimeter or so)
+    cen = V[F].mean(axis=1) - P
+    rng_c = np.linalg.norm(cen, axis=1)
+    hor = np.linalg.norm(cen - np.outer(cen @ u, u), axis=1)
+    edge = np.max(np.linalg.norm(V[F] - np.roll(V[F], 1, axis=1), axis=2), axis=1)
+    allowed = (hor < float(radius_m)) & (edge <= CARVE_MAX_EDGE[0] + CARVE_MAX_EDGE[1] * rng_c)
+    if fill is not None and len(fill) == len(F):
+        allowed &= ~np.asarray(fill, bool)
+    del cen, rng_c, hor, edge
+
+    def combined():
+        Fp = F[add_all]
+        vids, inv = np.unique(Fp, return_inverse=True)
+        sel = np.flatnonzero(keepS)
+        return (np.vstack([Vs, V[vids]]), np.vstack([Fs[sel], inv.reshape(-1, 3) + len(Vs)]), sel)
+    rec: Dict[str, Any] = {"step_deg": CARVE_STEP_DEG, "tol": list(CARVE_TOL), "min_m2": CARVE_MIN_M2, "eyes": len(CARVE_EYES), "rounds": []}
+    for _r in range(CARVE_ROUNDS):
+        Vc, Fc, sel = combined()
+        rcs = _raycaster(Vc, Fc)
+        steep = np.abs(triangle_normals(Vc, Fc)[0] @ u) < CARVE_WALL_COS     # only the sheet's WALLS are carved: a
+        #                                                                        gently sloping triangle off the mesh is
+        #                                                                        the simplification's error, not a fill
+        out_r, in_r, pieces, m2 = 0, 0, 0, 0.0
+        for k, e in enumerate(CARVE_EYES):
+            tm, im = mesh_hits[e]
+            ts, isv = _cast(rcs, eye_at(e), D)
+            hd = tm * cosel
+            valid = np.isfinite(tm) & (hd < float(radius_m) - 0.5)
+            tol = np.maximum(CARVE_TOL[0], CARVE_TOL[1] * np.where(np.isfinite(tm), tm, 0.0))
+            isheet = (isv >= 0) & (isv < len(sel))
+            conf = valid & np.isfinite(ts) & (ts < tm - tol) & isheet                          # a SHEET triangle blocks ...
+            conf[conf] = steep[isv[conf]]                                                      # ... and it is a wall
+            ko = CARVE_OPEN_PX[0] if k == 0 else CARVE_OPEN_PX[1]
+            Cm = cv2.morphologyEx(conf.reshape(shp).astype(np.uint8), cv2.MORPH_OPEN, np.ones((ko, ko), np.uint8))
+            n, lab = cv2.connectedComponents(Cm, connectivity=8)
+            if n <= 1:
+                continue
+            area = np.bincount(lab.ravel(), weights=np.where(lab.ravel() > 0, np.nan_to_num(tm, posinf=0.0) ** 2 * dO, 0.0), minlength=n)
+            keep = np.zeros(n, bool)
+            keep[1:] = area[1:] >= CARVE_MIN_M2
+            K = keep[lab].ravel()
+            if not K.any():
+                continue
+            pieces += int(keep.sum())
+            m2 += float(area[keep].sum())
+            rm = np.unique(isv[K])
+            keepS[sel[rm[(rm >= 0) & (rm < len(sel))]]] = False
+            out_r += len(rm)
+            Kd = cv2.dilate(K.reshape(shp).astype(np.uint8), np.ones((5, 5), np.uint8)).ravel() > 0
+            add = np.unique(im[Kd & np.isfinite(tm)])
+            add = add[add >= 0]
+            mark = np.zeros(len(V), bool)
+            for _g in range(CARVE_GROW):
+                mark[:] = False
+                mark[F[add].ravel()] = True
+                add = np.flatnonzero(mark[F].any(axis=1))
+            add = add[allowed[add]]
+            in_r += int((~add_all[add]).sum())
+            add_all[add] = True
+        rec["rounds"].append({"pieces": pieces, "m2": round(m2, 3), "sheet_triangles_out": out_r, "mesh_triangles_in": in_r})
+        if not pieces or add_all.sum() > CARVE_MAX_TRIANGLES:
+            break
+    # no hole: a ray that met the old sheet and meets nothing now gets what the mesh has there (the ground under a
+    # ledge); where the mesh has nothing either (a crack's slit), the old sheet's triangle back
+    rco = _raycaster(Vs, Fs)
+    rcm = _raycaster(V, F)
+    back, more = 0, 0
+    for _r in range(4):
+        Vc, Fc, sel = combined()
+        rcs = _raycaster(Vc, Fc)
+        found = 0
+        for e in CARVE_CHECK_EYES:
+            o = eye_at(e)
+            to, io = _cast(rco, o, D)
+            tn, _ = _cast(rcs, o, D)
+            lost = np.isfinite(to) & (to * cosel < float(radius_m) - 0.5) & ~np.isfinite(tn) & (io >= 0)
+            if not lost.any():
+                continue
+            li = np.flatnonzero(lost)
+            tm2, im2 = _cast(rcm, o, D[li])
+            okm = np.isfinite(tm2) & (im2 >= 0) & (im2 < len(F))
+            have = okm & ~add_all[np.where(okm, im2, 0)] & allowed[np.where(okm, im2, 0)]
+            if have.any() and _r < 3:
+                add = np.unique(im2[have])
+                mark = np.zeros(len(V), bool)
+                mark[F[add].ravel()] = True
+                add = np.flatnonzero(mark[F].any(axis=1))
+                add = add[~add_all[add] & allowed[add]]
+                add_all[add] = True
+                more += len(add)
+                found += len(add)
+                li = li[~have]
+            ids = np.unique(io[li])
+            ids = ids[(ids >= 0) & (ids < len(Fs))]
+            ids = ids[~keepS[ids]]
+            keepS[ids] = True
+            back += len(ids)
+            found += len(ids)
+        if not found:
+            break
+    del rcm
+    rec["mesh_triangles_for_holes"] = int(more)
+    rec["sheet_triangles_put_back"] = int(back)
+    rec["sheet_triangles_out"] = int((~keepS).sum())
+    rec["mesh_triangles"] = int(add_all.sum())
+    Vc, Fc, _ = combined()
+    used = np.zeros(len(Vc), bool)
+    used[Fc.ravel()] = True
+    remap = np.cumsum(used) - 1
+    return Vc[used], remap[Fc], rec
 
 
 def repair_sheet(V: np.ndarray, F: np.ndarray, pivot, up) -> Tuple[np.ndarray, np.ndarray, Dict[str, int]]:

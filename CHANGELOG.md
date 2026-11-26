@@ -9,6 +9,25 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.0.8 — in progress
+
+(Christian, 25 Nov 2026: "Make the next version v1.0.8".)
+
+- **Overhangs kept in the full 3D terrain** (`station_mesh.carve_seen`; Christian, 25 Nov: "overhanging rock surfaces
+  are filled in ... We definitely want to keep real overhangs"; "the top should not be sampled straight down.  Still
+  fill holes, but let rocks be concave.  It should be one sheet for the most part, but make sure the holes we saw at Van
+  Zyl are still fixed").  The 1.0.5 one sheet is still made, then carved: from the pivot and 12 eyes over the viewer's
+  volume, a ray that reaches the mesh farther than one of the sheet's WALLS (triangles within 30 deg of vertical) shows
+  that wall is not there; it goes, and the mesh's own triangles the rays reach come in (not the fill, not triangles
+  longer than 15 cm + 1 % of the range).  A crack between the mesh's surfaces is a slit that the opening and the least
+  area leave filled, and a crack's raised top is level, so it is never carved.  A last check from 25 eyes (2 m to the
+  side at +10 cm, 1 m down) puts in the mesh - or, where the mesh has nothing, puts back the old sheet - wherever a ray
+  that met the old sheet would now fall through.  Van Zyl: 3.9 m2 of walls carved, 28,786 mesh triangles in,
+  see-through rays from 7 test eyes exactly as in 1.0.7; Rockytop Sol0461: the outcrop 13 m north is no longer a block,
+  see-through unchanged.  About 90 s more per station.  A change to the terrain code: every station's full 3D model is
+  made again (the panoramas are not).  Narrow pits stay raised as in 1.0.5 (keeping the ones the mast sees into
+  reopened the Van Zyl test's crack).
+
 ## 1.0.7 — 24 Nov 2026 (branch v1p01)
 Made from the FINISHED products of a 1.0.6 station: no mesh, depth map or panorama is made again for it.
 
