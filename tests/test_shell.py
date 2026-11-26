@@ -250,3 +250,36 @@ def test_the_finishing_pass_remakes_a_named_station_once(tmp_path):
     assert SS.finishing_pass(runs, "1.0.6", finish, remake=["B"], remaker=remaker) == 0
     assert order == ["finish A", "remake B", "finish B"]
     assert SS.finishing_pass(runs, "1.0.6", finish, remake=["B"], remaker=remaker) == 0 and len(order) == 3
+
+
+def test_one_finishing_pass_of_an_instance_at_a_time_and_its_log(tmp_path, caplog):
+    """1.0.8 (26 Nov 2026): a second pass of the same instance does nothing (exit 75); a station another run holds is
+    said in the log and left; the pass says what it does in the log file."""
+    import logging
+    from rpp.ibr import single_sites as SS
+    runs = []
+    for lab in ("A", "B"):
+        out = tmp_path / lab
+        out.mkdir()
+        (out / SS.STEP_OUTPUT["ods"]).write_text("{}")
+        SS.step_record(out, "ods").write_text(json.dumps({"exit": 0, "finished": "t", "rpp": "1.0.6"}))
+        (out / f"{lab}_station_scape_terrain.npz").write_bytes(b"x")
+        runs.append({"label": lab, "out": str(out), "variants": ["masked"], "commands": []})
+    done = []
+
+    def finish(labels):
+        done.extend(labels)
+        return "ok"
+    held = SS.FileLock(tmp_path / SS.PASS_LOCK.format(SS.INSTANCE["name"] or "run"))
+    assert held.acquire(blocking=False)
+    with caplog.at_level(logging.INFO, logger="rpp"):
+        assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path) == SS.PASS_BUSY_EXIT and done == []
+        held.release()
+        station = SS.FileLock(tmp_path / "A" / SS.STATION_LOCK)
+        assert station.acquire(blocking=False)
+        assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path) == 0 and done == ["B"]
+        station.release()
+        assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path) == 0 and done == ["B", "A"]
+    text = caplog.text
+    assert "another pass of this instance is running" in text and "A left for the next pass" in text and "left: A" in text
+    assert "2 station(s) of 2 to finish - A B" in text and "B finished in" in text

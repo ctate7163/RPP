@@ -1358,13 +1358,36 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     texture, no panorama) - also a station the post steps are current at.  A model step that fails leaves the model of
     before, and the station is finished with it; ``post.json`` then says so ("model_tried") and the model is not tried
     again until the code changes."""
-    from .station_mesh import model_code
     # 1.0.8 (Christian, 26 Nov 2026: "Rerender overlook mountain when the process gets to it"): the stations named in
     # ``remake`` are made again by a normal run (``remaker``: mesh, maps, panorama, model - the dense cloud stays) when
     # the pass reaches them, once for this code (REMADE_FILE in the station's folder), then finished like the others
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
     todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
+    say = _PASS_LOG.info                                         # 1.0.8: also in the log file (the console is not kept)
+    # 1.0.8: one finishing pass of an instance at a time (a second launcher started by mistake: both would work the
+    # same checkout and the same order) - the second ends at once with PASS_BUSY_EXIT and looks again at its next pass
+    pass_lock = FileLock(Path(out_root) / PASS_LOCK.format(INSTANCE["name"] or "run")) if out_root is not None else None
+    if pass_lock is not None and not pass_lock.acquire(blocking=False):
+        say(f"finishing pass: another pass of this instance is running ({pass_lock.path}) - this one does nothing")
+        return PASS_BUSY_EXIT
+    try:
+        return _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say)
+    finally:
+        if pass_lock is not None:
+            pass_lock.release()
+
+
+PASS_LOCK = "finishing_pass_{}.lock"   # 1.0.8: in the output root while a finishing pass of the instance runs
+PASS_BUSY_EXIT = 75                    # ... the exit code of a pass that found another one running
+_PASS_LOG = logging.getLogger("rpp.ibr.finish")
+
+
+def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say) -> int:
+    from .station_mesh import model_code
+    say(f"finishing pass: {len(todo)} station(s) of {len(runs)} to finish - " + (" ".join(r["label"] for r in todo[:80]) or "none")
+        + (f"; made again first: {' '.join(sorted(todo_remake))}" if todo_remake else ""))
+    left: List[str] = []
     print(f"single-sites --finish-made {version}: {len(todo)} station(s) to finish of {len(runs)} "
           f"({sum(1 for r in runs if made_since(r, version))} made by {version} or newer; "
           f"{sum(1 for r in todo if model_wanted(r))} with the full 3D model to make again)", flush=True)
@@ -1372,29 +1395,37 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     for r in todo:
         if stop_requested(stop_file):
             print(f"single-sites: {stop_file} is there - stopped before {r['label']}", flush=True)
+            say(f"finishing pass: {stop_file} says stop - ended before {r['label']}")
             break
         why = stop_check() if stop_check is not None else None    # 1.0.8: newer code waits - the run file takes it
         if why:
             print(f"single-sites: {why} - stopped before {r['label']}", flush=True)
+            say(f"finishing pass: {why} - ended before {r['label']}")
             break
         base = Path(r["out"])
         if r["label"] in todo_remake:
             print(f"######## {r['label']}: made again by a normal run (asked for: --remake)", flush=True)
+            say(f"finishing pass: {r['label']} is made again by a normal run (--remake)")
             rc_ = remaker(r)
             if rc_ == 0 and _ods_stamps(r) is not None:
                 (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S")}), encoding="utf-8")
             else:
                 print(f"######## {r['label']}: the remake did not end well (exit {rc_}) - left for the next pass", flush=True)
+                say(f"finishing pass: {r['label']} - the remake did not end well (exit {rc_}); left for the next pass")
+                left.append(r["label"])
                 bad += 1
                 continue
         lock = FileLock(base / STATION_LOCK)
         if not lock.acquire(blocking=False):
             print(f"single-sites: {r['label']} left for the next pass - another run holds it", flush=True)
+            say(f"finishing pass: {r['label']} left for the next pass - another run holds its lock ({base / STATION_LOCK})")
+            left.append(r["label"])
             continue
         t0 = time.time()
         try:
             stamps = _ods_stamps(r)
             want = model_wanted(r)
+            say(f"finishing pass: {r['label']} - " + (f"the full 3D model again ({', '.join(want)}), then " if want else "") + "the post steps")
             mcodes = model_again(r, want, out_root=out_root, runner=model_runner) if want else {}
             model_min = round((time.time() - t0) / 60, 1)
             model_ok = not any(mcodes.values()) and not (want and stale_models(r))
@@ -1417,12 +1448,17 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
             bad += 0 if ok else 1
             n += 1
             print(f"######## {r['label']}: finished in {(time.time() - t0) / 60:.1f} min - {msg}", flush=True)
+            say(f"finishing pass: {r['label']} finished in {(time.time() - t0) / 60:.1f} min"
+                + (f" (model {model_min} min, exit {mcodes})" if want else "") + ("" if ok else " - WITH A FAILURE: " + str(msg)[:200]))
         except Exception as e:                                   # noqa: BLE001 - the next station still runs
             bad += 1
             print(f"######## {r['label']}: the finishing failed ({type(e).__name__}: {e})", flush=True)
+            _PASS_LOG.exception(f"finishing pass: {r['label']} failed ({type(e).__name__}: {e})")
+            left.append(r["label"])
         finally:
             lock.release()
     print(f"single-sites --finish-made: {n} station(s) finished, {bad} with a failure", flush=True)
+    say(f"finishing pass: ended - {n} station(s) finished, {bad} with a failure" + (f"; left: {' '.join(left)}" if left else ""))
     return 1 if bad else 0
 
 
@@ -1852,7 +1888,10 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         runs = [r for r in runs if r not in done_]
         a._done_before = getattr(a, "_done_before", set()) | {r["label"] for r in done_}
     mine = getattr(a, "_mine", set())
-    busy = [r for r in runs if busy_elsewhere(r, mine)]          # 0.99.50: another run's station - looked at again later
+    # 1.0.8 (26 Nov 2026: Sol0461 was passed over by the pass that started ten minutes after the one before it was
+    # stopped there - its log was 10 minutes old): the finishing pass goes by the station's lock alone, which a run
+    # that has ended does not hold
+    busy = [] if getattr(a, "finish_made", None) else [r for r in runs if busy_elsewhere(r, mine)]   # 0.99.50: another run's station - looked at again later
     for r in busy:
         print(f"single-sites: {r['label']} skipped - another run is making it (its log changed in the last "
               f"{BUSY_S // 60} minutes)")
