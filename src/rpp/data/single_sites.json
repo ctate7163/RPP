@@ -223,6 +223,7 @@
     "0.5",
     "--fill-cameras",
     "NF",
+    "--no-gains",
     "--images",
     "Z?0_1155_*_N0522644ZCAM*_048*"
    ],
@@ -233,8 +234,7 @@
     "N?F_*_N0522644NCAM*.png",
     "F?F_*_N0522644FHAZ*.png"
    ],
-   "note": "0.99.46 (Christian, 19 Nov 2026: \"Add overlook mountain and its z48 360 to the list\"): the Mastcam-Z 48 mm 360 of sol 1155 (244 pairs) at half size, after Sol1154_S052D2644",
-   "gains_note": "1.0.8 (Christian, 26 Nov 2026: bright frames at Overlook Mountain): the frames' gains are estimated here (no --no-gains), held to 0.8-1.2"
+   "note": "0.99.46 (Christian, 19 Nov 2026: \"Add overlook mountain and its z48 360 to the list\"): the Mastcam-Z 48 mm 360 of sol 1155 (244 pairs) at half size, after Sol1154_S052D2644"
   },
   "Sol0052": {
    "old_label": "Sol0052_S003D2046",

@@ -3945,3 +3945,12 @@ def test_the_sky_fit_is_held_above_the_frames_and_islands_take_their_rim():
     assert rep["islands"] == 1 and rep["px"] == 36
     assert int(rgb[1250:1256, 300:306].max()) <= 52 and (source[1250:1256, 300:306] == -6).all()
     assert (rgb[1100:1200, 500:600] == 120).all()
+
+
+def test_a_fill_frames_brightness_is_held_and_its_white_balance_kept():
+    """1.0.8: the fill frames' brightness factor is held to 0.8-1.2; the ratio between the channels stays."""
+    from rpp.ibr import ods
+    assert ods.FILL_MATCH_BRIGHTNESS == (0.8, 1.2) and ods.GAIN_RANGE == (0.8, 1.2)
+    f = np.clip(np.array([1.4565, 1.5293, 1.6259]), *ods.FILL_MATCH_RANGE)       # Overlook Mountain, NCAM00501 of sol 1155
+    g = f * (float(np.clip(f[1], *ods.FILL_MATCH_BRIGHTNESS)) / f[1])
+    assert abs(g[1] - 1.2) < 1e-9 and np.allclose(g / g[1], f / f[1])

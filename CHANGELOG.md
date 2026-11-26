@@ -52,7 +52,8 @@ The development history before 1.0 is in
   front stay out.  The model step takes the rover model as this code has it (`mesh.fresh_rover`,
   `load_scene(rover_again=True)`) in place of the triangles an earlier mesh step left, and textures it.
 - **Frame gains** are held to 0.8 to 1.2 (`GAIN_RANGE`; 0.6 to 1.6 before).  This acts when a panorama is rendered.
-  Overlook Mountain's Mastcam-Z version (Sol1155_Z48) estimates gains now (it was rendered with `--no-gains`).
+  The fill frames' color factors too (`FILL_MATCH_RANGE`; 0.4 to 2.5 before): at Overlook Mountain's Mastcam-Z
+  version the Navcam and Hazcam frames under the mosaic had factors from 0.75 to 1.53, each its own.
 - `single-sites --finish-made ... --remake LABEL ...`: the named stations are made again by a normal run (mesh,
   maps, panorama, model; the dense cloud stays) when the finishing pass reaches them, once for this code.
 - **Context frames**: Airey Hill (Sol0960) has three of sol 991 (NCAM00301, NCAM00432, NCAM03991, right eye); Three

@@ -1047,7 +1047,10 @@ def estimate_gains(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence
 
 
 FILL_MATCH_MIN_SAMPLES = 300      # shared pixels a fill camera needs for its color factors
-FILL_MATCH_RANGE = (0.4, 2.5)     # the factors are clipped to this
+FILL_MATCH_RANGE = (0.4, 2.5)     # the factors are clipped to this ...
+FILL_MATCH_BRIGHTNESS = (0.8, 1.2)   # ... and their brightness (the green factor) to this, the white balance kept (1.0.8,
+#                                   Christian, 26 Nov 2026: Overlook Mountain Z48 - fill frames at x 0.75 to x 1.53
+#                                   showed as pale and bright frames in the mosaic's gaps)
 FILL_MATCH_MAX_SCLK_S = 1800.0    # ... from regular frames taken within this many seconds of the fill frame
 FILL_MATCH_POINTS = 200_000       # terrain points tried
 FILL_MATCH_WITHIN_M = 12.0        # ... on the mesh within this distance of a fill camera
@@ -1165,6 +1168,7 @@ def estimate_fill_color(scene: Scene, sources: Sequence[SourceImage], pivot: Seq
         if len(v_) >= FILL_MATCH_MIN_SAMPLES:
             med = np.median(v_, axis=0)
             f = np.clip(np.exp(med), *FILL_MATCH_RANGE)
+            f = f * (float(np.clip(f[1], *FILL_MATCH_BRIGHTNESS)) / max(float(f[1]), 1e-9))
             rec.update(factor_rgb=[round(float(x), 4) for x in f], brightness=round(float(f[1]), 4),
                        white_balance_ratio_rgb=[round(float(x / f[1]), 4) for x in f],
                        scatter_rgb=[round(float(1.4826 * np.median(np.abs(v_[:, i] - med[i]))), 4) for i in range(3)])
