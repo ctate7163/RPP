@@ -1194,7 +1194,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 2                 # of the post steps (post_model): a station finished under another number is finished again
+POST_VERSION = 3                 # of the post steps (post_model): a station finished under another number is finished again
 POST_FILE = "post.json"
 
 
@@ -1486,7 +1486,8 @@ def post_display(folder: Path, zcam: bool) -> bool:
     try:
         stamp = [f"{f.parent.name}/{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}"
                  for d in folders for f in sorted(d.glob("*ods_*_16.png")) if "depth" not in f.name]
-        want = {"version": DISPLAY_VERSION, "gain": 1.0 if zcam else ECAM_DISPLAY_GAIN, "paint": 1, "sky": 1, "made_from": stamp}
+        from .sky import SKY_VERSION                             # 1.0.8: a newer sky rule makes the views again
+        want = {"version": DISPLAY_VERSION, "gain": 1.0 if zcam else ECAM_DISPLAY_GAIN, "paint": 1, "sky": SKY_VERSION, "made_from": stamp}
         cur = settings(folder)
         if cur.get("done") and all(cur.get(k) == v for k, v in want.items()):
             return False

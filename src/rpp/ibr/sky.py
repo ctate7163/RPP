@@ -502,13 +502,33 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 1
+SKY_VERSION = 2                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
 
 
-def sky_model_sym(eye: np.ndarray, weight: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
+SKY_DARK_OUT = 0.25              # 1.0.8: a sky cell this much (log) darker than its row's median is left out of the model
+PROVENANCE_NAME = "provenance.png"
+PROVENANCE_SKY_FILL_BGR = (230, 200, 160)   # rpp.ibr.ods: the provenance color of the sky filled above the frames
+
+
+def imaged_sky(folder: PathLike) -> Optional[np.ndarray]:
+    """1.0.8 (Christian, 26 Nov 2026: "Sometimes the top pole has a dark color"): where the folder's panorama was
+    colored by a frame - False where the render filled the sky above the frames (one flat color up to the zenith: the
+    panorama's median sky, gray or blue under a sky the frames show white) - from its provenance picture.  None
+    without it."""
+    import cv2
+    f = Path(folder) / PROVENANCE_NAME
+    if not f.is_file():
+        return None
+    a = cv2.imread(str(f), cv2.IMREAD_COLOR)
+    if a is None:
+        return None
+    return ~(a == np.array(PROVENANCE_SKY_FILL_BGR, np.uint8)).all(axis=2)
+
+
+def sky_model_sym(eye: np.ndarray, weight: np.ndarray, imaged: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, Any]]:
     """The sky of a linear eye panorama as a smooth picture, (180, 360, 3) at one degree in the eye's units: where the
     render's ``weight`` is 1, the sky folded about the Sun's azimuth (the axis about which it is most alike) - where
     the two sides agree their mean, where they differ the brighter (a frame's dark edge or vignette is on one side
@@ -519,12 +539,32 @@ def sky_model_sym(eye: np.ndarray, weight: np.ndarray) -> Tuple[np.ndarray, Dict
     w = cv2.resize(np.asarray(weight, np.float32), (1440, 720), interpolation=cv2.INTER_LINEAR)
     w = w / (255.0 if w.max() > 1.5 else 1.0)
     full = (w > 0.98).astype(np.float32)
+    n_fill = 0
+    if imaged is not None:                                       # 1.0.8: the sky the frames saw alone - the render's fill
+        im = cv2.resize(np.asarray(imaged, np.float32), (1440, 720), interpolation=cv2.INTER_AREA) > 0.99   # above them is
+        n_fill = int(((full > 0) & ~im).sum())                   # made here from the seen sky around it, not kept
+        if ((full > 0) & im).sum() >= 4000:
+            full = full * im
+        else:
+            n_fill = 0
     den = cv2.resize(full, (360, 180), interpolation=cv2.INTER_AREA)
     cell = cv2.resize(e * full[..., None], (360, 180), interpolation=cv2.INTER_AREA) / np.maximum(den[..., None], 1e-6)
     ok = den > 0.9
     if ok.sum() < 500:
         raise ValueError("too little sky")
     lb = np.where(ok, np.log(np.maximum(cell.mean(axis=2), 1.0)), np.nan)
+    n_dark = 0
+    if imaged is not None and n_fill:                            # 1.0.8: no dark blot (a frame's black corner, a blown Sun)
+        import warnings                                          # is carried up to the pole
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)      # rows without sky
+            dark = ok & (lb < np.nanmedian(lb, axis=1)[:, None] - SKY_DARK_OUT)
+        n_dark = int(dark.sum())
+        if n_dark and (ok & ~dark).sum() >= 500:
+            ok = ok & ~dark
+            lb = np.where(ok, lb, np.nan)
+        else:
+            n_dark = 0
     best, az0 = None, 0
     for a in range(180):                                         # the axis: mirror az -> 2a - az
         m = lb[:, (2 * a - np.arange(360)) % 360]
@@ -559,7 +599,8 @@ def sky_model_sym(eye: np.ndarray, weight: np.ndarray) -> Tuple[np.ndarray, Dict
             break
     val = np.where(have[..., None], val, np.nanmedian(np.where(ok[..., None], cell, np.nan), axis=(0, 1)))
     model = ndi.gaussian_filter(val, sigma=(2.0, 6.0, 0), mode=("nearest", "wrap", "nearest")).astype(np.float32)
-    return model, {"axis_azimuth_deg": int(az0), "asymmetry_log_median": round(float(best or 0.0), 4), "sky_cells": int(ok.sum())}
+    return model, {"axis_azimuth_deg": int(az0), "asymmetry_log_median": round(float(best or 0.0), 4), "sky_cells": int(ok.sum()),
+                   "fill_deg2": round(n_fill / 16.0, 1), "dark_cells_out": n_dark}
 
 
 def _model_at(model: np.ndarray, shape: Tuple[int, int], rows: slice = slice(None)) -> np.ndarray:
@@ -602,13 +643,16 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
             pass
     eye = cv2.imread(str(eye_f), cv2.IMREAD_UNCHANGED)
     weight = cv2.imread(str(wf), cv2.IMREAD_GRAYSCALE)
-    model, rec = sky_model_sym(eye, weight)
+    imaged = imaged_sky(d)                                       # 1.0.8: the model from the sky the frames saw
+    model, rec = sky_model_sym(eye, weight, imaged)
     ah, aw = SKY_ALPHA_SHAPE
     w = cv2.resize(weight.astype(np.float32) / 255.0, (aw, ah), interpolation=cv2.INTER_LINEAR)
     es = cv2.resize(eye[..., :3].astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA)
     ms = _model_at(model, (ah, aw))
     dev = np.abs(np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0))).max(axis=2)
     thing = (dev > SKY_OFF) & (w > 0.02)
+    if imaged is not None and rec.get("fill_deg2"):              # the render's fill is never "something there"
+        thing &= cv2.resize(imaged.astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA) > 0.5
     edge = w < SKY_EDGE_WEIGHT
     kept = _joined(thing | edge, edge) & thing                   # joined to the skyline side: land, and its haze
     k = max(3, int(round(0.7 * aw / 360.0)) | 1)

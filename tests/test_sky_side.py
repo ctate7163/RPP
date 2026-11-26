@@ -118,3 +118,24 @@ def test_clean_sky_takes_a_free_patch_and_keeps_a_distant_hill(tmp_path):
     assert r["record"]["axis_azimuth_deg"] in (29, 30, 31)
     patch = out[125:145, 710:790].astype(float) / clean[125:145, 710:790]
     assert np.abs(patch - 1.0).max() < 0.03                  # the free patch: sky again (it was 15 % dark)
+
+
+def test_the_pole_takes_the_imaged_sky_not_the_renders_flat_fill():
+    """1.0.8 (Christian, 26 Nov 2026: "Sometimes the top pole has a dark color"): the clean sky's model is made from
+    the sky the frames saw; the render's flat fill above them (dark under a bright sky) and a dark blot are left out."""
+    import numpy as np
+    from rpp.ibr import sky
+    H, W = 720, 1440
+    eye = np.full((H, W, 3), 8000, np.uint16)                    # the fill: dark, up to the zenith
+    r0, r1 = int((90 - 40) / 180 * H), int((90 - 3) / 180 * H)
+    eye[r0:r1] = 40000                                           # the sky the frames saw
+    eye[r0:r0 + 40, 300:420] = 2000                              # a dark blot at its top
+    eye[r1:] = 12000                                             # the ground
+    weight = np.zeros((H, W), np.uint8)
+    weight[:r1] = 255
+    imaged = np.ones((H, W), bool)
+    imaged[:r0] = False
+    old, _ = sky.sky_model_sym(eye, weight)
+    new, rec = sky.sky_model_sym(eye, weight, imaged)
+    assert old[2].mean() < 12000 and new[2].mean() > 36000      # the zenith: the fill before, the imaged sky now
+    assert new[45:50].min() > 30000 and rec["fill_deg2"] > 10000 and rec["dark_cells_out"] > 0
