@@ -8,7 +8,7 @@ Sections:
   E  the same off-pivot views by part: terrain grey, shell orange (17 m) to purple (3 km), rover green
   F  from above: the terrain's height above the local ground (floaters, spikes, pits), and the numbers
 """
-import json, subprocess, sys
+import json, subprocess, sys, textwrap
 from pathlib import Path
 import numpy as np, cv2
 import matplotlib
@@ -39,7 +39,7 @@ def seams(prov):
     return hard & ~fill, fill
 
 
-def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0):
+def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0, dpi=300):
     d = Path(d)
     pano = cv2.imread(str(d / f"{lab}_360_3DTD.jpg"))
     pano = pano[: pano.shape[0] // 2]                     # left eye
@@ -158,8 +158,10 @@ def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0):
         e_off = (right * side + np.array([0, eye_up, 0])).round(3).tolist()
         views.append({"name": f"h_{yaw}", "eye": e_off, "yaw": yaw, "pitch": 2, "mode": 0, "fov": 40})
     (qr / "views.json").write_text(json.dumps(views))
-    r = subprocess.run(["node", "/tmp/kweb/rshot.mjs", f"{lab}.glb", str(qr), str(qr / "views.json"), "1000", "500", "92"],
-                       capture_output=True, text=True, timeout=1200)
+    # render each view at the pixel size its panel gets on the page (a quarter of the 26 in width at the dpi)
+    rw = int(round(26 / 4 * dpi / 100)) * 100
+    r = subprocess.run(["node", "/tmp/kweb/rshot.mjs", f"{lab}.glb", str(qr), str(qr / "views.json"), str(rw), str(rw // 2), "92"],
+                       capture_output=True, text=True, timeout=3600 * max(1, dpi // 150))
     if r.returncode:
         print(r.stdout[-2000:], r.stderr[-2000:])
 
@@ -252,7 +254,7 @@ def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0):
              f"  curtains, worst eye              {100 * float((mc.get('off_pivot') or {}).get('worst_curtains') or 0):.2f} % of the view",
              f"  largest wrong piece (pivot)      {(mc.get('pivot') or {}).get('largest_wrong_deg2', '?')} deg2",
              f"  shell vs panorama by 30 deg      {(mc.get('pivot') or {}).get('shell_mean_by_30deg', '?')}",
-             f"  flags:                     {', '.join(mc.get('flags') or []) or 'none'}", "",
+             *textwrap.wrap(f"  flags: {', '.join(mc.get('flags') or []) or 'none'}", 66, subsequent_indent="         "), "",
              "Terrain:",
              f"  triangles                  {terr.get('triangles', '?')}",
              f"  floaters lowered           {(fl or {}).get('m2', '?')} m2 in {(fl or {}).get('pieces', '?')} pieces",
@@ -264,11 +266,11 @@ def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0):
              "Blend:",
              f"  frame seams in the band    {int(sb.sum())} px", f"  seam step, sky / land      {float(seam_sky.sum()) / 1e3:.1f} k / {float((seamstep * ~sky).sum()) / 1e3:.1f} k",
              f"  sky filled above frames    {float(fill[: H // 2].mean()) * 100:.0f} % of the upper half"]
-    ax.text(0, 1, "\n".join(lines), va="top", family="monospace", fontsize=13)
+    ax.text(0.1, 1, "\n".join(lines), va="top", family="monospace", fontsize=13)
     fig.suptitle(f"{lab} - quality of the 3D assets (prototype, 27 Nov 2026)", fontsize=22, fontweight="bold", y=0.99)
-    fig.savefig(out, dpi=130, bbox_inches="tight")
+    fig.savefig(out, dpi=dpi, bbox_inches="tight")
     print("written", out, {k: mc.get(k) for k in list(mc)[:12]})
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    main(sys.argv[1], sys.argv[2], sys.argv[3], dpi=int(sys.argv[4]) if len(sys.argv) > 4 else 300)
