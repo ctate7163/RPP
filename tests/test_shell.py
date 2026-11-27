@@ -288,3 +288,22 @@ def test_one_finishing_pass_of_an_instance_at_a_time_and_its_log(tmp_path, caplo
     text = caplog.text
     assert "another pass of this instance is running" in text and "A left for the next pass" in text and "left: A" in text
     assert "2 station(s) of 2 to finish - A B" in text and "B finished in" in text
+
+
+def test_a_named_frame_is_taken_in_the_blocks_newer_product_version(tmp_path):
+    """1.0.8 (26 Nov 2026): Van Zyl's remake from the freeze-3 block stopped at "not in the project" - the block
+    holds ..._0A0195J02.png, the station list names ..._0A0195J01.png."""
+    from rpp.sfm.dense import same_product
+    from rpp.ibr.single_sites import context_in_block
+    have = {"NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J03.png",
+            "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png"}
+    assert same_product("NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png", have).endswith("J03.png")
+    assert same_product("NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png", have).endswith("J01.png")
+    other = "NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A1195J01.png"          # another product, not a version
+    assert same_product(other, have) == other
+    im = tmp_path / "colmap" / "images"
+    im.mkdir(parents=True)
+    for n in have:
+        (im / n).write_bytes(b"")
+    got = context_in_block(["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png", other, "N?F_0052_*NCAM00303_*.png"], tmp_path)
+    assert got == ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J03.png", "N?F_0052_*NCAM00303_*.png"]

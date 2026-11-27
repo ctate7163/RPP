@@ -1233,6 +1233,9 @@ def context_in_block(ctx: Sequence[str], work: PathLike, label: str = "") -> Lis
     if not ctx or not d.is_dir():
         return list(ctx)
     have = [f.name for f in d.iterdir()]
+    from ..sfm.dense import same_product                         # 1.0.8: a newer product version of a named frame
+    hs = set(have)
+    ctx = [c if any(ch in c for ch in "*?[") else same_product(c, hs) for c in ctx]
     keep = [c for c in ctx if fnmatch.filter(have, c)]
     if len(keep) != len(ctx):
         print(f"single-sites: {label} - {len(ctx) - len(keep)} context name(s) are not in the block's images and are left out: "

@@ -21,6 +21,7 @@ to prepare; the stereo takes hours on the GPU.
 from __future__ import annotations
 
 import json
+import re
 import logging
 import os
 import shutil
@@ -175,6 +176,27 @@ def native_model_dir(project: SfmProject) -> Path:
     return nat
 
 
+_VERSION = re.compile(r"^(.*_[0-9A-Z]{6}[A-Z])(\d\d)(\.[A-Za-z0-9]+)$")
+
+
+def same_product(name: str, have) -> str:
+    """``name``, or the block's own version of the same product when the block has only another one (1.0.8, 26 Nov
+    2026: the freeze-3 Van Zyl block holds ..._0A0195J02.png where the station list names ..._0A0195J01.png - a
+    newer PDS product version of the same frame; the remake stopped at "not in the project").  The newest version
+    the block has is taken; a name the block has is kept as it is."""
+    if name in have:
+        return name
+    m = _VERSION.match(name)
+    if not m:
+        return name
+    alts = sorted(h for h in have if h.startswith(m.group(1)) and h.endswith(m.group(3)) and _VERSION.match(h)
+                  and len(h) == len(name))
+    if alts:
+        log.info("dense: %s is in the block as %s (another product version)", name, alts[-1])
+        return alts[-1]
+    return name
+
+
 def subset_images(project: SfmProject, station: Optional[str] = None, families: str = "N",
                   sequences: Optional[Sequence[str]] = None, names: Optional[Sequence[str]] = None,
                   scale: Optional[float] = None, zooms: Optional[Sequence[int]] = None) -> List[str]:
@@ -184,6 +206,7 @@ def subset_images(project: SfmProject, station: Optional[str] = None, families: 
     (0.5 = the half-resolution frames) if given; or the ``names`` themselves."""
     if names:
         have = {r["name"] for r in project.images}
+        names = [same_product(n, have) for n in names]
         missing = [n for n in names if n not in have]
         if missing:
             raise ValueError(f"not in the project: {missing[:3]}")
