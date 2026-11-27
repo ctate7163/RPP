@@ -83,3 +83,22 @@ def test_ktx2_real_encoder_on_a_small_picture(tmp_path, monkeypatch):
     assert not rec["failed"] and len(rec["files"]) == 2, rec
     for f in tmp_path.glob("*.ktx2"):
         assert f.read_bytes()[:12] == ktx2.KTX2_MAGIC
+
+
+def test_rover_surface_from_the_frames_not_the_panorama(tmp_path):
+    """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods")."""
+    import cv2
+    from rpp.ibr import rover_surface, station_mesh
+    from rpp.ibr.single_sites import rover_surface_current
+    d = tmp_path / "with_rover"
+    d.mkdir()
+    V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float32)
+    np.savez(d / f"S_{station_mesh.PART['rover']}.npz", V=V, F=np.array([[0, 1, 2]], np.int64), uv=np.array([[0, 0], [1, 0], [0, 1]], np.float32))
+    cv2.imwrite(str(d / f"S_{station_mesh.PART['rover']}.jpg"), np.full((16, 16, 3), 128, np.uint8))
+    (d / "S_rover_rover_surface.glb").write_bytes(b"old")
+    (d / "S_rover_rover_surface.json").write_text(json.dumps({"model": "colored from the pivot's panorama"}))
+    assert not rover_surface.current(d) and not rover_surface_current({"out": str(tmp_path)})
+    rec = rover_surface.from_folder(d)
+    assert rec["source"] == "frames" and rec["file"] == "S_rover_rover_surface.glb" and rover_surface.current(d)
+    doc = json.loads((d / rec["file"]).read_bytes()[20:20 + struct.unpack_from("<I", (d / rec["file"]).read_bytes(), 12)[0]])
+    assert "projection" not in (doc["asset"].get("extras") or {}) and doc["images"][0]["mimeType"] == "image/jpeg"

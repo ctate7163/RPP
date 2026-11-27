@@ -211,12 +211,75 @@ def rover_gray(img: np.ndarray, unseen: Optional[np.ndarray], rover: np.ndarray)
     return g, g, g
 
 
+SOURCE = "frames"               # 1.0.9: what the rover surface is colored from (the record's "source")
+
+
+def from_frames(folder: PathLike, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
+    """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods"): the rover surface as the rover
+    part of the full 3D model - the Perseverance model with its texture made from the Navcam frames
+    (:mod:`rpp.ibr.station_mesh`, ``<prefix>_station_mesh_rover.npz`` / ``.jpg``) - instead of colored from the
+    pivot's panorama.  The panorama of 1.0.6 was rendered with the rover model of then (the two front deck cylinders
+    in it), so a rover colored from it kept their outlines.  A plain textured glTF: the viewer draws it as a mesh with
+    its own texture.  None without that part."""
+    from .station_mesh import _part_files, glb_bytes as mesh_glb, glb_texture
+    t0 = time.time()
+    d = Path(folder)
+    rp = _part_files(d, "rover")
+    if rp is None:
+        return None
+    with np.load(rp[0]) as z:
+        V, F, uv = z["V"], z["F"], z["uv"]
+    try:
+        prec = json.loads(rp[2].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        prec = {}
+    stem = rp[0].name[:-len("station_mesh_rover.npz")]
+    glb = Path(out) if out else d / (stem + "rover_" + SUFFIX if not stem.endswith("rover_") else stem + SUFFIX)
+    olds = sorted(d.glob("*" + SUFFIX))
+    if olds and not out:
+        glb = olds[0]                                            # the same name as before: the page's entry keeps it
+    glb.write_bytes(mesh_glb([("rover", V, F, uv, glb_texture(rp[1], "rover"))],
+                             {"rover_surface": {"source": SOURCE, "frame": "meters about the pivot: x east, y up, z south"}}))
+    a, b, c = V[F[:, 0]].astype(float), V[F[:, 1]].astype(float), V[F[:, 2]].astype(float)
+    rec = {"model": "the Perseverance model (rpp.ibr.rover_model) with its texture from the Navcam frames "
+                    "(the rover part of the full 3D model)", "source": SOURCE,
+           "vertices": int(len(V)), "triangles": int(len(F)), "area_m2": round(float(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1).sum()), 2),
+           "textured_share": prec.get("textured_share") or prec.get("area_textured"), "frame": "meters about the pivot: x east, y up, z south",
+           "from": [rp[0].name, rp[1].name], "file": glb.name, "bytes": glb.stat().st_size, "seconds": round(time.time() - t0, 1)}
+    glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    log.info("rover surface: %s - the model's %d triangles with its texture from the frames, %.1f MB", glb.name, len(F), rec["bytes"] / 1e6)
+    return rec
+
+
+def current(folder: PathLike) -> bool:
+    """1.0.9: the folder's rover surface is the frame-textured one (or the folder has no rover part to make it from)."""
+    from .station_mesh import _part_files
+    d = Path(folder)
+    if _part_files(d, "rover") is None:
+        return True
+    for j in d.glob("*" + SUFFIX[:-4] + ".json"):
+        try:
+            if json.loads(j.read_text(encoding="utf-8")).get("source") == SOURCE:
+                return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
 def from_folder(folder: PathLike, out: Optional[PathLike] = None, texture_width: Optional[int] = None,
                 depth_step: int = DEPTH_STEP) -> Optional[Dict[str, Any]]:
-    """The rover of one ``with_rover`` folder: reads ``*_ods_centre_depth.npz`` (with its ``rover`` array),
+    """1.0.9: :func:`from_frames` when the folder has the rover part of the full 3D model; the projected rover below
+    only without it (or with RPP_ROVER_FROM_PANORAMA=1).
+
+    The rover of one ``with_rover`` folder: reads ``*_ods_centre_depth.npz`` (with its ``rover`` array),
     ``*_ods_centre.png``, the panorama's record ``*ods.json`` (the station's frame) and ``mesh.ply`` with
     ``mesh_report.json`` (the model's triangles); writes ``<prefix>_rover_surface.glb`` and ``.json`` beside them.
     None, with the reason logged, when one of them is missing."""
+    import os
+    if os.environ.get("RPP_ROVER_FROM_PANORAMA", "") != "1":
+        got = from_frames(folder, out)
+        if got is not None:
+            return got
     import cv2
     t0 = time.time()
     d = Path(folder)

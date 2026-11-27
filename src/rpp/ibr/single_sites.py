@@ -1391,7 +1391,8 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
     # 1.0.9: a finished station without the KTX2 copies of its 3D files (rpp.ibr.ktx2) is finished again for them -
     # after every station that needs more, so the run's own work comes first
-    todo += [r for r in runs if r not in todo and made_since(r, version) and ktx2_wanted(r)]
+    # ... and so is one whose rover surface is still colored from the panorama (1.0.9: from the frames)
+    todo += [r for r in runs if r not in todo and made_since(r, version) and (ktx2_wanted(r) or not rover_surface_current(r))]
     say = _PASS_LOG.info                                         # 1.0.8: also in the log file (the console is not kept)
     # 1.0.8: one finishing pass of an instance at a time (a second launcher started by mistake: both would work the
     # same checkout and the same order) - the second ends at once with PASS_BUSY_EXIT and looks again at its next pass
@@ -1612,6 +1613,14 @@ def check_model(folder: Path, out_root: PathLike, label: str) -> None:
     except OSError:
         pass
     print(f"######## {label}: model check - " + ("; ".join(rec.get("flags") or []) or "no flag"), flush=True)
+
+
+def rover_surface_current(run: Dict[str, Any]) -> bool:
+    """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods"): the station's rover surface is
+    made from the frame-textured rover part (:func:`rpp.ibr.rover_surface.from_frames`)."""
+    from . import rover_surface
+    d = Path(run["out"]) / "with_rover"
+    return not d.is_dir() or not list(d.glob("*" + rover_surface.SUFFIX)) or rover_surface.current(d)
 
 
 def ktx2_wanted(run: Dict[str, Any]) -> bool:
