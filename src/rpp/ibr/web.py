@@ -124,7 +124,11 @@ def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
         n = json.loads(glb.with_suffix(".json").read_text(encoding="utf-8")).get("triangles")
     except (OSError, ValueError):
         n = None
-    return {"file": "panos/" + glb.name, "triangles": n, "experimental": True}
+    out = {"file": "panos/" + glb.name, "triangles": n, "experimental": True}
+    k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
+    if k2:
+        out["ktx2"] = k2
+    return out
 
 
 # 0.99.32 (Christian, 18 Nov 2026: "Build this as a fifth viewing mode"): one surface from under the rover to the sky
@@ -147,6 +151,23 @@ def drive_settings() -> Dict[str, Any]:
     the mast axis of the fitted mast chain (:data:`rpp.ibr.rover_model.MAST_P_XY_RNAV_M`)."""
     from .rover_model import MAST_P_XY_RNAV_M
     return dict(DRIVE, pivot_fwd_right_m=[round(float(MAST_P_XY_RNAV_M[0]), 4), round(float(MAST_P_XY_RNAV_M[1]), 4)])
+
+
+def ktx2_entry(glb: Path, dst_dir: Path) -> Optional[Dict[str, Dict[str, str]]]:
+    """1.0.9: {mode: {"img<N>": "panos/<file>"}} of the KTX2 copies of ``glb``'s pictures (:mod:`rpp.ibr.ktx2`),
+    copied beside it into the page's folder; None when there are none."""
+    from .ktx2 import listed
+    got = listed(glb)
+    if not got:
+        return None
+    out: Dict[str, Dict[str, str]] = {}
+    for mode, imgs in got.items():
+        for key, name in imgs.items():
+            src, dst = glb.parent / name, Path(dst_dir) / name
+            if not (dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime):
+                shutil.copy2(src, dst)
+            out.setdefault(mode, {})[key] = "panos/" + name
+    return out
 
 
 def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
@@ -184,6 +205,9 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
             shell_skins[key] = "panos/" + f.name
         out["shell"] = {"version": rec["parts"]["shell"].get("version"), "skins": shell_skins}
         out["parts"] = [k for k in out["parts"] if k != "shell"]
+    k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
+    if k2:
+        out["ktx2"] = k2
     return out
 
 
@@ -201,8 +225,12 @@ def station_mesh(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Op
     except (OSError, ValueError):
         rec = {}
     lim = ((rec.get("parts") or {}).get("rover") or {}).get("view_radius_m", 1.0)
-    return {"file": "panos/" + glb.name, "triangles": rec.get("triangles"), "move_limit_m": lim,
-            "fade_m": rec.get("fade_m") or [8.0, 10.0], "experimental": True}      # 0.99.39: the file's own (8-10 m before)
+    out = {"file": "panos/" + glb.name, "triangles": rec.get("triangles"), "move_limit_m": lim,
+           "fade_m": rec.get("fade_m") or [8.0, 10.0], "experimental": True}       # 0.99.39: the file's own (8-10 m before)
+    k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
+    if k2:
+        out["ktx2"] = k2
+    return out
 
 
 WELCOME_ID = "welcome"

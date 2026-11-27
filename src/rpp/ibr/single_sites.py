@@ -1245,7 +1245,29 @@ def context_in_block(ctx: Sequence[str], work: PathLike, label: str = "") -> Lis
 
 def post_current(run: Dict[str, Any]) -> bool:
     rec = _read(Path(run["out"]) / POST_FILE)
-    return rec.get("post") == POST_VERSION and rec.get("ods") == _ods_stamps(run) and bool(rec.get("uploaded", True))
+    return (rec.get("post") == POST_VERSION and rec.get("ods") == _ods_stamps(run) and bool(rec.get("uploaded", True))
+            and not rewritten_since_post(run))
+
+
+POST_SLACK_S = 120.0
+
+
+def rewritten_since_post(run: Dict[str, Any]) -> List[str]:
+    """1.0.9 (27 Nov 2026: the 1.0.6 run, still going, finished Van Zyl again at 05:27 after 1.0.8 had - its own
+    assembly wrote the full 3D files without the shell and uploaded them): the 3D files of the station written after
+    its post record (by another run), which makes the post steps due again."""
+    base = Path(run["out"])
+    f = base / POST_FILE
+    if not f.is_file():
+        return []
+    t = f.stat().st_mtime + POST_SLACK_S
+    out = []
+    for d in (base, base / "with_rover"):
+        for p in ("*_station_scape.glb", "*_station_mesh.glb", "*_rover_surface.glb"):
+            for g in d.glob(p) if d.is_dir() else []:
+                if g.stat().st_mtime > t:
+                    out.append(g.name)
+    return out
 
 
 def _variant_folder(run: Dict[str, Any], variant: str) -> Path:
@@ -1367,6 +1389,9 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
     todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
+    # 1.0.9: a finished station without the KTX2 copies of its 3D files (rpp.ibr.ktx2) is finished again for them -
+    # after every station that needs more, so the run's own work comes first
+    todo += [r for r in runs if r not in todo and made_since(r, version) and ktx2_wanted(r)]
     say = _PASS_LOG.info                                         # 1.0.8: also in the log file (the console is not kept)
     # 1.0.8: one finishing pass of an instance at a time (a second launcher started by mistake: both would work the
     # same checkout and the same order) - the second ends at once with PASS_BUSY_EXIT and looks again at its next pass
@@ -1587,6 +1612,35 @@ def check_model(folder: Path, out_root: PathLike, label: str) -> None:
     except OSError:
         pass
     print(f"######## {label}: model check - " + ("; ".join(rec.get("flags") or []) or "no flag"), flush=True)
+
+
+def ktx2_wanted(run: Dict[str, Any]) -> bool:
+    """1.0.9: the station's 3D files have no KTX2 record of this version while an encoder is there."""
+    from . import ktx2
+    if not ktx2.wanted() or ktx2.encoder()[0] is None:
+        return False
+    base = Path(run["out"])
+    for d in (base, base / "with_rover"):
+        if d.is_dir() and any(d.glob(p) for p in ktx2.GLB_PATTERNS):
+            rec = _read(d / ktx2.RECORD)
+            if rec.get("version") != ktx2.KTX2_VERSION:
+                return True
+    return False
+
+
+def make_ktx2(base: Path) -> None:
+    """1.0.9 (Christian, 26 Nov 2026: "add UASTC compressed textures to the standard processing" ... "use ETC1S and
+    UASTC"): the KTX2 copies of the 3D files' pictures of both variants (:mod:`rpp.ibr.ktx2`).  Never fails."""
+    from . import ktx2
+    for d in (base, base / "with_rover"):
+        if d.is_dir() and any(d.glob(p) for p in ktx2.GLB_PATTERNS):
+            try:
+                rec = ktx2.station_ktx2(d)
+                made = sum(1 for v in rec["files"].values() if not v.get("kept"))
+                print(f"######## {d.name}: KTX2 - {made} made, {len(rec['failed'])} failed"
+                      + (f" ({rec['skipped']})" if rec.get("skipped") else ""), flush=True)
+            except Exception as e:                               # noqa: BLE001
+                print(f"######## {d.name}: KTX2 not made ({type(e).__name__}: {e})", flush=True)
 
 
 def install(dest: PathLike) -> Path:
@@ -1988,6 +2042,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                         check_model(Path(r["out"]), out_root, r["label"])   # 1.0.7: against the panorama, off the pivot
                     except Exception as e:               # noqa: BLE001
                         print(f"station mesh of {r['label']}: failed ({e})")
+                    make_ktx2(Path(r["out"]))                    # 1.0.9: never fails the station
         if not a.publish:
             return "not published"
         _console_log()

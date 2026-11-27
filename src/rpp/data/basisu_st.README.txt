@@ -1,0 +1,3 @@
+basisu_st.wasm: the Basis Universal encoder (basisu) built for WebAssembly/WASI, single-threaded, from
+https://github.com/BinomialLLC/basis_universal bin/basisu_st.wasm at commit 073eb6a0a34a23d77e75e54f41dcd9653a52da83. Apache License 2.0 (basisu_st.LICENSE.txt).
+Run by rpp.ibr.ktx2 through the wasmtime Python package.

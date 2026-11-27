@@ -307,3 +307,21 @@ def test_a_named_frame_is_taken_in_the_blocks_newer_product_version(tmp_path):
         (im / n).write_bytes(b"")
     got = context_in_block(["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png", other, "N?F_0052_*NCAM00303_*.png"], tmp_path)
     assert got == ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J03.png", "N?F_0052_*NCAM00303_*.png"]
+
+
+def test_post_steps_are_due_again_when_another_run_rewrote_the_3d_files(tmp_path, monkeypatch):
+    """1.0.9 (27 Nov 2026): the 1.0.6 run rewrote Van Zyl's full 3D file without the shell after 1.0.8 had finished it."""
+    import os
+    import time
+    from rpp.ibr import single_sites as SS
+    run = {"label": "A", "out": str(tmp_path), "variants": ["masked"]}
+    monkeypatch.setattr(SS, "_ods_stamps", lambda r: ["masked:t:1.0.8"])
+    g = tmp_path / "A_station_scape.glb"
+    g.write_bytes(b"x")
+    old = time.time() - 3600
+    os.utime(g, (old, old))
+    (tmp_path / SS.POST_FILE).write_text(json.dumps({"post": SS.POST_VERSION, "ods": ["masked:t:1.0.8"], "uploaded": True}))
+    assert SS.post_current(run) and not SS.rewritten_since_post(run)
+    later = time.time() + 3600
+    os.utime(g, (later, later))
+    assert SS.rewritten_since_post(run) == ["A_station_scape.glb"] and not SS.post_current(run)

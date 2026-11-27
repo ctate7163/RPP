@@ -27,7 +27,7 @@ def test_package_data_and_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("RPP_CHECKPOINTS", str(tmp_path / "k"))
     assert paths.checkpoints_dir() == tmp_path / "k"
     pyproject = (ROOT / "pyproject.toml").read_text()
-    assert '"data/*.json", "data/*.csv", "data/*.txt", "data/cmods/*.json", "data/cmods/*.md"' in pyproject
+    assert '"data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/cmods/*.json", "data/cmods/*.md"' in pyproject
     assert "history" not in pyproject and "m20_sites" not in pyproject
 
 

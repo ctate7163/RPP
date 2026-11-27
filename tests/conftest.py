@@ -139,3 +139,9 @@ def _coarse_top_sheet(monkeypatch):
     except Exception:                                            # noqa: BLE001 - a test without the ibr package's needs
         return
     monkeypatch.setattr(station_mesh, "TOP_STEP_M", 0.1)
+
+
+@pytest.fixture(autouse=True)
+def _no_ktx2_unless_asked(monkeypatch):
+    """1.0.9: the KTX2 step (rpp.ibr.ktx2) would find the encoder of the package in tests that finish stations."""
+    monkeypatch.setenv("RPP_KTX2", "0")
