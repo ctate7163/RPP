@@ -1,0 +1,45 @@
+<!DOCTYPE html><html><body style="margin:0">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+const P = new URLSearchParams(location.search);
+const W = +P.get('w') || 1200, H = +P.get('h') || 600;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); document.body.appendChild(renderer.domElement);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+const VERT = 'varying vec2 vUv; varying float vR; varying vec3 vN; void main(){ vUv = uv; vR = length(position.xz); vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
+const FRAG = 'uniform sampler2D map; uniform vec2 fade; uniform int mode; uniform vec3 tint; varying vec2 vUv; varying float vR; varying vec3 vN;\n' +
+  'void main(){ float a = fade.y > fade.x ? 1.0 - smoothstep(fade.x, fade.y, vR) : 1.0;\n' +
+  ' if (mode == 1) { float s = 0.55 + 0.45 * abs(normalize(vN).y); vec3 c = tint;\n' +
+  '   if (tint.b < 0.2) { float k = clamp(log(max(vR, 17.0) / 17.0) / log(3000.0 / 17.0), 0.0, 1.0); c = mix(vec3(1.0, 0.6, 0.1), vec3(0.45, 0.2, 0.75), k); }\n' +
+  '   gl_FragColor = vec4(c * s, a); return; }\n' +
+  ' gl_FragColor = vec4(texture2D(map, vUv).rgb, a); }';
+const gltf = await new GLTFLoader().loadAsync(P.get('glb'));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0, 0, 0);
+const mats = [];
+gltf.scene.traverse(o => {
+  if (!o.isMesh) return;
+  const kind = o.name.startsWith('horizon') || (o.parent && o.parent.name.startsWith('horizon')) ? 'horizon' : (o.name.startsWith('rover') || (o.parent && o.parent.name.startsWith('rover'))) ? 'rover' : 'terrain';
+  const t = o.material.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; }
+  if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+  const fade = kind === 'terrain' ? new THREE.Vector2(18, 20) : new THREE.Vector2(0, 0);
+  const tint = { terrain: new THREE.Color(0.62, 0.62, 0.62), horizon: new THREE.Color(0.95, 0.55, 0.15), rover: new THREE.Color(0.3, 0.75, 0.3) }[kind];
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: kind === 'terrain',
+    uniforms: { map: { value: t }, fade: { value: fade }, mode: { value: 0 }, tint: { value: new THREE.Vector3(tint.r, tint.g, tint.b) } },
+    depthTest: kind !== 'horizon', depthWrite: kind !== 'horizon' });
+  o.material = m; o.renderOrder = kind === 'horizon' ? 0.5 : 1; o.frustumCulled = false; mats.push(m);
+});
+scene.add(gltf.scene);
+const cam = new THREE.PerspectiveCamera(+P.get('fov') || 60, W / H, 0.05, 6000);
+window.shot = (eye, yaw, pitch, mode, fov) => {
+  for (const m of mats) m.uniforms.mode.value = mode;
+  cam.fov = fov || (+P.get('fov') || 60); cam.updateProjectionMatrix();
+  cam.position.set(eye[0], eye[1], eye[2]);
+  const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+  cam.lookAt(eye[0] + Math.sin(y) * Math.cos(p), eye[1] + Math.sin(p), eye[2] - Math.cos(y) * Math.cos(p));
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
+};
+window.READY = true;
+</script></body></html>
