@@ -1346,7 +1346,7 @@ def newer_code(next_file: Optional[PathLike] = None, bundles: Optional[str] = No
 
 def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None,
                    out_root: Optional[PathLike] = None, model_runner=None, stop_check=None,
-                   remake: Sequence[str] = (), remaker=None) -> int:
+                   remake: Sequence[str] = (), remaker=None, done_file: Optional[PathLike] = None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
     run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
@@ -1372,7 +1372,18 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
         say(f"finishing pass: another pass of this instance is running ({pass_lock.path}) - this one does nothing")
         return PASS_BUSY_EXIT
     try:
-        return _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say)
+        # 1.0.8 (Christian, 26 Nov 2026: more work "appended to the end of the process"): ``done_file`` is there after a
+        # pass that went through its whole list and finished nothing well - every station is current, or what is
+        # left fails the same way at every pass - and is taken away by a pass that has work
+        if done_file and todo:
+            Path(done_file).unlink(missing_ok=True)
+        state: Dict[str, Any] = {}
+        rc = _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say, state)
+        if done_file and not state.get("stopped") and not state.get("good"):
+            Path(done_file).write_text(json.dumps({"finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "stations": len(runs),
+                                                   "left": state.get("left") or [], "rpp": _rpp_version()}), encoding="utf-8")
+            say(f"finishing pass: nothing more to finish - {done_file} written" + (f" (left: {' '.join(state['left'])})" if state.get("left") else ""))
+        return rc
     finally:
         if pass_lock is not None:
             pass_lock.release()
@@ -1383,7 +1394,9 @@ PASS_BUSY_EXIT = 75                    # ... the exit code of a pass that found 
 _PASS_LOG = logging.getLogger("rpp.ibr.finish")
 
 
-def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say) -> int:
+def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say,
+                    state: Optional[Dict[str, Any]] = None) -> int:
+    state = {} if state is None else state
     from .station_mesh import model_code
     say(f"finishing pass: {len(todo)} station(s) of {len(runs)} to finish - " + (" ".join(r["label"] for r in todo[:80]) or "none")
         + (f"; made again first: {' '.join(sorted(todo_remake))}" if todo_remake else ""))
@@ -1396,11 +1409,13 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
         if stop_requested(stop_file):
             print(f"single-sites: {stop_file} is there - stopped before {r['label']}", flush=True)
             say(f"finishing pass: {stop_file} says stop - ended before {r['label']}")
+            state["stopped"] = True
             break
         why = stop_check() if stop_check is not None else None    # 1.0.8: newer code waits - the run file takes it
         if why:
             print(f"single-sites: {why} - stopped before {r['label']}", flush=True)
             say(f"finishing pass: {why} - ended before {r['label']}")
+            state["stopped"] = True
             break
         base = Path(r["out"])
         if r["label"] in todo_remake:
@@ -1445,6 +1460,9 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
                 old = _read(base / POST_FILE)
                 (base / POST_FILE).write_text(json.dumps(dict(old, model_tried=_tried_key(r)), indent=1), encoding="utf-8")
             ok = ok and model_ok
+            state["good"] = state.get("good", 0) + (1 if ok else 0)
+            if not ok:
+                left.append(r["label"])
             bad += 0 if ok else 1
             n += 1
             print(f"######## {r['label']}: finished in {(time.time() - t0) / 60:.1f} min - {msg}", flush=True)
@@ -1458,6 +1476,7 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
         finally:
             lock.release()
     print(f"single-sites --finish-made: {n} station(s) finished, {bad} with a failure", flush=True)
+    state["left"] = list(left)
     say(f"finishing pass: ended - {n} station(s) finished, {bad} with a failure" + (f"; left: {' '.join(left)}" if left else ""))
     return 1 if bad else 0
 
@@ -1690,6 +1709,9 @@ def add_parser(sub) -> None:
                    help="1.0.8, with --finish-made and --stop-bundle-in-use: the pass ends before the next station when the "
                         "newest file matching PATTERN is not the bundle in use (newer code waits)")
     p.add_argument("--stop-bundle-in-use", metavar="FILE", default=None, help="1.0.8: see --stop-bundles")
+    p.add_argument("--done-file", metavar="FILE", default=None,
+                   help="1.0.8: --finish-made writes this file after a pass that had nothing more to finish (and takes it "
+                        "away when a pass has work) - the run file starts what comes after the stations")
     p.add_argument("--stop-file", metavar="FILE", default=None,
                    help="1.0.7: --finish-made ends before its next station when this file is there (and its first "
                         "word is not 'run')")
@@ -2024,7 +2046,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
                               stop_file=getattr(a, "stop_file", None), out_root=out_root,
-                              remake=list(getattr(a, "remake", None) or []),
+                              remake=list(getattr(a, "remake", None) or []), done_file=getattr(a, "done_file", None),
                               remaker=lambda r: run_all([r], out_root, force=False),
                               stop_check=lambda: newer_code(getattr(a, "stop_next", None), getattr(a, "stop_bundles", None),
                                                             getattr(a, "stop_bundle_in_use", None)))

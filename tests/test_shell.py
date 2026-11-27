@@ -280,6 +280,11 @@ def test_one_finishing_pass_of_an_instance_at_a_time_and_its_log(tmp_path, caplo
         assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path) == 0 and done == ["B"]
         station.release()
         assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path) == 0 and done == ["B", "A"]
+    df = tmp_path / "done.txt"
+    assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path, done_file=df) == 0 and df.is_file()     # nothing left
+    (tmp_path / "A" / SS.POST_FILE).unlink()
+    assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path, done_file=df) == 0 and not df.is_file()  # it had work
+    assert SS.finishing_pass(runs, "1.0.6", finish, out_root=tmp_path, done_file=df) == 0 and df.is_file()
     text = caplog.text
     assert "another pass of this instance is running" in text and "A left for the next pass" in text and "left: A" in text
     assert "2 station(s) of 2 to finish - A B" in text and "B finished in" in text
