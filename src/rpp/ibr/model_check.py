@@ -52,10 +52,17 @@ def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[D
         tF, _ = terrain_faces(d, p, z["V"], tF)
     parts = [{"name": "terrain", "V": z["V"].astype(np.float32), "F": tF.astype(np.uint32), "uv": z["uv"].astype(np.float32), "tex": tex}]
     f = d / f"{p}station_scape_shell.npz"
+    fd = d / f"{p}station_scape_disc.jpg"
     if f.is_file() and not old_shell:
         s = np.load(f)
-        parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32), "uv": s["uv"].astype(np.float32),
-                      "tex": cv2.imread(str(d / f"{p}station_scape_shell.jpg"), cv2.IMREAD_COLOR)})
+        if "terrain_uv" in s.files and fd.is_file() and len(s["terrain_uv"]) == len(z["V"]):   # 1.0.9: on the disc
+            disc = cv2.imread(str(fd), cv2.IMREAD_COLOR)
+            parts[0].update(uv=s["terrain_uv"].astype(np.float32), tex=disc)
+            parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32), "uv": s["uv"].astype(np.float32),
+                          "tex": disc})
+        else:
+            parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32), "uv": s["uv"].astype(np.float32),
+                          "tex": cv2.imread(str(d / f"{p}station_scape_shell.jpg"), cv2.IMREAD_COLOR)})
     elif "shell_V" in z:
         parts.append({"name": "horizon", "V": z["shell_V"].astype(np.float32), "F": z["shell_F"].astype(np.uint32),
                       "uv": z["shell_uv"].astype(np.float32), "tex": tex})
@@ -216,7 +223,8 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
     except (OSError, ValueError):
         pass
     eye_f = _left_eye(d, prefix)
-    rec: Dict[str, Any] = {"station": prefix, "shell": "1.0.6 (on the terrain's texture)" if (old_shell or not (d / f"{p}station_scape_shell.npz").is_file()) else "1.0.7 (the panorama's)"}
+    rec: Dict[str, Any] = {"station": prefix, "shell": "1.0.6 (on the terrain's texture)" if (old_shell or not (d / f"{p}station_scape_shell.npz").is_file()) else
+                              ("1.0.9 (on the terrain's disc)" if (d / f"{p}station_scape_disc.jpg").is_file() else "1.0.7 (the panorama's)")}
     pic = draw(casters, (0.0, 0.0, 0.0), azimuth0_deg=az0)
     pano = None
     if eye_f is not None:

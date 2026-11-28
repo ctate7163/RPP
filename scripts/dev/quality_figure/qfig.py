@@ -5,7 +5,7 @@ Sections:
   B  where the blend shows: brightness steps across the frame seams
   C  mesh continuity to the horizon: the range of the land at the skyline and below it, by azimuth, and the depth jumps
   D  the full 3D model seen as in the viewer, from the pivot (reference) and from 1 m off it (texture)
-  E  the same off-pivot views by part: terrain grey, shell orange (17 m) to purple (3 km), rover green
+  E  the same off-pivot views by part: terrain gray, shell orange (17 m) to purple (3 km), rover green
   F  from above: the terrain's height above the local ground (floaters, spikes, pits), and the numbers
 """
 import json, subprocess, sys, textwrap
@@ -76,8 +76,8 @@ def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0, dpi=300):
     sky = ~np.isfinite(rb) | (rb <= 0)
     seam_sky = seamstep * sky                    # a seam in the sky should not show at all
     hm = np.clip(seamstep / 0.25, 0, 1)
-    grey = cv2.cvtColor(cv2.cvtColor(pb, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR) // 2
-    heat = grey.copy().astype(np.float32)
+    gray = cv2.cvtColor(cv2.cvtColor(pb, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR) // 2
+    heat = gray.copy().astype(np.float32)
     heat[..., 2] += 255 * hm
     heat[..., 1] += 120 * hm * sky
     heat = np.clip(heat, 0, 255).astype(np.uint8)
@@ -209,7 +209,7 @@ def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0, dpi=300):
             f"off the terrain {((shell.get('off_terrain') or {}).get('off_terrain_deg2', '?'))} deg2", transform=ax.transAxes, fontsize=11, va="top")
     titles = {5: ("D1  The full 3D file from the pivot (should match the panorama)", "t_pivot"),
               6: (f"D2  The same from {side:g} m to the right and {eye_up:g} m up (the viewer's move limit): texture", "t_off"),
-              7: ("E  The same off-pivot views by part: terrain grey, shell orange (17 m) to purple (3 km), rover green", "p_off"),
+              7: ("E  The same off-pivot views by part: terrain gray, shell orange (17 m) to purple (3 km), rover green", "p_off"),
               8: ("F1  From 9 m above the pivot, looking 32 deg down, by part (floaters, walls, the terrain's edge against the shell)", "p_up")}
     for row, (t, pre) in titles.items():
         for i, yaw in enumerate((0, 90, 180, 270)):

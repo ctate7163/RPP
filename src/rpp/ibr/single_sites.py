@@ -1194,7 +1194,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 3                 # of the post steps (post_model): a station finished under another number is finished again
+POST_VERSION = 4                 # (4, 1.0.9: the shell on the disc) of the post steps (post_model): a station finished under another number is finished again
 POST_FILE = "post.json"
 
 

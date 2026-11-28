@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 4
+SHELL_VERSION = 5               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC)
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
@@ -74,6 +74,20 @@ TEX_MAX_HI_DEG = 45.0
 SKY_ROWS = 256                  # the texture's rows from there to the zenith
 TEX_MAX_ROWS = 4096
 JPEG_QUALITY = 90
+ON_DISC = True                  # 1.0.9: the shell's texture is the terrain's disc, resampled (see disc_texture)
+DISC_MARGIN_DEG = 0.5           # the disc's skyline circle this far above the panorama's land, at each azimuth ...
+DISC_MAXF_DEG = 2.0             # ... over this much azimuth either side ...
+DISC_SMOOTH_DEG = 0.6           # ... smoothed by this (a Gaussian)
+DISC_KNEE_MAX_DEG = 75.0        # ... and at most this high
+DISC_KNEE_SAMPLES = 1440        # the table of the circle's angle over azimuth
+DISC_FLOOR_DEG = 12.0           # ... and at least this high everywhere (6 % fewer texels a degree outward at a station whose
+#                                 old circle was at 5.75 deg): pale distant hills pass for sky in the panorama's skyline
+#                                 (Enchanted Lake, az 315: a butte to 9.6 deg read as sky), and above the circle a hill
+#                                 would have 1.5 texels a degree outward
+DISC_FEATHER_DEG = 0.5          # the old disc's picture gives way to the panorama's over this below its old circle
+DISC_SKY_FROM_DEG = -30.0       # the panorama's sky in its sky texels from this elevation up
+DISC_SUFFIX = "station_scape_disc"
+DISC_ROWS = 512
 FLOATER_MIN_PX = 64             # a near piece of the depth image not joined to the ground, smaller than this share of ...
 
 
@@ -120,7 +134,7 @@ def ground_joined(rng: np.ndarray, near_max_m: float = 120.0) -> np.ndarray:
 
 def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM_M, dome_m: float = DOME_M,
                 az_step_deg: float = AZ_STEP_DEG, el_step_deg: float = EL_STEP_DEG, rise_m: float = RISE_M,
-                refine: bool = True, covered: Optional[np.ndarray] = None) -> Dict[str, Any]:
+                refine: bool = True, covered: Optional[np.ndarray] = None, fine_to_deg: Optional[float] = None) -> Dict[str, Any]:
     """The shell of the center depth image ``rng`` (H x W equirectangular, row 0 the zenith, the left edge of column 0
     at ``azimuth0_deg`` east of north; meters from the pivot, infinity or 0 without a surface).
 
@@ -144,6 +158,9 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
     el_lo = max(el_lo, -70.0)
     el_top = float(row_el[np.flatnonzero(fin_rows & (row_el > -60.0)).min()])       # the highest surface
     el_hi = float(np.clip(np.ceil((el_top + BAND_MARGIN_DEG) / el_step_deg) * el_step_deg, el_lo + 5.0, 80.0))
+    if fine_to_deg is not None:                                  # 1.0.9: the fine rings to the disc's circle - a coarse sky
+        el_hi = float(np.clip(max(el_hi, np.ceil(fine_to_deg / el_step_deg) * el_step_deg), el_lo + 5.0, 80.0))   # ring
+        #                                                          across it maps its texels wrongly (Sol2022: a hill cut)
     els = np.r_[np.arange(el_lo, el_hi - 1e-9, el_step_deg), el_hi, np.linspace(el_hi, 90.0, SKY_RINGS + 1)[1:]]
     azs = np.arange(0.0, 360.0, az_step_deg)
     nr, na = len(els), len(azs)
@@ -348,6 +365,304 @@ def cut_texture(eye: np.ndarray, tm: Dict[str, float]) -> np.ndarray:
     return np.concatenate([sky, lo], axis=0)
 
 
+# ------------------------------------------------------------------------------------------------- the disc (1.0.9)
+# Christian, 27 Nov 2026: "Shouldn't the full 3d out perform the ods in resolution almost everywhere?" - the study of
+# that day (scripts/dev/horizon_texture): the shell's own strip, 8192 px around at every station, is the 16k panorama of
+# a Mastcam-Z station at half its resolution and resamples the 8k one a second time; the terrain's disc has 40 texels
+# a degree outward and 63 around the horizon.  On the disc the far land of a Mastcam-Z station had 47 % more fine
+# detail (79 % of the panorama's), the Navcam's 29 % more (the panorama's own), and the step at the terrain's edge
+# (18 - 20 m) went.  But the disc's skyline circle came from the MESH's skyline: above it the disc has 1.5 texels a
+# degree outward, and in 32 of 47 stations land of the panorama stands more than 1 deg above it.  So the disc is
+# resampled here - no new model, no frames: its circle follows the panorama's land at each azimuth (the texels a
+# degree outward fall only where the land is high); below the old circle the texels are the old disc's (the frames'),
+# above it, and in every sky texel, the finished panorama's in their direction.  The terrain's texture coordinates
+# move with the picture (the same warp), the shell's are its directions on the new disc.
+
+def _old_knee(rec: Dict[str, Any], size: int) -> Tuple[float, float, float]:
+    """(rpx, the old circle's angle from straight down, its share of rpx) of a full 3D terrain texture's record."""
+    from .station_mesh import GUTTER_PX
+    rpx = size / 2.0 - GUTTER_PX - 2
+    return rpx, float(np.radians(90.0 + float(rec["skyline_deg"]))), float(rec.get("horizon_frac") or 0.97)
+
+
+def _knee_at(table: np.ndarray, ph: np.ndarray) -> np.ndarray:
+    """The circle's angle (rad) at azimuths ``ph`` (rad, east of north) from its table over [0, 2 pi)."""
+    k = len(table)
+    x = (np.asarray(ph, float) % (2 * np.pi)) / (2 * np.pi) * k
+    i0 = np.floor(x).astype(np.int64) % k
+    f = x - np.floor(x)
+    return table[i0] * (1.0 - f) + table[(i0 + 1) % k] * f
+
+
+def theta_of_rho(rho, ph, rpx: float, table: np.ndarray, fr: float) -> np.ndarray:
+    tk = _knee_at(table, ph)
+    x = np.asarray(rho, float) / rpx
+    return np.where(x <= fr, x / fr * tk, tk + (np.clip(x, fr, 1.0) - fr) / (1.0 - fr) * (np.pi - tk))
+
+
+def rho_of_theta(th, ph, rpx: float, table: np.ndarray, fr: float) -> np.ndarray:
+    tk = _knee_at(table, ph)
+    th = np.asarray(th, float)
+    return rpx * np.where(th <= tk, th / tk * fr, fr + (th - tk) / (np.pi - tk) * (1.0 - fr))
+
+
+def land_top(rng: np.ndarray) -> np.ndarray:
+    """Per column of the depth image, the elevation (deg) of its highest land (finite, joined to the ground); -90 none."""
+    H, W = rng.shape
+    land = np.isfinite(ground_joined(rng)) & (rng > 0)
+    has = land.any(axis=0)
+    top_row = np.where(has, land.argmax(axis=0), H)
+    return np.where(has, 90.0 - (top_row + 0.5) / H * 180.0, -90.0)
+
+
+def knee_table(rng: np.ndarray, tk_old: float, azimuth0_deg: float = 0.0, skyline: Optional[np.ndarray] = None,
+               n: int = DISC_KNEE_SAMPLES) -> np.ndarray:
+    """The new circle's angle from straight down (rad) at ``n`` azimuths: the highest land - of the depth image
+    (finite, joined to the ground) or of the panorama's ``skyline`` (deg per column, :func:`rpp.ibr.station_mesh.
+    pano_skyline`: the hills beyond the far field's 300 m have no depth) - plus ``DISC_MARGIN_DEG``, the maximum over
+    ``DISC_MAXF_DEG`` either side, smoothed, never below the old circle ``tk_old`` nor above ``DISC_KNEE_MAX_DEG``."""
+    from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+    el = np.full(n, -90.0)
+    for top_el in (land_top(rng), skyline):
+        if top_el is None:
+            continue
+        W = len(top_el)
+        az = (azimuth0_deg + (np.arange(W) + 0.5) / W * 360.0) % 360.0
+        b = (az / 360.0 * n).astype(np.int64) % n
+        np.maximum.at(el, b, np.asarray(top_el, float))
+    step = 360.0 / n
+    el = maximum_filter1d(el, size=2 * int(round(DISC_MAXF_DEG / step)) + 1, mode="wrap")
+    el = gaussian_filter1d(el + DISC_MARGIN_DEG, DISC_SMOOTH_DEG / step, mode="wrap")
+    th = np.radians(90.0 + np.clip(el, DISC_FLOOR_DEG, DISC_KNEE_MAX_DEG))
+    return np.maximum(th, tk_old)
+
+
+def warp_uv(uv: np.ndarray, size: int, rpx: float, tk_old: float, fr: float, table: np.ndarray) -> np.ndarray:
+    """Texture coordinates on the old disc moved to the new one (same direction); those outside the disc (the cells)
+    as they are."""
+    from .station_mesh import GUTTER_PX
+    c = size / 2.0
+    dx, dy = uv[:, 0] * size - c, c - uv[:, 1] * size
+    rho = np.hypot(dx, dy)
+    ph = np.arctan2(dx, dy)
+    x = rho / rpx
+    th = np.where(x <= fr, x / fr * tk_old, tk_old + (np.clip(x, fr, 1.0) - fr) / (1.0 - fr) * (np.pi - tk_old))
+    r2 = rho_of_theta(th, ph, rpx, table, fr)
+    inside = rho <= rpx + GUTTER_PX
+    s = np.where(inside & (rho > 1e-9), r2 / np.maximum(rho, 1e-9), 1.0)
+    out = np.stack([(c + dx * s) / size, (c - dy * s) / size], axis=1)
+    return np.where(inside[:, None], out, uv).astype(np.float32)
+
+
+def disc_uv(V: np.ndarray, size: int, rpx: float, fr: float, table: np.ndarray, C=(0.0, 0.0, 0.0)) -> np.ndarray:
+    """Texture coordinates on the new disc of points in the model's frame (x east, y up, z south; ``C`` the center)."""
+    v = np.asarray(V, float) - np.asarray(C, float)
+    v /= np.maximum(np.linalg.norm(v, axis=1), 1e-12)[:, None]
+    th = np.arccos(np.clip(-v[:, 1], -1.0, 1.0))
+    ph = np.arctan2(v[:, 0], -v[:, 2])
+    r = rho_of_theta(th, ph, rpx, table, fr)
+    c = size / 2.0
+    return np.stack([(c + r * np.sin(ph)) / size, (c - r * np.cos(ph)) / size], axis=1).astype(np.float32)
+
+
+def _remap_wide(src: np.ndarray, mx: np.ndarray, my: np.ndarray, border, interp=None) -> np.ndarray:
+    import cv2
+    return cv2.remap(src, mx.astype(np.float32), my.astype(np.float32), cv2.INTER_LINEAR if interp is None else interp, borderMode=border)
+
+
+def pano_gain(old: np.ndarray, pano: np.ndarray, rpx: float, tk_old: float, fr: float, azimuth0_deg: float = 0.0,
+              far: Optional[np.ndarray] = None, n: int = 400000) -> np.ndarray:
+    """Per channel, what the panorama's colors are multiplied by to match the old disc's on the land both hold (from
+    20 to 3 deg below the level; not the far texels): the left eye carries the display step's gain, the terrain's
+    texture may not (Enchanted Lake: the disc 4.8 % brighter) - without it the shell would step at the old circle."""
+    rng = np.random.default_rng(0)
+    th = np.radians(rng.uniform(70.0, 87.0, n))
+    ph = rng.uniform(0.0, 2 * np.pi, n)
+    S = old.shape[0]
+    r = np.minimum(th, tk_old) / tk_old * fr * rpx
+    x = np.clip((S / 2.0 + r * np.sin(ph)).astype(np.int64), 0, S - 1)
+    y = np.clip((S / 2.0 - r * np.cos(ph)).astype(np.int64), 0, S - 1)
+    el = np.degrees(th) - 90.0
+    az = (np.degrees(ph) - azimuth0_deg) % 360.0
+    H, W = pano.shape[:2]
+    a = old[y, x].astype(np.float64)
+    b = pano[np.clip(((90.0 - el) / 180.0 * H).astype(np.int64), 0, H - 1), (az / 360.0 * W).astype(np.int64) % W].astype(np.float64)
+    ok = (a.min(axis=1) > 8) & (b.min(axis=1) > 8) & (a.max(axis=1) < 250) & (b.max(axis=1) < 250)
+    if far is not None:
+        hf, wf = far.shape
+        ok &= ~far[np.clip(((90.0 - el) / 180.0 * hf).astype(np.int64), 0, hf - 1), (az / 360.0 * wf).astype(np.int64) % wf]
+    if ok.sum() < 1000:
+        return np.ones(3)
+    g = np.median(a[ok], axis=0) / np.maximum(np.median(b[ok], axis=0), 1e-6)
+    return np.clip(g, 0.8, 1.25)
+
+
+def disc_texture(old: np.ndarray, pano: np.ndarray, sky: np.ndarray, rpx: float, tk_old: float, fr: float, table: np.ndarray,
+                 azimuth0_deg: float = 0.0, far: Optional[np.ndarray] = None, gain=None) -> np.ndarray:
+    """The new disc (same size as ``old``, BGR uint8): in the disc, below the old circle the old texel of the same
+    direction, above it the panorama's (``pano``, an equirectangular eye, row 0 the zenith), mixed over
+    ``DISC_FEATHER_DEG``; the panorama's sky wherever ``sky`` (a float mask, any size, the panorama's frame) says sky
+    above ``DISC_SKY_FROM_DEG``.  ``far`` (a mask like ``sky``: no depth - the sky and the land beyond the far field's
+    300 m) is the panorama's too: the old disc's far texels took the sky's model near its circle and are pale at the
+    horizon (Enchanted Lake, az 90).  Outside the disc (the cells, the border) the old texels."""
+    import cv2
+    from .station_mesh import GUTTER_PX
+    S = old.shape[0]
+    c = S / 2.0
+    out = old.copy()
+    H, W = pano.shape[:2]
+    hs, ws = sky.shape[:2]
+    xs = np.arange(S, dtype=np.float64) + 0.5 - c
+    fe = np.radians(DISC_FEATHER_DEG)
+    for r0 in range(0, S, DISC_ROWS):
+        r1 = min(S, r0 + DISC_ROWS)
+        dy = c - (np.arange(r0, r1, dtype=np.float64) + 0.5)
+        DX, DY = np.meshgrid(xs, dy)
+        rho = np.hypot(DX, DY)
+        inside = rho <= rpx + GUTTER_PX
+        if not inside.any():
+            continue
+        ph = np.arctan2(DX, DY)
+        th = theta_of_rho(rho, ph, rpx, table, fr)
+        # the old texel of the direction
+        x = np.minimum(th, tk_old) / tk_old * fr * rpx            # (where w is 1: unused)
+        s = np.where(rho > 1e-9, x / np.maximum(rho, 1e-9), 1.0)
+        a = _remap_wide(old, c + DX * s - 0.5, c - DY * s - 0.5, cv2.BORDER_REPLICATE, cv2.INTER_CUBIC).astype(np.float32)
+        # the panorama's
+        az = (np.degrees(ph) - azimuth0_deg) % 360.0
+        el = np.degrees(th) - 90.0
+        b = _remap_wide(pano, az / 360.0 * W - 0.5, (90.0 - el) / 180.0 * H - 0.5, cv2.BORDER_WRAP, cv2.INTER_CUBIC).astype(np.float32)
+        if gain is not None:
+            b *= np.asarray(gain, np.float32)
+        w = np.clip((th - (tk_old - fe)) / fe, 0.0, 1.0)         # above the old circle: the panorama
+        sx, sy = az / 360.0 * ws - 0.5, (90.0 - el) / 180.0 * hs - 0.5
+        sk = _remap_wide(sky.astype(np.float32), sx, sy, cv2.BORDER_WRAP)
+        w = np.maximum(w, np.where(el >= DISC_SKY_FROM_DEG, np.clip(sk, 0.0, 1.0), 0.0))
+        if far is not None:                                      # the far texels: the panorama's (the old disc's took the
+            fa = _remap_wide(far.astype(np.float32), sx, sy, cv2.BORDER_WRAP)   # sky's model near its circle, and the
+            w = np.maximum(w, np.where(el >= DISC_SKY_FROM_DEG, np.clip(fa, 0.0, 1.0), 0.0))   # frames' far land is pale)
+        m = (a * (1.0 - w[..., None]) + b * w[..., None])
+        blk = out[r0:r1]
+        blk[inside] = np.clip(m[inside] + 0.5, 0, 255).astype(np.uint8)
+    return out
+
+
+def _terrain_texture_files(d: Path, p: str) -> Optional[Tuple[Path, Path, Path]]:
+    f = (d / f"{p}station_scape_terrain.npz", d / f"{p}station_scape_terrain.jpg", d / f"{p}station_scape_terrain.json")
+    return f if all(x.is_file() for x in f) else None
+
+
+def disc_plan(d: Path, p: str, rng: np.ndarray, eye: np.ndarray, azimuth0_deg: float) -> Optional[Dict[str, Any]]:
+    """The new disc's circle before the shell is built (its fine rings go up to it): {"table", "skyline", "S", "rpx",
+    "tk_old", "fr", "trec"}; None when the folder has no full 3D terrain texture of this kind."""
+    import cv2
+    tf = _terrain_texture_files(d, p)
+    if tf is None:
+        return None
+    trec = json.loads(tf[2].read_text(encoding="utf-8"))
+    if not trec.get("full") or trec.get("skyline_deg") is None or float(trec.get("center_above_pivot_m") or 0.0) != 0.0:
+        return None
+    S = int(trec.get("texture_px") or 0)
+    if S <= 0:
+        im = cv2.imread(str(tf[1]), cv2.IMREAD_REDUCED_GRAYSCALE_8)
+        S = int(im.shape[0]) * 8 if im is not None else 0
+    if S <= 0:
+        return None
+    rpx, tk_old, fr = _old_knee(trec, S)
+    sk = None
+    try:
+        from .station_mesh import pano_skyline
+        sk = pano_skyline(eye[..., ::-1])
+    except Exception as e:                                       # noqa: BLE001 - the depth's land alone
+        log.warning("shell: no skyline of the panorama (%s) - the disc's circle from the depth alone", e)
+    return {"table": knee_table(rng, tk_old, azimuth0_deg, sk), "skyline": sk, "S": S, "rpx": rpx, "tk_old": tk_old, "fr": fr, "trec": trec}
+
+
+def write_disc(d: Path, p: str, sh: Dict[str, Any], rng: np.ndarray, eye: np.ndarray, azimuth0_deg: float,
+               plan: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """The new disc and its skins beside the terrain's (``<p>station_scape_disc.jpg``, ``..._disc_<tag>.jpg``) and
+    {"uv" (the shell's), "terrain_uv", "record"}; None when the folder has no full 3D terrain texture of this kind."""
+    import cv2
+    plan = plan or disc_plan(d, p, rng, eye, azimuth0_deg)
+    tf = _terrain_texture_files(d, p)
+    if plan is None or tf is None:
+        return None
+    t0 = time.time()
+    old = cv2.imread(str(tf[1]), cv2.IMREAD_COLOR)
+    if old is None or old.shape[0] != old.shape[1] or old.shape[0] != plan["S"]:
+        return None
+    S = old.shape[0]
+    rpx, tk_old, fr = plan["rpx"], plan["tk_old"], plan["fr"]
+    with np.load(tf[0]) as z:
+        tV, tuv = z["V"].astype(np.float64), z["uv"].astype(np.float64)
+    # the record's circle against the terrain's own coordinates (its disc vertices)
+    v = tV / np.maximum(np.linalg.norm(tV, axis=1), 1e-12)[:, None]
+    th_v = np.arccos(np.clip(-v[:, 1], -1, 1))
+    ph_v = np.arctan2(v[:, 0], -v[:, 2])
+    r_v = np.where(th_v <= tk_old, th_v / tk_old * fr, fr + (th_v - tk_old) / (np.pi - tk_old) * (1 - fr)) * rpx
+    c = S / 2.0
+    e = np.hypot(c + r_v * np.sin(ph_v) - tuv[:, 0] * S, c - r_v * np.cos(ph_v) - tuv[:, 1] * S)
+    on = np.hypot(tuv[:, 0] * S - c, tuv[:, 1] * S - c) < rpx * fr * 0.99
+    fit_px = float(np.median(e[on])) if on.any() else float("nan")
+    if not fit_px < 1.0:
+        log.warning("shell: %s - the terrain's disc does not follow its record (median %.2f px off) - the shell keeps its own picture", d.name, fit_px)
+        return None
+    sk, table = plan["skyline"], plan["table"]
+    # the sky: no depth and above the panorama's skyline (the hills beyond the far field have no depth either; below
+    # the skyline they keep the disc's texels)
+    sky = ~(np.isfinite(rng) & (rng > 0))
+    far = sky.copy()
+    if sk is not None:
+        Hd, Wd = sky.shape
+        sk_d = np.interp((np.arange(Wd) + 0.5) / Wd, (np.arange(len(sk)) + 0.5) / len(sk), sk, period=1.0)
+        el_rows = 90.0 - (np.arange(Hd) + 0.5) / Hd * 180.0
+        sky &= el_rows[:, None] >= sk_d[None, :]
+    sky = sky.astype(np.float32)
+    sc = d / f"{p}ods_sky_clean.npz"                             # where the panorama shows its smooth sky (the display
+    if sc.is_file():                                             # step), the shell shows it too, as the panorama does -
+        try:                                                     # also where that sky took land the frames hold (Sol1154:
+            with np.load(sc, allow_pickle=True) as z:            # a mountain to the south-east; the sky model's fault, kept
+                al = z["alpha"].astype(np.float32) / 255.0       # out of the model too rather than half drawn)
+            sky = np.maximum(cv2.resize(sky, (al.shape[1], al.shape[0]), interpolation=cv2.INTER_AREA), al)
+        except Exception as e:                                   # noqa: BLE001 - the depth's sky alone
+            log.warning("shell: %s - the clean sky's alpha was not read (%s)", d.name, e)
+    stem = f"{p}{DISC_SUFFIX}"
+    gains = {"standard": pano_gain(old, eye, rpx, tk_old, fr, azimuth0_deg, far)}
+    tex = disc_texture(old, eye, sky, rpx, tk_old, fr, table, azimuth0_deg, far, gains["standard"])
+    del old
+    cv2.imwrite(str(d / (stem + ".jpg")), tex, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+    del tex
+    skins: Dict[str, str] = {}
+    try:
+        from .color_products import SKIN_TAGS
+    except Exception:                                            # noqa: BLE001
+        SKIN_TAGS = {}
+    for tag, key in SKIN_TAGS.items():
+        fo, fp = d / f"{p}station_scape_terrain_{tag}.jpg", d / f"{p}{tag}_360_3DTD.jpg"
+        if not (fo.is_file() and fp.is_file()):
+            continue
+        o, left = cv2.imread(str(fo), cv2.IMREAD_COLOR), _stacked_left(fp)
+        if o is None or left is None or o.shape != (S, S, 3):
+            continue
+        gains[tag] = pano_gain(o, left, rpx, tk_old, fr, azimuth0_deg, far)
+        cv2.imwrite(str(d / f"{stem}_{tag}.jpg"), disc_texture(o, left, sky, rpx, tk_old, fr, table, azimuth0_deg, far, gains[tag]),
+                    [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+        skins[key] = f"{stem}_{tag}.jpg"
+        del o, left
+    kd = np.degrees(table) - 90.0
+    out_ppd = fr * rpx / np.degrees(table)
+    rec = {"file": stem + ".jpg", "texture_px": int(S), "old_skyline_deg": round(float(np.degrees(tk_old)) - 90.0, 2),
+           "skyline_deg": {"min": round(float(kd.min()), 2), "median": round(float(np.median(kd)), 2), "max": round(float(kd.max()), 2)},
+           "raised_share": round(float(np.mean(table > tk_old + 1e-6)), 3),
+           "texels_per_deg": {"min": round(float(out_ppd.min()), 1), "median": round(float(np.median(out_ppd)), 1),
+                              "old": round(float(fr * rpx / np.degrees(tk_old)), 1)},
+           "texels_per_deg_around_horizon": round(float(2 * np.pi * np.median(rho_of_theta(np.full(360, np.pi / 2), np.radians(np.arange(360)), rpx, table, fr)) / 360.0), 1),
+           "terrain_fit_px": round(fit_px, 3), "skins": skins, "panorama_gain_bgr": {k: [round(float(x), 4) for x in g] for k, g in gains.items()}, "knee_table_deg": [round(float(x), 3) for x in kd[::4]],
+           "colored_by": "below the old circle the terrain's disc (the frames); above it and in the sky the panorama",
+           "seconds": round(time.time() - t0, 1)}
+    return {"uv": disc_uv(sh["V"], S, rpx, fr, table), "terrain_uv": warp_uv(tuv, S, rpx, tk_old, fr, table), "record": rec}
+
+
 # ------------------------------------------------------------------------------------------------- the files
 def _left_eye(folder: Path, prefix: str) -> Optional[Path]:
     p = f"{prefix + '_' if prefix else ''}"
@@ -442,8 +757,16 @@ def shell_current(folder: PathLike, prefix: str) -> bool:
     dep, eye = d / f"{p}ods_centre_depth.npz", _left_eye(d, prefix)
     if rec.get("version") != SHELL_VERSION or eye is None or not dep.is_file():
         return False
-    stamp = [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye)]
-    return rec.get("made_from") == stamp and (d / f"{p}{PART}.npz").is_file() and (d / f"{p}{PART}.jpg").is_file()
+    on_disc = rec.get("texture_kind") == "disc"
+    if on_disc != bool(ON_DISC and _terrain_texture_files(d, p)):
+        return False
+    pic = d / (f"{p}{DISC_SUFFIX}.jpg" if on_disc else f"{p}{PART}.jpg")
+    return rec.get("made_from") == _made_from(d, p, dep, eye, on_disc) and (d / f"{p}{PART}.npz").is_file() and pic.is_file()
+
+
+def _made_from(d: Path, p: str, dep: Path, eye: Path, on_disc: bool) -> list:
+    fs = [dep, eye] + (list(_terrain_texture_files(d, p) or ())[:2] if on_disc else [])
+    return [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in fs]
 
 
 def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = None, force: bool = False) -> Optional[Dict[str, Any]]:
@@ -481,14 +804,52 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
                 del td
     except Exception as e:                                       # noqa: BLE001 - the depth as it is
         log.warning("shell: the depth was not compared with the terrain part (%s: %s)", type(e).__name__, e)
-    sh = build_shell(rng, azimuth0_deg, covered=covered)
+    eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
+    if eye is None:
+        raise RuntimeError(f"shell: {eye_f.name} could not be read")
+    plan = None
+    if ON_DISC:                                                  # 1.0.9: the disc's circle first - the fine rings go to it
+        try:
+            plan = disc_plan(d, p, rng, eye, float(azimuth0_deg))
+        except Exception as e:                                   # noqa: BLE001 - the shell's own picture, as in 1.0.8
+            log.warning("shell: %s - no plan for the terrain's disc (%s: %s) - its own picture", d.name, type(e).__name__, e)
+    fine_to = None if plan is None else float(np.degrees(plan["table"].max())) - 90.0 + 0.25
+    sh = build_shell(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to)
     sh["record"]["off_terrain"] = off or None
     sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "hanging_deg2", "floating_deg2")} if clean else None
     rng_clean = rng
     del rng
-    eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
-    if eye is None:
-        raise RuntimeError(f"shell: {eye_f.name} could not be read")
+    stem = f"{p}{PART}"
+    disc = None
+    if plan is not None:                                         # 1.0.9: on the terrain's disc
+        try:
+            disc = write_disc(d, p, sh, rng_clean, eye, float(azimuth0_deg), plan)
+        except Exception as e:                                   # noqa: BLE001 - the shell's own picture, as in 1.0.8
+            log.warning("shell: %s - not on the terrain's disc (%s: %s) - its own picture", d.name, type(e).__name__, e)
+            disc = None
+    if disc is not None:
+        del eye, rng_clean
+        np.savez_compressed(d / (stem + ".npz"), V=sh["V"], F=sh["F"], uv=disc["uv"], layer=sh["layer"], terrain_uv=disc["terrain_uv"])
+        dr = disc["record"]
+        rec = dict(sh["record"], kind="shell", texture_kind="disc", files=[stem + ".npz", dr["file"]], texture=dr,
+                   texture_px=[dr["texture_px"], dr["texture_px"]], skins=dr["skins"], azimuth0_deg=float(azimuth0_deg),
+                   made_from=_made_from(d, p, dep, eye_f, True),
+                   colored_by="the terrain's disc, resampled: " + dr["colored_by"])
+        try:
+            from .color_products import SKIN_TAGS as _tags
+        except Exception:                                        # noqa: BLE001
+            _tags = {}
+        for f in (d / (stem + ".jpg"), *[d / f"{stem}_{t}.jpg" for t in _tags]):
+            try:                                                 # the 1.0.7 - 1.0.8 strip and its skins: not used now
+                f.unlink()
+            except OSError:
+                pass
+        (d / (stem + ".json")).write_text(json.dumps(rec, indent=1), encoding="utf-8")
+        log.info("shell: %s - %d triangles (%d back-layer quads at %d step quads), on the terrain's disc: skyline circle %.1f to "
+                 "%.1f deg (was %.1f), %.1f texels a degree outward (median; was %.1f), %d skins (%.1f s)", stem, rec["triangles"],
+                 rec["back_quads"], rec["step_quads"], dr["skyline_deg"]["min"], dr["skyline_deg"]["max"], dr["old_skyline_deg"],
+                 dr["texels_per_deg"]["median"], dr["texels_per_deg"]["old"], len(dr["skins"]), dr["seconds"])
+        return rec
     sk_max = None
     try:
         from .station_mesh import pano_skyline
@@ -505,7 +866,6 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
     del rng_clean
     tex = cut_texture(behind_the_near(eye, near), tm)
     del eye
-    stem = f"{p}{PART}"
     cv2.imwrite(str(d / (stem + ".jpg")), tex, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
     skins: Dict[str, str] = {}
     try:
@@ -525,7 +885,7 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
     np.savez_compressed(d / (stem + ".npz"), V=sh["V"], F=sh["F"], uv=uv, layer=sh["layer"])
     rec = dict(sh["record"], kind="shell", files=[stem + ".npz", stem + ".jpg"], texture=tm, texture_px=[int(tex.shape[1]), int(tex.shape[0])],
                panorama_skyline_max_deg=None if sk_max is None else round(sk_max, 2), skins=skins, azimuth0_deg=float(azimuth0_deg),
-               made_from=[f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye_f)],
+               made_from=_made_from(d, p, dep, eye_f, False), texture_kind="strip",
                colored_by="the panorama's left eye, by direction from the pivot")
     (d / (stem + ".json")).write_text(json.dumps(rec, indent=1), encoding="utf-8")
     log.info("shell: %s - %d triangles (%d back-layer quads at %d step quads), texture %d x %d, %d skins (%.1f s)", stem, rec["triangles"],
@@ -584,6 +944,13 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
         return None
     stem = tp[0].name[:-len(SM.PART["scape"] + ".npz")]
     sp = (d / f"{stem}{PART}.npz", d / f"{stem}{PART}.jpg", d / f"{stem}{PART}.json")
+    try:
+        srec = json.loads(sp[2].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        srec = {}
+    on_disc = srec.get("texture_kind") == "disc" and (d / f"{stem}{DISC_SUFFIX}.jpg").is_file()
+    if on_disc:                                                  # 1.0.9: the shell on the terrain's disc
+        sp = (sp[0], d / f"{stem}{DISC_SUFFIX}.jpg", sp[2])
     if not all(f.is_file() for f in sp):
         return SM.assemble_scape(folder, rover_folder, out)
     rp = SM._part_files(Path(rover_folder) if rover_folder else d / "with_rover", "rover")
@@ -591,9 +958,13 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     with np.load(tp[0]) as z:
         tV, tF, tuv = z["V"], z["F"], z["uv"]
     tF, dropped = terrain_faces(d, stem, tV, tF)
-    parts = [("terrain", tV, tF, tuv, tp[1].read_bytes())]
     with np.load(sp[0]) as zs:
-        parts.append(("horizon", zs["V"], zs["F"], zs["uv"], sp[1].read_bytes()))
+        if on_disc and "terrain_uv" in zs.files and len(zs["terrain_uv"]) == len(tV):
+            parts = [("terrain", tV, tF, zs["terrain_uv"], sp[1].read_bytes()), ("horizon", zs["V"], zs["F"], zs["uv"], "terrain")]
+        else:
+            on_disc = False
+            parts = [("terrain", tV, tF, tuv, tp[1].read_bytes()),
+                     ("horizon", zs["V"], zs["F"], zs["uv"], (d / f"{stem}{PART}.jpg").read_bytes())]
     for key, f in (("terrain", tp[2]), ("shell", sp[2])):
         try:
             recs[key] = json.loads(f.read_text(encoding="utf-8"))
@@ -609,13 +980,15 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     glb = Path(out) if out else d / (stem + SM.SCAPE_SUFFIX)
     t = recs["terrain"]
     extras = {"station_scape": {"frame": "meters about the pivot: x east, y up, z south", "parts": [p[0] for p in parts],
-                                "shell": {"version": recs["shell"].get("version"), "texture": "its own: the panorama's left eye"},
+                                "shell": {"version": recs["shell"].get("version"),
+                                          "texture": "the terrain's disc (one texture)" if on_disc else "its own: the panorama's left eye"},
                                 "fade_m": t.get("fade_m") or list(SM.FADE_M), "dome_m": recs["shell"].get("dome_m", DOME_M),
                                 "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", SM.VIEW_RADIUS_M)}}
     glb.write_bytes(SM.glb_bytes(parts, extras))
     rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
            "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
     rec["terrain_triangles_in_the_sky_left_out"] = dropped
+    rec["one_texture"] = bool(on_disc)
     glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
     log.info("shell: %s - %s, %d triangles, %.1f MB", glb.name, " + ".join(p[0] for p in parts), rec["triangles"], rec["bytes"] / 1e6)
     return rec

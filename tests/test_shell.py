@@ -325,3 +325,94 @@ def test_post_steps_are_due_again_when_another_run_rewrote_the_3d_files(tmp_path
     later = time.time() + 3600
     os.utime(g, (later, later))
     assert SS.rewritten_since_post(run) == ["A_station_scape.glb"] and not SS.post_current(run)
+
+
+def _disc_folder(tmp_path, S=1024, skyline_deg=5.0):
+    """A full 3D terrain on the old disc (circle at ``skyline_deg``) whose texels say their direction (blue: angle
+    from straight down, red: azimuth), a panorama that says the same, a wall to 20 deg at az 90 - 110 beyond 300 m."""
+    import cv2
+    from rpp.ibr.station_mesh import GUTTER_PX
+    H, W = 1024, 2048
+    rpx, fr, tk = S / 2.0 - GUTTER_PX - 2, 0.97, np.radians(90.0 + skyline_deg)
+    yy, xx = np.mgrid[0:S, 0:S]
+    dx, dy = xx + 0.5 - S / 2.0, S / 2.0 - (yy + 0.5)
+    x = np.hypot(dx, dy) / rpx
+    th = np.where(x <= fr, x / fr * tk, tk + (np.clip(x, fr, 1) - fr) / (1 - fr) * (np.pi - tk))
+    az = np.degrees(np.arctan2(dx, dy)) % 360
+    old = np.zeros((S, S, 3), np.uint8)
+    old[..., 0] = np.clip(np.degrees(th) / 180 * 255, 0, 255)
+    old[..., 2] = az / 360 * 255
+    cv2.imwrite(str(tmp_path / "S_station_scape_terrain.jpg"), old, [cv2.IMWRITE_JPEG_QUALITY, 98])
+    eye = np.zeros((H, W, 3), np.uint8)
+    eye[..., 0] = (180.0 - (np.arange(H) + 0.5) / H * 180.0)[:, None] / 180 * 255   # angle from straight down
+    eye[..., 2] = ((np.arange(W) + 0.5) / W * 255)[None, :]
+    eye[..., 1] = 200                                            # the panorama is told apart by its green
+    cv2.imwrite(str(tmp_path / "S_ods_left.png"), eye)
+    r = _depth(H, W)
+    np.savez_compressed(tmp_path / "S_ods_centre_depth.npz", range=r)
+    # terrain vertices: rings to 18 m on level ground 2 m down
+    ang = np.radians(np.arange(0, 360, 5.0))
+    dist = np.array([1.0, 3.0, 6.0, 10.0, 18.0])
+    D, A = np.meshgrid(dist, ang, indexing="ij")
+    V = np.stack([D.ravel() * np.sin(A.ravel()), np.full(D.size, -2.0), -D.ravel() * np.cos(A.ravel())], 1)
+    v = V / np.linalg.norm(V, axis=1)[:, None]
+    tv = np.arccos(-v[:, 1])
+    pv = np.arctan2(v[:, 0], -v[:, 2])
+    rr = tv / tk * fr * rpx
+    uv = np.stack([(S / 2 + rr * np.sin(pv)) / S, (S / 2 - rr * np.cos(pv)) / S], 1)
+    F = np.array([[0, 1, 72]], np.int64)
+    np.savez_compressed(tmp_path / "S_station_scape_terrain.npz", V=V.astype(np.float32), F=F, uv=uv.astype(np.float32))
+    (tmp_path / "S_station_scape_terrain.json").write_text(json.dumps({"full": True, "skyline_deg": skyline_deg, "horizon_frac": fr,
+                                                                       "center_above_pivot_m": 0.0, "texture_px": S}))
+    return old, eye, V, uv, rpx, fr, tk
+
+
+def test_the_shell_on_the_disc(tmp_path):
+    """1.0.9: the shell on the terrain's disc - the disc resampled with a higher circle, the terrain's coordinates
+    moved with the picture, the shell's its directions; one texture in the file and in the page."""
+    import cv2
+    from rpp.ibr import shell
+    old, eye, V, uv, rpx, fr, tk = _disc_folder(tmp_path)
+    rec = shell.write_shell(tmp_path, "S")
+    assert rec["texture_kind"] == "disc" and shell.shell_current(tmp_path, "S")
+    t = rec["texture"]
+    assert abs(t["old_skyline_deg"] - 5.0) < 1e-6 and t["skyline_deg"]["min"] >= shell.DISC_FLOOR_DEG - 1e-6
+    assert t["texels_per_deg"]["median"] < t["texels_per_deg"]["old"]
+    new = cv2.imread(str(tmp_path / "S_station_scape_disc.jpg"))
+    S = new.shape[0]
+    z = np.load(tmp_path / "S_station_scape_shell.npz")
+
+    def at(img, q):
+        x = np.clip((q[:, 0] * S).astype(int), 0, S - 1)
+        y = np.clip((q[:, 1] * S).astype(int), 0, S - 1)
+        return img[y, x].astype(float)
+    # the terrain: the same picture at its moved coordinates (the old disc's, below its circle)
+    a, b = at(old, uv), at(new, z["terrain_uv"])
+    off_seam = np.abs(((np.degrees(np.arctan2(V[:, 0], -V[:, 2])) + 180) % 360) - 180) > 3   # (the red code wraps at az 0)
+    assert np.median(np.abs(a - b)) < 4 and np.abs(a - b)[off_seam].max() < 12
+    # the shell: its direction's color; the sky and the land beyond the depth from the panorama (green 200)
+    sv = z["V"].astype(float)
+    d = sv / np.linalg.norm(sv, axis=1)[:, None]
+    el = np.degrees(np.arcsin(d[:, 1]))
+    c = at(new, z["uv"])
+    hi = el > 15
+    assert hi.any() and np.median(c[hi, 1]) > 150
+    th_deg = el + 90
+    assert np.median(np.abs(c[hi, 0] - th_deg[hi] / 180 * 255)) < 6
+    # the file and the page: one texture, no shell entry, the disc's skins
+    g = shell.assemble_scape(tmp_path)
+    assert g["one_texture"]
+    from rpp.ibr import web
+    w = tmp_path / "web"
+    (w / "panos").mkdir(parents=True)
+    e = web.station_scape(tmp_path, w)
+    assert "shell" not in e and e["file"].endswith("S_station_scape.glb")
+
+
+def test_the_disc_mapping_round_trip():
+    from rpp.ibr import shell
+    table = np.radians(90.0 + 12.0 + 5.0 * np.sin(np.linspace(0, 2 * np.pi, shell.DISC_KNEE_SAMPLES, endpoint=False)))
+    th = np.radians(np.random.default_rng(1).uniform(0, 179, 5000))
+    ph = np.random.default_rng(2).uniform(0, 2 * np.pi, 5000)
+    r = shell.rho_of_theta(th, ph, 4000.0, table, 0.97)
+    assert np.allclose(shell.theta_of_rho(r, ph, 4000.0, table, 0.97), th, atol=1e-9)

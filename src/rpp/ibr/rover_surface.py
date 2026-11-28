@@ -275,8 +275,8 @@ def from_folder(folder: PathLike, out: Optional[PathLike] = None, texture_width:
     ``*_ods_centre.png``, the panorama's record ``*ods.json`` (the station's frame) and ``mesh.ply`` with
     ``mesh_report.json`` (the model's triangles); writes ``<prefix>_rover_surface.glb`` and ``.json`` beside them.
     None, with the reason logged, when one of them is missing."""
-    import os
-    if os.environ.get("RPP_ROVER_FROM_PANORAMA", "") != "1":
+    from .. import env as rpp_env
+    if (rpp_env.get("RPP_ROVER_FROM_PANORAMA") or "") != "1":
         got = from_frames(folder, out)
         if got is not None:
             return got
