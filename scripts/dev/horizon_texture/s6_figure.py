@@ -41,7 +41,7 @@ ax.set_xlim(0, 80); ax.set_ylim(3.6, -0.75); ax.legend(fontsize=8, loc="lower ri
 ax.set_title("6  Survey of the 60 station folders: the frames' resolution, the panorama's, the shell's and the disc's", loc="left", fontsize=11, fontweight="bold")
 ax = fig.add_subplot(gs[4, 2]); ax.axis("off")
 ax.text(0, 1, "The shell is 8192 px around at every station,\nincluding the 24 with 16k panoramas.\n\n"
-        "The disc's skyline circle comes from the mesh:\n32 of 47 stations checked have land more than\n1 deg above it (up to 44 deg, near walls).", va="top", fontsize=9)
+        "The disc's skyline circle comes from the mesh:\n32 of 47 stations checked have land more than\n1 deg above it (up to 44 deg).", va="top", fontsize=9)
 ax = fig.add_subplot(gs[5, :]); ax.axis("off")
 txt = ("What this shows\n"
        "- Mastcam-Z (22 stations) and the two full-resolution Navcam stations: the full 3D horizon is the 16k panorama at half its resolution. B recovers most of it\n"
