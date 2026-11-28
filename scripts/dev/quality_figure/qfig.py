@@ -39,7 +39,7 @@ def seams(prov):
     return hard & ~fill, fill
 
 
-def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0, dpi=300):
+def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0, dpi=200):
     d = Path(d)
     pano = cv2.imread(str(d / f"{lab}_360_3DTD.jpg"))
     pano = pano[: pano.shape[0] // 2]                     # left eye
@@ -273,4 +273,4 @@ def main(d, lab, out, glb_name=None, eye_up=1.0, side=1.0, dpi=300):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], dpi=int(sys.argv[4]) if len(sys.argv) > 4 else 300)
+    main(sys.argv[1], sys.argv[2], sys.argv[3], dpi=int(sys.argv[4]) if len(sys.argv) > 4 else 200)

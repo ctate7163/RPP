@@ -34,8 +34,25 @@ WIDTH = 4096
 CURTAIN_COS = 0.035             # a triangle seen at under 2 deg from its plane ...
 CURTAIN_NEAR_M = 150.0          # ... within this distance: a curtain's pixel
 OFF_EYES = ((0.0, 1.0, 0.0), (0.0, 0.5, 0.0), (0.5, 0.3, 0.0), (0.0, 0.3, 0.5))    # x east, y up, z south (m)
-LIMITS = {"shell_mean": 4.0, "shell_bad": 0.02, "terrain_mean": 6.0, "holes": 0.002, "curtains": 0.004, "wrong_deg2": 5.0}
+LIMITS = {"shell_mean": 4.0, "shell_bad": 0.02, "terrain_mean": 6.0, "holes": 0.002, "curtains": 0.004, "wrong_deg2": 5.0,
+          "rover_m": 3.0}
 LOCAL_LEVELS = 40.0
+
+
+def rover_offset_m(folder: PathLike) -> Optional[float]:
+    """The level distance (m) of the rover model's middle from the pivot, as the full 3D file puts it (the rover part of
+    ``with_rover``); about 0.7 m at a sound station.  None without one."""
+    from .station_mesh import _part_files
+    try:
+        pf = _part_files(Path(folder) / "with_rover", "rover")
+        if pf is None:
+            return None
+        with np.load(pf[0]) as z:
+            V = z["V"].astype(np.float64)
+    except Exception:                                            # noqa: BLE001
+        return None
+    c = (V.min(axis=0) + V.max(axis=0)) / 2.0
+    return float(np.hypot(c[0], c[2]))
 
 
 def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[Dict[str, Any]]:
@@ -247,6 +264,11 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         flags.append(f"holes off the pivot: {100 * rec['off_pivot']['worst_holes']:.2f} % of the view")
     if rec["off_pivot"]["worst_curtains"] > LIMITS["curtains"]:
         flags.append(f"curtains off the pivot: {100 * rec['off_pivot']['worst_curtains']:.2f} % of the view")
+    rov = rover_offset_m(d)                                      # 1.0.9 (Christian, 28 Nov: Sol1635 "the rover itself is away
+    if rov is not None:                                          # from the station"): the rover model about the pivot
+        rec["rover_from_pivot_m"] = round(rov, 2)
+        if rov > LIMITS["rover_m"]:
+            flags.append(f"the rover model is {rov:.1f} m from the pivot (its station was made in another frame of the block)")
     rec["flags"] = flags
     rec["seconds"] = round(time.time() - t0, 1)
     tag = "_old" if old_shell else ""

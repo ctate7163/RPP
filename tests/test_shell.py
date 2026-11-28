@@ -416,3 +416,26 @@ def test_the_disc_mapping_round_trip():
     ph = np.random.default_rng(2).uniform(0, 2 * np.pi, 5000)
     r = shell.rho_of_theta(th, ph, 4000.0, table, 0.97)
     assert np.allclose(shell.theta_of_rho(r, ph, 4000.0, table, 0.97), th, atol=1e-9)
+
+
+def test_a_station_whose_block_frame_moved_is_made_again(tmp_path):
+    """1.0.9 (Sol1635, Sol0361, Sol0686): station.json against the station of the panorama."""
+    from rpp.ibr.single_sites import station_moved
+    R = np.eye(3).tolist()
+    (tmp_path / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0, 0, 0], "R_block_from_enu": R}}))
+    (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [0.004, 0, 0], "R_block_from_enu": R}))
+    assert station_moved({"out": str(tmp_path)}) is None
+    (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [30.0, 0, 0], "R_block_from_enu": R}))
+    assert "30.0 m" in station_moved({"out": str(tmp_path)})
+
+
+def test_the_shell_stands_at_the_far_field(tmp_path):
+    """1.0.9: no surface - the panorama's far field distance, not the 3 km dome (the hills' scale in a headset)."""
+    from rpp.ibr import shell
+    H, W = 256, 512
+    r = _depth(H, W)
+    inv = np.full((64, 256), 1 / 300.0, np.float32)
+    np.savez_compressed(tmp_path / "far_field.npz", inverse_radius_per_m=inv, el_top_deg=30.0, el_bottom_deg=-6.0)
+    sh = shell.build_shell(r, far_m=shell.far_field_m(tmp_path))
+    rad = np.linalg.norm(sh["V"], axis=1)
+    assert rad.max() < 400 and np.isclose(np.percentile(rad, 99), 300, rtol=0.05)

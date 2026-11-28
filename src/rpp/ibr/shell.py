@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 5               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC)
+SHELL_VERSION = 6               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
@@ -87,6 +87,7 @@ DISC_FLOOR_DEG = 12.0           # ... and at least this high everywhere (6 % few
 DISC_FEATHER_DEG = 0.5          # the old disc's picture gives way to the panorama's over this below its old circle
 DISC_SKY_FROM_DEG = -30.0       # the panorama's sky in its sky texels from this elevation up
 DISC_SUFFIX = "station_scape_disc"
+FAR_AS_PANORAMA = True          # 1.0.9: no surface - the panorama's far field distance (far_field.npz), not the 3 km dome
 DISC_ROWS = 512
 FLOATER_MIN_PX = 64             # a near piece of the depth image not joined to the ground, smaller than this share of ...
 
@@ -134,7 +135,8 @@ def ground_joined(rng: np.ndarray, near_max_m: float = 120.0) -> np.ndarray:
 
 def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM_M, dome_m: float = DOME_M,
                 az_step_deg: float = AZ_STEP_DEG, el_step_deg: float = EL_STEP_DEG, rise_m: float = RISE_M,
-                refine: bool = True, covered: Optional[np.ndarray] = None, fine_to_deg: Optional[float] = None) -> Dict[str, Any]:
+                refine: bool = True, covered: Optional[np.ndarray] = None, fine_to_deg: Optional[float] = None,
+                far_m=None) -> Dict[str, Any]:
     """The shell of the center depth image ``rng`` (H x W equirectangular, row 0 the zenith, the left edge of column 0
     at ``azimuth0_deg`` east of north; meters from the pivot, infinity or 0 without a surface).
 
@@ -176,7 +178,10 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
         carry = np.where(fin, T0[i], carry)
         T[i] = carry
     sky = ~np.isfinite(T)
-    T = np.minimum(T, dome_m)
+    if far_m is not None and sky.any():                          # 1.0.9 (Christian, 28 Nov: the tall hills of Hippo Pools and
+        fr_ = np.asarray(far_m(EL[sky], AZ[sky]), float)          # Enchanted Lake "vertically exaggerated in the 3d", normal in
+        T[sky] = np.where(np.isfinite(fr_) & (fr_ > from_m), fr_, np.inf)   # the ods): what the panorama put at 100 - 300 m
+    T = np.minimum(T, dome_m)                                    # stood at 3 km - in a headset ten times as far, so as big
 
     def corners(A):                                              # (4, nr - 1, na): (i, j), (i, j+1), (i+1, j+1), (i+1, j)
         B = np.roll(A, -1, axis=1)
@@ -547,6 +552,31 @@ def disc_texture(old: np.ndarray, pano: np.ndarray, sky: np.ndarray, rpx: float,
     return out
 
 
+def far_field_m(d: Path):
+    """``far_m(el, az)`` of the station's ``far_field.npz`` (the panorama's distance where the mesh ends: 100 m, 300 m or
+    infinity per direction, smoothed; rows from el_top down to el_bottom, held beyond; columns from azimuth 0 east of
+    north, wrapped - as :meth:`rpp.ibr.raycast.Scene.far_inverse_radius` reads it); None without one."""
+    f = Path(d) / "far_field.npz"
+    if not f.is_file():
+        return None
+    with np.load(f) as z:
+        inv = z["inverse_radius_per_m"].astype(np.float64)
+        top, bot = float(z["el_top_deg"]), float(z["el_bottom_deg"])
+    h, w = inv.shape
+
+    def far_m(el, az):
+        el, az = np.asarray(el, float), np.asarray(az, float)
+        x = (az % 360.0) / 360.0 * w - 0.5
+        y = np.clip((top - el) / max(top - bot, 1e-9) * h - 0.5, 0.0, h - 1.0)
+        x0 = np.floor(x).astype(np.int64)
+        y0 = np.minimum(np.floor(y).astype(np.int64), max(h - 2, 0))
+        fx, fy = x - x0, y - y0
+        y1 = np.minimum(y0 + 1, h - 1)
+        v = (inv[y0, x0 % w] * (1 - fx) + inv[y0, (x0 + 1) % w] * fx) * (1 - fy) + (inv[y1, x0 % w] * (1 - fx) + inv[y1, (x0 + 1) % w] * fx) * fy
+        return np.where(v > 1e-9, 1.0 / np.maximum(v, 1e-12), np.inf)
+    return far_m
+
+
 def _terrain_texture_files(d: Path, p: str) -> Optional[Tuple[Path, Path, Path]]:
     f = (d / f"{p}station_scape_terrain.npz", d / f"{p}station_scape_terrain.jpg", d / f"{p}station_scape_terrain.json")
     return f if all(x.is_file() for x in f) else None
@@ -814,7 +844,7 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
         except Exception as e:                                   # noqa: BLE001 - the shell's own picture, as in 1.0.8
             log.warning("shell: %s - no plan for the terrain's disc (%s: %s) - its own picture", d.name, type(e).__name__, e)
     fine_to = None if plan is None else float(np.degrees(plan["table"].max())) - 90.0 + 0.25
-    sh = build_shell(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to)
+    sh = build_shell(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to, far_m=far_field_m(d) if FAR_AS_PANORAMA else None)
     sh["record"]["off_terrain"] = off or None
     sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "hanging_deg2", "floating_deg2")} if clean else None
     rng_clean = rng

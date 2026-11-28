@@ -1194,7 +1194,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 4                 # (4, 1.0.9: the shell on the disc) of the post steps (post_model): a station finished under another number is finished again
+POST_VERSION = 5                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances) of the post steps (post_model): a station finished under another number is finished again
 POST_FILE = "post.json"
 
 
@@ -1213,6 +1213,31 @@ def _ods_stamps(run: Dict[str, Any]) -> Optional[List[str]]:
             return None
         out.append(f"{v}:{rec.get('finished')}:{rec.get('rpp')}")
     return out or None
+
+
+MOVED_M, MOVED_DEG = 1.0, 0.25          # 1.0.9: a station whose block frame moved more than this since its panorama
+
+
+def station_moved(run: Dict[str, Any]) -> Optional[str]:
+    """1.0.9 (Christian, 28 Nov 2026: Taylorfjellet Sol1635 "looks very wrong. the rover itself is away from the
+    station"): the station's ``station.json`` (written again with the block's current alignment by every model step)
+    against the station its panorama was made with (``ods.json``).  Sol1635 (30 m, 0.29 deg), Sol0361 (64 m) and
+    Sol0686 (22 m): their blocks were aligned again after the panoramas, the model step put the old mesh and the
+    rover in the new frame.  Such a station is made again whole (:func:`finishing_pass`).  None: it has not moved."""
+    import numpy as np
+    base = Path(run["out"])
+    st, od = _read(base / "station.json"), _read(base / "ods.json").get("station") or {}
+    if not st.get("pivot_block_m") or not od.get("pivot_block_m"):
+        return None
+    d = float(np.linalg.norm(np.subtract(st["pivot_block_m"], od["pivot_block_m"])))
+    try:
+        R1, R2 = np.asarray(st["R_block_from_enu"], float), np.asarray(od["R_block_from_enu"], float)
+        ang = float(np.degrees(np.arccos(np.clip((np.trace(R1 @ R2.T) - 1.0) / 2.0, -1.0, 1.0))))
+    except (KeyError, ValueError):
+        ang = 0.0
+    if d > MOVED_M or ang > MOVED_DEG:
+        return f"its block frame moved {d:.1f} m and {ang:.2f} deg since its panorama"
+    return None
 
 
 def made_since(run: Dict[str, Any], version: str) -> bool:
@@ -1388,6 +1413,15 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     # the pass reaches them, once for this code (REMADE_FILE in the station's folder), then finished like the others
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
+    if remaker is not None:                                      # 1.0.9: a station whose block frame moved - made again whole
+        for r in runs:
+            why = station_moved(r) if made_since(r, version) else None
+            if why and r["label"] not in todo_remake:
+                if _read(Path(r["out"]) / REMADE_FILE).get("moved") == why:
+                    _PASS_LOG.warning("finishing pass: %s - %s, and its remake for that did not mend it", r["label"], why)
+                    continue
+                _PASS_LOG.warning("finishing pass: %s - %s: made again whole", r["label"], why)
+                todo_remake.add(r["label"])
     todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
     # 1.0.9: a finished station without the KTX2 copies of its 3D files (rpp.ibr.ktx2) is finished again for them -
     # after every station that needs more, so the run's own work comes first
@@ -1452,7 +1486,8 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
             say(f"finishing pass: {r['label']} is made again by a normal run (--remake)")
             rc_ = remaker(r)
             if rc_ == 0 and _ods_stamps(r) is not None:
-                (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S")}), encoding="utf-8")
+                (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                            "moved": station_moved(r)}), encoding="utf-8")
             else:
                 print(f"######## {r['label']}: the remake did not end well (exit {rc_}) - left for the next pass", flush=True)
                 say(f"finishing pass: {r['label']} - the remake did not end well (exit {rc_}); left for the next pass")
