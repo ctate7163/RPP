@@ -110,6 +110,25 @@ def rover_forward_azimuth(mark: Dict[str, Any]) -> Optional[float]:
     return round((float(mark["text_centre_azimuth_deg"]) - off) % 360.0, 2)
 
 
+def rover_full(folder: Path, dst_dir: Path) -> Optional[str]:
+    """1.0.9 (Christian, 28 Nov 2026: "The rover is blurry in every station"): the rover part's kept 8192 px picture
+    (``<prefix>_station_mesh_rover.jpg`` of the station's ``with_rover`` folder; 1.18 mm a texel at Enchanted Lake,
+    where the files carry it reduced to 4096) copied beside them - "panos/<name>" for the page, which puts it on the
+    rover in place of the file's own picture where the device takes it (the same texture coordinates).  None
+    without it."""
+    from .station_mesh import _part_files
+    for d in (Path(folder), Path(folder) / "with_rover"):
+        rp = _part_files(d, "rover") if d.is_dir() else None
+        if rp is None:
+            continue
+        src = rp[1]
+        dst = Path(dst_dir) / src.name
+        if not (dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime and dst.stat().st_size == src.stat().st_size):
+            shutil.copy2(src, dst)
+        return "panos/" + src.name
+    return None
+
+
 def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     """0.98.2 (experimental): the rover's textured surface of a ``with_rover`` folder (``*_rover_surface.glb``,
     :mod:`rpp.ibr.rover_surface`) copied into ``web/panos`` - {"file", "triangles"} for the page, which shows it on
@@ -128,6 +147,9 @@ def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
     k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
     if k2:
         out["ktx2"] = k2
+    full = rover_full(folder, dst.parent)                        # 1.0.9: the rover's 8192 px picture
+    if full:
+        out["rover_full"] = full
     return out
 
 
@@ -217,6 +239,9 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
     k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
     if k2:
         out["ktx2"] = k2
+    full = rover_full(folder, dst.parent)                        # 1.0.9: the rover's 8192 px picture
+    if full:
+        out["rover_full"] = full
     return out
 
 
@@ -239,6 +264,9 @@ def station_mesh(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Op
     k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
     if k2:
         out["ktx2"] = k2
+    full = rover_full(folder, dst.parent)                        # 1.0.9: the rover's 8192 px picture
+    if full:
+        out["rover_full"] = full
     return out
 
 

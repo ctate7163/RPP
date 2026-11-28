@@ -891,11 +891,19 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         // 1.0.7: the shell's own skin (opt.shellSkin; undefined: a file of before, whose shell wears the terrain's)
         const skinUrl_ = me.name === 'horizon' && opt.shellSkin !== undefined ? opt.shellSkin : opt.skin;
         const useSkin = !!skinUrl_ && (me.name === 'terrain' || me.name === 'horizon');
-        const key = useSkin ? 'skin:' + skinUrl_ : src;
+        // 1.0.9 (Christian, 28 Nov 2026: "The rover is blurry in every station"): the rover's 8192 px picture in place
+        // of the file's 4096 one (the same texture coordinates) where the device takes it - see roverFullOk
+        const fullUrl = (me.name || 'rover') === 'rover' && rs.rover_full && roverFullOk() ? rs.rover_full : null;
+        const key = useSkin ? 'skin:' + skinUrl_ : fullUrl ? 'full:' + fullUrl : src;
         let t = shared.get(key);
         textures = [];
+        let pre = null;
+        if (!t && fullUrl) {
+          try { pre = new THREE.Texture(await createImageBitmap(await fetchBlob(fullUrl))); }
+          catch (e) { console.warn('the rover\'s 8192 px picture did not load - the file\'s own', e); pre = null; }
+        }
         if (!t) {
-          t = useSkin ? new THREE.Texture(await createImageBitmap(await fetchBlob(skinUrl_))) : await glbTexture(rs, src, () => image(src));   // 1.0.9
+          t = pre || (useSkin ? new THREE.Texture(await createImageBitmap(await fetchBlob(skinUrl_))) : await glbTexture(rs, src, () => image(src)));   // 1.0.9
           t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true;
           t.colorSpace = rs.triangles != null ? THREE.NoColorSpace : THREE.SRGBColorSpace;
           t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -1371,6 +1379,12 @@ function fill() {
 // and it is not a phone or a headset's browser - about 0.7 GB of GPU memory with its mipmaps; the 8K one otherwise,
 // and after a 16K picture failed to load.
 let centerTex = null, centerUrl = null, centerId = 0, centerSize = '', fullFailed = false;
+// 1.0.9: the rover's 8192 px picture (about 0.27 GB of GPU memory, no mipmaps) where the GPU takes it - also in a
+// headset, where it is what the eye resolves at the deck (about 1 mm a texel at 1.5 m, the 4096 one 2.4 mm) - but
+// not on a phone (?rover=8k there to try it); ?rover=4k keeps the files' own picture everywhere
+const ROVER_Q = new URLSearchParams(location.search).get('rover');
+const roverFullOk = () => ROVER_Q !== '4k' && maxTex >= 8192 &&
+  (ROVER_Q === '8k' || /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent) || !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
 const fullOk = () => !fullFailed && maxTex >= 16384 && (navigator.deviceMemory || 8) >= 8 &&
   !/Mobi|Android|iPhone|iPad|OculusBrowser|Quest/i.test(navigator.userAgent);
 function centerFileOf(full) {
