@@ -204,6 +204,42 @@ def fit_pivot(centers: np.ndarray, rotations: np.ndarray, groups: Sequence[str])
     return out
 
 
+# 1.0.9, rule 2 (Christian, 29 Nov 2026: "Be very careful where the pivot is placed relative to the primary images.
+# It must be at the center axis of the station's rotation axis even if that axis moves in the bundle adjustment.  The
+# pivot should move with the station rover location").  Rule 1 fitted the head's point to every frame at the site
+# and drive (other sols too) and moved it to the Mastcam-Z height along the block's vertical.  Measured against the
+# mast's azimuth axis (the deck-joint chain, through the rover placed on its frames): 24 mm off at Sol0474 and Sol1308
+# (the rover tilted 16 and 18 deg: 62-70 mm along gravity is not along the mast), 14 mm at Sol0052 (ten frames of
+# sols 54-64, their centers 10 cm higher, moved the fitted point 110 mm).  Rule 2: the point is fitted to the primary
+# frames (the sol with most frames at the station), in the block's current alignment, and it is moved to the
+# Mastcam-Z height along the mast's own azimuth axis, which the frames give (:func:`mast_axis`).
+PIVOT_RULE = 2
+
+
+def mast_axis(rotations: np.ndarray, up: Optional[Sequence[float]] = None) -> np.ndarray:
+    """The mast's azimuth axis in the world (unit, toward ``up``) from the frames' rotations (world-to-camera): the
+    head turns the cameras about the azimuth axis and then about the elevation axis, which is square to it and along
+    the cameras' image rows - so every frame's row direction lies in the plane square to the azimuth axis."""
+    R = np.asarray(rotations, float).reshape(-1, 3, 3)
+    X = R[:, 0, :]                                             # each camera's x axis (image rows) in the world
+    a = np.linalg.svd(X, full_matrices=False)[2][-1]
+    ref = -R[:, 1, :].mean(axis=0) if up is None else np.asarray(up, float)   # the cameras' image "up" on the whole
+    return a / np.linalg.norm(a) * (1.0 if a @ ref >= 0 else -1.0)
+
+
+def primary_names(rows: Sequence[Dict[str, Any]], names: Sequence[str]) -> List[str]:
+    """The station's primary frames among ``names``: those of the sol with most frames (the earliest on a tie)."""
+    sol = {r["name"]: r.get("sol") for r in rows}
+    count: Dict[int, int] = {}
+    for n in names:
+        if sol.get(n) is not None:
+            count[int(sol[n])] = count.get(int(sol[n]), 0) + 1
+    if not count:
+        return list(names)
+    best = min(count, key=lambda k: (-count[k], k))
+    return [n for n in names if sol.get(n) is not None and int(sol[n]) == best]
+
+
 def select_station(project, rec, spec: str, families: str = "N", pivot_height: str = "zcam") -> Station:
     """The :class:`Station` ``spec`` of ``project`` (an :class:`rpp.sfm.project.SfmProject`) in the model ``rec``
     (a ``pycolmap.Reconstruction``, the block's native-pixel model): its registered images of ``families``, the
@@ -223,7 +259,16 @@ def select_station(project, rec, spec: str, families: str = "N", pivot_height: s
         G.append(_group_of(r["name"], r))
     if not kept:
         raise ValueError(f"station {label}: none of its {len(rows)} frames is registered in the model")
-    fit = fit_pivot(np.array(C), np.array(R), G)
+    C, R = np.array(C), np.array(R)
+    fit1 = fit_pivot(C, R, G)                                  # rule 1: every frame at the site and drive
+    prim = set(primary_names(rows, kept))
+    sel = np.array([n in prim for n in kept])
+    fit = fit_pivot(C[sel], R[sel], [g for g, k in zip(G, sel) if k]) if sel.any() else fit1
+    if fit.get("fallback"):                                    # too few primary frames, or too little turn: all of them
+        fit, sel = dict(fit1), np.ones(len(kept), bool)
+        fit["primary_note"] = "the primary frames alone do not give the pivot - every frame at the station used"
+    fit["rule"] = PIVOT_RULE
+    fit["primary_frames"] = int(sel.sum())
     rot = None
     bf = Path(project.root) / "error_input" / "block_frame.json"
     if bf.is_file():
@@ -244,11 +289,19 @@ def select_station(project, rec, spec: str, families: str = "N", pivot_height: s
         st.east, st.north, st.up = Rb @ np.array([1.0, 0, 0]), Rb @ np.array([0, 1.0, 0]), Rb @ np.array([0, 0, 1.0])
     if pivot_height not in PIVOT_HEIGHTS:
         raise ValueError(f"pivot_height {pivot_height!r}: one of {PIVOT_HEIGHTS}")
-    if pivot_height == "zcam":                       # 0.97.0: on the azimuth axis, at the Mastcam-Z height
-        st.pivot, hrec = mastcamz_height_pivot(st.pivot, np.array(C), np.array(R), G, st.up)
+    axis = mast_axis(R[sel], st.up) if not fit.get("fallback") else np.asarray(st.up, float)
+    fit["mast_axis_block"] = axis
+    fit["mast_tilt_deg"] = float(np.degrees(np.arccos(np.clip(abs(float(axis @ np.asarray(st.up, float))), 0.0, 1.0))))
+    p1 = np.asarray(fit1["pivot"], float)                      # the pivot as rule 1 gave it, in this alignment: what
+    if pivot_height == "zcam":                                 # a panorama made before rule 2 is compared with
+        p1 = mastcamz_height_pivot(p1, C, R, G, st.up)[0]
+    fit["pivot_rule1"] = p1
+    if pivot_height == "zcam":                       # 0.97.0: on the azimuth axis, at the Mastcam-Z height; rule 2:
+        Gs = [g for g, k in zip(G, sel) if k]        # along the mast's axis, from the primary frames
+        st.pivot, hrec = mastcamz_height_pivot(st.pivot, C[sel], R[sel], Gs, axis)
         fit["pivot_fitted"] = np.asarray(fit["pivot"], float)
         fit["pivot"] = st.pivot
-        fit["height"] = hrec
+        fit["height"] = dict(hrec, along="the mast's azimuth axis")
     st.pivot_fit = {k: (v.tolist() if isinstance(v, np.ndarray) else ({kk: vv.tolist() for kk, vv in v.items()} if isinstance(v, dict) and v and isinstance(next(iter(v.values())), np.ndarray) else v))
                     for k, v in fit.items()}
     return st

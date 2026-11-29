@@ -668,6 +668,9 @@ SAME_PRODUCTS: Dict[str, str] = {
     # is back on NASA's model.  The panoramas stand again (a rover-shown panorama gets the sharper deck when its
     # station is made again); the rover part is made again by its stamp.
     "6aeb1bf4b49bba00": "86bf5540ef1bc875",
+    # bundle u: rpp/ibr/station.py puts the pivot on the mast's axis from the primary frames (rule 2).  A station whose
+    # panorama is of the older rule is rendered again by the finishing pass (pivot_stale), its mesh stands.
+    "530e95caaa73ea57": "86bf5540ef1bc875",
 }
 
 
@@ -1321,7 +1324,11 @@ def station_moved(run: Dict[str, Any]) -> Optional[str]:
     st, od = _read(base / "station.json"), _read(base / "ods.json").get("station") or {}
     if not st.get("pivot_block_m") or not od.get("pivot_block_m"):
         return None
-    d = float(np.linalg.norm(np.subtract(st["pivot_block_m"], od["pivot_block_m"])))
+    now = st["pivot_block_m"]
+    r_now, r_then = (st.get("pivot_fit") or {}).get("rule", 1), (od.get("pivot_fit") or {}).get("rule", 1)
+    if r_now != r_then and (st.get("pivot_fit") or {}).get("pivot_rule1") is not None and r_then == 1:
+        now = st["pivot_fit"]["pivot_rule1"]             # the panorama's pivot rule in today's alignment: like with like
+    d = float(np.linalg.norm(np.subtract(now, od["pivot_block_m"])))
     try:
         R1, R2 = np.asarray(st["R_block_from_enu"], float), np.asarray(od["R_block_from_enu"], float)
         ang = float(np.degrees(np.arccos(np.clip((np.trace(R1 @ R2.T) - 1.0) / 2.0, -1.0, 1.0))))
@@ -1330,6 +1337,20 @@ def station_moved(run: Dict[str, Any]) -> Optional[str]:
     if d > MOVED_M or ang > MOVED_DEG:
         return f"its block frame moved {d:.1f} m ({1000 * d:.0f} mm) and {ang:.2f} deg since its panorama"
     return None
+
+
+def pivot_stale(run: Dict[str, Any]) -> Optional[str]:
+    """1.0.9 (Christian, 29 Nov 2026: the pivot "must be at the center axis of the station's rotation axis"): a
+    variant's panorama was rendered from a pivot of an older rule (:data:`rpp.ibr.station.PIVOT_RULE`; rule 1 stood
+    up to 24 mm off the mast's axis on a slope).  Such a station is rendered again - its panoramas and model, not its
+    mesh (:func:`model_again` with ``whole``).  None: its panoramas are of this rule (or it has none)."""
+    from .station import PIVOT_RULE
+    old = []
+    for v in run.get("variants") or []:
+        od = _read(Path(_variant_folder(run, v)) / "ods.json").get("station")
+        if od and (od.get("pivot_fit") or {}).get("rule", 1) != PIVOT_RULE:
+            old.append(v)
+    return f"rendered from a pivot of an older rule ({', '.join(old)})" if old else None
 
 
 def made_since(run: Dict[str, Any], version: str) -> bool:
@@ -1419,7 +1440,7 @@ def _tried_key(run: Dict[str, Any]) -> str:
 
 
 def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional[PathLike] = None, runner=None,
-                fitter=None) -> Dict[str, int]:
+                fitter=None, whole: bool = False) -> Dict[str, int]:
     """1.0.8 (Christian, 25 Nov 2026: the overhangs kept - "every station's full 3D model is made again (the panoramas
     are not)"): the station's panorama command of each of ``variants`` with ``--station-mesh-only`` - the model's mesh
     and its texture from the frames, nothing rendered for the panorama - as :func:`run_all` does it for a station whose
@@ -1440,10 +1461,12 @@ def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional
             if out_root is not None:
                 _status(Path(out_root), station=run["label"], variant=v, step="model", since=time.strftime("%Y-%m-%dT%H:%M:%S"))
             t0 = time.time()
-            print(f"######## {run['label']} {v}: the full 3D model is made again (its code changed)", flush=True)
+            print(f"######## {run['label']} {v}: " + ("the panorama and the full 3D model are rendered again (the pivot's rule)"
+                                                      if whole else "the full 3D model is made again (its code changed)"), flush=True)
             vout = _variant_folder(run, v)
             fit = place_rover(c, vout, fh, fitter) if _rover_places(c, v) and (fitter is not None or runner is None) else None
-            codes[v] = (runner or _run)(["--station-mesh-only" if x == "--station-mesh" else x for x in c["argv"]], fh)
+            # ``whole`` (1.0.9): the command as it is - the panoramas from the station's pivot of today, then the model
+            codes[v] = (runner or _run)(list(c["argv"]) if whole else ["--station-mesh-only" if x == "--station-mesh" else x for x in c["argv"]], fh)
             print(f"######## {run['label']} {v}: model exit {codes[v]}, {(time.time() - t0) / 60:.1f} min", flush=True)
             if codes[v] == 0 and _rover_places(c, v):
                 stamp_rover(vout, fit)
@@ -1526,7 +1549,11 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
                     continue
                 _PASS_LOG.warning("finishing pass: %s - %s: made again whole", r["label"], why)
                 todo_remake.add(r["label"])
-    todo = [r for r in runs if r["label"] in todo_remake or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
+    todo_render = {r["label"] for r in runs if r["label"] not in todo_remake and made_since(r, version) and pivot_stale(r)}
+    for lab in sorted(todo_render):
+        _PASS_LOG.warning("finishing pass: %s - rendered from a pivot of an older rule: its panoramas and model again", lab)
+    todo = [r for r in runs if r["label"] in todo_remake or r["label"] in todo_render
+            or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
     # 1.0.9: a finished station without the KTX2 copies of its 3D files (rpp.ibr.ktx2) is finished again for them -
     # after every station that needs more, so the run's own work comes first
     # ... and so is one whose rover surface is still colored from the panorama (1.0.9: from the frames)
@@ -1606,6 +1633,15 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
             continue
         t0 = time.time()
         try:
+            render = bool(pivot_stale(r))                # 1.0.9: the panoramas from the pivot of today's rule first
+            if render:
+                say(f"finishing pass: {r['label']} - its panoramas and model are rendered again (the pivot's rule)")
+                rcodes = model_again(r, list(r.get("variants") or []), out_root=out_root, runner=model_runner, whole=True)
+                if any(rcodes.values()) or pivot_stale(r):
+                    say(f"finishing pass: {r['label']} - the render did not end well ({rcodes}); left for the next pass")
+                    left.append(r["label"])
+                    bad += 1
+                    continue
             stamps = _ods_stamps(r)
             want = model_wanted(r)
             say(f"finishing pass: {r['label']} - " + (f"the full 3D model again ({', '.join(want)}), then " if want else "") + "the post steps")

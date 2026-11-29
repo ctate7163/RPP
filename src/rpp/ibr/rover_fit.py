@@ -425,6 +425,158 @@ def vf_residual_mm(vf: Dict[str, Any], pose: Dict[str, Any]) -> Optional[float]:
     return round(1000 * float(np.median(d)), 2)
 
 
+# --------------------------------------------------------------------------------------------- the surveyed targets
+# Christian, 29 Nov 2026: "Use the fiducials and vf to accurately align the rover in the primary images."  The body
+# fit above is point-to-plane, and the deck is mostly one plane: it holds the rover's tilt and height and little of
+# where it sits along the deck.  Against the surveyed deck targets found in the frames, the label placement stood
+# 4.6-8.9 full-resolution px off (2-4 mm at the targets) at four stations and the body fit 2.9-8.9 px.  The targets
+# are found here by the point symmetry of their quadrant pattern (the detector of the deck studies,
+# rpp_studies.calibration.fiducials.detect_target) and the pose is solved with them: their reprojection in every
+# primary frame that shows one (the frames' aligned poses held), together with the body's planes and the VF planes.
+TARGET_FULL_WIDTH_PX = 5120.0   # the Navcam's full-resolution width: the detector's sizes are in those pixels
+TARGET_SYM_RADIUS_PX, TARGET_MIN_RADIUS = 14.0, 5
+TARGET_SEARCH_PX, TARGET_REFINE_PX = 14.0, 5.0
+TARGET_MAX_COST, TARGET_MIN_SD, TARGET_MAX_CORNER_PX = 0.30, 8.0, 0.75
+TARGET_MIN_OBS, TARGET_MIN_NAMES = 6, 3
+TARGET_SIGMA_PX, BODY_SIGMA_M = 1.0, 0.002
+TARGET_REJECT_PX = 6.0
+
+
+def _sym_cost(g: np.ndarray, cx: int, cy: int, R: int) -> Tuple[float, float]:
+    p = g[cy - R:cy + R + 1, cx - R:cx + R + 1]
+    if p.shape != (2 * R + 1, 2 * R + 1):
+        return 9.0, 0.0
+    sd = float(p.std())
+    if sd < TARGET_MIN_SD:
+        return 9.0, sd
+    q = p[::-1, ::-1]
+    pz, qz = p - p.mean(), q - q.mean()
+    return 1.0 - float((pz * qz).sum() / np.sqrt((pz * pz).sum() * (qz * qz).sum() + 1e-9)), sd
+
+
+def detect_target(gray: np.ndarray, x: float, y: float, scale: float, search_full_px: float) -> Optional[Tuple[float, float]]:
+    """The center of a quadrant target near pixel (x, y): the window that best matches its own half turn, to
+    sub-pixel by the phase correlation of the window with its half turn, then ``cv2.cornerSubPix`` where that stays
+    at the symmetry center.  None: no symmetric, contrasted window, or the best one on the search border."""
+    import cv2
+    g = gray if gray.dtype == np.float32 else gray.astype(np.float32)
+    R = max(TARGET_MIN_RADIUS, int(round(TARGET_SYM_RADIUS_PX * scale)))
+    S = int(round(search_full_px * scale)) + 2
+    x0, y0 = int(round(x)), int(round(y))
+    C = np.full((2 * S + 1, 2 * S + 1), 9.0)
+    for j, dy in enumerate(range(-S, S + 1)):
+        for i, dx in enumerate(range(-S, S + 1)):
+            C[j, i] = _sym_cost(g, x0 + dx, y0 + dy, R)[0]
+    j, i = np.unravel_index(int(np.argmin(C)), C.shape)
+    if C[j, i] > TARGET_MAX_COST or not (0 < i < 2 * S and 0 < j < 2 * S):
+        return None
+    xi, yi = x0 + i - S, y0 + j - S
+    p = g[yi - R:yi + R + 1, xi - R:xi + R + 1].astype(np.float64)
+    win = cv2.createHanningWindow((p.shape[1], p.shape[0]), cv2.CV_64F)
+    (sx, sy), _ = cv2.phaseCorrelate(np.ascontiguousarray(p[::-1, ::-1]), p, win)
+    if abs(sx) > 2.0 or abs(sy) > 2.0:
+        sx = sy = 0.0
+    xs, ys = xi + 0.5 * sx, yi + 0.5 * sy
+    w = max(3, R // 2)
+    cs = cv2.cornerSubPix(g, np.array([[[xs, ys]]], np.float32), (w, w), (-1, -1),
+                          (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 0.001))[0, 0]
+    if float(np.hypot(cs[0] - xs, cs[1] - ys)) <= TARGET_MAX_CORNER_PX:
+        xs, ys = float(cs[0]), float(cs[1])
+    return float(xs), float(ys)
+
+
+def surveyed_targets() -> Tuple[List[str], np.ndarray]:
+    """(names, RNAV m) of the surveyed deck targets of ``VF_FILE``."""
+    if not VF_FILE.is_file():
+        return [], np.zeros((0, 3))
+    pts = json.loads(VF_FILE.read_text(encoding="utf-8"))["points"]
+    names = [k for k, v in pts.items() if v.get("kind") == "surveyed target"]
+    return names, np.array([pts[k]["rnav_m"] for k in names], float).reshape(-1, 3)
+
+
+def find_targets(frames: Sequence[Frame], pose: Dict[str, Any], search_full_px: float) -> List[Tuple[int, int, float, float, float]]:
+    """The surveyed targets in the frames, sought where ``pose`` puts them: [(frame, target, x, y, scale)], the
+    pixel in the frame's own picture and its scale against the full resolution."""
+    names, Xn = surveyed_targets()
+    if not names:
+        return []
+    R, t = pose_matrix(pose)
+    out = []
+    for fi, f in enumerate(frames):
+        uv, ok = f.project(Xn @ R.T + t)
+        h, w = f.image.shape
+        s = w / TARGET_FULL_WIDTH_PX
+        for j in range(len(names)):
+            if ok[j] and 25 < uv[j, 0] < w - 25 and 25 < uv[j, 1] < h - 25:
+                d = detect_target(f.image, uv[j, 0], uv[j, 1], s, search_full_px)
+                if d is not None:
+                    out.append((fi, j, d[0], d[1], s))
+    return out
+
+
+def target_residuals(frames: Sequence[Frame], obs, pose: Dict[str, Any]) -> np.ndarray:
+    """(n, 2) full-resolution px: where ``pose`` puts each found target less where it was found."""
+    _, Xn = surveyed_targets()
+    R, t = pose_matrix(pose)
+    out = np.zeros((len(obs), 2))
+    for k, (fi, j, x, y, s) in enumerate(obs):
+        uv, _ = frames[fi].project((R @ Xn[j] + t)[None])
+        out[k] = (uv[0, 0] - x) / s, (uv[0, 1] - y) / s
+    return out
+
+
+def _rms(a: np.ndarray) -> Optional[float]:
+    return round(float(np.sqrt((np.asarray(a) ** 2).sum(axis=1).mean())), 2) if len(a) else None
+
+
+def solve_with_targets(frames: Sequence[Frame], obs, pose: Dict[str, Any], body_Y: np.ndarray, V: np.ndarray, F: np.ndarray,
+                       base: Dict[str, Any], planes=None) -> Dict[str, Any]:
+    """The pose (a small motion of ``pose``) that puts the surveyed targets where the frames show them
+    (TARGET_SIGMA_PX) and keeps the body's triangulated points on the model's surfaces (BODY_SIGMA_M; the model
+    (V, F) is at ``base``) and the fiducial planes; robust (soft L1).  The pose."""
+    import open3d as o3d
+    from scipy.optimize import least_squares
+    from scipy.spatial.transform import Rotation as Rot
+    _, Xn = surveyed_targets()
+    R0, t0 = pose_matrix(pose)
+    Rb, tb = pose_matrix(base)
+    M = R0 @ Rb.T                                               # the model at ``base`` -> at ``pose``
+    c = (Xn[[o_[1] for o_ in obs]] @ R0.T + t0).mean(axis=0)
+    q = nn = None
+    if len(body_Y):
+        Vp = (V - tb) @ M.T + t0
+        r = _scene(Vp, F).compute_closest_points(o3d.core.Tensor(body_Y.astype(np.float32)))
+        q, tid = r["points"].numpy().astype(float), r["primitive_ids"].numpy().astype(np.int64)
+        nn = _normals(Vp, F)[0][tid]
+        keep = np.abs(((body_Y - q) * nn).sum(1)) < 6 * HUBER_M
+        q, nn, Yb = q[keep], nn[keep], body_Y[keep]
+    Pt = Xn[[o_[1] for o_ in obs]] @ R0.T + t0
+    xy = np.array([[o_[2], o_[3]] for o_ in obs])
+    sc = np.array([o_[4] for o_ in obs])
+
+    def fun(x):
+        dR = Rot.from_rotvec(x[:3]).as_matrix()
+        out = []
+        for k, (fi, *_r) in enumerate(obs):
+            uv, _ = frames[fi].project((dR @ (Pt[k] - c) + c + x[3:])[None])
+            out += [(uv[0, 0] - xy[k, 0]) / sc[k] / TARGET_SIGMA_PX, (uv[0, 1] - xy[k, 1]) / sc[k] / TARGET_SIGMA_PX]
+        res = [np.array(out)]
+        if q is not None and len(q):
+            qm = (q - c) @ dR.T + c + x[3:]
+            res.append(((Yb - qm) * (nn @ dR.T)).sum(1) / BODY_SIGMA_M)
+        if planes is not None and len(planes[0]):
+            Yv, Qv, Nv = planes                                 # the fiducial planes at ``base``
+            Qm = ((Qv - tb) @ M.T + t0 - c) @ dR.T + c + x[3:]
+            res.append(((Yv - Qm) * ((Nv @ M.T) @ dR.T)).sum(1) / (BODY_SIGMA_M / 2))
+        return np.concatenate(res)
+    sol = least_squares(fun, np.zeros(6), loss="soft_l1", f_scale=1.5, x_scale=[1e-3] * 3 + [1e-3] * 3)
+    dR = Rot.from_rotvec(sol.x[:3]).as_matrix()
+    out = dict(pose)
+    out["R_block_from_rnav"] = (dR @ R0).tolist()
+    out["t_block_from_rnav"] = (dR @ (t0 - c) + c + sol.x[3:]).tolist()
+    return out
+
+
 # --------------------------------------------------------------------------------------------- the station
 def primary_frames(st: Dict[str, Any]) -> List[str]:
     """The station's primary Navcam frames - those of its own sol (the sol in its name, else its first sol).
@@ -525,6 +677,15 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
             rec["placement"]["taken"] = True
     else:
         rec["placement"] = {"taken": False, "n": len(body), "why": f"fewer than {PLACE_MIN_POINTS} body points"}
+    # the surveyed targets in the frames: the pose solved with them (and the body's and the fiducials' planes)
+    try:
+        rec["targets"] = _with_targets(frames, base, pose, body, V, F[np.isin(P, [pidx[x] for x in PLACE_PARTS])], vf)
+        if rec["targets"].get("taken"):
+            pose = rec["targets"].pop("pose")
+            rec["vf_check"] = dict(rec.get("vf_check") or {}, median_mm_targets=vf_residual_mm(vf, pose))
+        rec["targets"].pop("pose", None)
+    except Exception as e:                                        # noqa: BLE001 - the placement of before stands
+        rec["targets"] = {"taken": False, "error": f"{type(e).__name__}: {e}"}
     # 4. the wheels at the new placement
     wh = [p for p in pts if p["part"] in (pidx["wheels"], pidx["suspension"])]
     moves = fit_wheels(wh, pose)
@@ -532,9 +693,43 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     if moves:
         pose["moves"] = {k: v_["move_m"] for k, v_ in moves.items()}
     pose["fit"] = {"by": "rpp.ibr.rover_fit", "version": ROVER_FIT_VERSION, "stamp": rec["stamp"],
-                   "placement_taken": bool(rec["placement"].get("taken"))}
-    rec["result"] = "placed on the frames" if rec["placement"].get("taken") else "label placement kept"
+                   "placement_taken": bool(rec["placement"].get("taken")), "targets_taken": bool((rec.get("targets") or {}).get("taken"))}
+    rec["result"] = ("placed on the surveyed targets" if (rec.get("targets") or {}).get("taken")
+                     else "placed on the frames" if rec["placement"].get("taken") else "label placement kept")
     return _write(out, pose, rec, t0)
+
+
+def _with_targets(frames, base, pose, body, V, Fbody, vf) -> Dict[str, Any]:
+    names, _ = surveyed_targets()
+    obs = find_targets(frames, pose, TARGET_SEARCH_PX)
+    out: Dict[str, Any] = {"taken": False, "observations": len(obs), "targets": sorted({names[o_[1]] for o_ in obs})}
+    if len(obs) < TARGET_MIN_OBS or len(out["targets"]) < TARGET_MIN_NAMES:
+        out["why"] = f"fewer than {TARGET_MIN_OBS} sightings of {TARGET_MIN_NAMES} targets"
+        return out
+    Yb = np.array([p["Y"] for p in body]).reshape(-1, 3)
+    planes = (vf["Y"], vf["Q"], vf["N"]) if len(vf.get("Y", [])) else None
+    new = solve_with_targets(frames, obs, pose, Yb, V, Fbody, base, planes)
+    obs2 = find_targets(frames, new, TARGET_REFINE_PX)            # found again close to where the solution puts them
+    res = target_residuals(frames, obs2, new)
+    obs2 = [o_ for o_, r in zip(obs2, res) if np.hypot(*r) <= TARGET_REJECT_PX]
+    if len(obs2) < TARGET_MIN_OBS or len({o_[1] for o_ in obs2}) < TARGET_MIN_NAMES:
+        out["why"] = "too few targets hold after the first solution"
+        return out
+    new = solve_with_targets(frames, obs2, new, Yb, V, Fbody, base, planes)
+    out.update(observations=len(obs2), targets=sorted({names[o_[1]] for o_ in obs2}),
+               seen={names[j]: int(sum(1 for o_ in obs2 if o_[1] == j)) for j in sorted({o_[1] for o_ in obs2})},
+               rms_px_label=_rms(target_residuals(frames, obs2, base)), rms_px_before=_rms(target_residuals(frames, obs2, pose)),
+               rms_px=_rms(target_residuals(frames, obs2, new)))
+    Rn, tn = pose_matrix(new)
+    Rb, tb = pose_matrix(base)
+    ang = float(np.degrees(np.arccos(np.clip((np.trace(Rb.T @ Rn) - 1) / 2, -1, 1))))
+    X = np.array([0.09, 0.0, -1.13])                              # the deck's middle (RNAV)
+    out["rot_deg_from_label"], out["deck_mm_from_label"] = round(ang, 3), round(float(1000 * np.linalg.norm(Rn @ X + tn - Rb @ X - tb)), 1)
+    if ang > ACCEPT_MAX_DEG or out["deck_mm_from_label"] > 1000 * ACCEPT_MAX_M or not (out["rms_px"] < out["rms_px_before"]):
+        out["why"] = "the solution is too far from the label placement, or the targets fit no better"
+        return out
+    out["taken"], out["pose"] = True, new
+    return out
 
 
 def _write(out: Path, pose: Dict[str, Any], rec: Dict[str, Any], t0: float) -> Dict[str, Any]:

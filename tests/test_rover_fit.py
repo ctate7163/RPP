@@ -237,3 +237,76 @@ def test_the_station_table(tmp_path):
     assert r["primary_frames"] == 1 and r["other_sol_frames"] == 1 and r["primary_sequences"] == "NCAM03474" and r["context_frames"] == 2
     assert r["frame_moved_mm"] == 15.0 and "older block alignment" in r["known_issues"] and r["quality"] == "check"
     assert r["block"] == "rockytop" and r["fiducials_fit_mm"] == 1.0 and (tmp_path / "stations.csv").is_file()
+
+
+def _mast_frames(tilt_deg, n_az=8, els=(0.0, -35.0), d=(0.21, -0.06, 0.125)):
+    """Camera centers and rotations of a head turning about an azimuth axis tilted ``tilt_deg`` from the world's z,
+    the camera offset ``d`` (camera axes: x right, y down, z forward) from the point where the axes cross."""
+    t = np.radians(tilt_deg)
+    T = np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), np.cos(t)]])      # the mast tipped about x
+    P = np.array([3.0, -2.0, 1.5])
+    C, R = [], []
+    for el in els:
+        for k in range(n_az):
+            az, e = 2 * np.pi * k / n_az, np.radians(el)
+            fwd = np.array([np.sin(az) * np.cos(e), np.cos(az) * np.cos(e), np.sin(e)])
+            right = np.array([np.cos(az), -np.sin(az), 0.0])
+            down = np.cross(fwd, right)
+            Rw = np.stack([right, down, fwd]) @ T.T                                     # world-to-camera
+            R.append(Rw)
+            C.append(P + Rw.T @ np.array(d))
+    return P, T @ np.array([0, 0, 1.0]), np.array(C), np.array(R)
+
+
+def test_the_pivot_is_on_the_mast_s_axis_on_a_slope():
+    """Rule 2: the mast tipped 16 deg - the axis from the frames, the pivot moved along it (rule 1 moved it along
+    the world's vertical and left it 17 mm off the axis)."""
+    from rpp.ibr.station import ZCAM_HEIGHT_M, fit_pivot, mast_axis, mastcamz_height_pivot
+    P, axis, C, R = _mast_frames(16.0)
+    G = ["NL"] * len(C)
+    a = mast_axis(R, [0, 0, 1.0])
+    assert np.degrees(np.arccos(a @ axis)) < 0.01
+    f = fit_pivot(C, R, G)
+    assert np.linalg.norm(f["pivot"] - P) < 1e-6
+    off = lambda Q: np.linalg.norm((Q - P) - ((Q - P) @ axis) * axis)                   # noqa: E731
+    p2, rec = mastcamz_height_pivot(f["pivot"], C, R, G, a)
+    assert off(p2) < 1e-4 and rec["elevation_axis_height_spread_m"] < 0.02
+    p1, _ = mastcamz_height_pivot(f["pivot"], C, R, G, [0, 0, 1.0])
+    assert off(p1) > 0.005
+    assert abs(np.linalg.norm(p2 - P) - ZCAM_HEIGHT_M) < 0.03
+
+
+def test_a_panorama_of_an_older_pivot_rule_is_rendered_again_not_made_whole(tmp_path):
+    from rpp.ibr import single_sites as SS
+    from rpp.ibr.station import PIVOT_RULE
+    R = np.eye(3).tolist()
+    run = {"label": "Sol0003", "out": str(tmp_path), "variants": ["masked"],
+           "commands": [{"variant": "masked", "step": "ods", "argv": ["ods", "blk", "--out", str(tmp_path), "--station-mesh"]}]}
+    (tmp_path / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0, 0, 0], "R_block_from_enu": R, "pivot_fit": {}}}))
+    # station.json of the new rule: its pivot 20 mm from the panorama's, the old rule's pivot where the panorama's is
+    (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [0.02, 0, 0], "R_block_from_enu": R,
+                                                        "pivot_fit": {"rule": PIVOT_RULE, "pivot_rule1": [0.0005, 0, 0]}}))
+    assert SS.station_moved(run) is None and "older rule" in SS.pivot_stale(run)
+    ran = []
+    codes = SS.model_again(run, ["masked"], runner=lambda argv, fh: ran.append(argv) or 0, whole=True)
+    assert codes == {"masked": 0} and ran == [run["commands"][0]["argv"]]                # the command as it is
+    (tmp_path / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0.02, 0, 0], "R_block_from_enu": R, "pivot_fit": {"rule": PIVOT_RULE}}}))
+    assert SS.pivot_stale(run) is None and SS.station_moved(run) is None
+    # the block aligned again under the old rule's panorama: moved, like with like
+    (tmp_path / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0.015, 0, 0], "R_block_from_enu": R, "pivot_fit": {}}}))
+    assert "(14 mm)" in SS.station_moved(run) or "(15 mm)" in SS.station_moved(run)
+
+
+def test_a_quadrant_target_is_found_to_a_fraction_of_a_pixel():
+    """The surveyed targets' detector: a blurred quadrant pattern centered at (60.3, 52.6), sought from 5 px away."""
+    import cv2
+    from rpp.ibr.rover_fit import detect_target
+    yy, xx = np.mgrid[0:120, 0:120].astype(np.float32)
+    cx, cy = 60.3, 52.6
+    img = 60 + 140 * (((xx - cx) > 0) ^ ((yy - cy) > 0)).astype(np.float32)
+    img = cv2.GaussianBlur(cv2.resize(cv2.resize(img, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST), (120, 120), interpolation=cv2.INTER_AREA), (0, 0), 1.0)
+    hi = 60 + 140 * ((((np.mgrid[0:960, 0:960][1] + 0.5) / 8 - 0.5 - cx) > 0) ^ (((np.mgrid[0:960, 0:960][0] + 0.5) / 8 - 0.5 - cy) > 0)).astype(np.float32)
+    img = cv2.GaussianBlur(cv2.resize(hi, (120, 120), interpolation=cv2.INTER_AREA), (0, 0), 1.0)
+    got = detect_target(img, 64.0, 49.0, 1.0, 8.0)
+    assert got is not None and abs(got[0] - cx) < 0.3 and abs(got[1] - cy) < 0.3
+    assert detect_target(np.full((120, 120), 90, np.float32), 60, 60, 1.0, 8.0) is None        # a flat patch
