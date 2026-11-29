@@ -88,6 +88,15 @@ are projected onto the wrong surface there.
 
 ## Refined on the stations' own frames (1.0.9)
 
+**Status, 28 Nov 2026 (evening): the refined file is not used** (`rover_model.ROVER_REFINED = False`).  At the same
+placement the frames land as far apart on the refined model as on NASA's (medians 1.05–1.86 mm against 1.08–1.84 mm
+at the five stations; the worst tenth is worse at two), and the deck is no sharper (under 1 %).  What blurred the
+rover was (1) stations whose products were made in an older alignment of their block (Sol0474: 15 mm; now made again
+when the frame moved more than 2 mm or 0.01°), and (2) the average of two to four frames on the rover, which land
+1–2 mm apart: on the rover each place now takes one frame, the best resolved (`ods.ROVER_ONE_FRAME_POWER`; +17 % and
++13 % sharpness at Sol0474 and Sol1308).  The placement fit below stays as a check against the fiducials.  The text
+below describes the study.
+
 A study of five stations (Sol0052, Sol0474, Sol0960, Sol1308, Sol1411; 28 Nov 2026) triangulated about 2,000 points
 per station on the rover from the station's own Navcam frames (tangent-plane patches matched between frames,
 intersected with the frames' aligned poses) and compared them with the model.  The vicarious fiducials (VF01–VF88,

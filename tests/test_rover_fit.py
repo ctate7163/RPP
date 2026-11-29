@@ -100,6 +100,9 @@ def test_the_refined_model_is_taken_only_from_its_own_base(monkeypatch, tmp_path
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
     RM._cache.clear()
+    assert "refined" not in RM.load_with_parts(None)[3]         # off by default (28 Nov: no gain measured)
+    monkeypatch.setattr(RM, "ROVER_REFINED", True)
+    RM._cache.clear()
     V, F, P, meta = RM.load_with_parts(None)
     if RM.REFINED_FILE.is_file():
         assert meta.get("refined", {}).get("base") == RM.base_key()
@@ -180,3 +183,57 @@ def test_run_all_places_and_stamps_the_rover_around_its_panorama(tmp_path, monke
     assert SS.place_rover(c, tmp_path, None) is None and calls == []          # no rover pose: nothing to place
     (tmp_path / "rover_deck.json").write_text("{}")
     assert SS.place_rover(c, tmp_path, None) is None and calls == [["blk", "--out", str(tmp_path)]]   # failed: None
+
+
+def test_on_the_rover_one_frame_colors_each_place(tmp_path, monkeypatch):
+    """1.0.9: two frames see the rover's top, one from 3.5 m (value 100) and one from 2.5 m (value 200), the eye's
+    ray midway: blended as terrain the place is their mean; on the rover the better-resolved frame takes it."""
+    import cv2
+    import pycolmap
+    from rpp.ibr import ods as O
+    from rpp.ibr.raycast import Scene
+    Vg = np.array([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, 5, 0]], float)
+    Vb = np.array([[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]], float)
+    F2 = np.array([[0, 1, 2], [0, 2, 3]])
+    sc = Scene((np.vstack([Vg, Vb]), np.vstack([F2, F2 + 4])))
+    sc.rover_triangles = (2, 4)
+    W = H = 200
+    cam = pycolmap.Camera(model="PINHOLE", width=W, height=H, params=[100.0, 100.0, 100.0, 100.0])
+    R = np.diag([1.0, -1.0, -1.0])
+    srcs = []
+    for i, (x, z, val) in enumerate(((-0.2, 4.0, 100), (0.2, 3.0, 200))):
+        f = tmp_path / f"im{i}.png"
+        cv2.imwrite(str(f), np.full((H, W, 3), val, np.uint8))
+        m = tmp_path / f"m{i}.png"
+        cv2.imwrite(str(m), np.zeros((H, W), np.uint8))          # all 'rover' pixels
+        s = O.SourceImage(f.name, cam, R, np.array([x, 0.0, z]), f, None, 1.0)
+        s.rover_mask_file = m
+        srcs.append(s)
+    o = np.array([[0.0, 0.0, 3.5]])
+    d = np.array([[0.0, 0.0, -1.0]])
+    monkeypatch.setattr(O, "ROVER_ONE_FRAME_POWER", None)
+    blended = float(O.shade_rays(sc, srcs, o, d)["rgb"][0, 0])
+    monkeypatch.setattr(O, "ROVER_ONE_FRAME_POWER", 64.0)
+    one = O.shade_rays(sc, srcs, o, d)
+    assert bool(one["rover"][0]) and 120 < blended < 180 and float(one["rgb"][0, 0]) > 199
+
+
+def test_the_station_table(tmp_path):
+    """1.0.9: one row per station from its records; a station made in an older block alignment is named."""
+    from rpp.ibr.station_table import COLUMNS, write_table
+    d = tmp_path / "Sol0474"
+    (d / "with_rover").mkdir(parents=True)
+    R = np.eye(3).tolist()
+    imgs = ["NLF_0474_0709026308_550RAD_N0260850NCAM03474_0A0195J01.png", "NLF_0475_0709115687_388RAD_N0260850NCAM00501_0A0295J01.png"]
+    (d / "station.json").write_text(json.dumps({"key": "S026D0850", "sols": [474, 475], "images": imgs, "pivot_block_m": [0.015, 0, 0], "R_block_from_enu": R}))
+    (d / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0, 0, 0], "R_block_from_enu": R}, "context_sources": ["a", "b"]}))
+    (d / "step_ods.json").write_text(json.dumps({"argv": ["ods", "D:\\\\blocks\\\\rockytop"], "finished": "2026-11-22T13:39:22", "rpp": "1.0.6"}))
+    (d / "with_rover" / "rover_fit.json").write_text(json.dumps({"result": "placed on the frames", "placement": {"shift_mm": 11.2}, "vf_check": {"median_mm_label": 4.2, "median_mm_fit": 1.0}}))
+    (tmp_path / "model_checks.json").write_text(json.dumps({"Sol0474": {"terrain_mean": 1.08, "holes": 4e-05, "curtains": 0.007, "flags": ["curtains"]}}))
+    (tmp_path / "not_a_station").mkdir()
+    rows = write_table(tmp_path)
+    assert len(rows) == 1 and set(rows[0]) == set(COLUMNS)
+    r = rows[0]
+    assert r["primary_frames"] == 1 and r["other_sol_frames"] == 1 and r["primary_sequences"] == "NCAM03474" and r["context_frames"] == 2
+    assert r["frame_moved_mm"] == 15.0 and "older block alignment" in r["known_issues"] and r["quality"] == "check"
+    assert r["block"] == "rockytop" and r["fiducials_fit_mm"] == 1.0 and (tmp_path / "stations.csv").is_file()

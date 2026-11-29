@@ -46,6 +46,7 @@ PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
 ROVER_FIT_VERSION = 1
+ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rpp.ibr.ods.ROVER_ONE_FRAME_POWER)
 LABEL_DECK_JSON = "rover_deck_label.json"
 FIT_JSON = "rover_fit.json"
 VF_FILE = Path(__file__).resolve().parents[1] / "data" / "rover" / "rover_vf_points.json"

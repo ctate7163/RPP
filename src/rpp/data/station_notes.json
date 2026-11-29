@@ -1,0 +1,9 @@
+{
+ "_about": "Known issues by station, for rpp.ibr.station_table (the known_issues column). Edit by hand; one line per station.",
+ "Sol0248": "large artifact to the east: thin posts at 10-20 m, curtains off the pivot (1.1 %), a messy horizon in the panorama there (open)",
+ "Sol0361": "made again whole on 28 Nov (its block frame had moved 64 m)",
+ "Sol0686": "made again whole on 28 Nov (its block frame had moved 22 m)",
+ "Sol1154": "the mountain on the skyline is half erased by the clean-sky step (sky model; open)",
+ "Sol1635": "the rover stood away from the station (block frame moved 30 m after the panorama): to be made again whole",
+ "Sol2022": "a hill was cut by a coarse sky ring: fixed in the 1.0.9 shell"
+}

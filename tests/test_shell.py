@@ -423,8 +423,10 @@ def test_a_station_whose_block_frame_moved_is_made_again(tmp_path):
     from rpp.ibr.single_sites import station_moved
     R = np.eye(3).tolist()
     (tmp_path / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0, 0, 0], "R_block_from_enu": R}}))
-    (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [0.004, 0, 0], "R_block_from_enu": R}))
+    (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [0.001, 0, 0], "R_block_from_enu": R}))
     assert station_moved({"out": str(tmp_path)}) is None
+    (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [0.015, 0, 0], "R_block_from_enu": R}))
+    assert "(15 mm)" in station_moved({"out": str(tmp_path)})     # Sol0474: under the old limit of 1 m
     (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [30.0, 0, 0], "R_block_from_enu": R}))
     assert "30.0 m" in station_moved({"out": str(tmp_path)})
 

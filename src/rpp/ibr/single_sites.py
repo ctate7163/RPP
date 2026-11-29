@@ -649,7 +649,7 @@ INSTANCE: Dict[str, Optional[str]] = {"name": None}   # 0.99.50: --instance - it
 NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the runner and the publishing (panos.json, Hugging Face, Sketchfab)
                    "station_mesh.py",                         # 1.0.5: the full 3D model has its own stamp (model_code)
                    "shell.py", "model_check.py", "sky.py", "wall_sources.py",    # 1.0.7: made from finished products, with their own stamps
-                   "rover_fit.py")                            # 1.0.9: the rover's placement, stamped with the rover part (rover_current)
+                   "rover_fit.py", "station_table.py")                            # 1.0.9: the rover's placement, stamped with the rover part (rover_current)
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
@@ -664,6 +664,10 @@ SAME_PRODUCTS: Dict[str, str] = {
     # placement until a station is made again); the rover part of the full 3D model is made again by its own stamp
     # (rover_current).
     "a7496ceaf3cd36a6": "86bf5540ef1bc875",
+    # bundle t: rpp/ibr/ods.py colors the rover from one frame per place (ROVER_ONE_FRAME_POWER) and rover_model.py
+    # is back on NASA's model.  The panoramas stand again (a rover-shown panorama gets the sharper deck when its
+    # station is made again); the rover part is made again by its stamp.
+    "6aeb1bf4b49bba00": "86bf5540ef1bc875",
 }
 
 
@@ -1297,7 +1301,13 @@ def _ods_stamps(run: Dict[str, Any]) -> Optional[List[str]]:
     return out or None
 
 
-MOVED_M, MOVED_DEG = 1.0, 0.25          # 1.0.9: a station whose block frame moved more than this since its panorama
+# 1.0.9: a station whose block frame moved more than this since its panorama is made again whole.  1 m and 0.25 deg
+# until 28 Nov, evening (Christian: "Something else must be happening for sol 474"): Sol0474's block (Rockytop) was
+# aligned again on 23 Nov, a day after its panorama, mesh and rover pose - 15 mm and 0.08 deg, under the limits.  The
+# frames of the new alignment then landed 4-5 mm off on the rover (the fiducials) and doubled its edges; the terrain's
+# mesh and depths are as far off.  14 stations stood so (3-22 mm: Sol0461-0502, Sol1615/1618, Sol1883/1889, Sol1947,
+# Sol1955, Sol1965/1968, Sol2009, Sol2022).  A station that has not moved shows exactly 0.
+MOVED_M, MOVED_DEG = 0.002, 0.01
 
 
 def station_moved(run: Dict[str, Any]) -> Optional[str]:
@@ -1318,7 +1328,7 @@ def station_moved(run: Dict[str, Any]) -> Optional[str]:
     except (KeyError, ValueError):
         ang = 0.0
     if d > MOVED_M or ang > MOVED_DEG:
-        return f"its block frame moved {d:.1f} m and {ang:.2f} deg since its panorama"
+        return f"its block frame moved {d:.1f} m ({1000 * d:.0f} mm) and {ang:.2f} deg since its panorama"
     return None
 
 
@@ -1623,6 +1633,11 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
                 left.append(r["label"])
             bad += 0 if ok else 1
             n += 1
+            try:                                         # 1.0.9: the table of every station, as current as the products
+                from .station_table import write_table
+                write_table(Path(r["out"]).parent)
+            except Exception as e:                           # noqa: BLE001 - the table is not the product
+                print(f"######## the station table was not written ({type(e).__name__}: {e})", flush=True)
             print(f"######## {r['label']}: finished in {(time.time() - t0) / 60:.1f} min - {msg}", flush=True)
             say(f"finishing pass: {r['label']} finished in {(time.time() - t0) / 60:.1f} min"
                 + (f" (model {model_min} min, exit {mcodes})" if want else "") + ("" if ok else " - WITH A FAILURE: " + str(msg)[:200]))

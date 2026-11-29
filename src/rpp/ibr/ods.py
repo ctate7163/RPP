@@ -729,7 +729,8 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     K = int(k_max)
     best_w = np.zeros((n, K), np.float32)
     best = {"k": np.full((n, K), -1, np.int32), "uv": np.zeros((n, K, 2), np.float32), "dist": np.zeros((n, K), np.float32),
-            "short": np.ones((n, K), np.float32), "ang": np.zeros((n, K), np.float32)}
+            "short": np.ones((n, K), np.float32), "ang": np.zeros((n, K), np.float32),
+            "res": np.zeros((n, K), np.float32)}             # 1.0.9: the frame's pixels per meter at the surface
     fb_w = np.zeros(n, np.float32)
     fb_k = np.full(n, -1, np.int32)
     fb_uv = np.zeros((n, 2), np.float32)
@@ -792,12 +793,14 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
         best["dist"][ij, slot] = dist[take]
         best["short"][ij, slot] = src.short_side
         best["ang"][ij, slot] = aterm[take]
+        best["res"][ij, slot] = (_focal_px(src) / np.maximum(np.linalg.norm(X[ij] - src.C, axis=1), 1e-6)).astype(np.float32)
     none = best["k"][:, 0] < 0
     for slot in range(1, K):
         none &= best["k"][:, slot] < 0
     use = none & (fb_k >= 0)                                 # nobody sees it unhidden: the best hidden view
     best["k"][use, 0], best["uv"][use, 0], best["dist"][use, 0] = fb_k[use], fb_uv[use], fb_dist[use]
     best["short"][use, 0], best["ang"][use, 0] = fb_short[use], 1.0
+    best["res"][use, 0] = 1.0
     # 0.97.7 (Christian, 13 Nov 2026: "add the fhaz cam image pair taken with the navcams to cover the terrain under
     # the arm"): a fill-only source colors what the regular ones do not see, and comes in as their feather goes out
     fill = np.array([bool(getattr(s_, "fill_only", False)) for s_ in sources] + [False])
@@ -1215,6 +1218,26 @@ def render_rows(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[fl
     return band
 
 
+# 1.0.9 (Christian, 28 Nov 2026: "find a way to solve the blurry rover deck mosaics"): on the rover model the frames
+# are not averaged.  A study of the deck seen from above (claude/rover-blur-2026-11-28-...; Sol0474, Sol1308) found
+# 62-67 % of the deck colored by two frames or more: the parallax term cannot tell the left frame from the right
+# one (the eyes sit either side of the pivot), and the frames land 1-2 mm apart on the model (4-7 mm at the worst
+# tenth) - more than a texel.  One frame per place, the best resolved (focal length / range), was 17 % sharper than
+# the average at Sol0474 and 13 % at Sol1308 (mean |Laplacian|; one frame alone: 20 % and 14 %).  Both bands take
+# the same weights there: (resolution / the best resolution among the ray's frames) ** this, times the narrow feather.
+ROVER_ONE_FRAME_POWER: Optional[float] = 64.0        # None: the rover blended as the terrain is
+
+
+def _focal_px(src) -> float:
+    """The source's focal length in its own pixels."""
+    cam = src.camera
+    try:
+        f = float(cam.mean_focal_length()) if hasattr(cam, "mean_focal_length") else float(cam.focal_length)
+    except Exception:                                        # noqa: BLE001 - a camera without one: the frames rank alike
+        f = float(max(cam.width, cam.height))
+    return f * float(src.scale)
+
+
 def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: np.ndarray, up=(0, 0, 1),
                linear: bool = False) -> Dict[str, Any]:
     """The two-band blend of the module doc for any rays (``o``, ``d``: (n, 3)) - :func:`render_rows`' panorama rays,
@@ -1240,6 +1263,12 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     prov_lo = np.zeros((n, 3), np.float32)                 # 0.97.13: the frames' colors by their weights
     prov_hi = np.zeros((n, 3), np.float32)
     K = c["k"].shape[1]
+    one = None                                               # 1.0.9: rays on the rover model - one frame per place
+    if ROVER_ONE_FRAME_POWER and c.get("on_rover") is not None and "res" in c and np.any(c["on_rover"]):
+        one = np.asarray(c["on_rover"], bool)
+        fe_all = _smoothstep(c["dist"] / (FEATHER_HIGH_FRAC * np.maximum(c["short"], 1.0))) * (c["k"] >= 0)
+        res_max = (c["res"] * (fe_all > 1e-3)).max(axis=1)   # the best resolved of the frames that have the place
+        res_max = np.where(res_max > 0, res_max, np.maximum((c["res"] * (c["k"] >= 0)).max(axis=1), 1e-9))
     for slot in range(K):
         ks = c["k"][:, slot]
         for k in np.unique(ks[ks >= 0]):
@@ -1252,6 +1281,13 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
             nr = c["near"][sel]                              # 0.97.13: 0 (terrain) to 1 (near): the powers rise
             w_lo = _smoothstep(dist / (FEATHER_LOW_FRAC * src.short_side)) * aterm ** (1.0 + nr * (NEAR_LOW_POWER - 1.0)) * fwt
             w_hi = _smoothstep(dist / (FEATHER_HIGH_FRAC * src.short_side)) * aterm ** (TERRAIN_DETAIL_POWER + nr * (NEAR_PARALLAX_POWER - TERRAIN_DETAIL_POWER)) * fwt
+            if one is not None:
+                r_ = one[sel]
+                if r_.any():
+                    w1 = (_smoothstep(dist[r_] / (FEATHER_HIGH_FRAC * src.short_side))
+                          * np.minimum(c["res"][sel[r_], slot] / res_max[sel[r_]], 1.0) ** ROVER_ONE_FRAME_POWER * fwt[r_]).astype(w_hi.dtype)
+                    w_lo, w_hi = np.array(w_lo, copy=True), np.array(w_hi, copy=True)
+                    w_lo[r_], w_hi[r_] = w1, w1
             sat = src.sample_saturation(c["uv"][sel, slot])
             if sat is not None:                              # a saturated pixel: another frame, where there is one
                 keep = (1.0 - SAT_DOWNWEIGHT * np.clip(sat, 0.0, 1.0)).astype(np.float32)

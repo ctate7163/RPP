@@ -148,7 +148,12 @@ def available() -> bool:
 # 63 stowed-arm VFs.  It is taken only when it was made from this base (its "base" key, :func:`base_key`); else the
 # base model is, with a warning.  ROVER_REFINED off: the base model.
 REFINED_FILE = FILE.with_name("perseverance_rmech_refined.npz")
-ROVER_REFINED = True
+ROVER_REFINED = False       # 28 Nov 2026, evening (Christian: "are you certain that this is an improvement over the base
+#                             nasa 3d model?"): it is not, measured.  At the same placement the frames land as far apart
+#                             on the refined model as on NASA's (median 1.84 / 1.15 / 1.45 / 1.08 / 1.40 mm on NASA's
+#                             against 1.86 / 1.05 / 1.48 / 1.06 / 1.40 mm refined at Sol0052 / 0474 / 0960 / 1308 / 1411;
+#                             the worst tenth is worse at two), and the deck's sharpness is the same within 1 %.  Off
+#                             until a change shows on the images; the file stays for the study.
 
 
 def base_key() -> str:
