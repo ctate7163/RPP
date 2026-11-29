@@ -59,7 +59,7 @@ where = ["src"]
 include = ["rpp", "rpp.*"]      # the wheel is the pipeline; the studies (src/rpp_studies) come with a source checkout
 
 [tool.setuptools.package-data]
-rpp = ["data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/cmods/*.json", "data/cmods/*.md", "data/rover/*.npz", "data/rover/*.md",
+rpp = ["data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/cmods/*.json", "data/cmods/*.md", "data/rover/*.npz", "data/rover/*.md", "data/rover/*.json",
        "viewer/*.html", "viewer/*.md", "viewer/vendor/*"]
 
 [project.scripts]

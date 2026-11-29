@@ -86,6 +86,39 @@ Every PDS image label records the rover's joint angles when the image was taken.
 the suspension on rough ground are not followed at run time; where the real rover differs from the model, the images
 are projected onto the wrong surface there.
 
+## Refined on the stations' own frames (1.0.9)
+
+A study of five stations (Sol0052, Sol0474, Sol0960, Sol1308, Sol1411; 28 Nov 2026) triangulated about 2,000 points
+per station on the rover from the station's own Navcam frames (tangent-plane patches matched between frames,
+intersected with the frames' aligned poses) and compared them with the model.  The vicarious fiducials (VF01–VF88,
+VA01–VA63, from the deck-joint chain) and the surveyed targets tie the comparison to the deck survey.
+
+- **The cameras agree with each other on the rover**: 0.75–1.9 full-res px median (0.3–0.8 mm at 1.3 m).
+- **The placement** from the label poses was 0.3–6 mm off at the deck (Sol0474: the fiducials 5.0 mm off, 1.1 mm after
+  the fit below).  It is now made per station by `rpp.ibr.rover_fit` from the aligned attitudes and positions of the
+  station's primary frames (its own sol): the model moved rigidly onto the body's triangulated points with the
+  fiducials weighted as much as twice the body; the fit is taken only if the fiducials do not get worse.  The label
+  fit is kept as `rover_deck_label.json`; the fitted pose and the record are in `rover_deck.json` and `rover_fit.json`.
+- **The model** was off by more than 6 mm, the same way at every station, in 13 % of the well-observed 3 cm cells: the
+  stern and RTG mount (+10 to +19 mm), items on the rear deck (+34 mm) and on the deck (+15 mm), the stowed arm's
+  turret and forearm (+15 to +24 mm), a front-deck patch (−8 mm).  `perseverance_rmech_refined.npz`
+  (`scripts/dev/rover_model_study/build_refined.py`) holds the model with:
+  - 9 pieces of the body moved rigidly (each kept only where the stations left out of its fit confirmed it);
+  - the surfaces in 87 such cells subdivided and moved along their normals onto the points (121,683 faces added);
+  - the stowed arm: three rigid groups tried against the 63 stowed-arm VFs; only the right-hand one is moved (the
+    others did not improve).  A refit of the arm's five joint angles needs the links' pivots, which the shipped file
+    does not carry (they are in NASA's file, `scripts/build_rover_model.py`).
+
+  Leaving one station out at a time, the held-out station's points in the refined regions moved from 5.2–6.7 mm
+  (median) off the model to 2.2–2.8 mm (body) and from 3.1–4.9 to 1.4–2.3 mm (arm).
+- **The wheels** are in the model's level-ground pose; `rpp.ibr.rover_fit` moves each wheel (with the suspension
+  faces at it) by a translation onto its triangulated points when that helps (`rover_deck.json` "moves",
+  `rover_model.apply_moves`).  Only the wheels the mast sees well get points (mostly the middle and rear right).
+  The labels' bogie and differential angles would pose the suspension properly; not done yet.
+
+The rover-shown panoramas keep the model of before until a station is made again; the rover part of the full 3D
+model is made again when the rover's stamp (`rover_fit.model_stamp`) changes.
+
 ## Use
 
 ```python

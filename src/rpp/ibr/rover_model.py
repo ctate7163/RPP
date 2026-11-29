@@ -138,21 +138,114 @@ def available() -> bool:
     return FILE.is_file()
 
 
+# 1.0.9 (Christian, 28 Nov 2026, the rover model study: "tweak the rover surfaces until multiple images hit the rover
+# at the same points ... traceable to the fiducial surveyed locations and to the VF locations"; then "Implement 1
+# through 4"): the model refined on five stations' own Navcam frames, triangulated on the rover and placed by
+# rpp.ibr.rover_fit (claude/rover-model-study-2026-11-28-...; scripts/dev/rover_model_study/build_refined.py).  The
+# file holds the whole model (vertices, faces, part) after PART_NUDGE and PART_REMOVE and its refinements: pieces of
+# the body moved rigidly where held-out stations confirmed it, the surfaces raised or lowered where the hardware
+# stands off NASA's at every station (the faces there subdivided), the stowed arm's turret and forearm moved onto the
+# 63 stowed-arm VFs.  It is taken only when it was made from this base (its "base" key, :func:`base_key`); else the
+# base model is, with a warning.  ROVER_REFINED off: the base model.
+REFINED_FILE = FILE.with_name("perseverance_rmech_refined.npz")
+ROVER_REFINED = True
+
+
+def base_key() -> str:
+    """The base model's key: the NASA file and the pieces nudged and removed by hand."""
+    import hashlib
+    h = hashlib.sha1(FILE.read_bytes())
+    h.update(json.dumps([PART_NUDGE, PART_REMOVE], sort_keys=True, default=str).encode())
+    return h.hexdigest()[:16]
+
+
+def _base() -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
+    d = np.load(FILE)
+    V0, F0, P0, meta0 = d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], json.loads(str(d["meta"]))
+    _nudge(V0, F0, P0, meta0)                                # 1.0.1: a piece set by eye against the Navcam frames
+    keep = ~_remove_mask(V0, F0, P0, meta0)                  # 1.0.7: pieces the rover does not have
+    return V0, F0[keep], P0[keep], meta0
+
+
+def _raw() -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
+    if "raw" not in _cache:
+        got = None
+        if ROVER_REFINED and REFINED_FILE.is_file():
+            try:
+                d = np.load(REFINED_FILE)
+                rmeta = json.loads(str(d["meta"]))
+                if rmeta.get("base") == base_key():
+                    meta0 = json.loads(str(np.load(FILE)["meta"]))
+                    meta0["refined"] = {k: v for k, v in rmeta.items() if k != "parts"}
+                    got = (d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], meta0)
+                else:
+                    import logging
+                    logging.getLogger("rpp.ibr").warning("rover model: %s was made from another base model - the base "
+                                                         "model is used", REFINED_FILE.name)
+            except Exception as e:                           # noqa: BLE001 - the base model
+                import logging
+                logging.getLogger("rpp.ibr").warning("rover model: %s not read (%s) - the base model is used", REFINED_FILE.name, e)
+        _cache["raw"] = got if got is not None else _base()
+    return _cache["raw"]
+
+
 def load(parts: Optional[Sequence[str]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """(vertices (n, 3) in RMECH meters, faces (m, 3), meta) of the model, or of the named ``parts`` of it (body,
     arm, arm_base, suspension, wheels, mast, antenna; ``meta["parts"]``)."""
-    if "raw" not in _cache:
-        d = np.load(FILE)
-        V0, F0, P0, meta0 = d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], json.loads(str(d["meta"]))
-        _nudge(V0, F0, P0, meta0)                                # 1.0.1: a piece set by eye against the Navcam frames
-        keep = ~_remove_mask(V0, F0, P0, meta0)                  # 1.0.7: pieces the rover does not have
-        F0, P0 = F0[keep], P0[keep]
-        _cache["raw"] = (V0, F0, P0, meta0)
-    V, F, P, meta = _cache["raw"]
+    V, F, P, meta = _raw()
     if parts is not None:
         ids = [meta["parts"].index(p) for p in parts]
         F = F[np.isin(P, ids)]
     return V, F, meta
+
+
+def load_with_parts(parts: Optional[Sequence[str]] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
+    """As :func:`load`, with the part index of every face returned (V, F, P, meta)."""
+    V, F, P, meta = _raw()
+    if parts is not None:
+        sel = np.isin(P, [meta["parts"].index(p) for p in parts])
+        F, P = F[sel], P[sel]
+    return V, F, P, meta
+
+
+def part_index() -> Dict[str, int]:
+    return {p: i for i, p in enumerate(_raw()[3]["parts"])}
+
+
+# 1.0.9: the six wheels (with the suspension's faces at each: hub, steering actuator), for the per-station moves of
+# rpp.ibr.rover_fit - the model's suspension is in its level-ground pose, the rover's follows the ground.  Front,
+# middle and rear by RMECH x (the wheel centers are at about +1.1, -0.2 and -1.2 m); left is -y.
+WHEEL_X_SPLITS_M = (-0.73, 0.43)
+WHEEL_SUSPENSION_MARGIN_M = 0.03
+
+
+def wheel_groups(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any]) -> Dict[str, np.ndarray]:
+    """{"LF", "LM", "LR", "RF", "RM", "RR": the indices (into F) of that wheel's faces and of the suspension's faces
+    within its bounds}."""
+    pw, ps = meta["parts"].index("wheels"), meta["parts"].index("suspension")
+    cen = V[F].mean(axis=1)
+    out = {}
+    for side, sgn in (("L", -1.0), ("R", 1.0)):
+        for pos, lo, hi in (("R", -np.inf, WHEEL_X_SPLITS_M[0]), ("M", WHEEL_X_SPLITS_M[0], WHEEL_X_SPLITS_M[1]), ("F", WHEEL_X_SPLITS_M[1], np.inf)):
+            w = np.flatnonzero((P == pw) & (np.sign(cen[:, 1]) == sgn) & (cen[:, 0] > lo) & (cen[:, 0] <= hi))
+            if not len(w):
+                continue
+            vv = V[np.unique(F[w])]
+            a, b = vv.min(axis=0) - WHEEL_SUSPENSION_MARGIN_M, vv.max(axis=0) + WHEEL_SUSPENSION_MARGIN_M
+            s = np.flatnonzero((P == ps) & np.all((V[F] >= a) & (V[F] <= b), axis=(1, 2)))
+            out[side + pos] = np.r_[w, s]
+    return out
+
+
+def apply_moves(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any], moves: Dict[str, Sequence[float]]) -> np.ndarray:
+    """``V`` with each wheel group's vertices translated by its move (RMECH m; rpp.ibr.rover_fit)."""
+    V = np.array(V, float, copy=True)
+    groups = wheel_groups(V, F, P, meta)
+    for k, mv in (moves or {}).items():
+        if k in groups:
+            vi = np.unique(F[groups[k]])
+            V[vi] += np.asarray(mv, float)
+    return V
 
 
 def surface_samples(parts: Optional[Sequence[str]] = None, spacing_m: float = SAMPLE_SPACING_M) -> np.ndarray:
@@ -188,9 +281,13 @@ def near_model(points: np.ndarray, pose: Dict[str, Any], near_m: float = NEAR_M,
 
 
 def model_in_block(pose: Dict[str, Any], parts: Optional[Sequence[str]] = None) -> Tuple[np.ndarray, np.ndarray]:
-    """(vertices in the block frame, faces) of the model at the station's rover pose (only the vertices in use)."""
+    """(vertices in the block frame, faces) of the model at the station's rover pose (only the vertices in use).
+    1.0.9: with the pose's wheel moves ("moves", rpp.ibr.rover_fit)."""
     from .rover_deck import mech_to_block
-    V, F, _ = load(parts)
+    V, F, P, meta = load_with_parts(parts)
+    if pose.get("moves"):
+        Va, Fa, Pa, _ = load_with_parts(None)
+        V = apply_moves(Va, Fa, Pa, meta, pose["moves"])
     used = np.unique(F)
     remap = np.full(len(V), -1, np.int64)
     remap[used] = np.arange(len(used))

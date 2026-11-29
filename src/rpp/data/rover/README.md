@@ -11,3 +11,15 @@ to its stowed pose from the joint angles in the image labels; the rear deck bloc
 antenna can adjusted to the Navcam images; the camera head kept as a part of its own (turned by the mast angles for shadows), the parts under the belly left out. NASA has not
 reviewed or endorsed this version. The changes are described in `docs/rover-model.md`
 (https://ctate7163.github.io/rpp/rover-model/).
+
+# perseverance_rmech_refined.npz (1.0.9)
+
+The same model refined on five stations' own Navcam frames (pieces moved, surfaces raised or lowered where the
+hardware stands off NASA's, the stowed arm's right-hand group moved onto the stowed-arm VFs); made by
+`scripts/dev/rover_model_study/build_refined.py`, taken by `rpp.ibr.rover_model` when its "base" key matches.
+See `docs/rover-model.md`, "Refined on the stations' own frames".
+
+# rover_vf_points.json (1.0.9)
+
+The rigid rover points in RNAV that `rpp.ibr.rover_fit` checks its placement against: the surveyed deck targets,
+TDF4 and the vicarious fiducials VF01-VF88 (from the deck-joint chain, tied to the survey).

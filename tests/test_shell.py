@@ -159,7 +159,7 @@ def test_finishing_pass_makes_a_stale_model_first(tmp_path, monkeypatch):
     assert SS.finishing_pass([run], "1.0.6", finish, model_runner=good) == 0 and len(calls) == 1     # left alone
     stamp("older")                                               # the post steps current, the model of other code: again
     assert SS.finishing_pass([run], "1.0.6", finish, model_runner=lambda argv, fh: 1) == 1 and len(calls) == 2
-    assert json.loads((base / "post.json").read_text())["model_tried"] == SM.model_code()
+    assert json.loads((base / "post.json").read_text())["model_tried"] == SS._tried_key(run)     # 1.0.9: with the rover stamp
     assert SS.stale_models(run) and not SS.model_wanted(run)     # the model of before stands; not tried at every pass
     assert SS.finishing_pass([run], "1.0.6", finish, model_runner=good) == 0 and len(calls) == 2
     monkeypatch.setattr(SM, "model_code", lambda: "newer")       # the code changes: tried again

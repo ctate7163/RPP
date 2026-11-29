@@ -1,0 +1,182 @@
+"""1.0.9: the rover placed on the station's own frames (rpp.ibr.rover_fit), the refined model, the wheel moves, and
+the finishing pass making the rover part again when the rover's stamp changes."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+
+def _box(c=(0.0, 0.0, 0.0), s=(1.0, 0.6, 0.4)):
+    """A closed box (V, F) - faces facing three ways, so a rigid motion is fully seen."""
+    x, y, z = (np.array([-1, 1]) * s[i] / 2 + c[i] for i in range(3))
+    V = np.array([[a, b, d] for a in x for b in y for d in z], float)
+    F = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+                  [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    return V, F
+
+
+def _surface_points(V, F, n, rng):
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    ti = rng.choice(len(F), n, p=area / area.sum())
+    u, v = rng.random(n), rng.random(n)
+    m = u + v > 1
+    u[m], v[m] = 1 - u[m], 1 - v[m]
+    return a[ti] + u[:, None] * (b - a)[ti] + v[:, None] * (c - a)[ti]
+
+
+def test_the_rigid_fit_finds_the_model_s_placement_error():
+    """The model placed 4 mm and 0.15 deg off the points: the fit moves it back, within the noise."""
+    pytest.importorskip("open3d")
+    from rpp.ibr import rover_fit as rf
+    rng = np.random.default_rng(1)
+    V, F = _box()
+    a = np.radians(0.15)
+    R = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
+    true = (V - V.mean(0)) @ R.T + V.mean(0) + np.array([0.004, -0.002, 0.001])
+    Y = _surface_points(true, F, 3000, rng) + rng.normal(0, 0.0005, (3000, 3))
+    fit = rf.fit_rigid(Y, V, F, prior_deg=1.0, prior_m=0.02)
+    moved = (V - fit["c"]) @ fit["R"].T + fit["c"] + fit["t"]
+    assert np.abs(moved - true).max() < 0.0007
+    assert fit["after_mm"] < 0.6 < fit["before_mm"]
+    pose = {"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [0.0, 0.0, 0.0]}
+    p2 = rf.compose(pose, fit)                                   # the pose that puts the model there
+    X = np.array([0.3, 0.2, -0.1])
+    assert np.allclose(np.array(p2["R_block_from_rnav"]) @ X + p2["t_block_from_rnav"], (X - fit["c"]) @ fit["R"].T + fit["c"] + fit["t"])
+
+
+def test_the_fiducials_hold_the_fit_where_the_body_is_wrong():
+    """A body whose model is off on one face pulls the fit; the fiducials (planes that move with the model) hold it."""
+    pytest.importorskip("open3d")
+    from rpp.ibr import rover_fit as rf
+    rng = np.random.default_rng(2)
+    V, F = _box()
+    real = V.copy()
+    real[real[:, 0] > 0, 0] += 0.006                             # the real box is 6 mm longer than the model
+    Y = _surface_points(real, F, 3000, rng)
+    free = rf.fit_rigid(Y, V, F, prior_deg=1.0, prior_m=0.02)
+    assert free["shift_mm"] > 1.0                                # the shape error moves the placement
+    Q = np.array([[-0.5, 0.0, 0.0], [0.0, -0.3, 0.0], [0.0, 0.0, -0.2], [0.0, 0.3, 0.0], [0.0, 0.0, 0.2]])
+    N = np.array([[-1.0, 0, 0], [0, -1.0, 0], [0, 0, -1.0], [0, 1.0, 0], [0, 0, 1.0]])
+    held = rf.fit_rigid(Y, V, F, prior_deg=1.0, prior_m=0.02, planes=(Q, Q, N), plane_weight=2.0 * len(Y) / len(Q))
+    assert held["shift_mm"] < 0.5 * free["shift_mm"]
+
+
+def test_the_primary_frames_are_the_station_s_own_sol():
+    from rpp.ibr.rover_fit import primary_frames
+    st = {"station": "Sol0052_S003D2046", "sols": [52, 54, 64],
+          "images": ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png",
+                     "NLF_0058_0672086934_000RAD_N0032046NCAM00603_0A00LLJ03.png", "FLF_0052_0671563995_536RAD_N0032046FHAZ02003_0M0195J01.png"]}
+    assert primary_frames(st) == st["images"][:2]
+    st["station"] = "S003D2046"
+    assert primary_frames(st) == st["images"][:2]                # the first sol
+
+
+def test_the_wheels_and_their_moves():
+    from rpp.ibr import rover_model as RM
+    if not RM.available():
+        pytest.skip("the rover model file is not in this installation")
+    V, F, P, meta = RM.load_with_parts(None)
+    g = RM.wheel_groups(V, F, P, meta)
+    assert sorted(g) == ["LF", "LM", "LR", "RF", "RM", "RR"]
+    allf = np.concatenate(list(g.values()))
+    assert len(allf) == len(np.unique(allf))                    # each face in one wheel at most
+    pw = meta["parts"].index("wheels")
+    assert set(np.flatnonzero(P == pw)) <= set(allf)            # every wheel face in a group
+    cx = {k: V[F[v]].mean(axis=(0, 1)) for k, v in g.items()}
+    assert cx["LF"][0] > cx["LM"][0] > cx["LR"][0] and cx["LF"][1] < 0 < cx["RF"][1]
+    V2 = RM.apply_moves(V, F, P, meta, {"LF": [0.0, 0.0, 0.01]})
+    moved = np.flatnonzero(np.any(V2 != V, axis=1))
+    assert np.allclose(V2[moved] - V[moved], [0.0, 0.0, 0.01]) and set(moved) <= set(np.unique(F[g["LF"]]))
+    pose = {"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [0.0, 0.0, 0.0]}
+    a, fa = RM.model_in_block(pose, parts=("wheels",))
+    b, fb = RM.model_in_block(dict(pose, moves={"LF": [0.0, 0.0, 0.01]}), parts=("wheels",))
+    assert np.array_equal(fa, fb) and 0 < np.sum(np.any(a != b, axis=1)) < len(a)
+
+
+def test_the_refined_model_is_taken_only_from_its_own_base(monkeypatch, tmp_path):
+    from rpp.ibr import rover_model as RM
+    if not RM.available():
+        pytest.skip("the rover model file is not in this installation")
+    RM._cache.clear()
+    V, F, P, meta = RM.load_with_parts(None)
+    if RM.REFINED_FILE.is_file():
+        assert meta.get("refined", {}).get("base") == RM.base_key()
+    bad = tmp_path / "refined.npz"
+    np.savez(bad, vertices=V[:10], faces=F[:2], part=P[:2], meta=json.dumps({"base": "another"}))
+    monkeypatch.setattr(RM, "REFINED_FILE", bad)
+    RM._cache.clear()
+    V2, F2, P2, meta2 = RM.load_with_parts(None)
+    assert "refined" not in meta2 and len(F2) > 1000            # the base model
+    monkeypatch.setattr(RM, "ROVER_REFINED", False)
+    RM._cache.clear()
+    assert len(RM.load_with_parts(None)[1]) == len(F2)
+    RM._cache.clear()
+
+
+def test_the_fit_keeps_the_label_placement_as_its_start(tmp_path):
+    """The first fit keeps the mesh step's label fit as rover_deck_label.json; a fit made again starts from it; a new
+    label fit (the mesh step made again) replaces it."""
+    from rpp.ibr import rover_fit as rf
+    pose = {"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [1.0, 2.0, 3.0], "frames": 22}
+    (tmp_path / "rover_deck.json").write_text(json.dumps(pose))
+    rec = rf.fit_station(None, tmp_path, frames=[])
+    assert rec["result"].startswith("too few frames")
+    assert json.loads((tmp_path / rf.LABEL_DECK_JSON).read_text())["t_block_from_rnav"] == [1.0, 2.0, 3.0]
+    fitted = dict(pose, t_block_from_rnav=[1.01, 2.0, 3.0], fit={"by": "rpp.ibr.rover_fit"})
+    (tmp_path / "rover_deck.json").write_text(json.dumps(fitted))
+    rf.fit_station(None, tmp_path, frames=[])
+    assert json.loads((tmp_path / rf.LABEL_DECK_JSON).read_text())["t_block_from_rnav"] == [1.0, 2.0, 3.0]
+    (tmp_path / "rover_deck.json").write_text(json.dumps(dict(pose, t_block_from_rnav=[5.0, 2.0, 3.0])))
+    rf.fit_station(None, tmp_path, frames=[])
+    assert json.loads((tmp_path / rf.LABEL_DECK_JSON).read_text())["t_block_from_rnav"] == [5.0, 2.0, 3.0]
+
+
+def test_a_rover_part_of_another_rover_stamp_is_made_again_rover_only(tmp_path):
+    from rpp.ibr import single_sites as SS
+    from rpp.ibr import station_mesh as SM
+    from rpp.ibr.rover_fit import model_stamp
+    base = tmp_path / "Sol0003"
+    (base / "with_rover").mkdir(parents=True)
+    cmds = [{"variant": v, "step": "ods", "argv": ["ods", "work", "--out", str(d), "--station-mesh"]}
+            for v, d in (("masked", base), ("rover", base / "with_rover"))]
+    run = {"label": "Sol0003", "out": str(base), "variants": ["masked", "rover"], "commands": cmds}
+    for d, kinds in ((base, ("scape", "terrain")), (base / "with_rover", ("rover",))):
+        for k in kinds:
+            (d / f"Sol0003_{SM.PART[k]}.json").write_text(json.dumps({"model_code": SM.model_code()}))
+    assert SS.stale_models(run) == ["rover"]                     # the terrain stands; the rover lacks its stamp
+    (base / "with_rover" / "rover_deck.json").write_text(json.dumps({"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [0, 0, 0]}))
+    fits, ran = [], []
+
+    def fitter(argv, fh):
+        fits.append(argv)
+        (Path(argv[argv.index("--out") + 1]) / "rover_fit.json").write_text(json.dumps({"result": "placed on the frames", "points": 9}))
+        return 0
+
+    def runner(argv, fh):
+        ran.append(argv)
+        return 0
+    codes = SS.model_again(run, ["rover"], runner=runner, fitter=fitter)
+    assert codes == {"rover": 0} and fits == [["work", "--out", str(base / "with_rover")]] and len(ran) == 1
+    rec = json.loads((base / "with_rover" / f"Sol0003_{SM.PART['rover']}.json").read_text())
+    assert rec[SS.ROVER_STAMP_KEY] == model_stamp() and rec["rover_fit"]["result"] == "placed on the frames"
+    assert SS.stale_models(run) == []
+    # a Mastcam-Z version copies its rover: not placed, not stamped by itself
+    cmds[1]["argv"] = cmds[1]["argv"] + ["--rover-part-from", str(tmp_path / "nav")]
+    fits.clear()
+    SS.model_again(run, ["rover"], runner=runner, fitter=fitter)
+    assert fits == []
+
+
+def test_run_all_places_and_stamps_the_rover_around_its_panorama(tmp_path, monkeypatch):
+    """place_rover: the fitter runs only where the mesh step left a rover pose, and only for a rover that is not copied."""
+    from rpp.ibr import single_sites as SS
+    calls = []
+    monkeypatch.setattr(SS, "ROVER_FIT_RUNNER", lambda argv, fh: calls.append(argv) or 1)
+    c = {"step": "ods", "argv": ["ods", "blk", "--out", str(tmp_path), "--station-mesh"]}
+    assert SS._rover_places(c, "rover") and not SS._rover_places(c, "masked")
+    assert not SS._rover_places(dict(c, argv=c["argv"] + ["--rover-part-from", "x"]), "rover")
+    assert SS.place_rover(c, tmp_path, None) is None and calls == []          # no rover pose: nothing to place
+    (tmp_path / "rover_deck.json").write_text("{}")
+    assert SS.place_rover(c, tmp_path, None) is None and calls == [["blk", "--out", str(tmp_path)]]   # failed: None

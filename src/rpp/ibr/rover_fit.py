@@ -1,0 +1,579 @@
+"""
+rpp.ibr.rover_fit - the rover model placed on the station's own frames, traceable to the deck survey (1.0.9).
+
+Christian, 28 Nov 2026: "Perform a study like the deck joint only you tweak the rover surfaces until multiple images
+hit the rover at the same points.  This should be traceable to the fiducial surveyed locations and to the VF
+locations.  Determine if it's the camera rig mast models or the NASA 3d model that is the issue" - then "Implement 1
+through 4" of the study's proposals (claude/rover-model-study-2026-11-28-...):
+
+1. **Placement.**  ``rpp mesh --rover`` places the model by one rigid fit of the frames' label CAHVOR poses to their
+   aligned poses (:func:`rpp.ibr.rover_deck.rover_pose`).  The label poses carry the label mast kinematics' pointing
+   errors (60-190 mdeg, varying with azimuth and elevation), so the fit lands 0.3-6 mm off at the deck (Sol0474:
+   5.8 mm, 0.12 deg), and a few frames with odd label poses pull its mean rotation (Sol0052: six frames 0.47 deg and
+   118 mm off).  Here the station's own Navcam frames are matched to each other on the rover (tangent-plane patches,
+   phase correlation and NCC) and triangulated with their aligned poses; the model is then moved, rigidly, onto
+   those points (robust point-to-plane fit on the body: the deck, placed on the model by the seven surveyed fiducial
+   discs, 2.2 mm rms).  The vicarious fiducials and the surveyed targets (RNAV, from the deck-joint chain, tied to
+   the survey: ``rpp/data/rover/rover_vf_points.json``) are triangulated the same way and checked against the
+   placement before and after (point-to-plane along their own surfaces): that is the traceability.
+2. **The model's refinements** (pieces moved, surfaces raised where the hardware stands proud of NASA's) are in
+   :mod:`rpp.ibr.rover_model` (``perseverance_rmech_refined.npz``), made by
+   ``scripts/dev/rover_model_study/build_refined.py`` from five stations.
+3. **The stowed arm** (two rigid groups fitted to the 63 stowed-arm VFs) is part of the same file.
+4. **The wheels.**  The model's suspension is in its level-ground pose; each wheel is moved (a translation, within
+   ``WHEEL_PRIOR_M``) onto the triangulated points of that wheel.  The moves go into ``rover_deck.json`` ("moves")
+   and :func:`rpp.ibr.rover_model.model_in_block` applies them.
+
+The fit writes ``rover_deck.json`` (the label fit kept as ``rover_deck_label.json``, always the starting point, so
+a fit made again does not drift) and ``rover_fit.json`` (the record).  The rover part of the full 3D model is made
+again from it by the finishing pass when :func:`model_stamp` changes (:mod:`rpp.ibr.single_sites`).
+
+    python -m rpp.ibr.rover_fit <block> --out <station>/with_rover
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+import numpy as np
+
+PathLike = Union[str, Path]
+log = logging.getLogger("rpp.ibr")
+
+ROVER_FIT_VERSION = 1
+LABEL_DECK_JSON = "rover_deck_label.json"
+FIT_JSON = "rover_fit.json"
+VF_FILE = Path(__file__).resolve().parents[1] / "data" / "rover" / "rover_vf_points.json"
+
+SAMPLES = 60000                 # points drawn on the model (by area); about 1 in 20 is seen by >= 2 frames and matched
+STEP_M, HALF = 0.0008, 20       # the patch: 40 x 40 samples, 0.8 mm apart (32 mm) on the surface's tangent plane
+NCC_MIN = 0.7                   # a frame's patch must match the reference frame's this well
+MAX_SLIDE_M = 0.03              # ... within this distance of the model point
+FACING_MIN = 0.4                # |cos| of the view angle to the surface (grazing views out)
+VISIBLE_TOL_M = 0.003           # the model point is the first hit of the ray
+RESID_MAX_PX = 1.5              # a triangulated point: every observation within this (native px)
+PLACE_PARTS = ("body",)         # the placement fit: the body (deck, sides); not the arm, the antenna (pointed every
+#                                 sol), the suspension or the wheels (articulated)
+PLACE_MIN_POINTS = 150
+PRIOR_DEG, PRIOR_M = 0.3, 0.010           # the placement correction's priors (1 sigma)
+HUBER_M = 0.003
+ACCEPT_MAX_DEG, ACCEPT_MAX_M = 1.0, 0.03  # a larger correction is not taken (recorded, label placement kept)
+WHEEL_PRIOR_M = 0.03
+WHEEL_MIN_POINTS = 12
+WHEEL_MAX_M = 0.06
+VF_SHARE = 2.0                  # the fiducials' total weight against the body points
+VF_MIN = 8                      # fiducials found: the check applies
+VF_WORSE_MM = 0.2               # a fit that leaves the fiducials worse than this is not taken
+FRAME_FLAG_PX = 3.0             # a frame whose median residual on the rover is above this is named in the record
+
+
+# --------------------------------------------------------------------------------------------- the stamp
+def model_stamp() -> str:
+    """What the rover part of the full 3D model is made from beside :func:`rpp.ibr.station_mesh.model_code`: this
+    module, the rover model's module and its data files.  A rover part made under another stamp is made again."""
+    here = Path(__file__).resolve().parent
+    h = hashlib.sha1()
+    for f in [here / "rover_fit.py", here / "rover_model.py", here / "rover_deck.py"] + sorted((here.parent / "data" / "rover").glob("*")):
+        if f.is_file():
+            h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+# --------------------------------------------------------------------------------------------- frames
+class Frame:
+    """A frame: its pose (cam_from_world R, t; center C), its camera (pycolmap), its gray picture."""
+
+    def __init__(self, name: str, R: np.ndarray, t: np.ndarray, camera, image: np.ndarray):
+        self.name, self.R, self.t = name, np.asarray(R, float), np.asarray(t, float)
+        self.C = -self.R.T @ self.t
+        self.camera, self.image = camera, np.asarray(image, np.float32)
+        self.scale = self.image.shape[1] / float(camera.width)
+
+    def project(self, P: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        Pc = np.asarray(P, float) @ self.R.T + self.t
+        ok = Pc[:, 2] > 0.05
+        uv = np.full((len(Pc), 2), np.nan)
+        if ok.any():
+            uv[ok] = np.asarray(self.camera.img_from_cam(Pc[ok] / Pc[ok, 2:3]))
+        return uv * self.scale - 0.5, ok                      # pixel centers at integers (cv2)
+
+    def ray(self, uv: np.ndarray) -> np.ndarray:
+        xy = np.asarray(self.camera.cam_from_img((np.atleast_2d(uv) + 0.5) / self.scale))
+        d = np.hstack([xy, np.ones((len(xy), 1))]) @ self.R
+        return d / np.linalg.norm(d, axis=1)[:, None]
+
+
+def frames_from_block(block: PathLike, names: Sequence[str]) -> List[Frame]:
+    """The named frames of a block: poses and cameras of its native-pixel model (as ``rpp ods`` takes them), the
+    pictures from its images folder."""
+    import cv2
+    import pycolmap
+    from ..sfm.project import SfmProject
+    from ..sfm.dense import native_model_dir
+    d = Path(block)
+    project = SfmProject.load(d / "colmap" if (d / "colmap").is_dir() else d)
+    rec = pycolmap.Reconstruction()
+    rec.read(str(native_model_dir(project)))
+    by = {im.name: im for im in rec.images.values()}
+    out = []
+    for n in names:
+        im = by.get(n)
+        f = project.images_dir / n
+        if im is None or not im.has_pose or not f.is_file():
+            continue
+        g = cv2.imread(str(f), cv2.IMREAD_GRAYSCALE)
+        if g is None:
+            continue
+        cw = im.cam_from_world()
+        out.append(Frame(n, np.asarray(cw.rotation.matrix(), float), np.asarray(cw.translation, float), rec.cameras[im.camera_id], g))
+    return out
+
+
+# --------------------------------------------------------------------------------------------- geometry
+def _scene(V: np.ndarray, F: np.ndarray):
+    import open3d as o3d
+    s = o3d.t.geometry.RaycastingScene()
+    s.add_triangles(np.asarray(V, np.float32), np.asarray(F, np.uint32))
+    return s
+
+
+def _normals(V: np.ndarray, F: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    cr = np.cross(b - a, c - a)
+    ar = 0.5 * np.linalg.norm(cr, axis=1)
+    return cr / np.maximum(2 * ar, 1e-15)[:, None], ar
+
+
+def pose_matrix(pose: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    return np.asarray(pose["R_block_from_rnav"], float), np.asarray(pose["t_block_from_rnav"], float)
+
+
+def model_block(pose: Dict[str, Any], parts: Sequence[str], moves: bool = True) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(V in the block, F, the part index of every face) of the model at ``pose`` (with its wheel moves unless
+    ``moves`` is off)."""
+    from . import rover_model
+    from .rover_deck import MECH_IN_RNAV_M
+    V0, F0, P0, meta = rover_model.load_with_parts(parts)
+    if moves and pose.get("moves"):
+        V0 = rover_model.apply_moves(V0, F0, P0, meta, pose["moves"])
+    R, t = pose_matrix(pose)
+    return (V0 + MECH_IN_RNAV_M) @ R.T + t, F0, P0
+
+
+# --------------------------------------------------------------------------------------------- matching
+def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, seed_slide_m: float = MAX_SLIDE_M,
+                visible_tol_m: float = VISIBLE_TOL_M) -> List[Dict[str, Any]]:
+    """The surface points at ``X`` (block, with normals ``n``) as the frames see them: for each point, the frame
+    that sees it most face-on and nearest is the reference; every other frame that sees it is matched to it on the
+    tangent plane (phase correlation, then NCC >= NCC_MIN), and the rays are intersected (least squares).  An
+    observation more than RESID_MAX_PX off is dropped (the worst first).  [{"i", "Y", "frames", "res_px"}]."""
+    import cv2
+    N = len(X)
+    see = {}
+    for f in frames:
+        uv, ok = f.project(X)
+        H, W = f.image.shape
+        ins = ok & (uv[:, 0] > 30) & (uv[:, 0] < W - 30) & (uv[:, 1] > 30) & (uv[:, 1] < H - 30)
+        dd = X - f.C
+        L = np.linalg.norm(dd, axis=1)
+        dd = dd / L[:, None]
+        vis = np.zeros(N, bool)
+        if ins.any():
+            import open3d as o3d
+            r = scene.cast_rays(o3d.core.Tensor(np.hstack([np.repeat(f.C[None], int(ins.sum()), 0), dd[ins]]).astype(np.float32)))
+            th = r["t_hit"].numpy()
+            vis[ins] = (th > L[ins] - visible_tol_m) & (th < L[ins] + visible_tol_m)
+        see[f.name] = vis & (np.abs((-dd * n).sum(1)) > FACING_MIN)
+    up = np.array([0.0, 0.0, 1.0])
+    e1 = np.cross(n, up)
+    bad = np.linalg.norm(e1, axis=1) < 0.2
+    e1[bad] = np.cross(n[bad], [1.0, 0.0, 0.0])
+    e1 /= np.linalg.norm(e1, axis=1)[:, None]
+    e2 = np.cross(n, e1)
+    g = (np.arange(2 * HALF) - HALF + 0.5) * STEP_M
+    GX, GY = np.meshgrid(g, g)
+    win = cv2.createHanningWindow((2 * HALF, 2 * HALF), cv2.CV_32F)
+    byname = {f.name: f for f in frames}
+
+    def patch(f, center, i):
+        P = center + GX[..., None] * e1[i] + GY[..., None] * e2[i]
+        uv, ok = f.project(P.reshape(-1, 3))
+        if not ok.all():
+            return None
+        p = cv2.remap(f.image, uv[:, 0].reshape(GX.shape).astype(np.float32), uv[:, 1].reshape(GX.shape).astype(np.float32),
+                      cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=np.nan)
+        return p if np.isfinite(p).all() and p.std() >= 4 else None
+
+    def ncc(p, q):
+        c = HALF // 2
+        p, q = p[c:-c, c:-c].ravel(), q[c:-c, c:-c].ravel()
+        return float(np.corrcoef(p, q)[0, 1])
+
+    out = []
+    for i in range(N):
+        who = [f for f in frames if see[f.name][i]]
+        if len(who) < 2:
+            continue
+        score = [abs(np.dot(n[i], (f.C - X[i]) / np.linalg.norm(f.C - X[i]))) / np.linalg.norm(f.C - X[i]) * f.image.shape[1] for f in who]
+        ref = who[int(np.argmax(score))]
+        pr = patch(ref, X[i], i)
+        if pr is None:
+            continue
+        prn = ((pr - pr.mean()) / pr.std()).astype(np.float32)
+        obs = {ref.name: ref.project(X[i][None])[0][0]}
+        for f in who:
+            if f is ref:
+                continue
+            center, good = X[i].copy(), False
+            for _ in range(3):
+                pb = patch(f, center, i)
+                if pb is None:
+                    break
+                pbn = ((pb - pb.mean()) / pb.std()).astype(np.float32)
+                (dx, dy), _resp = cv2.phaseCorrelate(prn, pbn, win)
+                best = None
+                for cc in (center + (dx * e1[i] + dy * e2[i]) * STEP_M, center - (dx * e1[i] + dy * e2[i]) * STEP_M):
+                    q = patch(f, cc, i)
+                    if q is not None:
+                        s = ncc(prn, q)
+                        if best is None or s > best[0]:
+                            best = (s, cc)
+                if best is None:
+                    break
+                center, good = best[1], best[0] > NCC_MIN
+                if np.hypot(dx, dy) < 0.15:
+                    break
+            if good and np.linalg.norm(center - X[i]) < seed_slide_m:
+                obs[f.name] = f.project(center[None])[0][0]
+        while len(obs) >= 2:
+            A, bb = np.zeros((3, 3)), np.zeros(3)
+            for nm, uvw in obs.items():
+                d = byname[nm].ray(uvw)[0]
+                Pm = np.eye(3) - np.outer(d, d)
+                A += Pm
+                bb += Pm @ byname[nm].C
+            try:
+                Y = np.linalg.solve(A, bb)
+            except np.linalg.LinAlgError:
+                break
+            res = {nm: float(np.linalg.norm(byname[nm].project(Y[None])[0][0] - uvw)) for nm, uvw in obs.items()}
+            worst = max(res, key=res.get)
+            if res[worst] <= RESID_MAX_PX:
+                out.append({"i": i, "Y": Y, "frames": list(obs), "res_px": res})
+                break
+            if len(obs) <= 2:
+                break
+            obs.pop(worst)
+    return out
+
+
+# --------------------------------------------------------------------------------------------- fits
+def _rotvec_matrix(w: np.ndarray) -> np.ndarray:
+    th = float(np.linalg.norm(w))
+    K = np.array([[0, -w[2], w[1]], [w[2], 0, -w[0]], [-w[1], w[0], 0]])
+    if th < 1e-12:
+        return np.eye(3) + K
+    return np.eye(3) + np.sin(th) / th * K + (1 - np.cos(th)) / th ** 2 * K @ K
+
+
+def fit_rigid(Y: np.ndarray, V: np.ndarray, F: np.ndarray, prior_deg: float = PRIOR_DEG, prior_m: float = PRIOR_M,
+              iterations: int = 15, planes: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]] = None,
+              plane_weight: float = 4.0) -> Dict[str, Any]:
+    """The small rigid motion (R, t about the points' centroid; X' = R (X - c) + c + t) that brings the surface
+    (V, F) onto the points ``Y``: robust (Huber at HUBER_M) point-to-plane, with priors on the motion.  Points more
+    than 6 HUBER_M off after the fit count as outliers.  ``planes`` (Y, Q, N): more points Y that must lie on the
+    planes through Q (normals N) that move with the model - the vicarious fiducials and surveyed targets, weighted
+    ``plane_weight``.  {"R", "t", "c", "n", "inliers", "before_mm", "after_mm"}."""
+    c = Y.mean(0)
+    Rt, tt = np.eye(3), np.zeros(3)
+    nrm, _ = _normals(V, F)
+
+    def resid(Rm, tm):
+        Vm = (V - c) @ Rm.T + c + tm
+        s = _scene(Vm, F)
+        import open3d as o3d
+        r = s.compute_closest_points(o3d.core.Tensor(Y.astype(np.float32)))
+        q, tid = r["points"].numpy(), r["primitive_ids"].numpy().astype(np.int64)
+        nn = nrm[tid] @ Rm.T
+        return q, nn, ((Y - q) * nn).sum(1)
+
+    q, nn, r0 = resid(Rt, tt)
+    before = np.abs(r0)
+    for _ in range(iterations):
+        q, nn, r = resid(Rt, tt)
+        w = np.where(np.abs(r) < HUBER_M, 1.0, HUBER_M / np.maximum(np.abs(r), 1e-12))
+        w[np.abs(r) > 6 * HUBER_M] = 0.0
+        sw = np.sqrt(w) / 0.002
+        A = np.c_[np.cross(q - c - tt, nn), nn]
+        bvec = r * sw
+        A = A * sw[:, None]
+        if planes is not None and len(planes[0]):
+            Yv, Qv, Nv = planes
+            Qm = (Qv - c) @ Rt.T + c + tt
+            Nm = Nv @ Rt.T
+            rv_ = ((Yv - Qm) * Nm).sum(1)
+            wv = np.where(np.abs(rv_) < HUBER_M, 1.0, HUBER_M / np.maximum(np.abs(rv_), 1e-12)) * plane_weight
+            wv[np.abs(rv_) > 6 * HUBER_M] = 0.0
+            sv = np.sqrt(wv) / 0.002
+            A = np.vstack([A, np.c_[np.cross(Qm - c - tt, Nm), Nm] * sv[:, None]])
+            bvec = np.r_[bvec, rv_ * sv]
+        rv = np.array([Rt[2, 1] - Rt[1, 2], Rt[0, 2] - Rt[2, 0], Rt[1, 0] - Rt[0, 1]]) / 2
+        Ap = np.diag(np.r_[np.full(3, 1 / np.radians(prior_deg)), np.full(3, 1 / prior_m)])
+        x, *_ = np.linalg.lstsq(np.vstack([A, Ap]), np.r_[bvec, -Ap @ np.r_[rv, tt]], rcond=None)
+        dR = _rotvec_matrix(x[:3])
+        Rt, tt = dR @ Rt, dR @ tt + x[3:]
+        if np.linalg.norm(x[3:]) < 1e-6 and np.linalg.norm(x[:3]) < 1e-7:
+            break
+    _, _, r1 = resid(Rt, tt)
+    inl = np.abs(r1) < 6 * HUBER_M
+    return {"R": Rt, "t": tt, "c": c, "n": int(len(Y)), "inliers": int(inl.sum()),
+            "before_mm": float(1000 * np.median(before[inl])) if inl.any() else None,
+            "after_mm": float(1000 * np.median(np.abs(r1[inl]))) if inl.any() else None,
+            "rot_deg": float(np.degrees(np.arccos(np.clip((np.trace(Rt) - 1) / 2, -1, 1)))),
+            "shift_mm": float(1000 * np.linalg.norm(tt))}
+
+
+def compose(pose: Dict[str, Any], fit: Dict[str, Any]) -> Dict[str, Any]:
+    """The pose with the fit's motion applied to the model: X' = R (X - c) + c + t after X = R_p x + t_p."""
+    Rp, tp = pose_matrix(pose)
+    R, t, c = fit["R"], fit["t"], fit["c"]
+    out = dict(pose)
+    out["R_block_from_rnav"] = (R @ Rp).tolist()
+    out["t_block_from_rnav"] = (R @ (tp - c) + c + t).tolist()
+    return out
+
+
+def fit_wheels(points: List[Dict[str, Any]], pose: Dict[str, Any], prior_m: float = WHEEL_PRIOR_M) -> Dict[str, Any]:
+    """Each wheel's translation (RMECH, m) onto its triangulated points (point-to-plane, prior ``prior_m``).
+    {wheel: {"move_m", "n", "before_mm", "after_mm"}} - a wheel with too few points is left where it is."""
+    from . import rover_model
+    from .rover_deck import MECH_IN_RNAV_M
+    import open3d as o3d
+    V0, F0, P0, meta = rover_model.load_with_parts(None)
+    groups = rover_model.wheel_groups(V0, F0, P0, meta)
+    R, t = pose_matrix(pose)
+    out = {}
+    if not points:
+        return out
+    Ym = (np.array([p["Y"] for p in points]) - t) @ R - MECH_IN_RNAV_M          # RMECH
+    for name, faces in groups.items():
+        Fw = F0[faces]
+        s = _scene(V0, Fw)
+        r = s.compute_closest_points(o3d.core.Tensor(Ym.astype(np.float32)))
+        q, tid = r["points"].numpy(), r["primitive_ids"].numpy().astype(np.int64)
+        d = np.linalg.norm(Ym - q, axis=1)
+        sel = d < 0.04
+        # the point is this wheel's only if no other part of the model is nearer
+        if sel.sum() < WHEEL_MIN_POINTS:
+            continue
+        nn, _ = _normals(V0, Fw)
+        nn = nn[tid[sel]]
+        res = ((Ym[sel] - q[sel]) * nn).sum(1)
+        w = np.where(np.abs(res) < HUBER_M, 1.0, HUBER_M / np.maximum(np.abs(res), 1e-12))
+        w[np.abs(res) > 0.025] = 0.0
+        if (w > 0).sum() < WHEEL_MIN_POINTS:
+            continue
+        sw = np.sqrt(w) / 0.002
+        A = np.vstack([nn * sw[:, None], np.eye(3) / prior_m])
+        mv, *_ = np.linalg.lstsq(A, np.r_[res * sw, np.zeros(3)], rcond=None)
+        if np.linalg.norm(mv) > WHEEL_MAX_M:
+            continue
+        after = res - nn @ mv
+        k = w > 0
+        if np.median(np.abs(after[k])) > np.median(np.abs(res[k])) - 0.0005:
+            continue                                             # a move that does not help is not made
+        out[name] = {"move_m": [round(float(x), 4) for x in mv], "n": int(k.sum()),
+                     "before_mm": round(float(1000 * np.median(np.abs(res[k]))), 2), "after_mm": round(float(1000 * np.median(np.abs(after[k]))), 2)}
+    return out
+
+
+def vf_find(frames: Sequence[Frame], pose: Dict[str, Any], scene) -> Dict[str, Any]:
+    """The vicarious fiducials and surveyed targets (RNAV, ``VF_FILE``) where ``pose`` puts them, triangulated from
+    the frames.  {"names", "Y" (block, the points found), "Q" (block, the fiducials at ``pose``), "N" (block, the
+    model's normal there)} - Y on the plane (Q, N) when the pose is right."""
+    import open3d as o3d
+    if not VF_FILE.is_file():
+        return {"names": [], "Y": np.zeros((0, 3)), "Q": np.zeros((0, 3)), "N": np.zeros((0, 3))}
+    pts = json.loads(VF_FILE.read_text(encoding="utf-8"))["points"]
+    names = list(pts)
+    Xn = np.array([pts[k]["rnav_m"] for k in names], float)
+    R, t = pose_matrix(pose)
+    X = Xn @ R.T + t
+    V, F, _ = model_block(pose, ("body", "arm_base"))
+    nrm, _ = _normals(V, F)
+    sc = _scene(V, F)
+    r = sc.compute_closest_points(o3d.core.Tensor(X.astype(np.float32)))
+    n = nrm[r["primitive_ids"].numpy().astype(np.int64)]
+    found = [p for p in triangulate(frames, X, n, scene, seed_slide_m=0.012, visible_tol_m=0.02) if max(p["res_px"].values()) <= 2.5]
+    idx = [p["i"] for p in found]
+    return {"names": [names[i] for i in idx], "Y": np.array([p["Y"] for p in found]).reshape(-1, 3),
+            "Q": X[idx].reshape(-1, 3), "N": n[idx].reshape(-1, 3), "Xn": Xn[idx].reshape(-1, 3), "Nn": (n[idx] @ R).reshape(-1, 3)}
+
+
+def vf_residual_mm(vf: Dict[str, Any], pose: Dict[str, Any]) -> Optional[float]:
+    """The found fiducials against their own positions at ``pose``, along their surfaces' normals (median, mm)."""
+    if not len(vf["Y"]):
+        return None
+    R, t = pose_matrix(pose)
+    d = np.abs((((vf["Y"] - t) @ R) - vf["Xn"]) * vf["Nn"]).sum(1)
+    return round(1000 * float(np.median(d)), 2)
+
+
+# --------------------------------------------------------------------------------------------- the station
+def primary_frames(st: Dict[str, Any]) -> List[str]:
+    """The station's primary Navcam frames - those of its own sol (the sol in its name, else its first sol).
+    Christian, 28 Nov 2026: "The rover model relative to the terrain should be set from the attitudes and positions
+    of primary images.  The site frame positions are not accurate enough": the placement takes the aligned poses of
+    these frames only (at Sol0052 the frames of sols 54-64 at the same drive carry label poses 0.2-0.5 deg off)."""
+    import re
+    m = re.match(r"Sol(\d+)", str(st.get("station", "")))
+    sol = int(m.group(1)) if m else (int(st["sols"][0]) if st.get("sols") else None)
+    names = [n for n in st.get("images", []) if n[:1].upper() == "N"]
+    if sol is None:
+        return names
+    own = [n for n in names if n[4:8].isdigit() and int(n[4:8]) == sol]
+    return own or names
+
+
+def _station_frames(out: Path) -> List[str]:
+    for f in (out / "station.json", out.parent / "station.json"):
+        if f.is_file():
+            return primary_frames(json.loads(f.read_text(encoding="utf-8")))
+    return []
+
+
+def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Frame]] = None,
+                samples: int = SAMPLES, seed: int = 0) -> Dict[str, Any]:
+    """Place the rover model on the station's frames (see the module), and write ``rover_deck.json`` and
+    ``rover_fit.json`` in ``out_dir`` (the rover-shown run's folder).  Returns the record."""
+    from .rover_deck import DECK_JSON
+    t0 = time.time()
+    out = Path(out_dir)
+    deck_f, label_f = out / DECK_JSON, out / LABEL_DECK_JSON
+    if not deck_f.is_file():
+        raise FileNotFoundError(f"{deck_f}: no rover pose (rpp mesh --rover)")
+    if "fit" not in json.loads(deck_f.read_text(encoding="utf-8")) or not label_f.is_file():
+        # the mesh step's label fit (new, or made again since the last fit): the starting point from now on
+        label_f.write_text(deck_f.read_text(encoding="utf-8"), encoding="utf-8")
+    base = json.loads(label_f.read_text(encoding="utf-8"))
+    base.pop("moves", None)
+    if frames is None:
+        frames = frames_from_block(block, _station_frames(out))
+    rec: Dict[str, Any] = {"version": ROVER_FIT_VERSION, "stamp": model_stamp(), "frames": [f.name for f in frames],
+                           "label_pose": {k: base[k] for k in ("R_block_from_rnav", "t_block_from_rnav")}}
+    if len(frames) < 2:
+        rec["result"] = "too few frames - the label placement kept"
+        return _write(out, base, rec, t0)
+    parts_all = ("body", "arm", "arm_base", "suspension", "wheels", "antenna")
+    V, F, P = model_block(base, parts_all, moves=False)
+    scene = _scene(V, F)
+    nrm, area = _normals(V, F)
+    from . import rover_model
+    pidx = rover_model.part_index()
+    rng = np.random.default_rng(seed)
+    ti = rng.choice(len(F), samples, p=area / area.sum())
+    u, v = rng.random(samples), rng.random(samples)
+    m = u + v > 1
+    u[m], v[m] = 1 - u[m], 1 - v[m]
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    X = a[ti] + u[:, None] * (b - a)[ti] + v[:, None] * (c - a)[ti]
+    pts = triangulate(frames, X, nrm[ti], scene)
+    for p in pts:
+        p["part"] = P[ti[p["i"]]]
+    rec["points"] = len(pts)
+    # the frames' residuals on the rover: a frame whose aligned pose disagrees with the others shows here
+    per: Dict[str, List[float]] = {}
+    for p in pts:
+        for k, r in p["res_px"].items():
+            per.setdefault(k, []).append(r)
+    rec["frame_residual_px"] = {k: round(float(np.median(v_)), 2) for k, v_ in per.items()}
+    rec["frames_flagged"] = [k for k, v_ in rec["frame_residual_px"].items() if v_ > FRAME_FLAG_PX]
+    # 1. the placement on the body
+    body = [p for p in pts if p["part"] in [pidx[x] for x in PLACE_PARTS]]
+    pose = dict(base)
+    try:
+        vf = vf_find(frames, base, scene)
+    except Exception as e:                                        # noqa: BLE001 - the fit without the fiducials
+        log.warning("rover fit: the fiducials not found (%s: %s)", type(e).__name__, e)
+        vf = {"names": [], "Y": np.zeros((0, 3)), "Q": np.zeros((0, 3)), "N": np.zeros((0, 3))}
+    if len(body) >= PLACE_MIN_POINTS:
+        fb = np.isin(P, [pidx[x] for x in PLACE_PARTS])
+        # the fiducials (tied to the survey) weigh as much as twice all the body points together: the body's own
+        # shape errors (NASA's model) must not turn the placement away from them
+        wvf = max(4.0, VF_SHARE * len(body) / max(len(vf["names"]), 1))
+        fit = fit_rigid(np.array([p["Y"] for p in body]), V, F[fb], planes=(vf["Y"], vf["Q"], vf["N"]), plane_weight=wvf)
+        rec["placement"] = {k: (round(v_, 3) if isinstance(v_, float) else v_) for k, v_ in fit.items() if k not in ("R", "t", "c")}
+        rec["placement"]["shift_at_points_mm"] = round(float(1000 * np.linalg.norm(fit["t"])), 2)
+        new = compose(base, fit)
+        v0, v1 = vf_residual_mm(vf, base), vf_residual_mm(vf, new)
+        rec["vf_check"] = {"n": len(vf["names"]), "median_mm_label": v0, "median_mm_fit": v1, "names": vf["names"]}
+        if fit["rot_deg"] > ACCEPT_MAX_DEG or np.linalg.norm(fit["t"]) > ACCEPT_MAX_M:
+            rec["placement"]["taken"] = False
+            log.warning("rover fit: the placement correction (%.2f deg, %.1f mm) is too large - the label placement kept",
+                        fit["rot_deg"], 1000 * np.linalg.norm(fit["t"]))
+        elif v0 is not None and len(vf["names"]) >= VF_MIN and v1 > v0 + VF_WORSE_MM:
+            rec["placement"]["taken"] = False                     # traceability: the fiducials must not get worse
+            log.warning("rover fit: the fiducials agree less with the fit (%.2f -> %.2f mm) - the label placement kept", v0, v1)
+        else:
+            pose = new
+            rec["placement"]["taken"] = True
+    else:
+        rec["placement"] = {"taken": False, "n": len(body), "why": f"fewer than {PLACE_MIN_POINTS} body points"}
+    # 4. the wheels at the new placement
+    wh = [p for p in pts if p["part"] in (pidx["wheels"], pidx["suspension"])]
+    moves = fit_wheels(wh, pose)
+    rec["wheels"] = moves
+    if moves:
+        pose["moves"] = {k: v_["move_m"] for k, v_ in moves.items()}
+    pose["fit"] = {"by": "rpp.ibr.rover_fit", "version": ROVER_FIT_VERSION, "stamp": rec["stamp"],
+                   "placement_taken": bool(rec["placement"].get("taken"))}
+    rec["result"] = "placed on the frames" if rec["placement"].get("taken") else "label placement kept"
+    return _write(out, pose, rec, t0)
+
+
+def _write(out: Path, pose: Dict[str, Any], rec: Dict[str, Any], t0: float) -> Dict[str, Any]:
+    from .rover_deck import DECK_JSON
+    rec["seconds"] = round(time.time() - t0, 1)
+    rec["pose"] = {k: pose[k] for k in ("R_block_from_rnav", "t_block_from_rnav") if k in pose}
+    if pose.get("moves"):
+        rec["pose"]["moves"] = pose["moves"]
+    (out / DECK_JSON).write_text(json.dumps(pose, indent=1, default=_np), encoding="utf-8")
+    (out / FIT_JSON).write_text(json.dumps(rec, indent=1, default=_np), encoding="utf-8")
+    pl = rec.get("placement") or {}
+    log.info("rover fit: %s - %d points; placement %s (%.3f deg, %.1f mm, |d| %s -> %s mm); %d wheels moved; VFs %s mm (%.0f s)",
+             rec.get("result"), int(rec.get("points") or 0), "taken" if pl.get("taken") else "not taken",
+             float(pl.get("rot_deg") or 0), float(pl.get("shift_mm") or 0), pl.get("before_mm"), pl.get("after_mm"),
+             len(rec.get("wheels") or {}), [(rec.get("vf_check") or {}).get(k) for k in ("median_mm_label", "median_mm_fit")], rec["seconds"])
+    return rec
+
+
+def _np(o):
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (np.floating, np.integer)):
+        return o.item()
+    raise TypeError(type(o).__name__)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m rpp.ibr.rover_fit", description=__doc__.split("\n\n")[0])
+    ap.add_argument("block", help="the block folder (with colmap/)")
+    ap.add_argument("--out", required=True, help="the station's rover-shown folder (rover_deck.json)")
+    ap.add_argument("--samples", type=int, default=SAMPLES)
+    a = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        fit_station(a.block, a.out, samples=a.samples)
+    except Exception as e:                                        # noqa: BLE001 - the label placement stands
+        log.error("rover fit failed: %s: %s", type(e).__name__, e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -46,7 +46,7 @@ def fit_piece(fs, Yp, wp):
         q, nn, r, ud = p2plane(Yp, Vc, F0[fs])
         hub = np.where(np.abs(r) < 0.004, 1.0, 0.004 / np.maximum(np.abs(r), 1e-9)) * wp
         hub[ud > 0.03] = 0
-        # linearised point-to-plane: r - n.(w x (q-ctr) + dt) -> 0 ; solve for the small motion of the surface toward the points
+        # linearized point-to-plane: r - n.(w x (q-ctr) + dt) -> 0 ; solve for the small motion of the surface toward the points
         A = np.c_[np.cross(q - ctr - tt, nn), nn]; Wt = np.sqrt(hub) / 0.002          # residual sigma 2 mm
         # priors on the total motion: rotation 1 deg, translation 10 mm (keeps planar pieces from sliding or spinning)
         rv = np.array([Rt[2, 1] - Rt[1, 2], Rt[0, 2] - Rt[2, 0], Rt[1, 0] - Rt[0, 1]]) / 2

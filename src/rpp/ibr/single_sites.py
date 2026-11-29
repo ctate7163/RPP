@@ -648,7 +648,8 @@ INSTANCE: Dict[str, Optional[str]] = {"name": None}   # 0.99.50: --instance - it
 
 NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the runner and the publishing (panos.json, Hugging Face, Sketchfab)
                    "station_mesh.py",                         # 1.0.5: the full 3D model has its own stamp (model_code)
-                   "shell.py", "model_check.py", "sky.py", "wall_sources.py")    # 1.0.7: made from finished products, with their own stamps
+                   "shell.py", "model_check.py", "sky.py", "wall_sources.py",    # 1.0.7: made from finished products, with their own stamps
+                   "rover_fit.py")                            # 1.0.9: the rover's placement, stamped with the rover part (rover_current)
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
@@ -657,6 +658,12 @@ NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the
 #   its file, the color skins written).  The stations of the night of 21 Nov get their models again, nothing else.
 SAME_PRODUCTS: Dict[str, str] = {
     "4f8e7d4b53eb5c2e": "9360937dcbf555b7",
+    # 1.0.9 against bundle r (86bf5540ef1bc875): rpp/ibr/rover_model.py takes the refined rover model and a station's
+    # wheel moves, and rpp/ibr/cli.py takes the rover model again for a panorama whose rover was placed (rover_fit.json).
+    # The panoramas and meshes stand (the rover in the rover-shown panoramas is NASA's model at the label
+    # placement until a station is made again); the rover part of the full 3D model is made again by its own stamp
+    # (rover_current).
+    "a7496ceaf3cd36a6": "86bf5540ef1bc875",
 }
 
 
@@ -801,7 +808,76 @@ def model_stale(vout: PathLike, variant: str) -> bool:
     of the run with it) is not there or was made by other code (:func:`rpp.ibr.station_mesh.model_code`)."""
     from . import station_mesh as SM
     kinds = ("rover",) if variant == "rover" else (("scape", "terrain") if SM.SCAPE else ("terrain",))
-    return not SM.model_current(vout, kinds)
+    if not SM.model_current(vout, kinds):
+        return True
+    return variant == "rover" and not rover_current(vout)
+
+
+ROVER_STAMP_KEY = "rover_model"
+
+
+def rover_current(vout: PathLike) -> bool:
+    """1.0.9 (Christian, 28 Nov 2026: "Implement 1 through 4" of the rover model study): the rover part in ``vout``
+    was made from the rover model, its refinements and its placement of this code (:func:`rpp.ibr.rover_fit.
+    model_stamp`, written into the part's record after the model step) - else it is made again (the rover part only:
+    the placement on the station's own frames first, then its texture from them)."""
+    from .rover_fit import model_stamp
+    from .station_mesh import PART
+    recs = list(Path(vout).glob(f"*_{PART['rover']}.json"))
+    return bool(recs) and all(_read(j).get(ROVER_STAMP_KEY) == model_stamp() for j in recs)
+
+
+def stamp_rover(vout: PathLike, fit: Optional[Dict[str, Any]] = None) -> int:
+    """Write this code's rover stamp (and the placement's summary) into the rover part records in ``vout``."""
+    from .rover_fit import model_stamp
+    from .station_mesh import PART
+    n = 0
+    for j in Path(vout).glob(f"*_{PART['rover']}.json"):
+        rec = _read(j)
+        if not rec:
+            continue
+        rec[ROVER_STAMP_KEY] = model_stamp()
+        if fit:
+            rec["rover_fit"] = {k: fit.get(k) for k in ("result", "points", "placement", "wheels", "vf_check", "frames_flagged")}
+        j.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+        n += 1
+    return n
+
+
+def _rover_places(c: Dict[str, Any], v: str) -> bool:
+    """The command is a rover-shown panorama or model that makes its own rover part (not a Mastcam-Z copy)."""
+    return v == "rover" and c["step"] == "ods" and "--station-mesh" in c["argv"] and "--rover-part-from" not in c["argv"]
+
+
+def place_rover(c: Dict[str, Any], vout: PathLike, log_fh, fitter=None) -> Optional[Dict[str, Any]]:
+    """1.0.9: the rover placed on the station's own frames before its model is made (``fitter``, by default
+    :data:`ROVER_FIT_RUNNER`; a folder without the mesh step's rover pose is left alone).  The fit's record, or None."""
+    from .rover_deck import DECK_JSON
+    if not (Path(vout) / DECK_JSON).is_file() or len(c["argv"]) < 2:
+        return None
+    rc = (fitter or ROVER_FIT_RUNNER)([c["argv"][1], "--out", str(vout)], log_fh)        # argv: ["ods", <block>, ...]
+    fit = _read(Path(vout) / "rover_fit.json") if rc == 0 else None
+    print(f"######## the rover placed on the station's frames - {(fit or {}).get('result', 'fit failed, the label placement kept')}", flush=True)
+    return fit
+
+
+def _rover_fit_run(argv: List[str], log_fh) -> int:
+    """``python -m rpp.ibr.rover_fit <argv>`` with its output to the console and the log."""
+    cmd = [sys.executable, "-m", "rpp.ibr.rover_fit", *argv]
+    log_fh.write(f"\n===== {time.strftime('%Y-%m-%dT%H:%M:%S')}  {' '.join(cmd)}\n")
+    log_fh.flush()
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+    for line in p.stdout:
+        sys.stdout.write(line)
+        log_fh.write(line)
+        log_fh.flush()
+    p.wait()
+    log_fh.write(f"===== exit {p.returncode}\n")
+    log_fh.flush()
+    return int(p.returncode)
+
+
+ROVER_FIT_RUNNER = _rover_fit_run        # tests put their own here
 
 
 def _CODE_NOW() -> str:
@@ -1141,8 +1217,11 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
                                 _status(out_root, started=t_run, station=run["label"], variant=v, step="model",
                                         since=time.strftime("%Y-%m-%dT%H:%M:%S"), done=done, stations=[r["label"] for r in runs])
                                 tm = time.time()
+                                fit = place_rover(c, vout, fh) if _rover_places(c, v) else None      # 1.0.9
                                 rc = _run(["--station-mesh-only" if x == "--station-mesh" else x for x in c["argv"]], fh)
                                 codes[v]["model"] = rc
+                                if rc == 0 and _rover_places(c, v):
+                                    stamp_rover(vout, fit)
                                 if rc == 0:                # 1.0.8: its 8-bit textures with the station's display gain
                                     try:
                                         regain_textures(vout)
@@ -1155,7 +1234,10 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
                         ods_ran = ods_ran or step == "ods"     # the levels are new: the station's next panorama follows
                         if step == "ods" and len(ods_keys) == 1 and (base / TONE_FILE).is_file():
                             (base / TONE_FILE).unlink()    # the levels are found again by the station's first panorama
+                        fit = place_rover(c, vout, fh) if _rover_places(c, v) else None      # 1.0.9: before the rover's model
                         rc = _run(c["argv"], fh)
+                        if rc == 0 and _rover_places(c, v):
+                            stamp_rover(vout, fit)
                         if rc == 0:
                             vout.mkdir(parents=True, exist_ok=True)
                             step_record(vout, step).write_text(json.dumps(
@@ -1315,21 +1397,29 @@ def model_wanted(run: Dict[str, Any]) -> List[str]:
 def _tried_key(run: Dict[str, Any]) -> str:
     """This code's stamp and, for a Mastcam-Z version whose rover is copied from its Navcam station
     (``--rover-part-from``), the stamp of that rover: when the Navcam station's model is made, the copy is tried again."""
+    from .rover_fit import model_stamp
     from .station_mesh import PART, model_code
-    key = model_code()
+    key = model_code() + "|" + model_stamp()                     # 1.0.9: and the rover's own stamp
     for c in run.get("commands", []):
         if c["step"] == "ods" and "--rover-part-from" in c["argv"]:
             src = Path(c["argv"][c["argv"].index("--rover-part-from") + 1])
-            key += "|" + ",".join(sorted(str(_read(j).get("model_code")) for j in src.glob(f"*_{PART['rover']}.json")))
+            key += "|" + ",".join(sorted(str(_read(j).get("model_code")) + ":" + str(_read(j).get(ROVER_STAMP_KEY))
+                                         for j in src.glob(f"*_{PART['rover']}.json")))
     return key
 
 
-def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional[PathLike] = None, runner=None) -> Dict[str, int]:
+def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional[PathLike] = None, runner=None,
+                fitter=None) -> Dict[str, int]:
     """1.0.8 (Christian, 25 Nov 2026: the overhangs kept - "every station's full 3D model is made again (the panoramas
     are not)"): the station's panorama command of each of ``variants`` with ``--station-mesh-only`` - the model's mesh
     and its texture from the frames, nothing rendered for the panorama - as :func:`run_all` does it for a station whose
     steps are up to date.  Then the new textures' 8-bit files with the station's display gain (``post_display.json``:
-    the model made alone writes them without it).  {variant: exit code}."""
+    the model made alone writes them without it).  {variant: exit code}.
+
+    1.0.9: before the rover's model, the rover is placed on the station's own frames (:func:`place_rover`,
+    ``fitter``: by default :data:`ROVER_FIT_RUNNER`; with a ``runner`` given and no ``fitter``, none) - a
+    Mastcam-Z version whose rover part is copied from its Navcam station (``--rover-part-from``) is not placed; and
+    after it, the rover part's records get this code's rover stamp (:func:`stamp_rover`)."""
     base = Path(run["out"])
     codes: Dict[str, int] = {}
     with open(base / "single_site_log.txt", "a", encoding="utf-8") as fh:
@@ -1341,8 +1431,12 @@ def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional
                 _status(Path(out_root), station=run["label"], variant=v, step="model", since=time.strftime("%Y-%m-%dT%H:%M:%S"))
             t0 = time.time()
             print(f"######## {run['label']} {v}: the full 3D model is made again (its code changed)", flush=True)
+            vout = _variant_folder(run, v)
+            fit = place_rover(c, vout, fh, fitter) if _rover_places(c, v) and (fitter is not None or runner is None) else None
             codes[v] = (runner or _run)(["--station-mesh-only" if x == "--station-mesh" else x for x in c["argv"]], fh)
             print(f"######## {run['label']} {v}: model exit {codes[v]}, {(time.time() - t0) / 60:.1f} min", flush=True)
+            if codes[v] == 0 and _rover_places(c, v):
+                stamp_rover(vout, fit)
             if codes[v] == 0:
                 try:
                     regain_textures(_variant_folder(run, v))
