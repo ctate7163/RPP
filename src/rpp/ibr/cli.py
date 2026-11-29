@@ -480,6 +480,18 @@ def cmd_mesh(a: argparse.Namespace) -> int:
     if rep is None:                               # 0.97.2: the cloud and the tie points are read only when a surface is built
         pts, nrm = read_points_normals(pts_file)
         log.info("mesh: %d points from %s (%s)", len(pts), pts_file, "with normals" if nrm is not None else "no normals")
+        one_rec = None
+        from . import mesh as _M
+        if _M.ONE_PLACE:                          # 1.0.9: the points no two places saw (the Hazcams' repeated views)
+            try:
+                drop, one_rec = _M.one_place_points(pts, pts_file, st.pivot, st.up)
+                if drop.any():
+                    pts = pts[~drop]
+                    nrm = None if nrm is None else nrm[~drop]
+                log.info("mesh: %d points fused from one place only, %d of them alone and dropped", one_rec.get("one_place", 0), int(drop.sum()))
+            except Exception as e:                # noqa: BLE001 - the cloud as it is
+                log.warning("mesh: the points of one place were not looked at (%s: %s)", type(e).__name__, e)
+                one_rec = {"skipped": f"{type(e).__name__}: {e}"}
         ties = None if a.no_tie_points else _tie_points(rec)
         rep = build_station_mesh(pts, st.pivot, out, normals=nrm, dense_dir=a.dense_dir or pts_file.parent, colmap_exe=a.colmap,
                                  radius_m=a.mesh_radius, far_radius_m=a.far_radius, target_triangles=a.target_triangles,
@@ -489,6 +501,8 @@ def cmd_mesh(a: argparse.Namespace) -> int:
                                  fill=not getattr(a, "no_fill", False), rover_pose=pose,
                                      rover_keep_m=getattr(a, "keep_under_rover", None),
                                  rover_model_parts=None if a.no_rover_model else (a.rover_model_parts or ROVER_MODEL_PARTS))
+    if rep is not None and "one_place" not in rep:
+        rep["one_place"] = locals().get("one_rec") or {"skipped": "the terrain from the other variant's mesh"}
     rep["rover"] = "shown" if a.rover else "masked out"
     rep["points_file"] = str(pts_file)
     (out / "mesh_report.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")

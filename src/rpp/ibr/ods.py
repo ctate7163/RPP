@@ -1239,10 +1239,15 @@ def _focal_px(src) -> float:
 
 
 def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: np.ndarray, up=(0, 0, 1),
-               linear: bool = False) -> Dict[str, Any]:
+               linear: bool = False, detail_one_frame: Optional[float] = None) -> Dict[str, Any]:
     """The two-band blend of the module doc for any rays (``o``, ``d``: (n, 3)) - :func:`render_rows`' panorama rays,
     or (0.99.26) the texels of a station mesh's texture (:mod:`rpp.ibr.station_mesh`).  The fields of
-    :data:`BAND_FIELDS`, one row per ray, and "rejected", "neff"."""
+    :data:`BAND_FIELDS`, one row per ray, and "rejected", "neff".
+
+    ``detail_one_frame`` (1.0.9, the station meshes' textures): on the terrain too the detail band is taken from one
+    frame per place - weight = narrow feather x (resolution / the best resolution) ** this - while the low band is
+    blended as before, so a change of frame changes no brightness.  The panoramas' eye rays keep the parallax weights
+    (the frame nearest the eye's ray is the right one for stereo)."""
     top = 4.0 * LINEAR_TOP if linear else 255.0
     u_ = np.asarray(up, float) / np.linalg.norm(up)
     pl = getattr(scene, "plane", None)
@@ -1264,11 +1269,16 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     prov_hi = np.zeros((n, 3), np.float32)
     K = c["k"].shape[1]
     one = None                                               # 1.0.9: rays on the rover model - one frame per place
-    if ROVER_ONE_FRAME_POWER and c.get("on_rover") is not None and "res" in c and np.any(c["on_rover"]):
-        one = np.asarray(c["on_rover"], bool)
+    det = None                                               # 1.0.9: the terrain's detail band from one frame (textures)
+    if "res" in c and ((ROVER_ONE_FRAME_POWER and c.get("on_rover") is not None and np.any(c["on_rover"])) or detail_one_frame):
         fe_all = _smoothstep(c["dist"] / (FEATHER_HIGH_FRAC * np.maximum(c["short"], 1.0))) * (c["k"] >= 0)
         res_max = (c["res"] * (fe_all > 1e-3)).max(axis=1)   # the best resolved of the frames that have the place
         res_max = np.where(res_max > 0, res_max, np.maximum((c["res"] * (c["k"] >= 0)).max(axis=1), 1e-9))
+        onr = np.asarray(c["on_rover"], bool) if c.get("on_rover") is not None else np.zeros(n, bool)
+        if ROVER_ONE_FRAME_POWER and onr.any():
+            one = onr
+        if detail_one_frame:
+            det = ~onr if one is not None else np.ones(n, bool)
     for slot in range(K):
         ks = c["k"][:, slot]
         for k in np.unique(ks[ks >= 0]):
@@ -1281,6 +1291,13 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
             nr = c["near"][sel]                              # 0.97.13: 0 (terrain) to 1 (near): the powers rise
             w_lo = _smoothstep(dist / (FEATHER_LOW_FRAC * src.short_side)) * aterm ** (1.0 + nr * (NEAR_LOW_POWER - 1.0)) * fwt
             w_hi = _smoothstep(dist / (FEATHER_HIGH_FRAC * src.short_side)) * aterm ** (TERRAIN_DETAIL_POWER + nr * (NEAR_PARALLAX_POWER - TERRAIN_DETAIL_POWER)) * fwt
+            if det is not None:
+                q_ = det[sel]
+                if q_.any():
+                    w_hi = np.array(w_hi, copy=True)
+                    w_hi[q_] = (_smoothstep(dist[q_] / (FEATHER_HIGH_FRAC * src.short_side))
+                                * np.minimum(c["res"][sel[q_], slot] / res_max[sel[q_]], 1.0) ** float(detail_one_frame)
+                                * fwt[q_]).astype(w_hi.dtype)
             if one is not None:
                 r_ = one[sel]
                 if r_.any():

@@ -85,6 +85,9 @@ WARP_MAX_M2 = 0.01              # 0.99.51 ("could you warp the UV a little so th
 #                                 than this keeps the disc - its inner vertices' texture coordinates are spread between
 #                                 those of the seen triangles about it (a harmonic map); a larger one gets cells
 MAX_CELL_PX = 384               # a cell's longest side; a larger triangle is given coarser texels
+TERRAIN_DETAIL_ONE_FRAME = 64.0  # 1.0.9: the textures' detail band from the best-resolved frame (ods.shade_rays); None: blended.
+#                                 Ground mosaic at Pico Turquino Sol1308, 2 - 3.3 m at 2 mm: 18 % sharper than the blend, seams
+#                                 alike (2.53 / 2.50 levels); 2 - 5.5 m at 4 mm: the same (scripts/dev/full3d_clean/ground_mosaic.py)
 TERRAIN_OFFSET_M = 0.05         # a cell texel's ray starts this far off the simplified surface (it may lie below
 ROVER_OFFSET_M = 0.005          # the measured one); the rover model is exact
 INSIDE_HITS = 5                 # a viewpoint whose rays meet the rover model in this many of six directions is inside it
@@ -413,6 +416,46 @@ class SkyCeiling:
         return lim, {"cells": int(over.sum()), "behind_the_crest": int((over & behind).sum())}
 
 
+def deep_pits(rc, H: np.ndarray, inside: np.ndarray, A: np.ndarray, B: np.ndarray, P: np.ndarray, u: np.ndarray, e1: np.ndarray,
+              e2: np.ndarray, g: float) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """1.0.9 (the quality figure's F2 and G: shafts 3 to 20 m deep and a meter or two wide - Enchanted Lake Sol0565 12.9 m
+    at 12 m from the mast, Sol0422 10.9 m, Rockytop Sol0474 3 m - where the mesh fell through to its fill or underlay):
+    the grid ``H`` (the top surface's height above the pivot; -1e4 off it) with its deep, narrow pits raised to their
+    rim.  A pit no wider than a width of ``TOP_DEEP_PITS`` and deeper than its depth (a gray closing at that width) is
+    a hole in the mesh, not ground, when the mast sees its floor at under ``TOP_DEEP_PIT_SEEN`` of it: a real hollow
+    that deep and narrow would hide its floor, and the mesh's floor there was not measured by the frames - it is the
+    fill or a surface beneath.  A pit the mast sees into stays (a real one).  Returns (H, record)."""
+    from scipy import ndimage as ndi
+    have = H > -5e3
+    Hc = np.where(have, H, -1e4).astype(np.float32)
+    raised = np.zeros(H.shape, bool)
+    rim = np.full(H.shape, -1e4, np.float32)
+    for width_m, depth_m in TOP_DEEP_PITS:
+        k = max(3, int(round(width_m / g)) | 1)
+        di = ndi.grey_dilation(Hc, size=(k, k))
+        cl = ndi.grey_erosion(np.where(have, di, 1e4), size=(k, k))          # the closing; the grid's edge left alone
+        pit = have & (cl - Hc > depth_m) & (cl < 5e3)
+        rim = np.where(pit & ~raised, cl, rim)                   # the narrowest width that finds it: its lowest rim (a
+        raised |= pit                                            # wider closing reaches up a rock beside the pit)
+    rec: Dict[str, Any] = {"widths_depths_m": [list(x) for x in TOP_DEEP_PITS], "pits": 0, "kept_seen": 0, "m2": 0.0}
+    if not raised.any():
+        return H, rec
+    lab, k = ndi.label(raised, structure=np.ones((3, 3), bool))
+    ii = np.flatnonzero(raised.ravel())
+    pts = P + A.ravel()[ii][:, None] * e1 + B.ravel()[ii][:, None] * e2 + (Hc.ravel()[ii].astype(float) + 0.03)[:, None] * u
+    seen = seen_from(rc, pts, P, tol_rel=3e-3, tol_m=0.02)
+    share = np.bincount(lab.ravel()[ii], weights=seen.astype(float), minlength=k + 1) / np.maximum(np.bincount(lab.ravel()[ii], minlength=k + 1), 1)
+    keep = share >= TOP_DEEP_PIT_SEEN
+    keep[0] = True
+    up_ = raised & ~keep[lab]
+    out = np.where(up_, rim, Hc).astype(np.float32)
+    out[~have] = H[~have]
+    dz = (rim - Hc)[up_]
+    rec.update(pits=int(k - (keep[1:]).sum()), kept_seen=int(keep[1:].sum()), m2=round(float(up_.sum()) * g * g, 2),
+               raised_by_m_max=round(float(dz.max()), 2) if len(dz) else 0.0)
+    return out, rec
+
+
 def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: int, fill: Optional[np.ndarray] = None,
               step_m: Optional[float] = None, ceiling=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """1.0.5 (Christian, 21 and 22 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; "Van zyl looks a lot
@@ -462,6 +505,11 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
             log.warning("station mesh: the floaters' check failed (%s) - the top surface as it is", e)
     H = np.full(A.shape, -1e4, np.float32)
     H[inside] = h
+    if TOP_DEEP_PITS:
+        try:
+            H, rec["deep_pits"] = deep_pits(rc, H, inside, A, B, P, u, e1, e2, g)
+        except Exception as e:                                  # noqa: BLE001 - the pits as they are
+            log.warning("station mesh: the deep pits were not raised (%s)", e)
     k = max(3, int(round(TOP_PIT_WIDTH_M / g)) | 1)
     Hc = ndi.grey_closing(H, size=(k, k))
     pit = (Hc - H > TOP_PIT_DEPTH_M) & (H > -5e3)
@@ -535,13 +583,24 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
                  rec["near_rocks"]["p95_mm"], TOP_ROCK_P95_MM, goal)
     if TOP_CARVE_SEEN:
         try:
-            Vn, Fn, rec["seen_concave"] = carve_seen(Vn, np.asarray(Fn, np.int64), V, F, P, u, R, fill=fill)
+            Hlim = np.where(ok, H, -1e4).astype(np.float32)
+            Hlim = ndi.maximum_filter(Hlim, size=3)              # (a rock's rim between two grid places)
+
+            def cleaned(X):                                      # the cleaned sheet's height at points (n, 3)
+                v = np.asarray(X, float) - P
+                ia = np.clip(np.rint((v @ e1 + R) / g).astype(np.int64), 0, n - 1)
+                ib = np.clip(np.rint((v @ e2 + R) / g).astype(np.int64), 0, n - 1)
+                return Hlim[ib, ia].astype(float), v @ u
+            Vn, Fn, rec["seen_concave"] = carve_seen(Vn, np.asarray(Fn, np.int64), V, F, P, u, R, fill=fill, cleaned=cleaned)
         except Exception as e:                                  # noqa: BLE001 - the one sheet as it is
             log.warning("station mesh: the sheet was not carved where the mast saw past it (%s)", e)
     rec.update(triangles=int(len(Fn)), near_m=TOP_NEAR_M, range_power=TOP_RANGE_POWER)
     return Vn, np.asarray(Fn, np.int64), rec
 
 
+TOP_DEEP_PITS = ((0.3, 0.45), (0.6, 0.9), (1.2, 1.8), (2.4, 3.6))   # 1.0.9: a pit no wider than (m) and deeper than (m) ...
+TOP_DEEP_PIT_SEEN = 0.5         # ... whose floor the mast sees at under this share of it is a hole in the mesh: raised to its rim
+TOP_CARVE_ABOVE = (0.05, 0.003)  # 1.0.9: the carving puts in no mesh triangle higher than the cleaned sheet by this (m, + x range)
 TOP_PIT_SEEN_KEEP = False       # (tried in 1.0.8: a pit whose floor the mast sees kept - it reopened the 10 cm crack of the
 #                                 Van Zyl test, whose floor the mast sees too; narrow pits stay raised as in 1.0.5)
 TOP_CARVE_SEEN = True           # 1.0.8: the sheet is carved where the mesh is seen past it (see carve_seen)
@@ -586,7 +645,7 @@ _CARVE_DEBUG: Dict[str, Any] = {}      # the last carving's masks, for the tests
 
 
 def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float,
-               fill: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+               fill: Optional[np.ndarray] = None, cleaned=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """1.0.8 (Christian, 25 Nov 2026: "It looks like overhanging rock surfaces are filled in ... We definitely want
     to keep real overhangs"; "the top should not be sampled straight down.  Still fill holes, but let rocks be
     concave.  It should be one sheet for the most part, but make sure the holes we saw at Van Zyl are still fixed"):
@@ -599,7 +658,13 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     mesh's own triangles the rays reach (with ``CARVE_GROW`` rings of neighbors) put in.  A crack between two of the
     mesh's surfaces - the Van Zyl holes - is a slit; the opening (``CARVE_OPEN_PX``) and the least area
     (``CARVE_MIN_M2``) leave it filled.  Last, from the eyes ``CARVE_CHECK_EYES``, a ray that met the old sheet and
-    meets nothing now gets the old sheet's triangle back: the carving makes no hole.  Returns (V, F, record)."""
+    meets nothing now gets the old sheet's triangle back: the carving makes no hole.
+
+    1.0.9: ``cleaned(X) -> (height limit, height)`` (above the pivot along ``up``) - the sheet's heights after its
+    floaters, posts, pits and sky ceiling were dealt with.  No mesh triangle higher than that by ``TOP_CARVE_ABOVE``
+    comes in: the carving opens what is under the top surface (an overhang, a hollow) and never puts back what the
+    cleaning took away (Sol0565: the posts 1.3 - 1.7 m tall 4 - 7 m from the rover were a floater's mesh, lowered by
+    :func:`under_floaters` and put back by the no-hole pass).  Returns (V, F, record)."""
     import cv2
     P, u = np.asarray(pivot, float), _unit(up)
     e1 = _unit(np.cross(u, [1.0, 0.0, 0.0]) if abs(u[0]) < 0.9 else np.cross(u, [0.0, 1.0, 0.0]))
@@ -625,6 +690,12 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     allowed = (hor < float(radius_m)) & (edge <= CARVE_MAX_EDGE[0] + CARVE_MAX_EDGE[1] * rng_c)
     if fill is not None and len(fill) == len(F):
         allowed &= ~np.asarray(fill, bool)
+    above_cleaned = 0
+    if cleaned is not None:
+        lim, hh = cleaned(cen + P)
+        over = hh > lim + TOP_CARVE_ABOVE[0] + TOP_CARVE_ABOVE[1] * rng_c
+        above_cleaned = int((allowed & over).sum())
+        allowed &= ~over
     del cen, rng_c, hor, edge
 
     def combined():
@@ -632,7 +703,8 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
         vids, inv = np.unique(Fp, return_inverse=True)
         sel = np.flatnonzero(keepS)
         return (np.vstack([Vs, V[vids]]), np.vstack([Fs[sel], inv.reshape(-1, 3) + len(Vs)]), sel)
-    rec: Dict[str, Any] = {"step_deg": CARVE_STEP_DEG, "tol": list(CARVE_TOL), "min_m2": CARVE_MIN_M2, "eyes": len(CARVE_EYES), "rounds": []}
+    rec: Dict[str, Any] = {"step_deg": CARVE_STEP_DEG, "tol": list(CARVE_TOL), "min_m2": CARVE_MIN_M2, "eyes": len(CARVE_EYES), "rounds": [],
+                           "mesh_triangles_above_the_cleaned_sheet": above_cleaned}
     for _r in range(CARVE_ROUNDS):
         Vc, Fc, sel = combined()
         rcs = _raycaster(Vc, Fc)
@@ -1197,7 +1269,8 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
             try:
                 if fallback:                                     # ... without the rover mask's say
                     _ods.SURFACE_CHECK = False
-                res = shade_rays(scene, srcs, o, d, up=args.get("up", (0, 0, 1)), linear=linear)
+                res = shade_rays(scene, srcs, o, d, up=args.get("up", (0, 0, 1)), linear=linear,
+                                 detail_one_frame=args.get("detail_one_frame", TERRAIN_DETAIL_ONE_FRAME))
             finally:
                 _ods.SURFACE_CHECK = keep_check
             for k in BAND_FIELDS:

@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 6               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances
+SHELL_VERSION = 7               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
@@ -64,6 +64,9 @@ STEP_RATIO = 1.5                # a quad whose corners' depths differ by more th
 STEP_MIN_M = 1.0                # ... and this many meters ...
 STEP_NEAR_MAX_M = 300.0         # ... with its near corner within this distance is a depth step (the far field's rim is
 #                                 at 300 m: 120 m left a dotted line of curtains along it)
+FLOOR_FAR_COLOR = True          # 1.0.9: see build_shell
+SEED_FAR_COLOR = False
+BACK_FLOORS = True              # False (1.0.9): the back layer's quads that join its far side to the near surface are left out
 RISE_M = 1.0                    # the eye's distance from the pivot the back layer is made for (the viewer's move limit)
 SKIRT_MAX_RINGS = 24            # the back layer behind a near surface: at most this many rings (6 deg)
 BAND_MARGIN_DEG = 1.5           # the fine rings end this far above the highest surface of the depth image
@@ -249,6 +252,13 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
         TB = np.where(B, tb, T)
         fsrc = seed_far[src]
         skirt = B & ~seed & (fsrc >= 0)
+        if FLOOR_FAR_COLOR:                                      # 1.0.9: the floor under the skirt (its back vertices
+            skirt |= (dist <= k_rings + 1.5) & ~seed & (fsrc >= 0) & np.isfinite(tb)   # at the near surface) is colored by
+            #                                                      the far side too: seen from the side it reads as the
+            #                                                      far ground drawn out, not as the near rock's streak
+        if FLOOR_FAR_COLOR:                                      # ... but not a slit's sky beside a near face (white drips
+            fs_ = np.where(fsrc >= 0, fsrc, 0)                    # down rock faces seen from the side): the far side's
+            skirt &= (EL.ravel()[fs_] > EL + 0.5 * el_step_deg) | (T.ravel()[fs_] < STEP_NEAR_MAX_M)   # sky only over a crest
         col_el[skirt] = EL.ravel()[fsrc[skirt]]
         col_az[skirt] = AZ.ravel()[fsrc[skirt]]
         # 1.0.7: a seed is colored a little to the far side of its own direction (SEED_NUDGE_DEG toward the far corner):
@@ -260,6 +270,8 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
             de = EL.ravel()[fi] - EL[sd]
             da = (AZ.ravel()[fi] - AZ[sd] + 180.0) % 360.0 - 180.0
             f = np.minimum(1.0, SEED_NUDGE_DEG / np.maximum(np.hypot(de, da * np.cos(np.radians(EL[sd]))), 1e-6))
+            if SEED_FAR_COLOR:                                   # (tried 29 Nov: the seed wholly the far side's - white drips
+                f = np.ones_like(f)                              # down rock faces where a ledge's step shows from the side)
             col_el[sd] = EL[sd] + f * de
             col_az[sd] = AZ[sd] + f * da
     # directions and positions
@@ -287,6 +299,12 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
     Bq = B.ravel()[q]
     tbq = TB.ravel()[q]
     back = Bq.any(axis=0) & (hd_b[q] >= from_m).any(axis=0)
+    mixed_out = 0
+    if not BACK_FLOORS:                                          # 1.0.9: no back quad joins the far side to the near surface
+        tq_min, tq_max = tbq.min(axis=0), tbq.max(axis=0)
+        mixed = back & (tq_max > STEP_RATIO * tq_min) & (tq_max - tq_min > STEP_MIN_M)
+        mixed_out = int(mixed.sum())
+        back &= ~mixed
     nv = nr * na
     quads = np.concatenate([q[:, front], q[:, back] + nv], axis=1)
     depth = np.concatenate([T.ravel()[q[:, front]].mean(axis=0), tbq[:, back].mean(axis=0)])
@@ -319,7 +337,7 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
     rec = {"version": SHELL_VERSION, "rings": int(nr), "az": int(na), "el_lo_deg": round(el_lo, 2), "el_fine_to_deg": round(el_hi, 2),
            "from_m": float(from_m), "dome_m": float(dome_m), "triangles": int(len(F)),
            "front_quads": int(front.sum()), "back_quads": int(back.sum()), "step_quads": int(stepq.sum()),
-           "crest_vertices_moved": moved, "floating_pixels_set_far": n_float, "rise_m": float(rise_m),
+           "crest_vertices_moved": moved, "floating_pixels_set_far": n_float, "rise_m": float(rise_m), "back_floors_dropped": mixed_out,
            "lowest_el_deg": round(float(el_all[used].min()), 2), "seconds": round(time.time() - t0, 1)}
     return {"V": Vall[used].astype(np.float32), "F": remap[F].astype(np.uint32), "el": el_all[used], "az": az_all[used],
             "layer": layer[used], "record": rec}
@@ -690,7 +708,16 @@ def write_disc(d: Path, p: str, sh: Dict[str, Any], rng: np.ndarray, eye: np.nda
            "terrain_fit_px": round(fit_px, 3), "skins": skins, "panorama_gain_bgr": {k: [round(float(x), 4) for x in g] for k, g in gains.items()}, "knee_table_deg": [round(float(x), 3) for x in kd[::4]],
            "colored_by": "below the old circle the terrain's disc (the frames); above it and in the sky the panorama",
            "seconds": round(time.time() - t0, 1)}
-    return {"uv": disc_uv(sh["V"], S, rpx, fr, table), "terrain_uv": warp_uv(tuv, S, rpx, tk_old, fr, table), "record": rec}
+    # 1.0.9 (29 Nov): the shell's vertices take the picture of the direction they are COLORED by (sh["el"], sh["az"]) -
+    # a back-layer vertex the far side's beyond its step - not of the direction they stand in: a back vertex stands
+    # behind the near rock, and its own direction's texel is the rock (seen from the side: a second, stretched rock)
+    return {"uv": disc_uv(_dirs(sh["el"], sh["az"]), S, rpx, fr, table), "terrain_uv": warp_uv(tuv, S, rpx, tk_old, fr, table), "record": rec}
+
+
+def _dirs(el_deg: np.ndarray, az_deg: np.ndarray) -> np.ndarray:
+    """Unit directions (x east, y up, z south) of elevations and azimuths in degrees."""
+    e, a = np.radians(np.asarray(el_deg, float)), np.radians(np.asarray(az_deg, float))
+    return np.stack([np.cos(e) * np.sin(a), np.sin(e), -np.cos(e) * np.cos(a)], axis=-1)
 
 
 # ------------------------------------------------------------------------------------------------- the files

@@ -33,7 +33,14 @@ TERRAIN_SMOOTH_DEG = 1.0
 WIDTH = 4096
 CURTAIN_COS = 0.035             # a triangle seen at under 2 deg from its plane ...
 CURTAIN_NEAR_M = 150.0          # ... within this distance: a curtain's pixel
-OFF_EYES = ((0.0, 1.0, 0.0), (0.0, 0.5, 0.0), (0.5, 0.3, 0.0), (0.0, 0.3, 0.5))    # x east, y up, z south (m)
+OFF_EYES = ((0.0, 1.0, 0.0), (0.0, 0.5, 0.0), (0.5, 0.3, 0.0), (0.0, 0.3, 0.5))    # x east, y up, z south (m) - until 1.0.8
+# 1.0.9: the eyes the viewer allows (index.html HOLD_SIDE_M 2, HOLD_DOWN_M 1, HOLD_UP_M 0.10): the eyes 0.3 - 1 m UP of
+# 1.0.7 - 1.0.8 saw over every crest, where no viewer can stand, and gave most of the "curtains off the pivot" flags
+VIEW_EYES = ((2.0, 0.1, 0.0), (-2.0, 0.1, 0.0), (0.0, 0.1, 2.0), (0.0, 0.1, -2.0), (1.41, 0.1, 1.41), (-1.41, 0.1, -1.41),
+             (0.0, -1.0, 0.0), (1.41, -1.0, -1.41))
+VIEW_EL_RANGE = (-80.0, 60.0)   # ... the whole view but the nadir (the rover) and the zenith (no surface)
+DRIVE_SPOTS = ((6.0, 0.0), (0.0, 6.0), (-6.0, 0.0), (0.0, -6.0))   # the drive (sixth mode): the mast at these (x, z) over the ground
+DRIVE_LIMITS = {"holes": 0.01, "curtains": 0.01}
 LIMITS = {"shell_mean": 4.0, "shell_bad": 0.02, "terrain_mean": 6.0, "holes": 0.002, "curtains": 0.004, "wrong_deg2": 5.0,
           "rover_m": 3.0}
 LOCAL_LEVELS = 40.0
@@ -213,15 +220,37 @@ def compare_with_panorama(pic: Dict[str, np.ndarray], pano: np.ndarray, sky_t_m:
     return rec
 
 
-def off_pivot(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = OFF_EYES, width: int = 2048) -> Dict[str, Any]:
+def off_pivot(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = VIEW_EYES, width: int = 2048,
+              el_range: Tuple[float, float] = VIEW_EL_RANGE) -> Dict[str, Any]:
     rec = {}
     for e in eyes:
-        pic = draw(casters, e, width=width, el_range=(-25.0, 25.0))
+        pic = draw(casters, e, width=width, el_range=el_range)
         rec["%+.1f,%+.1f,%+.1f" % tuple(e)] = {"holes": round(float((pic["hit"] == 0).mean()), 5),
                                               "curtains": round(float(pic["curtain"].mean()), 5)}
     rec["worst_holes"] = max(v["holes"] for v in rec.values())
     rec["worst_curtains"] = max(v["curtains"] for k, v in rec.items() if isinstance(v, dict))
     return rec
+
+
+def drive_eyes(casters: Sequence[Caster], spots=DRIVE_SPOTS) -> List[Tuple[float, float, float]]:
+    """1.0.9: the mast's place on the drive at each (x, z): as high over the ground there as the pivot is over the
+    ground beside the rover."""
+    tc = [c for c in casters if c.part["name"] == "terrain"]
+    if not tc:
+        return []
+
+    def ground(x, z):
+        r = tc[0].cast(np.array([[x, 50.0, z]], np.float32), np.array([[0.0, -1.0, 0.0]], np.float32))
+        return 50.0 - float(r["t"][0]) if r["hit"][0] else None
+    g0 = ground(0.3, 0.3)
+    if g0 is None:
+        return []
+    out = []
+    for x, z in spots:
+        g = ground(x, z)
+        if g is not None:
+            out.append((float(x), round(g - g0, 3), float(z)))
+    return out
 
 
 def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell: bool = False, out_dir: Optional[PathLike] = None) -> Dict[str, Any]:
@@ -248,6 +277,10 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         pano = pano_band(cv2.imread(str(eye_f), cv2.IMREAD_COLOR))
         rec["pivot"] = compare_with_panorama(pic, pano)
     rec["off_pivot"] = off_pivot(casters)
+    rec["off_pivot"]["eyes"] = "the viewer's volume: 2 m to the side at 10 cm up, 1 m down; elevation %g to %g deg" % VIEW_EL_RANGE
+    de = drive_eyes(casters)
+    if de:
+        rec["drive"] = off_pivot(casters, eyes=de, width=1024)
     pv = rec.get("pivot") or {}
     flags = []
     if pv.get("shell") and pv["shell"]["mean"] > LIMITS["shell_mean"]:
@@ -264,6 +297,11 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         flags.append(f"holes off the pivot: {100 * rec['off_pivot']['worst_holes']:.2f} % of the view")
     if rec["off_pivot"]["worst_curtains"] > LIMITS["curtains"]:
         flags.append(f"curtains off the pivot: {100 * rec['off_pivot']['worst_curtains']:.2f} % of the view")
+    dv = rec.get("drive") or {}
+    if dv and dv["worst_holes"] > DRIVE_LIMITS["holes"]:
+        flags.append(f"holes on the drive (6 m out): {100 * dv['worst_holes']:.2f} % of the view")
+    if dv and dv["worst_curtains"] > DRIVE_LIMITS["curtains"]:
+        flags.append(f"curtains on the drive (6 m out): {100 * dv['worst_curtains']:.2f} % of the view")
     rov = rover_offset_m(d)                                      # 1.0.9 (Christian, 28 Nov: Sol1635 "the rover itself is away
     if rov is not None:                                          # from the station"): the rover model about the pivot
         rec["rover_from_pivot_m"] = round(rov, 2)
@@ -277,7 +315,7 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         rows = [pic["rgb"]]
         if pano is not None:
             rows += [pano, np.repeat(np.clip(np.abs(pic["rgb"] - pano).mean(axis=2) * 4, 0, 255)[..., None], 3, axis=2)]
-        up = draw(casters, OFF_EYES[0], azimuth0_deg=az0)
+        up = draw(casters, VIEW_EYES[2], azimuth0_deg=az0)
         cur = up["rgb"].copy()
         cur[up["curtain"]] = (0, 0, 255)
         cur[up["hit"] == 0] = (255, 0, 255)

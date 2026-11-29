@@ -335,6 +335,88 @@ def read_points(ply: PathLike) -> np.ndarray:
     return np.asarray(_o3d().io.read_point_cloud(str(ply)).points, float)
 
 
+ONE_PLACE = True                # 1.0.9: fused points seen from one place only are kept only among triangulated ones
+ONE_PLACE_M = 0.02              # ... the frames that fused a point all stood within this of each other: one place
+ONE_PLACE_NEAR = (0.05, 0.005)  # ... it stays when the triangulated points within this (m, + x its range) ...
+ONE_PLACE_SUPPORT = 3           # ... are this many or more
+ONE_PLACE_RADIUS_M = 25.0       # ... looked at within this of the mast axis (beyond, the cloud as it is)
+
+
+def read_vis(vis: PathLike) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """COLMAP's ``fused.ply.vis``: (counts (n,), starts (n,) into ``ids``, ids) - the images (their index in the
+    dense workspace's model, by image id) each fused point was made from."""
+    raw = np.fromfile(str(vis), np.uint32)
+    n = int(raw[0]) | (int(raw[1]) << 32)
+    a = raw[2:]
+    cnt = np.empty(n, np.int64)
+    start = np.empty(n, np.int64)
+    p = 0
+    for i in range(n):                                          # (each record is its count, then that many ids)
+        c = int(a[p])
+        cnt[i] = c
+        start[i] = p + 1
+        p += 1 + c
+    return cnt, start, a
+
+
+def one_place_points(points: np.ndarray, ply: PathLike, pivot: Sequence[float], up: Sequence[float],
+                     radius_m: float = ONE_PLACE_RADIUS_M) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """1.0.9 (Christian, 29 Nov 2026: "The spikes coming from the 'repared' mesh look like a huge problem.  Go back in
+    the processing chain until you find the root cause and fix it there"): the fused points that no two PLACES saw.
+
+    COLMAP's fusion keeps a point that two depth maps agree on (``min_num_pixels`` 2).  A station's Hazcams take the
+    same view again on later sols with the rover standing still: two such frames agree on anything, sky included,
+    because their depth maps were made from the same view - nothing was triangulated between them.  Bell Island
+    (Sol1454): 15 % of the points within 20 m were fused from frames that stood within 1 cm of each other; the post
+    2.9 m tall 4 m from the mast was 27 such points, fused from front-Hazcam frames of sols 1456 and 1458 where the
+    sky beside the deployed arm had escaped the sky mask.  Points 0.5 - 1 m over the local ground: 87 % of them of
+    one place; points on the ground: 14 %.
+
+    A point whose frames (``ply`` + ``.vis``; the dense workspace's ``sparse`` model for their centers) all stood
+    within ``ONE_PLACE_M`` of each other is kept only where ``ONE_PLACE_SUPPORT`` triangulated points lie within
+    ``ONE_PLACE_NEAR`` of it: on the ground among others it stays, alone in the air it goes (Bell Island: 0.2 % of
+    the points, 0.2 % of those on the ground, 76 % of those 0.5 - 1 m up, the post whole).  Returns (drop mask,
+    record); nothing dropped when the files are not there."""
+    from scipy.spatial import cKDTree
+    X = np.asarray(points, float)
+    drop = np.zeros(len(X), bool)
+    ply = Path(ply)
+    vis, sp = Path(str(ply) + ".vis"), ply.parent / "sparse"
+    rec: Dict[str, Any] = {"rule": "points fused from one place only kept among triangulated ones", "place_m": ONE_PLACE_M,
+                           "near": list(ONE_PLACE_NEAR), "support": ONE_PLACE_SUPPORT, "radius_m": radius_m}
+    if not vis.is_file() or not (sp / "images.bin").is_file():
+        rec["skipped"] = f"no {vis.name} or {sp}/images.bin"
+        return drop, rec
+    import pycolmap
+    t0 = time.time()
+    model = pycolmap.Reconstruction(str(sp))
+    ids = sorted(model.images)
+    C = np.array([np.asarray(model.images[i].projection_center(), float) for i in ids])
+    cnt, start, a = read_vis(vis)
+    if len(cnt) != len(X):
+        rec["skipped"] = f"{vis.name} has {len(cnt)} points, the cloud {len(X)}"
+        return drop, rec
+    sel = np.flatnonzero(horizontal_distance(X, pivot, up) <= float(radius_m))
+    c = cnt[sel]
+    ok = c > 0
+    sel, c = sel[ok], c[ok]
+    flat = np.repeat(start[sel], c) + (np.arange(int(c.sum())) - np.repeat(np.cumsum(c) - c, c))
+    img = np.minimum(a[flat].astype(np.int64), len(ids) - 1)
+    off = np.r_[0, np.cumsum(c)[:-1]]
+    lo = np.stack([np.minimum.reduceat(C[img, k], off) for k in range(3)], 1)
+    hi = np.stack([np.maximum.reduceat(C[img, k], off) for k in range(3)], 1)
+    one = np.linalg.norm(hi - lo, axis=1) < ONE_PLACE_M
+    rec.update(points_looked_at=int(len(sel)), one_place=int(one.sum()))
+    if one.any() and (~one).any():
+        tri = cKDTree(X[sel[~one]])
+        q = sel[one]
+        r = np.linalg.norm(X[q] - np.asarray(pivot, float), axis=1)
+        n_near = tri.query_ball_point(X[q], ONE_PLACE_NEAR[0] + ONE_PLACE_NEAR[1] * r, return_length=True)
+        drop[q[np.asarray(n_near) < ONE_PLACE_SUPPORT]] = True
+    rec.update(dropped=int(drop.sum()), seconds=round(time.time() - t0, 1))
+    return drop, rec
+
+
 def read_points_normals(ply: PathLike) -> Tuple[np.ndarray, Optional[np.ndarray]]:
     """(points (n, 3), normals (n, 3) or None) of a PLY: COLMAP's fused cloud carries normals oriented to its cameras."""
     pc = _o3d().io.read_point_cloud(str(ply))

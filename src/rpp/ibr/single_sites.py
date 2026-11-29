@@ -671,6 +671,8 @@ SAME_PRODUCTS: Dict[str, str] = {
     # bundle u: rpp/ibr/station.py puts the pivot on the mast's axis from the primary frames (rule 2).  A station whose
     # panorama is of the older rule is rendered again by the finishing pass (pivot_stale), its mesh stands.
     "530e95caaa73ea57": "86bf5540ef1bc875",
+    # (1.0.9, 29 Nov: no entry for the cleaned cloud - rpp/ibr/mesh.py drops the points of one place, so the meshes
+    # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
 }
 
 
@@ -1339,6 +1341,20 @@ def station_moved(run: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def mesh_unclean(run: Dict[str, Any]) -> Optional[str]:
+    """1.0.9 (Christian, 29 Nov 2026: the spikes - "Go back in the processing chain until you find the root cause and
+    fix it there"): the station's mesh was made from a cloud that still held the points no two places saw
+    (:func:`rpp.ibr.mesh.one_place_points`: the Hazcams' repeated views fused into posts and walls).  Such a station
+    is made again whole - mesh, maps, panoramas, model (the cloud stands).  None: its mesh is of the cleaned cloud."""
+    from .mesh import ONE_PLACE
+    if not ONE_PLACE:
+        return None
+    rep = _read(Path(run["out"]) / "mesh_report.json")
+    if rep and "one_place" not in rep:
+        return "its mesh was made from the cloud with the points of one place in it"
+    return None
+
+
 def pivot_stale(run: Dict[str, Any]) -> Optional[str]:
     """1.0.9 (Christian, 29 Nov 2026: the pivot "must be at the center axis of the station's rotation axis"): a
     variant's panorama was rendered from a pivot of an older rule (:data:`rpp.ibr.station.PIVOT_RULE`; rule 1 stood
@@ -1542,7 +1558,7 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
     if remaker is not None:                                      # 1.0.9: a station whose block frame moved - made again whole
         for r in runs:
-            why = station_moved(r) if made_since(r, version) else None
+            why = (station_moved(r) or mesh_unclean(r)) if made_since(r, version) else None
             if why and r["label"] not in todo_remake:
                 if _read(Path(r["out"]) / REMADE_FILE).get("moved") == why:
                     _PASS_LOG.warning("finishing pass: %s - %s, and its remake for that did not mend it", r["label"], why)
@@ -1618,7 +1634,7 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
             rc_ = remaker(r)
             if rc_ == 0 and _ods_stamps(r) is not None:
                 (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                                            "moved": station_moved(r)}), encoding="utf-8")
+                                                            "moved": station_moved(r) or mesh_unclean(r)}), encoding="utf-8")
             else:
                 print(f"######## {r['label']}: the remake did not end well (exit {rc_}) - left for the next pass", flush=True)
                 say(f"finishing pass: {r['label']} - the remake did not end well (exit {rc_}); left for the next pass")
