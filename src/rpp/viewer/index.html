@@ -1519,6 +1519,79 @@ function afterSwitch(p, vr) {
   shownStation = p;
   if (discsAll) showDiscs(p); else clearDiscs();
 }
+// 1.1.0 (Christian, 30 Nov 2026: "For the RPV viewer, I'd like a way of tracking how many people visit the website and
+// how long they stay active and what sites they look for how long"): visitor counts without cookies or personal data.
+// Off unless the site holds analytics.json (written by rpp.ibr.web from RPP_ANALYTICS / --analytics):
+//   {"provider": "umami", "website_id": "...", "script": "https://cloud.umami.is/script.js"}   (Umami Cloud, free Hobby)
+//   {"provider": "goatcounter", "endpoint": "https://CODE.goatcounter.com/count"}             (GoatCounter, free)
+// and never when the browser asks not to be tracked (Do Not Track, Global Privacy Control).  What is sent:
+//   the page view (the provider's script), "station" when a station opens {station, sol, mode, device, vr},
+//   "station-time" when it is left or the page is hidden {station, seconds active, mode, device, vr}.
+// Active time counts only while the page is visible and the viewer was used in the last ACTIVE_IDLE_S seconds (any
+// key, pointer, touch, or a VR session) - a tab left open overnight is not ten hours on one station.  No timers send
+// anything: the time goes with the next station change or when the page is hidden (sendBeacon / keepalive), so the
+// Hobby plan's 100k events a month covers about 2,000 visits of 10 stations each.
+const analytics = (() => {
+  const ACTIVE_IDLE_S = 60, MIN_SECONDS = 2;
+  let cfg = null, on = false, station = null, since = 0, acc = 0, lastInput = performance.now(), visible = !document.hidden;
+  const dnt = navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true;
+  const device = () => (document.body && document.body.dataset.device) || 'pc';
+  const inVR = () => !!(renderer && renderer.xr && renderer.xr.isPresenting);
+  const active = () => visible && (inVR() || performance.now() - lastInput < ACTIVE_IDLE_S * 1000);
+  function tick() {                                  // the active seconds since the last tick go to the open station
+    const now = performance.now();
+    if (station && since && active()) acc += Math.min(now - since, ACTIVE_IDLE_S * 1000) / 1000;
+    since = now;
+  }
+  function send(name, data) {
+    if (!on) return;
+    try {
+      if (cfg.provider === 'umami' && window.umami) window.umami.track(name, data);
+      else if (cfg.provider === 'goatcounter' && window.goatcounter && window.goatcounter.count) {
+        // GoatCounter's events carry a name only: the station and a bucket of the time go into it
+        const s = data.seconds;
+        const bucket = s == null ? '' : '/' + (s < 10 ? '0-10s' : s < 30 ? '10-30s' : s < 60 ? '30-60s' : s < 180 ? '1-3min' : s < 600 ? '3-10min' : '10min+');
+        window.goatcounter.count({ path: `${name}/${data.station}${bucket}`, title: data.mode || '', event: true });
+      }
+    } catch (e) { /* analytics never get in the way */ }
+  }
+  function flush() {
+    tick();
+    if (station && acc >= MIN_SECONDS) send('station-time', Object.assign({}, station, { seconds: Math.round(acc), device: device(), vr: inVR() }));
+    acc = 0;
+  }
+  function load(c) {
+    cfg = c; if (!cfg || dnt) return;
+    const s = document.createElement('script');
+    s.async = true; s.defer = true;
+    if (cfg.provider === 'umami' && cfg.website_id) {
+      s.src = cfg.script || 'https://cloud.umami.is/script.js'; s.dataset.websiteId = cfg.website_id;
+      s.dataset.doNotTrack = 'true'; s.dataset.excludeHash = 'true';     // the hash (station, view) is sent as events instead
+    } else if (cfg.provider === 'goatcounter' && cfg.endpoint) {
+      s.src = cfg.script || 'https://gc.zgo.at/count.js'; s.dataset.goatcounter = cfg.endpoint;
+      s.dataset.goatcounterSettings = JSON.stringify({ no_events: true });
+    } else return;
+    s.onload = () => { on = true; if (station) send('station', Object.assign({}, station, { device: device(), vr: inVR() })); };
+    document.head.appendChild(s);
+  }
+  for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'])
+    window.addEventListener(ev, () => { tick(); lastInput = performance.now(); }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); visible = false; } else { visible = true; since = performance.now(); lastInput = since; } });
+  window.addEventListener('pagehide', flush);
+  renderer.xr.addEventListener('sessionstart', () => { tick(); lastInput = performance.now(); });
+  renderer.xr.addEventListener('sessionend', () => { tick(); lastInput = performance.now(); });
+  return {
+    load,
+    open(p, modeName) {                              // a station (or another mode of it) is shown
+      const key = p ? (p.welcome ? 'welcome' : (p.id || p.title || '?')) : null;
+      const next = key ? { station: key, sol: p.sol || null, mode: modeName || '' } : null;
+      if (station && next && station.station === next.station && station.mode === next.mode) return;
+      flush();
+      station = next; since = performance.now();
+      if (station) send('station', Object.assign({}, station, { device: device(), vr: inVR() }));
+    },
+  };
+})();
 async function show() {
   const p = panos[cur.s];
   if (!p) return;
@@ -1526,6 +1599,7 @@ async function show() {
   const names = views(p, cur.v);
   cur.w = Math.min(cur.w, Math.max(names.length - 1, 0));
   mode = MODE_OF[(variants(p)[cur.v] || {}).key] || 'stereo';    // 0.99.40
+  analytics.open(p, mode);                                        // 1.1.0
   fill();
   updateNav();
   const vr = variants(p)[cur.v], file = vr && (vr.views[fileView(names[cur.w])] || vr.views[names[cur.w]]);
@@ -2160,6 +2234,8 @@ diagnostics();
     if (j.title && !/stereo panoramas|panorama viewer|photogrammetry viewer/i.test(j.title)) { $('title').textContent = j.title; document.title = j.title; }
   } catch (e) { msg(`no image list at ${index.href} (${e.message || e})`); return; }
   if (!panos.length) { msg('the image list is empty'); return; }
+  fetch(new URL('analytics.json', location.href).href, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null)   // 1.1.0
+    .then(c => analytics.load(c)).catch(() => {});
   fromHash(true);
   if (!decodeURIComponent(location.hash.slice(1)).split('/')[0] && (panos[cur.s] || {}).welcome) pick(panos[cur.s], want, HOME_VIEW);
   look();

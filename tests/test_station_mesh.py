@@ -279,7 +279,7 @@ def test_viewer_terrain_modes_rover_button_and_hidden_drive():
               "if (isWhole(vr)) return null;", "if (!whole) {", "rk !== 'no-rover'", "roverOn = true, roverId = 0",
               "c.addEventListener('squeezestart', () => roverToggle());", "session.end(); return;",
               "grip: rover on / off   |   hold Y: leave VR", 'id="driveBeta"', "if (down && !bDone && now - bDown > HOLD_B_MS) { bDone = true; driveByHold(); }",
-              "outlineWidth: 0.14, spacing: 0.12", "az, 24, 40, 10.5", "const on = welcome.visible || infoPanel.visible;",
+              "outlineWidth: 0.14, spacing: 0.12", "az, SKY_WORDS_EL_DEG, 40, 10.5", "const SKY_WORDS_EL_DEG = 4;", "const on = welcome.visible || infoPanel.visible;",
               "#title { font-weight: 600; margin-right: 6px; color: #fff; }", "#bar button#home, #compass button#faceO { color: #ff9500; }",
               "const MAP_ORANGE = '#ff9500';", "#nav button#roverBtn { color: #ff9500; }", "#nav button#roverBtn.on { color: #fff; border-color: #555; }",
               "noHorizon: true", "skipHorizon: isMain && !!rs.noHorizon",

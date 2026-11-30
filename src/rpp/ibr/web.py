@@ -897,7 +897,32 @@ def install_viewer(web_dir: PathLike, source: Optional[PathLike] = None) -> bool
     web.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src / "index.html", web / "index.html")
     shutil.copytree(src / "vendor", web / "vendor", dirs_exist_ok=True)
+    install_analytics(web)
     return True
+
+
+ANALYTICS_FILE = "analytics.json"
+ANALYTICS_PROVIDERS = {"umami": ("website_id",), "goatcounter": ("endpoint",)}
+
+
+def install_analytics(web_dir: PathLike, source: Optional[PathLike] = None) -> Optional[Path]:
+    """1.1.0 (Christian, 30 Nov 2026: "a way of tracking how many people visit the website and how long they stay
+    active and what sites they look for how long"): ``analytics.json`` into the site from ``source`` or
+    ``RPP_ANALYTICS`` (a file: {"provider": "umami", "website_id": ...} or {"provider": "goatcounter", "endpoint": ...}).
+    Without either, a file already in the site stays as it is (the page counts nothing when there is none).  The file
+    is checked: an unknown provider or a missing key is refused (the page would load nothing anyway)."""
+    src = source or rpp_env.get("RPP_ANALYTICS")
+    web = Path(web_dir)
+    if not src:
+        f = web / ANALYTICS_FILE
+        return f if f.is_file() else None
+    cfg = json.loads(Path(src).read_text(encoding="utf-8"))
+    need = ANALYTICS_PROVIDERS.get(str(cfg.get("provider", "")).lower())
+    if need is None or any(not cfg.get(k) for k in need):
+        raise ValueError(f"{src}: analytics needs provider umami (website_id) or goatcounter (endpoint)")
+    dst = web / ANALYTICS_FILE
+    dst.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+    return dst
 
 
 def label_pano(path: PathLike, width: int = 2048) -> Path:
@@ -935,7 +960,7 @@ GIT_TIMEOUT_S = 900                # one git command (a push of several 10 MB pa
 PUSH_TRIES = 3                     # a push that fails for the network is tried again
 PUSH_WAIT_S = 30
 PENDING_NAME = "upload_pending.json"
-PAGE_FILES = ("index.html", "vendor", ".nojekyll")   # 0.99.36: committed by upload() with the panoramas
+PAGE_FILES = ("index.html", "vendor", ".nojekyll", "analytics.json")   # 0.99.36: committed by upload() with the panoramas (1.1.0: analytics.json)
 
 
 def _git(repo: Path, *args: str, timeout: Optional[int] = None) -> Tuple[int, str]:
