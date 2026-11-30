@@ -39,6 +39,11 @@ new v1.0.9 to run this new sky cleaning method".)
 - Addresses: the repository is `ctate7163/RPP` and the documentation `https://ctate7163.github.io/RPP/` (the
   lower-case ones forward there through the user site).
 - Release guard: `tests/test_package.py::test_sources_parse_on_this_python`.
+- Blocks (Christian, 30 Nov 2026: "build from the smallest block that includes each"; "use the zcam blocks"): Rockytop,
+  Hippo Pools, Three Forks North, Taylorfjellet (Sol1635), South Arm, Pico Turquino, Enchanted Lake (Sol0565) and Chal
+  Rocks (Sol0361) in their Mastcam-Z blocks; Bell Island, Origny, Belva Crater (sols 784-817), Cheyava Falls (Sol1183,
+  Sol1189) and Seitah North (Brac) in their small blocks, to be aligned; a station whose block is not aligned yet is
+  left for a later pass (`--remake-older`).
 
 ## 1.0.8 — in progress
 

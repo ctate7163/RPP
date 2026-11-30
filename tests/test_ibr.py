@@ -1174,7 +1174,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
                                     "Sol1177", "Sol1183", "Sol1308", "Sol0609", "Sol0116"} | new98p30   # 0.98.19: + Skinner Ridge, Wildcat Ridge, Hippo Pools 1947 / 2009 / 2022, Bright Angel 1177 / 1183, Pico Turquino 1308, Hidden Harbor 609
     assert len(cfg["stations"]["Sol0052"]["frames"]["images"]) == 12
     sa = cfg["stations"]["Sol1411"]                                 # 0.97.14: South Arm, sol 1411
-    assert sa["site"] == "witch_hazel_large" and sa["station"] == "68_142" and len(sa["frames"]["images"]) == 18
+    assert sa["site"] == "south_arm" and sa["station"] == "68_142" and len(sa["frames"]["images"]) == 18
     assert all("_1411_" in n and "N0680142" in n for n in sa["frames"]["images"])
     root = tmp_path / "rb"
     for f in ("mars2020_sol_0015_van_zyl_overlook_huge", "mars2020_sol_0460_rockytop", "mars2020_sol_0413_threeforks_large"):
@@ -1183,9 +1183,9 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     sols = [int(r["label"][3:7]) for r in runs]
     assert sols == sorted(sols)                          # 0.99.46: in sol order (0.98.3-0.99.45: the config's last first)
     by = {r["label"]: Path(r["work"]).name for r in runs}
-    assert by["Sol0052"] == "mars2020_sol_0049_van_zyl_overlook" and by["Sol0461"] == "mars2020_sol_0460_rockytop"   # 1.0.9: Van Zyl in its regular block
-    assert by["Sol0686"] == "mars2020_sol_0413_threeforks_large" and by["Sol0009"] == "mars2020_sol_0001_butler_landing_zcam"
-    assert by["Sol1411"] == "mars2020_sol_1355_witch_hazel_large" and by["Sol0180"] == "mars2020_sol_0178_rochette_zcam"
+    assert by["Sol0052"] == "mars2020_sol_0049_van_zyl_overlook" and by["Sol0461"] == "mars2020_sol_0460_rockytop_zcam"   # 1.0.9: Van Zyl in its regular block
+    assert by["Sol0686"] == "mars2020_sol_0413_threeforks_north_zcam" and by["Sol0009"] == "mars2020_sol_0001_butler_landing_zcam"
+    assert by["Sol1411"] == "mars2020_sol_1359_south_arm_zcam" and by["Sol0180"] == "mars2020_sol_0178_rochette_zcam"
     r0 = next(r for r in runs if r["label"] == "Sol0052")
     steps = [(c["variant"], c["step"]) for c in r0["commands"]]
     assert steps == [("masked", "dense"), ("rover", "mesh"), ("rover", "ods"),             # 0.97.14: the maps for the
@@ -1215,7 +1215,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert rover_ods[rover_ods.index("--tone-levels") + 1] == tl
     assert r0["commands"][-1]["argv"][r0["commands"][-1]["argv"].index("--tone-levels") + 1] == tl
     assert SS.plan(cfg, root, labels=["S026D0630"], steps=["ods"], variants=["masked"])[0]["commands"] == [
-        {"variant": "masked", "step": "ods", "argv": ["ods", str(root / "mars2020_sol_0460_rockytop"), "--station", "26_630",
+        {"variant": "masked", "step": "ods", "argv": ["ods", str(root / "mars2020_sol_0460_rockytop_zcam"), "--station", "26_630",
                                                       "--mask-rover", "--out", str(root / "single_sites" / "Sol0461"),
                                                       "--context-images", *cfg["stations"]["Sol0461"]["context"],
                                                       "--exclude", "NLF_0461_0707875039_745RAD_N0260630NCAM13461_0A0195J01",
@@ -2767,7 +2767,7 @@ def test_context_frames_are_masked_fill_only_and_stay_off_the_rover(tmp_path):
     cfg = SS.load_config()
     root = tmp_path / "rb"
     run = SS.plan(cfg, root, labels=["Sol1454"])[0]
-    assert Path(run["work"]).name == "mars2020_sol_1431_bell_island_large"
+    assert Path(run["work"]).name == "mars2020_sol_1451_bell_island"      # 1.0.9: its smallest block
     dense = run["commands"][0]["argv"]
     ods = [c_["argv"] for c_ in run["commands"] if c_["step"] == "ods"]
     cx = cfg["stations"]["Sol1454"]["context"]

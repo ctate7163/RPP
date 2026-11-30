@@ -21,8 +21,28 @@ def _after(argv, flag):
     return argv[i:j]
 
 
-def test_regular_terrain_of_a_huge_block_is_the_regular_blocks_sols(tmp_path):
+def _belva_as_before(monkeypatch):
+    """1.0.9 widened the site belva_crater to sol 817 (its Z34 360); these tests are of Sol0816 with no regular block
+    that holds it, as belva_crater (784-815) was."""
+    import copy
+    from rpp.waypoints import sites as WS
+    real = WS.load_site_table
+
+    def table(*a, **k):
+        t = copy.deepcopy(real(*a, **k))
+        t["sites"]["belva_crater"]["sols"] = [[784, 815]]
+        return t
+    monkeypatch.setattr(WS, "load_site_table", table)
+
+
+def test_regular_terrain_of_a_huge_block_is_the_regular_blocks_sols(tmp_path, monkeypatch):
+    _belva_as_before(monkeypatch)
     cfg = SS.load_config()
+    # 1.0.9: these stations are in their small blocks now; the rule is tested on their large blocks of before
+    cfg["stations"]["Sol0052"] = dict(cfg["stations"]["Sol0052"], site="van_zyl_overlook_huge")
+    cfg["stations"]["Sol1454"] = dict(cfg["stations"]["Sol1454"], site="bell_island_large", work=None)
+    cfg["stations"]["Sol0816"] = dict(cfg["stations"]["Sol0816"], site="belva_crater_large", work="mars2020_sol_0770_belva_crater_large_zcam")
+    cfg["stations"]["Sol0461"] = dict(cfg["stations"]["Sol0461"], work=None)
     runs = {r["label"]: r for r in SS.plan(cfg, tmp_path, labels=["Sol0052", "Sol0461", "Sol0816", "Sol1454"],
                                            block_cameras="NF", terrain="regular")}
     d = _dense(runs["Sol0052"])                                   # Van Zyl: the huge block, the regular block's sols 49-71
@@ -51,6 +71,7 @@ def test_regular_terrain_of_a_huge_block_is_the_regular_blocks_sols(tmp_path):
 
 
 def test_regular_terrain_without_a_regular_block_is_the_stations_nearby(tmp_path, monkeypatch):
+    _belva_as_before(monkeypatch)
     cfg = SS.load_config()
     rows = []
     for (site, drive), xy in {(39, 1418): (0, 0), (39, 1170): (20, 0), (39, 926): (0, 29), (39, 300): (80, 0), (38, 10): (0, -200)}.items():
@@ -60,6 +81,7 @@ def test_regular_terrain_without_a_regular_block_is_the_stations_nearby(tmp_path
     rows.append({"name": "ZL0_0800_1_N0391170ZCAM00001_x.png", "camera_group": "Z", "site": 39, "drive": 1170, "sol": 800,
                  "prior_C": [20.0, 0.0, 1.0]})
     monkeypatch.setattr(SS, "_block_project", lambda work: types.SimpleNamespace(images=rows))
+    cfg["stations"]["Sol0816"] = dict(cfg["stations"]["Sol0816"], site="belva_crater_large", work="mars2020_sol_0770_belva_crater_large_zcam")   # 1.0.9: as before
     run = SS.plan(cfg, tmp_path, labels=["Sol0816"], block_cameras="NF", terrain="regular")[0]
     d = _dense(run)
     assert _after(d, "--block-name") == ["near30_S039D1418_FN"]

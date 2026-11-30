@@ -97,3 +97,21 @@ def test_terrain_texture_px_is_16k_for_mastcam_z_and_full_resolution_navcam():
     fill = S(name="FLF_f", W=5120, fill_only=True, context=False)
     assert terrain_texture_px([half, fill]) == 8192
     assert terrain_texture_px([half, full]) == 16384 and terrain_texture_px([z, half]) == 16384
+
+
+def test_remake_older_waits_for_the_block(tmp_path, monkeypatch):
+    """1.0.9: a station of an older RPP is made again only once its block is aligned (the new small blocks)."""
+    from rpp.ibr import single_sites as SS
+    work = tmp_path / "mars2020_sol_1922_groloy_zcam"
+    out = tmp_path / "single_sites" / "Sol1932"
+    out.mkdir(parents=True)
+    run = {"label": "Sol1932", "out": str(out), "work": str(work), "variants": ["masked"]}
+    calls = []
+    monkeypatch.setattr(SS, "_finishing_pass", lambda todo, todo_remake, *a, **k: calls.append(set(todo_remake)) or 0)
+    SS.finishing_pass([run], "1.0.6", lambda labels: "", upload=False, out_root=tmp_path, remaker=lambda r: 0, remake_older="1.0.9")
+    assert calls == [set()]                                          # not aligned: left
+    (work / "colmap").mkdir(parents=True)
+    (work / "colmap" / "run_done.json").write_text("{}")
+    monkeypatch.setattr(SS, "block_aligned", lambda w: True)
+    SS.finishing_pass([run], "1.0.6", lambda labels: "", upload=False, out_root=tmp_path, remaker=lambda r: 0, remake_older="1.0.9")
+    assert calls[-1] == {"Sol1932"}

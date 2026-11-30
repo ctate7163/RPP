@@ -288,7 +288,7 @@ def test_excluded_station_is_not_selected_nor_an_anchor(tmp_path):
                                                       "seq:ZCAM05105", "seq:ZCAM05108", "seq:ZCAM05109",
                                                       "seq:ZCAM05110", "seq:ZCAM05111", "seq:ZCAM05112",
                                                       "seq:ZCAM05115", "seq:ZCAM05116",
-                                                      "zoom:110 except seq:ZCAM08529,ZCAM07101,ZCAM08537,ZCAM08548,ZCAM08486"]
+                                                      "zoom:110 except seq:ZCAM08529,ZCAM07101,ZCAM08537,ZCAM08548,ZCAM08486,ZCAM08513"]
     st = B.site_waypoint_stats({"sols": [[460, 530]], "settings": {"EXCLUDE": ["S026D0282"]}},
                                B.waypoint_points(ROOT / "src" / "rpp" / "data" / "M20_waypoints.json"))
     assert st["n_nearby"] == 0 and st["max_waypoint_separation_m"] < 30
@@ -672,7 +672,7 @@ def test_zcam_include_keeps_only_listed_sequences_at_a_zoom():
     kept, removed = apply_exclusions([mk("ZCAM01234", 110), mk("ZCAM08529", 110), mk("ZCAM01234", 63)], e)
     assert len(kept) == 2 and removed[0]["image"].endswith("ZCAM01234_1100LMA01")
     s = run_settings(site="rockytop")
-    assert "zoom:110 except seq:ZCAM08529,ZCAM07101,ZCAM08537,ZCAM08548,ZCAM08486" in s.exclude and "S026D0282" in s.exclude
+    assert "zoom:110 except seq:ZCAM08529,ZCAM07101,ZCAM08537,ZCAM08548,ZCAM08486,ZCAM08513" in s.exclude and "S026D0282" in s.exclude
     assert any(x.startswith("zoom:110") for x in run_settings(site="taylorfjellet").exclude)
     assert not any(str(x).startswith("zoom:") for x in s.replace(include_zcam=False).key_dict()["exclude"])
     assert any(str(x).startswith("zoom:") for x in s.replace(include_zcam=True).key_dict()["exclude"])

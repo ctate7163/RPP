@@ -430,7 +430,7 @@ def test_chal_rocks_110mm():
     assert t["taylorfjellet"]["zcam"] == [34, 48, 63, 79, 110]   # 0.95.1: 110 (zcam_include)
     assert t["rockytop"]["zcam"] == [34, 63, 79, 100, 110] and set(t["rockytop"]["zcam_include"]) == {"110"}
     assert True  # 0.95.0 (Christian, 27 Oct): the 48 mm pair back, held at the model
-    assert t["seitah_overlook"]["zcam"] == [26, 34, 48, 63, 79, 100, 110] and t["belva_crater"]["zcam"] == [34, 110]   # 0.95.1: no 79
+    assert t["seitah_overlook"]["zcam"] == [26, 34, 48, 63, 79, 100, 110] and t["belva_crater"]["zcam"] == [34, 63, 79, 100, 110]   # 0.95.1: no 79; 1.0.9: 63, 79 and 100 (the block to align)
     assert t["marble_mountain"]["zcam"] == [34, 63, 110]                             # 0.95.1: a third Z110 block
     assert t["taylorfjellet"]["settings"]["exclude"] == ["seq:ZCAM05065"]       # 26 Oct (Christian)
     assert t["marble_mountain"]["settings"] == {"exclude": ["*ZCAM10008_110*"]}   # 0.95.1 (Christian, 29 Oct)       # 0.95.0 (Christian, 27 Oct): ZCAM04469 back, the mis-tie guard drops it

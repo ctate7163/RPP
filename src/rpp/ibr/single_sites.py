@@ -1613,6 +1613,9 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     if remaker is not None and remake_older:                    # 1.0.9: every station of an older RPP made again whole
         for r in runs:
             why = made_before(r, remake_older)
+            if why and r.get("work") and not block_aligned(r["work"]):     # its block is still to be aligned: later
+                _PASS_LOG.warning("finishing pass: %s - %s, but its block %s is not aligned yet: left for a later pass", r["label"], why, Path(r["work"]).name)
+                continue
             if why and _read(Path(r["out"]) / REMADE_FILE).get("failed") == code_key():
                 _PASS_LOG.warning("finishing pass: %s - %s, but its remake failed with this code: not tried again", r["label"], why)
                 continue
