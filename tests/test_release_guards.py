@@ -28,3 +28,21 @@ def test_readme_cites_the_concept_doi_only():
     for f in ("README.md", "docs/citing.md", "CITATION.cff"):
         t = (ROOT / f).read_text(encoding="utf-8")
         assert "10.5281/zenodo.24408629" in t and "24408630" not in t, f
+
+
+def test_paper_preview_names_the_authors(tmp_path):
+    """1.1.0: make_paper.bat's pandoc preview prints the JOSS authors and affiliations (joss_authors.lua)."""
+    import shutil
+    import subprocess
+    if not shutil.which("pandoc"):
+        pytest.skip("no pandoc")
+    md = tmp_path / "p.md"
+    md.write_text("---\ntitle: T\nauthors:\n  - name: A. Author\n    orcid: 0000-0000-0000-0000\n    affiliation: \"1\"\n"
+                  "affiliations:\n  - name: Somewhere Lab\n    index: 1\n---\n\nText.\n", encoding="utf-8")
+    lua = ROOT / "src" / "rpp_studies" / "paper" / "joss_authors.lua"
+    tex = subprocess.run(["pandoc", str(md), "--lua-filter", str(lua), "-s", "-t", "latex"], capture_output=True,
+                         text=True, check=True).stdout
+    author = [ln for ln in tex.splitlines() if ln.startswith("\\author{")][0]
+    assert "A. Author\\textsuperscript{1}" in author and "Somewhere Lab" in author
+    assert "make_paper.bat" in lua.read_text(encoding="utf-8")
+    assert "joss_authors.lua" in (ROOT / "scripts" / "windows" / "make_paper.bat").read_text(encoding="utf-8")

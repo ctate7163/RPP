@@ -38,6 +38,21 @@ jobs:
           # read __version__ as text: importing rpp needs numpy, which this job does not install
           v=$(python -c "import re, pathlib; print(re.search(r'^__version__ = [\"\']([^\"\']+)', pathlib.Path('src/rpp/__init__.py').read_text(), re.M).group(1))")
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} but __version__ $v"; exit 1; }
+      - name: The default mask model is on Hugging Face (a final version only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          # 1.1.0: the release gate of tests/test_mask_model.py, here too, so a tag cannot publish a version whose
+          # default mask is not uploaded (read as JSON: rule 1, the package is never imported in this job)
+          python - <<'PY'
+          import json, re, sys, pathlib
+          v = re.search(r'^__version__ = ["\']([^"\']+)', pathlib.Path("src/rpp/__init__.py").read_text(), re.M).group(1)
+          reg = json.loads(pathlib.Path("src/rpp/data/models.json").read_text(encoding="utf-8"))
+          e = reg["models"][reg["default"]]
+          final = not any(s in v for s in ("rc", "a", "b", "dev"))
+          ready = len(str(e.get("sha256") or "")) == 64 and int(e.get("bytes") or 0) > 10 ** 8 and e.get("released", True) is not False
+          print(f"version {v}, default mask {reg['default']}: {'released' if ready else 'NOT released'}")
+          sys.exit(0 if ready or not final else f"{reg['default']} is not on Hugging Face: upload it (docs/RELEASING.md) before tagging {v}")
+          PY
       - name: The wheel holds no checkpoints, PDS products or run folders
         run: |
           python - <<'PY'

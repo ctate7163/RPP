@@ -5,7 +5,7 @@ REM
 REM run it (make_paper.bat --quiet) after a sync, so paper.pdf matches the code that
 REM was just synced; nothing else renders it.  Run it by hand to render without syncing.
 REM
-REM pandoc paper\paper.md --citeproc --bibliography paper\paper.bib --resource-path paper -o paper\paper.pdf
+REM pandoc paper\paper.md --lua-filter src\rpp_studies\paper\joss_authors.lua --citeproc --bibliography paper\paper.bib --resource-path paper -o paper\paper.pdf
 REM with the first LaTeX engine found: xelatex (Unicode: theta, epsilon), lualatex, pdflatex, tectonic.
 REM Needs pandoc (winget install JohnMacFarlane.Pandoc) and a LaTeX (MiKTeX: winget install MiKTeX.MiKTeX).
 REM Log: _transfer\make_paper_log.txt.  paper.pdf is not in git (.gitignore).
@@ -42,11 +42,16 @@ if not defined ENGINE (
 )
 set "BIB="
 if exist "%PAPER%\paper.bib" set BIB=--citeproc --bibliography "%PAPER%\paper.bib"
+REM 1.1.0 (Christian, 30 Nov 2026: "why does the template used in make_paper.bat not include the author names and
+REM affiliations?"): pandoc's default template reads only "author:"; the JOSS front matter has "authors:" and
+REM "affiliations:", which only JOSS's own renderer (inara) knows.  joss_authors.lua turns them into the author block.
+set "FILTER="
+if exist "%RPP_HOME%\src\rpp_studies\paper\joss_authors.lua" set FILTER=--lua-filter "%RPP_HOME%\src\rpp_studies\paper\joss_authors.lua"
 
 echo make_paper: RPP %VER%, %ENGINE% ...
 echo ==== make_paper %DATE% %TIME% RPP %VER% engine %ENGINE% > "%LOG%"
 pushd "%PAPER%"
-"%PANDOC%" "%PAPER%\paper.md" %BIB% --resource-path "%PAPER%" --pdf-engine "%ENGINE%" -o "%PAPER%\paper.pdf" >> "%LOG%" 2>&1
+"%PANDOC%" "%PAPER%\paper.md" %FILTER% %BIB% --resource-path "%PAPER%" --pdf-engine "%ENGINE%" -o "%PAPER%\paper.pdf" >> "%LOG%" 2>&1
 set "RC=%ERRORLEVEL%"
 popd
 if not "%RC%"=="0" (

@@ -46,7 +46,9 @@ def render_pandoc(md: Path, bib: Path, out: Path) -> int:
     if not shutil.which("pandoc"):
         print("pandoc not found on the PATH", file=sys.stderr)
         return 2
-    cmd = ["pandoc", str(md), "--citeproc", "--bibliography", str(bib), "-o", str(out)]
+    # 1.1.0: the JOSS authors / affiliations in pandoc's default template (it reads only "author:")
+    cmd = ["pandoc", str(md), "--lua-filter", str(Path(__file__).with_name("joss_authors.lua")), "--citeproc",
+           "--bibliography", str(bib), "-o", str(out)]
     print(" ".join(cmd))
     return subprocess.call(cmd, cwd=md.parent)
 
