@@ -2186,12 +2186,12 @@ HIGH_RES_MIN_WIDTH = 4000
 
 def terrain_texture_px(sources: Sequence[Any]) -> int:
     from . import station_mesh as _sm
-    import os
+    from .. import env as rpp_env
     own = [s for s in sources if not getattr(s, "fill_only", False) and not getattr(s, "context", False)]
     hi = any(str(s.name)[:1].upper() == "Z" or (str(s.name)[:1].upper() == "N" and int(getattr(s, "W", 0)) >= HIGH_RES_MIN_WIDTH) for s in own)
     px = HIGH_RES_TEXTURE_PX if hi else _sm.TEXTURE_PX
     try:
-        cap = int(os.environ.get("RPP_TERRAIN_TEXTURE_PX_MAX") or 0)
+        cap = int(rpp_env.get("RPP_TERRAIN_TEXTURE_PX_MAX") or 0)
     except ValueError:
         cap = 0
     return min(px, cap) if cap > 0 else px
