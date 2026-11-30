@@ -54,6 +54,52 @@ camera model.
    than 10 cm anywhere in its field of view, and everything within 6 cm of its optical center, is removed (5,186
    triangles). The real camera hood that darkens the top of a Hazcam frame is not modeled.
 
+## Every change to NASA's model, and how to undo it
+
+The model is made in two places. Each change has one switch or list; nothing is edited by hand in the `.npz`.
+
+**1. The builder** (`scripts/build_rover_model.py`, writes `src/rpp/data/rover/perseverance_rmech.npz`). To change
+the model, edit the constant, then rebuild from NASA's file and run the tests:
+
+```
+python scripts/build_rover_model.py D:\rover_blocks\_transfer\25042_Perseverance.glb
+pytest -q tests/test_ibr.py tests/test_rover_fit.py -k rover
+```
+
+| Change | Constant | To undo |
+|---|---|---|
+| Arm turned to its stowed pose | `ARM_STOW_DEG` (five joint angles) | set the angles to 0 for NASA's deployed pose |
+| Rear deck block turned 30 degrees | `BODY_TURNS` | empty the tuple |
+| Dark block under the arm moved back 5 cm | `BODY_COMPONENT_SHIFTS` | remove its entry |
+| Front Hazcam lenses and bodies cut away | `HAZCAM_VIEWS`, `HAZCAM_CLEAR_M`, `HAZCAM_BODY_M` | set `HAZCAM_CLEAR_M` and `HAZCAM_BODY_M` to 0 |
+| High-gain antenna in one neutral pose | `HGA_AZ_DEG` (90), `HGA_TILT_DEG` (-45) | `HGA_AZ_DEG = HGA_MODEL_AZ_DEG`, `HGA_TILT_DEG = 0` for NASA's pose |
+| Bracket between the gimbal and the dish tilts with the dish (1.0.9) | `HGA_BRACKET_TILTS`, `HGA_BRACKET_ALONG_M`, `HGA_BRACKET_RADIUS_M` | `HGA_BRACKET_TILTS = False` |
+| UHF antenna can raised to its real rim, flat floor | `UHF_CAN_HEIGHT`, `UHF_CAN_RADIAL`, `UHF_CAN_FLAT_TOP` | 1.0, 1.0, `False` |
+| Mast, head and belly parts kept apart or left out | `MAST_PARTS`, `HEAD`, `BELLY` | edit the node lists |
+
+**2. At load time** (`src/rpp/ibr/rover_model.py`; no rebuild needed, the file on disk stays NASA's geometry plus
+the builder's changes):
+
+| Change | List | To undo |
+|---|---|---|
+| Stern cross piece 1 cm down, 2 degrees clockwise; pole at the back right 1 cm down | `PART_NUDGE` | remove the entry |
+| Two deck cylinders that are not on the rover removed | `PART_REMOVE` | remove the entry |
+| Refined model (pieces moved on five stations' frames) | `perseverance_rmech_refined.npz`, taken only when its "base" key matches | it is not in use (no gain shown); delete the file to be sure |
+
+**To go back to an earlier model whole:** `git log -- src/rpp/data/rover/perseverance_rmech.npz` lists its versions;
+`git checkout <commit> -- src/rpp/data/rover/perseverance_rmech.npz scripts/build_rover_model.py` restores one.
+
+**What a change costs:** the rover's stamp (`rpp.ibr.rover_fit.model_stamp`) changes with the model, so every
+station's rover part is made again at its next pass; the terrain is not.
+
+**To find a piece:** a piece is a connected set of triangles. A box in RMECH (x forward, y right, z down, meters)
+names it, as in `PART_NUDGE`; `scripts/build_rover_model.py` prints how many pieces each rule took. The 1.0.9
+bracket change moved 70 triangles of the part "antenna" by up to 66 mm and nothing else (checked part by part
+against the model before).
+
+**Not modeled:** the antenna's pointing on a given sol (one neutral pose), a deployed arm, the suspension on rough
+ground. The Mastcam-Z calibration target has not been checked against the images.
+
 ## Articulation from the image labels
 
 Every PDS image label records the rover's joint angles when the image was taken.

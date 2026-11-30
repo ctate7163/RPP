@@ -370,7 +370,6 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
         tp = params["tone"]
         mu = np.asarray(params["dcs"]["mean_bgr"], np.float32)
         T = np.asarray(params["dcs"]["matrix_bgr"], np.float32)
-        mu_out = np.full(3, DCS_MID, np.float32)
         r = max(2, int(round(TONE_RADIUS_DEG * w4 / 360.0)))
         L4 = np.log(_lum(small) / ref).astype(np.float32)
         ga, gb = guided_coefficients(L4, r, TONE_EPS)
@@ -466,7 +465,6 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
         tp = params["tone"]
         mu = np.asarray(params["dcs"]["mean_bgr"], np.float32)
         T = np.asarray(params["dcs"]["matrix_bgr"], np.float32)
-        mu_out = np.full(3, DCS_MID, np.float32)
         w4 = min(TONE_WORK_WIDTH, W)
         h4 = max(2, int(round(H * w4 / W)))
         small = cv2.resize(a16, (w4, h4), interpolation=cv2.INTER_AREA).astype(np.float32) / np.float32(k16)

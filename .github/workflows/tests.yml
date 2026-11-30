@@ -22,6 +22,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - name: System libraries Open3D needs (libEGL was missing and four test files did not import)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgomp1
       - name: Install (CPU torch)
         run: |
           python -m pip install --upgrade pip

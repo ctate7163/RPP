@@ -4,7 +4,7 @@ frame, the shell's back layer colored by its far side, the model checked from th
 import numpy as np
 import pytest
 
-o3d = pytest.importorskip("open3d")
+o3d = pytest.importorskip("open3d", exc_type=ImportError)
 
 
 def _grid_mesh(H, step, P):

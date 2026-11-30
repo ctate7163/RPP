@@ -608,9 +608,10 @@ def cmd_ods(a: argparse.Namespace) -> int:
     if getattr(a, "station_mesh_only", False):
         print(f"station mesh part: {json.dumps(rep, default=str)[:600]}")
         return 0 if rep and not rep.get("failed") else 1
+    from .ods import eye_name
     for eye, e in rep["eyes"].items():
         c = e["coverage"]
-        print(f"{eye}: {e['file']}  colored {100 * c['coloured']:.1f}%, mesh {100 * c['mesh']:.1f}%, "
+        print(f"{eye_name(eye)}: {e['file']}  colored {100 * c['coloured']:.1f}%, mesh {100 * c['mesh']:.1f}%, "
               f"plane {100 * c.get('plane', 0):.1f}%, far {100 * c['far']:.1f}%, "
               f"no surface {100 * c['no_surface']:.1f}%, {e['sources_used']} sources")
     if rep.get("bits") == 16:

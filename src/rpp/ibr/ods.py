@@ -1464,10 +1464,10 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
                 evened["weight"] = sw_
             restored = sky_model.restore(rgb, pre_sky, label, rng, sky_weight=sw_)
             restored.pop("weight", None)
-            log.info("ods: %s eye - sky model: %s of the strip restored, land top at %s deg (median)", eye,
+            log.info("ods: %s eye - sky model: %s of the strip restored, land top at %s deg (median)", eye_name(eye),
                      restored.get("restored_share"), (restored.get("land_top_el_deg") or {}).get("median"))
         except Exception as e:                           # noqa: BLE001 - the cleaned sky of before stands
-            log.warning("ods: %s eye - the sky model did not run (%s: %s); the sky as cleaned", eye, type(e).__name__, e)
+            log.warning("ods: %s eye - the sky model did not run (%s: %s); the sky as cleaned", eye_name(eye), type(e).__name__, e)
             restored = {"failed": f"{type(e).__name__}: {e}"}
     if checked:                                              # and any surface still without a source
         _brown((source == -1) & ((label == LABEL_MESH) | (label == LABEL_PLANE)))
@@ -2204,6 +2204,13 @@ PRE_SKY_STRIP = True             # 1.0.9 (Christian, 30 Nov 2026: far terrain "s
 #                                  labels are labels of directions: they apply to this strip pixel for pixel, so a sky /
 #                                  terrain model can be trained on what the frames show, not on the sky already painted in.
 PRE_SKY_NAME = "ods_left_presky_strip"
+def eye_name(eye: str) -> str:
+    """The eye as messages print it: "center" for the panorama from the pivot (Christian, 30 Nov 2026) - its files and
+    records keep their older spelling (rpp.ondisk)."""
+    from ..ondisk import PIVOT_EYE
+    return "center" if str(eye) == PIVOT_EYE else str(eye)
+
+
 SKY_WEIGHT_NAME = "ods_sky_weight.png"   # 0.97.13: 8-bit, small: 255 = sky well above the skyline (see even_sky)
 SAT_DOWNWEIGHT = 0.98            # a saturated source pixel keeps this much less weight in the blend
 STACK_NAME = "360_3DTD"              # .png and .jpg: the left eye on top of the right (Christian, 10 Nov: "put the left view on
@@ -2630,7 +2637,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
     t0 = time.time()
 
     def progress(eye, r, h, dt):
-        log.info("ods %s: %d / %d rows (%.0f s)", eye, r, h, dt)
+        log.info("ods %s: %d / %d rows (%.0f s)", eye_name(eye), r, h, dt)
 
     if hasattr(scene, "set_sky_sphere"):                 # 0.97.0: the sky on a sphere, the plane out to it
         scene.set_sky_sphere(SKY_RADIUS_M if isinstance(sky_radius_m, str) else sky_radius_m)

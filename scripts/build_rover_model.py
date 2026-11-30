@@ -80,6 +80,15 @@ HGA_AXIS_XY_M = (-0.46, -0.475)          # RMECH: the gimbal's vertical (azimuth
 HGA_GIMBAL_M = (-0.436, -0.463, -0.25)   # RMECH: the top of the gimbal, where the dish's arm starts
 HGA_MODEL_AZ_DEG = 25.0                  # the direction of that arm in NASA's model (dish flat, pointing up)
 HGA_FIXED_BELOW_Z_M = -0.13              # RMECH z (down): components centered below this height do not turn (the base)
+# 1.0.9 (Christian, 30 Nov 2026, a box beside the dish circled in the viewer: "an extra piece of hardware should
+# rotate with the high gain antenna"): the bracket between the gimbal and the dish - a box of 8 x 10 x 10 cm on the
+# dish's arm with its two plates, its bolts and its cover (33 pieces, HGA_BRACKET_*) - turned in azimuth with the
+# gimbal but did not tilt with the dish: its level top stood out beside the tilted dish and took the ground's picture.
+# A piece tilts with the dish when its center lies HGA_BRACKET_ALONG_M along the arm from the gimbal's top and within
+# HGA_BRACKET_RADIUS_M of the arm's line (in NASA's pose).  HGA_BRACKET_TILTS = False: as before 1.0.9.
+HGA_BRACKET_TILTS = True
+HGA_BRACKET_ALONG_M = (0.035, 0.10)
+HGA_BRACKET_RADIUS_M = 0.06
 # 0.97.0 (Christian, 12 Nov 2026, in VR: "the gray cylinder above the caltargets ... looks a little out of place"):
 # the UHF antenna's can is too small in NASA's model.  Through the label camera of NRF_0052_0671564560 its stand
 # falls on the stand, but the can is 0.81 of the real one across and its top 27 px (1 deg) low.  The can (the
@@ -191,7 +200,8 @@ def pose_hga(X: np.ndarray, F: np.ndarray, az_deg: float = HGA_AZ_DEG, tilt_deg:
     a = np.array([np.cos(np.radians(az_deg)), np.sin(np.radians(az_deg)), 0.0])
     g = (g0 - ax) @ Rz.T + ax
     Rt = R.from_rotvec(a * np.radians(tilt_deg)).as_matrix()
-    Vs, Fs, off = [], [], 0
+    a0 = np.array([np.cos(np.radians(HGA_MODEL_AZ_DEG)), np.sin(np.radians(HGA_MODEL_AZ_DEG)), 0.0])   # the arm in NASA's pose
+    Vs, Fs, off, tilted = [], [], 0, 0
     for c in comps:
         v = np.asarray(c.vertices, float).copy()
         cz = float(c.centroid[2])
@@ -199,11 +209,18 @@ def pose_hga(X: np.ndarray, F: np.ndarray, az_deg: float = HGA_AZ_DEG, tilt_deg:
             v = (v - ax) @ Rz.T + ax
             on_dish = c is dish or (np.linalg.norm(c.centroid[:2] - dish.centroid[:2]) < 0.12 and cz < -0.2
                                     and np.linalg.norm(c.centroid[:2] - ax[:2]) > 0.1)
+            if HGA_BRACKET_TILTS and not on_dish and cz < -0.2:           # 1.0.9: the bracket on the dish's arm
+                rel = np.asarray(c.centroid, float) - g0
+                along = float(rel @ a0)
+                on_dish = (HGA_BRACKET_ALONG_M[0] <= along <= HGA_BRACKET_ALONG_M[1]
+                           and float(np.linalg.norm(rel - along * a0)) < HGA_BRACKET_RADIUS_M)
+            tilted += int(on_dish and c is not dish)
             if on_dish:
                 v = (v - g) @ Rt.T + g
         Vs.append(v)
         Fs.append(np.asarray(c.faces) + off)
         off += len(v)
+    print(f"high-gain antenna: {tilted} piece(s) tilt with the dish" + ("" if HGA_BRACKET_TILTS else " (the bracket does not)"))
     return np.vstack(Vs), np.vstack(Fs)
 
 
@@ -435,7 +452,7 @@ def build(glb: Path, out: Path) -> dict:
     meta = {"source": glb.name, "credit": "NASA/JPL-Caltech", "url": "https://science.nasa.gov/resource/mars-perseverance-rover-3d-model/",
             "frame": "RMECH (x forward, y right, z down, z 0 = the deck top), meters", "parts": list(PARTS),
             "arm_chain": list(ARM_CHAIN), "arm_axes": list(ARM_AXES), "arm_stow_deg": list(ARM_STOW_DEG), "report": rep,
-            "hga": {"az_deg": HGA_AZ_DEG, "tilt_deg": HGA_TILT_DEG, "note": "a neutral pose, not the sol's pointing"},
+            "hga": {"az_deg": HGA_AZ_DEG, "tilt_deg": HGA_TILT_DEG, "bracket_tilts": HGA_BRACKET_TILTS, "note": "a neutral pose, not the sol's pointing"},
             "mast_axis_xy_m": axis_xy, "mast_model_azimuth_deg": 0.0,
             "head_nodes_bounds_mech_m": {k: np.round([np.vstack(v).min(0), np.vstack(v).max(0)], 4).tolist() for k, v in head_nodes.items()}}
     out.parent.mkdir(parents=True, exist_ok=True)

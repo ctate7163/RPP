@@ -48,7 +48,7 @@ maps     = ["matplotlib", "scipy", "pillow", "adjustText", "rasterio", "pyproj"]
 rover    = ["spiceypy>=6"]                                                     # the rover-frame study (SPICE kernels)
 release  = ["huggingface_hub"]                                                 # releasing a mask model
 docs     = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.7", "mkdocstrings[python]>=1.0"]   # the documentation site (mkdocs.yml)
-dev      = ["pytest", "flake8", "nbformat", "pillow"]
+dev      = ["pytest>=8.2", "flake8", "nbformat", "pillow"]
 all      = ["rover-photogrammetry[pipeline,stations,notebooks,error,maps,rover,dev]"]
 
 [tool.setuptools.dynamic]

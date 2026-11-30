@@ -280,8 +280,9 @@ class RenderPool:
                 del band
                 done += 1
             wall = max(time.time() - t0, 1e-6)
+            from .ods import eye_name as _eye_name
             log.info("ods %s: %d bands in %.0f s on %d processes (%.0f s of band time: %.1f x one process)",
-                     eye, len(spans), wall, self.workers, busy, busy / wall)
+                     _eye_name(eye), len(spans), wall, self.workers, busy, busy / wall)
         except GeneratorExit:
             raise
         except Exception as e:                                   # noqa: BLE001

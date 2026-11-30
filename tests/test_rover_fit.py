@@ -28,7 +28,7 @@ def _surface_points(V, F, n, rng):
 
 def test_the_rigid_fit_finds_the_model_s_placement_error():
     """The model placed 4 mm and 0.15 deg off the points: the fit moves it back, within the noise."""
-    pytest.importorskip("open3d")
+    pytest.importorskip("open3d", exc_type=ImportError)
     from rpp.ibr import rover_fit as rf
     rng = np.random.default_rng(1)
     V, F = _box()
@@ -48,7 +48,7 @@ def test_the_rigid_fit_finds_the_model_s_placement_error():
 
 def test_the_fiducials_hold_the_fit_where_the_body_is_wrong():
     """A body whose model is off on one face pulls the fit; the fiducials (planes that move with the model) hold it."""
-    pytest.importorskip("open3d")
+    pytest.importorskip("open3d", exc_type=ImportError)
     from rpp.ibr import rover_fit as rf
     rng = np.random.default_rng(2)
     V, F = _box()
@@ -104,8 +104,11 @@ def test_the_refined_model_is_taken_only_from_its_own_base(monkeypatch, tmp_path
     monkeypatch.setattr(RM, "ROVER_REFINED", True)
     RM._cache.clear()
     V, F, P, meta = RM.load_with_parts(None)
-    if RM.REFINED_FILE.is_file():
-        assert meta.get("refined", {}).get("base") == RM.base_key()
+    if RM.REFINED_FILE.is_file():                               # 1.0.9: the file in the package is of the base before
+        own = json.loads(str(np.load(RM.REFINED_FILE)["meta"])).get("base") == RM.base_key()   # the antenna's bracket tilted
+        assert ("refined" in meta) == own
+        if own:
+            assert meta["refined"]["base"] == RM.base_key()
     bad = tmp_path / "refined.npz"
     np.savez(bad, vertices=V[:10], faces=F[:2], part=P[:2], meta=json.dumps({"base": "another"}))
     monkeypatch.setattr(RM, "REFINED_FILE", bad)

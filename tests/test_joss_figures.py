@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("rpp_studies")
 pycolmap = pytest.importorskip("pycolmap")
-pytest.importorskip("open3d")
+pytest.importorskip("open3d", exc_type=ImportError)
 cv2 = pytest.importorskip("cv2")
 
 

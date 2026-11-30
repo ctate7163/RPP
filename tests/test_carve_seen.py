@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-o3d = pytest.importorskip("open3d")
+o3d = pytest.importorskip("open3d", exc_type=ImportError)
 
 
 def _box(x0, x1, y0, y1, z0, z1):

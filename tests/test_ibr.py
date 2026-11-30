@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 pycolmap = pytest.importorskip("pycolmap")
-o3d = pytest.importorskip("open3d")
+o3d = pytest.importorskip("open3d", exc_type=ImportError)
 from scipy.spatial.transform import Rotation  # noqa: E402
 
 from rpp.ibr import mesh as M  # noqa: E402
