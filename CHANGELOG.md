@@ -9,6 +9,44 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.0.dev0 — unreleased
+
+(Christian, 30 Nov 2026: "This is for building v1.1.0 of RPP. Pick up on the latest v1.0.9 version. Color fidelity
+and 3d depth accuracy is the top priority for this build."  The plan: project doc
+`claude/plan-1p1p0-2026-11-30-color-fidelity-depth-accuracy-audit-orbital-horizon-analytics.md`.)
+
+### Added
+- **The orbital horizon** (`rpp.ibr.orbital_horizon`): the horizon a station should see, cast through the HiRISE
+  DTM mosaic of Jezero (USGS, DOI 10.5066/P9REJ9JN) from the mast pivot placed by the waypoint - 7,200 rays, the
+  step growing with range, Mars' curvature exact, every nested ridge kept with its range; a heading / tilt / height
+  fit to the panorama's sure horizon; a land / sky / band prior for the sky steps whose width follows the error
+  budget; the far field's true distances; a skyline check that flags clipped hilltops.  Not yet wired into the
+  station run (the plan's step C3).  `scripts/dev/orbital_horizon/cut_dtm_tiles.py` cuts the DTM on the PC into
+  tiles under 400 MB (1 m near the traverse, 8 m to the rim) that `DemTiles` reads without GDAL.
+- **The full 3D model's normal map** (`rpp.ibr.normal_bake`): the measured surface's normals (the station's
+  `mesh.ply`) baked into the full 3D texture's layout, the sky dome's inward normal beyond; `<stem>_normalmap.png`,
+  the `normal` skin; the viewer's normal view wears it (the triangles' flat normals and the black beyond 100 m
+  where a station has none).
+- **RPV visitor analytics**: visits, active time and the time on each station, sent to Umami Cloud or GoatCounter
+  when the site holds `analytics.json` (`RPP_ANALYTICS`); no cookies, nothing without the file, nothing when the
+  browser sends Do Not Track or Global Privacy Control.
+- `rpp_studies.paper.calib_sources`: the calibration folders the camera models in use were promoted from.
+- `release.yml` publishes the GitHub release after the PyPI upload (Zenodo archives releases, not tags: 1.0.6 was
+  tagged but never released, so Zenodo did not archive it), and checks that the sources parse on Python 3.11.
+
+### Changed
+- `make_figures.bat` uses the promoted calibrations (the Navcam joint `navcal_tied_20261118_rigT`, the 22 Nov
+  Mastcam-Z joints, the 18 Nov Hazcam fit on the PC today) instead of the newest folders (a test joint drew the
+  30 Nov figures; freeze 3's own Navcam joint of 24 Nov is degenerate and was never promoted).
+- RPV: the NORTH / EAST / SOUTH / WEST words 4 degrees above the horizon (24 before).
+- README, `docs/citing.md`, `CITATION.cff`: the concept DOI only (the v1.0.0rc1 version DOI removed).
+
+### Fixed
+- `make_figures.bat` no longer hangs on JOSS figure 3: a PLY header ended by `\r\n` (COLMAP on Windows) made
+  `joss_figures.read_cloud` read Butler Landing's 13.7 M-point cloud line by line through its binary data.  One
+  header reader for the package (`rpp.sfm.dense.read_ply_header`), capped at 64 kB.  Figure 3 itself
+  (`paper/figure3.png`, the Van Zyl block) is drawn by the same code and settings as on 22 Nov.
+
 ## 1.0.9 — 2026-11-30
 
 (Christian, 30 Nov 2026: "prepare for v1.0.9 which will reprocess the last v1.0.8 results from scratch"; "Prepare a

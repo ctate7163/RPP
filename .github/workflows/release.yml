@@ -18,6 +18,15 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: The sources parse on Python 3.11 (the docs job's and the oldest tests job's Python)
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Parse check (3.11)
+        run: python -c "import ast, pathlib; [ast.parse(p.read_text(encoding='utf-8'), str(p)) for p in pathlib.Path('src').rglob('*.py')]; print('parses on 3.11')"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - name: Build the sdist and the wheel
         run: |
           python -m pip install --upgrade pip build twine
@@ -86,3 +95,33 @@ jobs:
           # 1.0.2: a version TestPyPI already holds is skipped, not an error (run 4, 21 Nov 2026: "400 File
           # already exists" for 1.0.0rc1 - a second manual run of the same version)
           skip-existing: true
+
+  # 1.1.0: the GitHub release of the tag, once PyPI has the version.  Zenodo archives a repository's published
+  # GitHub RELEASES, not its tags (1.0.6 was tagged and is on PyPI, but no release was published, so Zenodo has no
+  # 1.0.6).  The notes are the version's CHANGELOG section.  A release made by hand first is left as it is.
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish the GitHub release (Zenodo archives it and mints the version DOI)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          python - "$v" > notes.md <<'PY'
+          import re, sys, pathlib
+          v = sys.argv[1]
+          t = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(r"^## " + re.escape(v) + r"\b.*?$(.*?)(?=^## |\Z)", t, re.M | re.S)
+          print((m.group(1).strip() if m else f"RPP {v}") + "\n\nPyPI: https://pypi.org/project/rover-photogrammetry/" + v + "/")
+          PY
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME is there already"
+          else
+            pre=""; case "$v" in *rc*|*a*|*b*|*dev*) pre="--prerelease";; esac
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "RPP $v" --notes-file notes.md $pre
+          fi
