@@ -36,10 +36,11 @@ CLOUD_PREFIXES = ("/tmp", "/home", "/mnt", "/root")
 
 
 def cmods_folder(folder: Optional[PathLike] = None) -> Path:
-    """The camera models in use: ``folder``, ``RPP_CMODS`` (``MPPP_CMODS``), the freeze's models
+    """The camera models in use: ``folder``, ``RPP_CMODS`` (through :mod:`rpp.env`), the freeze's models
     (``<RPP_FREEZE_ROOT>/cmods_freeze3``, default ``D:\\rover_blocks_f3``), else the package's."""
-    fr = os.environ.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3"
-    for f in (folder, os.environ.get("RPP_CMODS"), os.environ.get("MPPP_CMODS"), str(Path(fr) / "cmods_freeze3")):
+    from rpp import env as rpp_env
+    fr = rpp_env.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3"
+    for f in (folder, rpp_env.get("RPP_CMODS"), str(Path(fr) / "cmods_freeze3")):
         if f and Path(f).is_dir() and (Path(f) / "CHANGES.md").is_file():
             return Path(f)
     import rpp

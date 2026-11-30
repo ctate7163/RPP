@@ -8,7 +8,6 @@ from rpp.ibr import web
 
 def test_no_config_means_no_analytics(tmp_path, monkeypatch):
     monkeypatch.delenv("RPP_ANALYTICS", raising=False)
-    monkeypatch.delenv("MPPP_ANALYTICS", raising=False)
     assert web.install_analytics(tmp_path) is None
 
 
