@@ -2793,9 +2793,8 @@ def test_context_frames_are_masked_fill_only_and_stay_off_the_rover(tmp_path):
     assert d2[d2.index("--add-images") + 1:d2.index("--add-images") + 1 + len(cfg["stations"]["Sol0461"]["context"])] == cfg["stations"]["Sol0461"]["context"]
     assert cfg["stations"]["Sol0052"]["context"][:2] == ["NLF_0052_0671561864_884RAD_N0032016NCAM00301_0A0295J01.png",
                                                                    "NRF_0052_0671561864_884RAD_N0032016NCAM00301_0A0295J01.png"]
-    assert cfg["stations"]["Sol0052"]["context"][2:] == ["N?F_0049_0671300154_616RAD_N0031940NCAM00302_*.png",   # 1.0: sol 49,
-                                                         "N?F_0049_0671302488_426RAD_N0031950NCAM03049_*.png",  # not sol 33
-                                                         "N?F_0049_0671302876_881RAD_N0031950NCAM02049_*.png"]  # 1.0.1: behind the rover
+    # 1.0.9 h (Christian, 30 Nov 2026): the sol 52 mid-drive pair alone - the sol 49 frames of 1.0 / 1.0.1 are out
+    assert len(cfg["stations"]["Sol0052"]["context"]) == 2
 
 
 def test_geometry_panoramas_masked_black_and_image_copies(tmp_path):
