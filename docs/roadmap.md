@@ -1,6 +1,6 @@
 # Roadmap
 
-Where RPP and RPV are going. The [changelog](https://github.com/ctate7163/rpp/blob/main/CHANGELOG.md) says what
+Where RPP and RPV are going. The [changelog](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md) says what
 changed in each release, and [What is validated and what is experimental](status.md) says where each part stands
 today.
 
@@ -71,5 +71,5 @@ place on Mars, trust it, and show it to others.
 
 ## How to help
 
-Tell us what you tried and where it stopped: the [issue tracker](https://github.com/ctate7163/rpp/issues) is the
+Tell us what you tried and where it stopped: the [issue tracker](https://github.com/ctate7163/RPP/issues) is the
 place. Requests from people who want to use RPP for their own science decide the order of the list above.

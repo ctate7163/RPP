@@ -9,7 +9,7 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
-## 1.0.9 — in progress
+## 1.0.9 — 2026-11-30
 
 (Christian, 30 Nov 2026: "prepare for v1.0.9 which will reprocess the last v1.0.8 results from scratch"; "Prepare a
 new v1.0.9 to run this new sky cleaning method".)
@@ -29,6 +29,16 @@ new v1.0.9 to run this new sky cleaning method".)
 - Sites: village, shallow_bay, broom_point, falbreen; Z79 and Z100 in the blocks to align; Z100 at Issole;
   ZCAM08513 (110 mm) at Rockytop.
 - The viewer: "Stereo" and "Full 3D"; each menu opens with its bold title.
+- The walls (Christian, 30 Nov 2026: "How can we minimize spikes from its overhang and strange projections landing
+  behind it"): a terrain triangle the pivot sees at more than 73 degrees from its normal gets a texture cell (83
+  before), and a cell texel is colored only by frames that see its surface within 75 degrees of head on
+  (`rpp.ods.shade_rays(facing=...)`); the rest is filled from around it, not smeared down the wall.
+- Texture compression: a texture too large to compress (16k, or 8k for the WebAssembly encoder) is compressed at 8k
+  or the largest size the encoder takes; the JPEG in the file keeps its size.
+- Stations: Issole (Sol0286, context sol 285) and its two Z34 mosaics (Sol0298_Z34, Sol0320_Z34).
+- Addresses: the repository is `ctate7163/RPP` and the documentation `https://ctate7163.github.io/RPP/` (the
+  lower-case ones forward there through the user site).
+- Release guard: `tests/test_package.py::test_sources_parse_on_this_python`.
 
 ## 1.0.8 — in progress
 

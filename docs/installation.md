@@ -34,7 +34,7 @@ which are not in the PyPI package.
 ```bash
 conda create -n rpp -c conda-forge python=3.12 git -y
 conda activate rpp
-git clone --depth 1 https://github.com/ctate7163/rpp.git
+git clone --depth 1 https://github.com/ctate7163/RPP.git
 cd rpp
 pip install -e ".[all]"
 rpp doctor

@@ -1239,7 +1239,8 @@ def _focal_px(src) -> float:
 
 
 def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: np.ndarray, up=(0, 0, 1),
-               linear: bool = False, detail_one_frame: Optional[float] = None) -> Dict[str, Any]:
+               linear: bool = False, detail_one_frame: Optional[float] = None,
+               facing: Optional[np.ndarray] = None, facing_min_cos: Optional[float] = None) -> Dict[str, Any]:
     """The two-band blend of the module doc for any rays (``o``, ``d``: (n, 3)) - :func:`render_rows`' panorama rays,
     or (0.99.26) the texels of a station mesh's texture (:mod:`rpp.ibr.station_mesh`).  The fields of
     :data:`BAND_FIELDS`, one row per ray, and "rejected", "neff".
@@ -1247,7 +1248,12 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     ``detail_one_frame`` (1.0.9, the station meshes' textures): on the terrain too the detail band is taken from one
     frame per place - weight = narrow feather x (resolution / the best resolution) ** this - while the low band is
     blended as before, so a change of frame changes no brightness.  The panoramas' eye rays keep the parallax weights
-    (the frame nearest the eye's ray is the right one for stereo)."""
+    (the frame nearest the eye's ray is the right one for stereo).
+
+    ``facing`` (1.0.9, the walls; Christian, 30 Nov 2026: "How can we minimize spikes from its overhang and strange
+    projections landing behind it"): rays whose direction is minus their surface's normal (a texture cell's) - a frame
+    colors such a ray only when it sees the surface within ``facing_min_cos`` of head on; a steeper view smears its
+    pixels down the surface (the streaks on the rocks' walls).  What no frame sees so is left to the fill."""
     top = 4.0 * LINEAR_TOP if linear else 255.0
     u_ = np.asarray(up, float) / np.linalg.norm(up)
     pl = getattr(scene, "plane", None)
@@ -1305,6 +1311,15 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
                           * np.minimum(c["res"][sel[r_], slot] / res_max[sel[r_]], 1.0) ** ROVER_ONE_FRAME_POWER * fwt[r_]).astype(w_hi.dtype)
                     w_lo, w_hi = np.array(w_lo, copy=True), np.array(w_hi, copy=True)
                     w_lo[r_], w_hi[r_] = w1, w1
+            if facing is not None and facing_min_cos:        # 1.0.9: a surface the frame sees almost edge on
+                fq = np.asarray(facing, bool)[sel]
+                if fq.any():
+                    X_ = o[sel] + np.where(np.isfinite(c["t"][sel]), c["t"][sel], 0.0)[:, None] * d[sel]
+                    v_ = X_ - np.asarray(src.C, float)
+                    v_ /= np.maximum(np.linalg.norm(v_, axis=1), 1e-12)[:, None]
+                    head = (v_ * d[sel]).sum(1)              # 1 head on, 0 edge on (d = -normal)
+                    gate = np.where(fq, _smoothstep((head - facing_min_cos) / 0.08), 1.0).astype(np.float32)
+                    w_lo, w_hi = w_lo * gate, w_hi * gate
             sat = src.sample_saturation(c["uv"][sel, slot])
             if sat is not None:                              # a saturated pixel: another frame, where there is one
                 keep = (1.0 - SAT_DOWNWEIGHT * np.clip(sat, 0.0, 1.0)).astype(np.float32)

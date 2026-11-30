@@ -229,3 +229,20 @@ def test_cmods_dir_reads_rpp_cmods_txt_like_the_batch_files(monkeypatch, tmp_pat
     assert P.cmods_dir() == use
     monkeypatch.setenv("MPPP_CMODS", str(tmp_path))
     assert P.cmods_dir() == tmp_path
+
+
+def test_sources_parse_on_this_python():
+    """Release guard (30 Nov 2026): every .py under src/ must parse on the Python running the tests - CI's lowest is
+    3.11 (the docs job reads rpp_studies too); an f-string reusing its quote, or with a backslash or a # inside {...},
+    is 3.12+ only and stopped the docs build."""
+    import ast
+    import pathlib
+    import sys
+    root = pathlib.Path(__file__).resolve().parents[1] / "src"
+    bad = []
+    for f in root.rglob("*.py"):
+        try:
+            ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
+        except SyntaxError as e:
+            bad.append(f"{f.relative_to(root)}:{e.lineno}: {e.msg}")
+    assert not bad, f"does not parse on Python {sys.version_info[:2]}:\n" + "\n".join(bad)

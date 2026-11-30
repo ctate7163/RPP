@@ -110,7 +110,7 @@ python -m http.server --directory my_viewer
 
 Open <http://localhost:8000>. `rpp single-sites --list` prints the stations RPP knows, and
 [Station products](station-products.md) explains each step and its options. The notebook
-[`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/rpp/blob/main/notebooks/van_zyl_ods_example.ipynb) does
+[`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb) does
 all of this for one station, starting from the PDS download.
 
 The page can also read a list from another address: `?index=URL`, where the URL is on the same origin or on a host

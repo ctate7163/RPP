@@ -1166,7 +1166,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert all(cfg["stations"][k]["work"].endswith("_zcam") and cfg["stations"][k]["frames"]["images"] for k in new99p46)
     new99p47 = {"Sol0072"}                     # 0.99.47: "Add sol 72 to the site list"
     assert cfg["stations"]["Sol0072"]["work"].endswith("_zcam") and cfg["stations"]["Sol0072"]["context"]
-    new109 = {"Sol0210", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63"}   # 1.0.9: Village, Shallow Bay, Broom Point, Falbreen, Groloy, Bright Angel Z63
+    new109 = {"Sol0210", "Sol0286", "Sol0298_Z34", "Sol0320_Z34", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63"}   # 1.0.9: Village, Shallow Bay, Broom Point, Falbreen, Groloy, Bright Angel Z63
     assert cfg["stations"]["Sol0210"]["name"] == "Village" and len(cfg["stations"]["Sol0210"]["frames"]["images"]) == 10
     assert (cfg["stations"]["Sol0204"]["name"], cfg["stations"]["Sol0248"]["name"]) == ("Bastide", "Brac")
     assert set(cfg["stations"]) - Z34 - new98p6 - new99p46 - new99p47 - new109 == {"Sol0052", "Sol0461", "Sol0686", "Sol0474",
@@ -1206,7 +1206,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert block_name("van_zyl_overlook_huge") == "Van Zyl Overlook" and block_name("witch_hazel_large") == "Witch Hazel Hill"
     assert block_name("taylorfjellet_large") == "Taylorfjellet" and block_name("rockytop") == "Rockytop"
     assert block_name("not_a_site_tiny") == "Not A Site" and block_name(None) is None
-    assert all("name" not in v for k, v in cfg["stations"].items() if k not in ("Sol0477", "Sol0502", "Sol0686", "Sol0690_Z34", "Sol0670_Z34", "Sol0116", "Sol0011_Z34", "Sol1155_Z48", "Sol0204", "Sol0210", "Sol0248", "Sol1411", "Sol1601", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63"))   # 1.0.9: the stations Christian named; 0.98.19: these two are not "Rockytop"; 0.98.31: the Z34 station has no site to name it
+    assert all("name" not in v for k, v in cfg["stations"].items() if k not in ("Sol0477", "Sol0502", "Sol0686", "Sol0690_Z34", "Sol0670_Z34", "Sol0116", "Sol0011_Z34", "Sol1155_Z48", "Sol0204", "Sol0210", "Sol0248", "Sol1411", "Sol1601", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63", "Sol0286", "Sol0298_Z34", "Sol0320_Z34"))   # 1.0.9: the stations Christian named; 0.98.19: these two are not "Rockytop"; 0.98.31: the Z34 station has no site to name it
     names = {k: next(c["argv"][c["argv"].index("--site-name") + 1] for c in r["commands"] if c["step"] == "ods") for k, r in
              ((r["label"], r) for r in runs)}
     assert names["Sol0474"] == "Rockytop" and names["Sol1411"] == "South Arm"

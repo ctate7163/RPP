@@ -55,9 +55,9 @@ every image, a stereo 360° panorama and a 3D station model. The
 | know what is planned | [Roadmap](roadmap.md) |
 
 Two notebooks in the repository run the pipeline from Python:
-[`pipeline_example.ipynb`](https://github.com/ctate7163/rpp/blob/main/notebooks/pipeline_example.ipynb) (the Rockytop
+[`pipeline_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/pipeline_example.ipynb) (the Rockytop
 example) and
-[`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/rpp/blob/main/notebooks/van_zyl_ods_example.ipynb) (one
+[`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb) (one
 station from the PDS download to the viewer).
 
 ## Supported cameras
@@ -75,7 +75,7 @@ station from the PDS download to the viewer).
 ## License, credits and citation
 
 RPP is released under the Apache-2.0 license. Source code:
-[github.com/ctate7163/rpp](https://github.com/ctate7163/rpp). To cite RPP, see [Citing](citing.md).
+[github.com/ctate7163/RPP](https://github.com/ctate7163/RPP). To cite RPP, see [Citing](citing.md).
 
 All images RPP uses are public PDS products. Image credits: Navcam and Hazcam NASA/JPL-Caltech; Mastcam-Z
 NASA/JPL-Caltech/ASU/MSSS. The rover model is derived from NASA's Perseverance model (credit NASA/JPL-Caltech; see

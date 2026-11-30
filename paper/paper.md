@@ -182,7 +182,7 @@ cylindrical projection, left eye, terrain only. B: the same with the rover. C: t
 radial projection centered below the mast. D: the full 3D model rendered from a head position near the
 mast.\label{fig:assets}](figure4.png)
  
-# Acknowledgements
+# Acknowledgments
  
 We acknowledge contributions from the Mastcam-Z team at Arizona State University. [TODO: funding statement, as JOSS
 requires.]

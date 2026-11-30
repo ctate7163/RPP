@@ -188,6 +188,31 @@ def glb_images(glb: PathLike) -> List[Tuple[int, str, bytes, Optional[Tuple[int,
     return out
 
 
+REDUCED_SIDE = 8192               # 1.0.9: a larger texture whose compression fails is compressed at this side
+
+
+def _reduced(src: PathLike, wh: Optional[Tuple[int, int]], side: int, max_mpx: Optional[float]) -> Tuple[Optional[Path], Optional[Tuple[int, int]]]:
+    """The picture ``src`` reduced so its longer side is at most ``side`` and (``max_mpx``) its size at most that many
+    megapixels: (the new file beside it, (w, h)), or (None, None)."""
+    try:
+        import cv2
+        img = cv2.imread(str(src), cv2.IMREAD_UNCHANGED)
+        if img is None:
+            return None, None
+        h, w = img.shape[:2]
+        k = min(1.0, side / max(w, h))
+        if max_mpx:
+            k = min(k, (max_mpx * 1e6 / (w * h)) ** 0.5 * 0.995)
+        w2, h2 = max(4, int(w * k) // 4 * 4), max(4, int(h * k) // 4 * 4)
+        if (w2, h2) == (w, h):
+            return None, None
+        out = Path(src).with_name(Path(src).stem + f"_{w2}x{h2}.jpg")
+        cv2.imwrite(str(out), cv2.resize(img, (w2, h2), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        return out, (w2, h2)
+    except Exception:                                            # noqa: BLE001 - the JPEG then stands
+        return None, None
+
+
 def _size(data: bytes) -> Optional[Tuple[int, int]]:
     try:
         import cv2
@@ -223,7 +248,7 @@ def station_ktx2(folder: PathLike, minutes: Optional[float] = None, workers: Opt
             return _write(d, rec)
         wasm_only = len(cmd) > 1 and cmd[-2] == "wasm"
         budget = 60.0 * (minutes if minutes is not None else float(rpp_env.get("RPP_KTX2_MINUTES") or 25))
-        jobs, same = [], {}                                      # same picture in two files (the full 3D file and the
+        jobs, same, reduced = [], {}, {}                                      # same picture in two files (the full 3D file and the
         glbs = sorted({g for p in GLB_PATTERNS for g in d.glob(p)})   # station mesh share terrain and rover): made once, copied
         tmp = Path(tempfile.mkdtemp(prefix="rpp_ktx2_src_"))
         try:
@@ -240,9 +265,15 @@ def station_ktx2(folder: PathLike, minutes: Optional[float] = None, workers: Opt
                             rec["files"][dst.name] = {"glb": glb.name, "image": idx, "mode": mode, "bytes": dst.stat().st_size, "kept": True}
                             continue
                         if wasm_only and mpx > WASM_MAX_MPX:
-                            rec["failed"][dst.name] = (f"{wh[0]} x {wh[1]} is too large for the WebAssembly encoder - the JPEG "
-                                                       "is used; a native encoder (RPP_BASISU or toktx) makes it")
-                            continue
+                            # 1.0.9 (Christian, 30 Nov 2026: "If the 16k texture compression fails then use the 8k
+                            # version"): the texture at REDUCED_SIDE (and smaller, as the WebAssembly encoder allows)
+                            r_src, r_wh = _reduced(src, wh, REDUCED_SIDE, WASM_MAX_MPX)
+                            if r_src is None:
+                                rec["failed"][dst.name] = (f"{wh[0]} x {wh[1]} is too large for the WebAssembly encoder - the JPEG "
+                                                           "is used; a native encoder (RPP_BASISU or toktx) makes it")
+                                continue
+                            reduced[dst.name] = {"from": list(wh), "to": list(r_wh)}
+                            src, mpx = r_src, r_wh[0] * r_wh[1] / 1e6
                         if (h, mode) in same:
                             same[(h, mode)].append((glb, idx, dst))
                             continue
@@ -257,13 +288,26 @@ def station_ktx2(folder: PathLike, minutes: Optional[float] = None, workers: Opt
                 if left < 30:
                     return job, {"ok": False, "error": "the station's time for KTX2 is over"}
                 lim = min(left, max(120.0, 4.0 * SECONDS_PER_MPX[mode] * mpx))
-                return job, encode(src, dst, mode, cmd, lim)
+                r = encode(src, dst, mode, cmd, lim)
+                if not r.get("ok") and dst.name not in reduced:       # 1.0.9: a 16k texture that failed - its 8k version
+                    wh_ = _size(Path(src).read_bytes())
+                    if wh_ and max(wh_) > REDUCED_SIDE:
+                        r_src, r_wh = _reduced(src, wh_, REDUCED_SIDE, WASM_MAX_MPX if wasm_only else None)
+                        left = budget - (time.time() - t0)
+                        if r_src is not None and left >= 30:
+                            r2 = encode(r_src, dst, mode, cmd, min(left, max(120.0, 4.0 * SECONDS_PER_MPX[mode] * r_wh[0] * r_wh[1] / 1e6)))
+                            if r2.get("ok"):
+                                reduced[dst.name] = {"from": list(wh_), "to": list(r_wh), "after": r.get("error")}
+                                return job, r2
+                return job, r
 
             with ThreadPoolExecutor(n_work) as pool:
                 for (glb, idx, mode, src, dst, mpx, h), r in pool.map(one, jobs):
                     if r.get("ok"):
                         rec["files"][dst.name] = {"glb": glb.name, "image": idx, "mode": mode, "bytes": r["bytes"],
                                                   "seconds": r["seconds"], "mpx": round(mpx, 1)}
+                        if dst.name in reduced:                  # 1.0.9: made from the texture at a smaller size
+                            rec["files"][dst.name]["reduced"] = reduced[dst.name]
                         for g2, i2, d2 in same.get((h, mode), []):
                             shutil.copyfile(dst, d2)
                             rec["files"][d2.name] = {"glb": g2.name, "image": i2, "mode": mode, "bytes": d2.stat().st_size, "copy_of": dst.name}

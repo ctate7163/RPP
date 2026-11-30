@@ -70,7 +70,11 @@ ROVER_GLB_PX = 4096             # ... and its side in the viewer's .glb files (r
 VIEW_RADIUS_M = 1.0             # the rover is textured where it can be seen from within this distance of the pivot
 VIEWPOINTS = 32                 # directions of the viewpoints on each sphere (0.5 m and VIEW_RADIUS_M)
 ROVER_FAMILIES = "N"            # the frames that color the rover ("viewed by the ncams")
-GRAZING_COS = 0.12              # a terrain triangle C sees at more than about 83 deg from its normal gets a cell
+GRAZING_COS = 0.30              # a terrain triangle C sees at more than about 73 deg from its normal gets a cell (1.0.9;
+#                                 0.12, 83 deg, until 30 Nov: a rock's wall seen from C at 73-83 deg kept the disc, a
+#                                 handful of texels drawn down a meter of wall - the streaks on the Skinner Ridge rock)
+WALL_MIN_COS = 0.26             # 1.0.9: a cell texel is colored only by frames that see its surface within 75 deg of
+#                                 head on (ods.shade_rays "facing"); the rest is filled from the texels around it
 CELL_RADIUS_M = 10.0            # 0.99.39: ... and one C does not see, only within this of the mast axis; beyond, every
 #                                 triangle takes the disc (flat ground is edge on from about 20 m, and the cells share
 #                                 one texel size: 10-20 m of hidden ground would make every cell about 3x coarser)
@@ -1216,7 +1220,7 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
     from .ods import BAND_FIELDS, shade_rays
     S = int(args["size"])
     nrow = r1 - r0
-    flat, O, D = [], [], []
+    flat, O, D, FC = [], [], [], []
     dsc = args.get("disc")
     if dsc:
         rr, cc = np.mgrid[r0:r1, 0:S]
@@ -1225,6 +1229,7 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
         flat.append(np.flatnonzero(inside))
         D.append(d[inside])
         O.append(np.broadcast_to(np.asarray(dsc["C"], float), (int(inside.sum()), 3)))
+        FC.append(np.zeros(int(inside.sum()), bool))
     bc = args.get("cells") or {}
     off = float(args.get("offset_m", TERRAIN_OFFSET_M))
     for (x, y, w, h), A, n in zip(bc.get("rect", ()), bc.get("A", ()), bc.get("n", ())):
@@ -1237,6 +1242,7 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
         flat.append((yy.ravel() - r0) * S + xx.ravel())
         O.append(X + off * np.asarray(n))
         D.append(np.broadcast_to(-np.asarray(n, float), X.shape))
+        FC.append(np.ones(len(X), bool))
     tm = bc.get("tmap")
     if tm is not None and len(bc.get("tA", ())):                # 1.0: a chart texel's point on its own triangle's plane
         yy, xx = np.nonzero(tm >= 0)
@@ -1247,6 +1253,7 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
         flat.append(yy * S + xx)
         O.append(X + off * nn)
         D.append(-nn)
+        FC.append(np.full(len(X), bool(args.get("charts_facing")), bool))
     linear = bool(args.get("linear"))
     band: Dict[str, Any] = {"rgb": np.zeros((nrow * S, 3), np.float32 if linear else np.uint8),
                             "source": np.full(nrow * S, -1, np.int16), "label": np.zeros(nrow * S, np.uint8),
@@ -1269,8 +1276,10 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
             try:
                 if fallback:                                     # ... without the rover mask's say
                     _ods.SURFACE_CHECK = False
+                wm = args.get("wall_min_cos", WALL_MIN_COS)
                 res = shade_rays(scene, srcs, o, d, up=args.get("up", (0, 0, 1)), linear=linear,
-                                 detail_one_frame=args.get("detail_one_frame", TERRAIN_DETAIL_ONE_FRAME))
+                                 detail_one_frame=args.get("detail_one_frame", TERRAIN_DETAIL_ONE_FRAME),
+                                 facing=np.concatenate(FC) if wm else None, facing_min_cos=wm)
             finally:
                 _ods.SURFACE_CHECK = keep_check
             for k in BAND_FIELDS:
@@ -2323,7 +2332,7 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
     nk = nrm[k] * np.where(side[k] < 0, -1.0, 1.0)[:, None]    # the side that is seen
     gw, gh = GRAY_STRIP
     cells = layout_charts(V, F[k], nk, area[k], size, reserved=[(0, 0, gw, gh)])      # 1.0: charts, not a cell each
-    args = {"size": size, "linear": linear, "up": tuple(up), "offset_m": ROVER_OFFSET_M, "families": families,
+    args = {"size": size, "linear": linear, "up": tuple(up), "offset_m": ROVER_OFFSET_M, "families": families, "wall_min_cos": None,
             "all_cells": cells, "normals": nk}
     tex = render_texture(scene, sources, args, pool, rows_per_chunk)
     rgb, have = np.asarray(tex.pop("rgb"), np.float32), tex.pop("source") >= 0

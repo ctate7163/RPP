@@ -102,3 +102,17 @@ def test_rover_surface_from_the_frames_not_the_panorama(tmp_path):
     assert rec["source"] == "frames" and rec["file"] == "S_rover_rover_surface.glb" and rover_surface.current(d)
     doc = json.loads((d / rec["file"]).read_bytes()[20:20 + struct.unpack_from("<I", (d / rec["file"]).read_bytes(), 12)[0]])
     assert "projection" not in (doc["asset"].get("extras") or {}) and doc["images"][0]["mimeType"] == "image/jpeg"
+
+
+def test_reduced_texture_for_the_encoder(tmp_path):
+    """1.0.9: a texture too large to compress is compressed at 8k, or at the size the WebAssembly encoder takes."""
+    import cv2
+    import numpy as np
+    from rpp.ibr import ktx2
+    f = tmp_path / "t.jpg"
+    cv2.imwrite(str(f), np.full((1000, 2000, 3), 128, np.uint8))
+    out, wh = ktx2._reduced(f, (2000, 1000), 1024, None)
+    assert out.is_file() and wh == (1024, 512) and cv2.imread(str(out)).shape[:2] == (512, 1024)
+    out, wh = ktx2._reduced(f, (2000, 1000), 8192, 0.5)                  # the megapixel limit
+    assert wh[0] * wh[1] <= 0.5e6 and abs(wh[0] / wh[1] - 2.0) < 0.02
+    assert ktx2._reduced(f, (2000, 1000), 4096, None) == (None, None)  # already small enough

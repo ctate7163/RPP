@@ -66,13 +66,13 @@ rpp = ["data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/*.npz", "
 rpp = "rpp.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/ctate7163/rpp"
-Documentation = "https://ctate7163.github.io/rpp/"
-Repository = "https://github.com/ctate7163/rpp"
-Source = "https://github.com/ctate7163/rpp"
+Homepage = "https://github.com/ctate7163/RPP"
+Documentation = "https://ctate7163.github.io/RPP/"
+Repository = "https://github.com/ctate7163/RPP"
+Source = "https://github.com/ctate7163/RPP"
 Viewer = "https://ctate7163.github.io/rpv/"
-Issues = "https://github.com/ctate7163/rpp/issues"
-Changelog = "https://github.com/ctate7163/rpp/blob/main/CHANGELOG.md"
+Issues = "https://github.com/ctate7163/RPP/issues"
+Changelog = "https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

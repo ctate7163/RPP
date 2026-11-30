@@ -68,4 +68,4 @@ These parts are useful, change quickly, and have not been validated. Their file 
 
 From 1.0.0 the command line, the `rpp.pipeline` functions, the camera-model file format and the names RPP writes
 into a work folder are stable within the 1.x series. Experimental parts may change in a minor release; the
-[changelog](https://github.com/ctate7163/rpp/blob/main/CHANGELOG.md) says when they do.
+[changelog](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md) says when they do.

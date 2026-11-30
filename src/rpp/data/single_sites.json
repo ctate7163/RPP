@@ -892,6 +892,135 @@
    "note": "Seitah, sol 248: the 6 left and 6 right Navcam frames of station S008D0000 between the two frames Christian named (14 Nov 2026) - NCAM00303, NCAM02248, NCAM03248; names as in the block mars2020_sol_0201_seitah_huge. Context: 8 frames he named, both eyes where the block has them. 0.98.9: in the Seitah huge block - Seitah North large has never been aligned.",
    "name": "Brac"
   },
+  "Sol0286": {
+   "site": "issole_seitah_south",
+   "work": "mars2020_sol_0201_issole_seitah_south_zcam",
+   "station": "9_0",
+   "terrain": "block",
+   "old_label": "Sol0286_S009D0000",
+   "name": "Issole",
+   "frames": {
+    "images": [
+     "NLF_0286_0692337081_871RAD_N0090000NCAM00303_0A0195J02.png",
+     "NLF_0286_0692337347_286RAD_N0090000NCAM03286_0A0195J03.png",
+     "NLF_0286_0692337518_300RAD_N0090000NCAM03286_0A0195J02.png",
+     "NLF_0286_0692337671_178RAD_N0090000NCAM03286_0A0195J01.png",
+     "NLF_0286_0692337892_691RAD_N0090000NCAM02286_0A0195J01.png",
+     "NLF_0286_0692338094_408RAD_N0090000NCAM02286_0A0195J01.png",
+     "NRF_0286_0692337081_871RAD_N0090000NCAM00303_0A0195J02.png",
+     "NRF_0286_0692337347_286RAD_N0090000NCAM03286_0A0195J03.png",
+     "NRF_0286_0692337518_300RAD_N0090000NCAM03286_0A0195J02.png",
+     "NRF_0286_0692337671_178RAD_N0090000NCAM03286_0A0195J01.png",
+     "NRF_0286_0692337892_691RAD_N0090000NCAM02286_0A0195J01.png",
+     "NRF_0286_0692338094_408RAD_N0090000NCAM02286_0A0195J01.png"
+    ]
+   },
+   "context": [
+    "N?F_0285_*_N0080734NCAM0?285_*.png"
+   ],
+   "note": "1.0.9 (Christian, 30 Nov 2026: \"Add an rpv station sol 286 at the z34 issole block. Use sol 285 images as context. There are two z34 mosaics from that location, so make a separate rpv station at each\"): the Navcam end-of-drive 360 of sol 286 at S009D0000 (NCAM00303, NCAM03286 x3, NCAM02286 x2, both eyes), the rover's station for the Issole campaign (sols 286-340); context the sol 285 360 at S008D0734 (8 m back). Block: the Navcam + Mastcam-Z block of issole_seitah_south."
+  },
+  "Sol0298_Z34": {
+   "site": "issole_seitah_south",
+   "work": "mars2020_sol_0201_issole_seitah_south_zcam",
+   "station": "9_0",
+   "terrain": "block",
+   "old_label": "Sol0298_S009D0000_Z34",
+   "name": "Issole (Z34, sol 298)",
+   "frames": {
+    "images": [
+     "NLF_0286_0692337081_871RAD_N0090000NCAM00303_0A0195J02.png",
+     "NLF_0286_0692337347_286RAD_N0090000NCAM03286_0A0195J03.png",
+     "NLF_0286_0692337518_300RAD_N0090000NCAM03286_0A0195J02.png",
+     "NLF_0286_0692337671_178RAD_N0090000NCAM03286_0A0195J01.png",
+     "NLF_0286_0692337892_691RAD_N0090000NCAM02286_0A0195J01.png",
+     "NLF_0286_0692338094_408RAD_N0090000NCAM02286_0A0195J01.png",
+     "NRF_0286_0692337081_871RAD_N0090000NCAM00303_0A0195J02.png",
+     "NRF_0286_0692337347_286RAD_N0090000NCAM03286_0A0195J03.png",
+     "NRF_0286_0692337518_300RAD_N0090000NCAM03286_0A0195J02.png",
+     "NRF_0286_0692337671_178RAD_N0090000NCAM03286_0A0195J01.png",
+     "NRF_0286_0692337892_691RAD_N0090000NCAM02286_0A0195J01.png",
+     "NRF_0286_0692338094_408RAD_N0090000NCAM02286_0A0195J01.png"
+    ]
+   },
+   "variants": [
+    "masked",
+    "rover"
+   ],
+   "ods_args": [
+    "--cameras",
+    "Z",
+    "--sols",
+    "298",
+    "--zcam-scale",
+    "0.5",
+    "--fill-cameras",
+    "NF",
+    "--no-gains",
+    "--images",
+    "Z?0_0298_*_N0090000ZCAM08323_034*",
+    "Z?0_0298_*_N0090000ZCAM08325_034*"
+   ],
+   "depthmaps_variants": [
+    "none"
+   ],
+   "context": [
+    "N?F_*_N0090000NCAM*.png",
+    "F?F_*_N0090000FHAZ*.png",
+    "N?F_0285_*_N0080734NCAM0?285_*.png"
+   ],
+   "note": "1.0.9 (Christian, 30 Nov 2026: \"Add an rpv station sol 286 at the z34 issole block. Use sol 285 images as context. There are two z34 mosaics from that location, so make a separate rpv station at each\"): the Mastcam-Z 34 mm mosaic of sol 298 at S009D0000 (ZCAM08323, ZCAM08325) at half size, after Sol0286."
+  },
+  "Sol0320_Z34": {
+   "site": "issole_seitah_south",
+   "work": "mars2020_sol_0201_issole_seitah_south_zcam",
+   "station": "9_0",
+   "terrain": "block",
+   "old_label": "Sol0320_S009D0000_Z34",
+   "name": "Issole (Z34, sol 320)",
+   "frames": {
+    "images": [
+     "NLF_0286_0692337081_871RAD_N0090000NCAM00303_0A0195J02.png",
+     "NLF_0286_0692337347_286RAD_N0090000NCAM03286_0A0195J03.png",
+     "NLF_0286_0692337518_300RAD_N0090000NCAM03286_0A0195J02.png",
+     "NLF_0286_0692337671_178RAD_N0090000NCAM03286_0A0195J01.png",
+     "NLF_0286_0692337892_691RAD_N0090000NCAM02286_0A0195J01.png",
+     "NLF_0286_0692338094_408RAD_N0090000NCAM02286_0A0195J01.png",
+     "NRF_0286_0692337081_871RAD_N0090000NCAM00303_0A0195J02.png",
+     "NRF_0286_0692337347_286RAD_N0090000NCAM03286_0A0195J03.png",
+     "NRF_0286_0692337518_300RAD_N0090000NCAM03286_0A0195J02.png",
+     "NRF_0286_0692337671_178RAD_N0090000NCAM03286_0A0195J01.png",
+     "NRF_0286_0692337892_691RAD_N0090000NCAM02286_0A0195J01.png",
+     "NRF_0286_0692338094_408RAD_N0090000NCAM02286_0A0195J01.png"
+    ]
+   },
+   "variants": [
+    "masked",
+    "rover"
+   ],
+   "ods_args": [
+    "--cameras",
+    "Z",
+    "--sols",
+    "320",
+    "--zcam-scale",
+    "0.5",
+    "--fill-cameras",
+    "NF",
+    "--no-gains",
+    "--images",
+    "Z?0_0320_*_N0090000ZCAM08341_034*"
+   ],
+   "depthmaps_variants": [
+    "none"
+   ],
+   "context": [
+    "N?F_*_N0090000NCAM*.png",
+    "F?F_*_N0090000FHAZ*.png",
+    "N?F_0285_*_N0080734NCAM0?285_*.png"
+   ],
+   "note": "1.0.9 (Christian, 30 Nov 2026: \"Add an rpv station sol 286 at the z34 issole block. Use sol 285 images as context. There are two z34 mosaics from that location, so make a separate rpv station at each\"): the Mastcam-Z 34 mm mosaic of sol 320 at S009D0000 (ZCAM08341) at half size, after Sol0286."
+  },
   "Sol0361": {
    "old_label": "Sol0361_S011D0000",
    "site": "chal_rocks_large",

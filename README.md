@@ -1,9 +1,9 @@
 # RPP: Rover Photogrammetry Pipeline
 
-[![tests](https://github.com/ctate7163/rpp/actions/workflows/tests.yml/badge.svg)](https://github.com/ctate7163/rpp/actions/workflows/tests.yml)
-[![docs](https://github.com/ctate7163/rpp/actions/workflows/docs.yml/badge.svg)](https://ctate7163.github.io/rpp/)
+[![tests](https://github.com/ctate7163/RPP/actions/workflows/tests.yml/badge.svg)](https://github.com/ctate7163/RPP/actions/workflows/tests.yml)
+[![docs](https://github.com/ctate7163/RPP/actions/workflows/docs.yml/badge.svg)](https://ctate7163.github.io/RPP/)
 [![PyPI](https://img.shields.io/pypi/v/rover-photogrammetry.svg)](https://pypi.org/project/rover-photogrammetry/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/ctate7163/rpp/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/ctate7163/RPP/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24408629.svg)](https://doi.org/10.5281/zenodo.24408629)
 
 **Mars rover images to true-scale 3D, across many rover stops.**
@@ -12,11 +12,11 @@ Every time a Mars rover stops, it sees the terrain from a new viewpoint. The mis
 stop at a time. RPP combines the images of nearby stops: it turns the public images of NASA's Planetary Data System
 (PDS) into an aligned structure-from-motion project, in meters, with north and up known.
 
-- **Documentation:** <https://ctate7163.github.io/rpp/>
+- **Documentation:** <https://ctate7163.github.io/RPP/>
 - **See the results:** the Rover Photogrammetry Viewer (RPV), <https://ctate7163.github.io/rpv/>, in a browser or a
   VR headset
 - **Rover mask model:** <https://huggingface.co/ctate7163/rpp-mask>
-- **Cite:** [doi:10.5281/zenodo.24408629](https://doi.org/10.5281/zenodo.24408629) (Zenodo, all versions; 1.0.0rc1 alone: [doi:10.5281/zenodo.24408630](https://doi.org/10.5281/zenodo.24408630)); see [Citing RPP](https://ctate7163.github.io/rpp/citing/)
+- **Cite:** [doi:10.5281/zenodo.24408629](https://doi.org/10.5281/zenodo.24408629) (Zenodo, all versions; 1.0.0rc1 alone: [doi:10.5281/zenodo.24408630](https://doi.org/10.5281/zenodo.24408630)); see [Citing RPP](https://ctate7163.github.io/RPP/citing/)
 
 ## What RPP does
 
@@ -47,7 +47,7 @@ normal maps for every image, a stereo 360° panorama and a 3D station model. RPV
 | Mars 2020 Perseverance | Front and rear Hazcam | first models |
 | MSL Curiosity | Navcam, front Hazcam | experimental (a research study in the source repository) |
 
-[What is validated and what is experimental](https://ctate7163.github.io/rpp/status/) has the details and the
+[What is validated and what is experimental](https://ctate7163.github.io/RPP/status/) has the details and the
 numbers.
 
 ## Install
@@ -70,7 +70,7 @@ To work on the code, or to run the notebooks and the research studies, install f
 ```bash
 conda create -n rpp -c conda-forge python=3.12 git -y
 conda activate rpp
-git clone --depth 1 https://github.com/ctate7163/rpp.git
+git clone --depth 1 https://github.com/ctate7163/RPP.git
 cd rpp
 pip install -e ".[all]"
 rpp doctor
@@ -86,7 +86,7 @@ Notes:
   matcher weights when it first needs them.
 - The PyPI package named `rpp` is a different project that uses the same import name. Do not install both.
 
-[Installation](https://ctate7163.github.io/rpp/installation/) covers the environment variables, offline use and the
+[Installation](https://ctate7163.github.io/RPP/installation/) covers the environment variables, offline use and the
 GPU setup on Windows.
 
 ## First run
@@ -103,10 +103,10 @@ The results are in `~/rpp_scapes/`. The block folder holds the processed images,
 
 Next steps:
 
-- [Quick start](https://ctate7163.github.io/rpp/quickstart/): your own sols and sites, and what each output is.
-- [`notebooks/pipeline_example.ipynb`](https://github.com/ctate7163/rpp/blob/main/notebooks/pipeline_example.ipynb):
+- [Quick start](https://ctate7163.github.io/RPP/quickstart/): your own sols and sites, and what each output is.
+- [`notebooks/pipeline_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/pipeline_example.ipynb):
   the same run from Python, with figures.
-- [`notebooks/van_zyl_ods_example.ipynb`](https://github.com/ctate7163/rpp/blob/main/notebooks/van_zyl_ods_example.ipynb):
+- [`notebooks/van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb):
   one rover station from the PDS download to a stereo panorama, a 3D model and a local copy of the viewer.
 
 ## The repository
@@ -124,30 +124,30 @@ Next steps:
 ## Roadmap
 
 1.0 is the validated pipeline with an experimental viewer. The
-[roadmap](https://ctate7163.github.io/rpp/roadmap/) lists what comes next: measurement and source look-up in the
+[roadmap](https://ctate7163.github.io/RPP/roadmap/) lists what comes next: measurement and source look-up in the
 viewer, downloads with a DOI, more Curiosity support, and a catalog of stations along the traverse.
 
 ## Contributing and help
 
 Questions, bug reports and requests are welcome in the
-[issue tracker](https://github.com/ctate7163/rpp/issues). See
-[CONTRIBUTING.md](https://github.com/ctate7163/rpp/blob/main/CONTRIBUTING.md) for how to set up a development
+[issue tracker](https://github.com/ctate7163/RPP/issues). See
+[CONTRIBUTING.md](https://github.com/ctate7163/RPP/blob/main/CONTRIBUTING.md) for how to set up a development
 environment and run the tests.
 
 ## Citing
 
-If you use RPP, please cite it as [CITATION.cff](https://github.com/ctate7163/rpp/blob/main/CITATION.cff)
+If you use RPP, please cite it as [CITATION.cff](https://github.com/ctate7163/RPP/blob/main/CITATION.cff)
 describes. GitHub shows the citation under "Cite this repository".
 
 ## Credits and license
 
 RPP is written by Christian Tate at Malin Space Science Systems and released as open source, under the
-[Apache-2.0 license](https://github.com/ctate7163/rpp/blob/main/LICENSE), with the company's approval.
+[Apache-2.0 license](https://github.com/ctate7163/RPP/blob/main/LICENSE), with the company's approval.
 
 All images RPP uses are public PDS products. Image credits: Navcam and Hazcam NASA/JPL-Caltech; Mastcam-Z
 NASA/JPL-Caltech/ASU/MSSS. The rover model is derived from NASA's "Mars Perseverance Rover, 3D Model"
 (NASA/JPL-Caltech). The viewer includes three.js (MIT license). See
-[NOTICE](https://github.com/ctate7163/rpp/blob/main/NOTICE).
+[NOTICE](https://github.com/ctate7163/RPP/blob/main/NOTICE).
 
 Until version 0.98 the package was called MPPP (Mars Photogrammetry Preprocessing Pipeline). Work folders made by
 MPPP are read as they are.
