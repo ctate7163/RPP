@@ -1370,15 +1370,67 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
                          inpaint_px=int(round(5 * kw)))
     if checked:
         _brown((source == -1) & rover_px, gray=True)         # the rest of the model nobody colored
+    islands = fill_islands(rgb, source, label, sources) if ISLANDS else {}     # 1.0.6
     gfill = fill_ground(rgb, source, ground) if ground_fill else np.zeros(label.shape, bool)
     sky = fill_sky(rgb, source, label) if sky_fill else np.zeros(label.shape, bool)
     evened = even_sky(rgb, label) if sky_fill else {}
     healed = heal_sky(rgb, evened.get("weight"), label) if sky_fill else {}       # 0.98.4: the last check on the sky
+    skyline = skyline_sky(rgb, label, source) if sky_fill and SKYLINE_SKY else {}   # 1.0: one skyline, one smooth sky
+    pole = blend_pole(rgb) if sky_fill else {}           # 0.99.52: no discolored point at the zenith
     if checked:                                              # and any surface still without a source
         _brown((source == -1) & ((label == LABEL_MESH) | (label == LABEL_PLANE)))
     return {"brown_filled": brown, "rover": rover_px, "rgb": rgb, "source": source, "label": label, "range": rng, "hidden_fallback": hidden, "filled": filled,
-            "sky_filled": sky, "sky_evened": evened, "sky_healed": healed, "ground_filled": gfill, "surface_check_rejected": rej, "provenance": prov,
+            "sky_filled": sky, "sky_evened": evened, "sky_healed": healed, "sky_pole": pole, "skyline": skyline, "ground_filled": gfill,
+            "islands": islands, "surface_check_rejected": rej, "provenance": prov,
             "sky_weight": evened.pop("weight", None), "effective_frames": _effective_frames(neff_vals)}
+
+
+# 1.0.6 (Christian, 22 Nov 2026: "the white disc at Van Zyl's rock"): a spot the station's own frames do not see -
+# behind the rover's deck in the one frame that looks there - was colored by a context frame of sol 49, taken 8 m
+# away at another time of day: the spot is sunlit in it and in the rock's shadow in the station's frames, a light disc
+# in a dark ground.  An island of the panorama that only such frames color (context or fill-only), no larger than
+# ISLAND_MAX_DEG2 and ringed by the station's own frames over ISLAND_RING_SHARE of its rim, takes the colors of its
+# rim (pull-push) - a frame of another time would carry other light and shadow into it.
+ISLANDS = True
+ISLAND_MAX_DEG2 = 0.6
+ISLAND_RING_SHARE = 0.75
+
+
+def fill_islands(rgb: np.ndarray, source: np.ndarray, label: np.ndarray, sources: Sequence[Any]) -> Dict[str, int]:
+    """The small islands of context or fill-only colors in the station's own (see ISLANDS), filled from their rim in
+    place; ``source`` -6 there.  Returns {"islands", "px"}."""
+    import cv2
+    from .station_mesh import push_pull
+    H, W = source.shape
+    other = np.array([bool(getattr(s_, "context", False) or getattr(s_, "fill_only", False)) for s_ in sources] + [False])
+    k = np.where(source >= 0, source, len(sources))
+    mine = (source >= 0) & ~other[k]
+    cand = (source >= 0) & other[k] & ((label == LABEL_MESH) | (label == LABEL_PLANE))
+    if not cand.any() or not mine.any():
+        return {"islands": 0, "px": 0}
+    n, lab_, st_, _ = cv2.connectedComponentsWithStats(cand.astype(np.uint8), connectivity=8)
+    px_per_deg = W / 360.0
+    out = {"islands": 0, "px": 0}
+    for i in range(1, n):
+        x, y, w, h, a = (int(v) for v in st_[i])
+        el = 90.0 - (y + 0.5 * h) / H * 180.0
+        area_deg2 = a / (px_per_deg ** 2) * max(np.cos(np.radians(el)), 0.05)
+        if area_deg2 > ISLAND_MAX_DEG2:
+            continue
+        x0, y0, x1, y1 = max(0, x - 3), max(0, y - 3), min(W, x + w + 3), min(H, y + h + 3)
+        isl = lab_[y0:y1, x0:x1] == i
+        ring = cv2.dilate(isl.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & ~isl
+        if not ring.any() or float(mine[y0:y1, x0:x1][ring].mean()) < ISLAND_RING_SHARE:
+            continue
+        blk = rgb[y0:y1, x0:x1].astype(np.float32)
+        have = mine[y0:y1, x0:x1] & ~isl
+        push_pull(blk, have, isl)
+        top = float(np.iinfo(rgb.dtype).max) if np.issubdtype(rgb.dtype, np.integer) else np.inf
+        rgb[y0:y1, x0:x1][isl] = np.clip(blk[isl], 0, top).astype(rgb.dtype)
+        source[y0:y1, x0:x1][isl] = -6
+        out["islands"] += 1
+        out["px"] += int(isl.sum())
+    return out
 
 
 GROUND_BAND_M = 0.25             # mesh this close to the ground plane counts as terrain for the ground fill
@@ -1420,6 +1472,233 @@ def fill_ground(rgb: np.ndarray, source: np.ndarray, donors: np.ndarray) -> np.n
     rgb[holes] = np.clip(fill[holes], 0, top).astype(rgb.dtype)
     source[holes] = -4
     return holes
+
+
+POLE_BLEND_FROM_DEG = 70.0       # 0.99.52 (Christian, 20 Nov 2026: "the top pole in the ods and full 3d models are visible
+#                                   as a convergent discolored point. Make sure that the sky at the pole is blended"):
+#                                   above this elevation the sky is cross-faded into its azimuthal average ...
+POLE_SIGMA_DEG = 6.0             # ... a Gaussian of this many degrees on the sky (its width in azimuth grows as
+#                                   1 / cos(elevation)), the whole row's mean where that is wider than the row; the
+#                                   cross-fade a smoothstep from 0 at POLE_BLEND_FROM_DEG to 1 at the zenith, where
+#                                   every column has one color
+POLE_TOP_DEG = 88.0              # the rows above this all take the mean of the rows above it
+
+
+# 1.0 (Christian, 20 Nov 2026, Van Zyl: "the van zyl sky still has artifacts"; "Make sure to improve the horizon and sky
+# boundary problem"): the sky of an eye is one smooth sky above one skyline.
+# * THE SKYLINE is one row per column - the highest terrain: a pixel of the mesh or the ground plane, or a far pixel
+#   (beyond them: the sky or the hills) darker than midway (log) between the sky and the ground.  It is median
+#   filtered over SKYLINE_MEDIAN_DEG of azimuth, so a lone floater above the hills or a notch of sky in them goes.
+# * THE SKY above it is a fit to its own pixels (away from the skyline): per channel, the log of the color as a smooth
+#   function of elevation (a cubic) and azimuth (to the third harmonic, fading to none at the zenith).  The frames'
+#   footprints (taken minutes apart, other exposures), their edges and the fills' seams are gone; the Martian sky has
+#   nothing finer to lose, apart from a rare cloud.
+# * BELOW it, far pixels as bright as the sky (specks of sky between the hills' tops, sky colors carried over the
+#   skyline) take the terrain's colors from the same row on either side.
+SKYLINE_SKY = True
+SKYLINE_MAX_EL_DEG = 30.0        # terrain is looked for below this elevation (and at most SKYLINE_BELOW_DEG below the horizon)
+SKYLINE_BELOW_DEG = 3.0
+SKYLINE_MEDIAN_DEG = 1.0         # the skyline's median filter, in azimuth
+SKY_MODEL_MARGIN_DEG = 0.8       # sky pixels this close above the skyline are not fitted (the frames' haze at the hills)
+SKY_MODEL_EL_DEGREE, SKY_MODEL_AZ_ORDER = 3, 3
+SKYLINE_SPECK_DEG = 4.0          # the band below the skyline where sky-bright far pixels take the terrain's colors
+SKYLINE_GAP_DEG = 0.3            # gaps in the terrain up to this tall are bridged (sky specks between the hills)
+# 1.0 (Christian, 20 Nov 2026: "The sky example still removes some distant mountains near the horizon. It does remove
+# the high dark feature. it should have a softer touch near the horizon"): just above the skyline the picture is kept
+# and only higher up is the fit taken - the original up to SKY_KEEP_DEG above the skyline, the fit from SKY_FIT_DEG
+# (a smoothstep between); a pixel further than SKY_KEEP_MAX_LOG from the fit (a dark frame edge, a bright seam) is the
+# fit everywhere.  Distant, hazy mountains differ from the sky by a few percent and stay.
+SKY_KEEP_DEG, SKY_FIT_DEG = 1.5, 6.0
+SKY_PRELIM_EL_DEG = 10.0         # the first fit (to tell the terrain) takes the bright far pixels this high and higher
+SKY_TERRAIN_DARK, SKY_TERRAIN_RED = 0.05, 0.05
+SKYLINE_SPECK_MAX_PX = 300       # a speck is at most this many pixels (on an 8k eye); a larger bright patch stays as it is
+SKY_KEEP_MAX_LOG = 0.12
+# 1.0.6 (Christian, 22 Nov 2026, Rockytop in the headset: "the top pole has artifacts in the sky"; Sol0461's panorama
+# has a dark red patch at 50-75 deg, Wildcat Ridge's a violet oval): the frames see the sky only up to about 33 deg
+# there, and the fit - a cubic in elevation with three azimuth harmonics - was evaluated to the zenith, where it is an
+# extrapolation: it ran to black-red and to white.  Above the highest fitted elevation (its SKY_HOLD_PCT percentile)
+# the fit is held at that elevation, and its azimuth terms fade out over SKY_HOLD_FADE_DEG: one color per row up there.
+SKY_HOLD = True
+SKY_HOLD_PCT = 99.0
+SKY_HOLD_FADE_DEG = 15.0
+
+
+def _sky_basis(el: np.ndarray, az: np.ndarray) -> np.ndarray:
+    e = np.asarray(el, float)
+    ce = np.cos(e)
+    cols = []
+    for k in range(SKY_MODEL_EL_DEGREE + 1):
+        ek = e ** k
+        cols.append(ek)
+        for m in range(1, SKY_MODEL_AZ_ORDER + 1):
+            cols.append(ek * ce * np.cos(m * az))
+            cols.append(ek * ce * np.sin(m * az))
+    return np.stack(cols, axis=-1)
+
+
+def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """The sky of one equirectangular eye (row 0 the zenith, column 0 north) made one smooth sky above one skyline, in
+    place (see the constants above).  Returns {"skyline_rows", "sky_px", "specks_px", "fit_rms_log"} or {} when there
+    is too little sky or ground to tell them apart."""
+    from scipy.ndimage import median_filter
+    H, W = label.shape
+    rows = np.arange(H)
+    el_deg = 90.0 - (rows + 0.5) / H * 180.0
+    top = float(np.iinfo(rgb.dtype).max) if np.issubdtype(rgb.dtype, np.integer) else float(np.nanmax(rgb))
+    lum = np.log1p(rgb.astype(np.float32).mean(axis=2))
+    far = label == LABEL_FAR
+    surf = (label == LABEL_MESH) | (label == LABEL_PLANE)
+    seen = np.ones(label.shape, bool) if source is None else source >= 0
+    hi = far & seen & (el_deg >= 20.0)[:, None]
+    lo = surf & seen & ((el_deg < 0.0) & (el_deg > -30.0))[:, None]
+    if hi.sum() < 500 or lo.sum() < 500:
+        return {}
+    cut = 0.5 * (float(np.median(lum[hi][::7])) + float(np.median(lum[lo][::7])))
+    az = (np.arange(W) + 0.5) / W * 2.0 * np.pi
+    elr = np.radians(el_deg)
+    nb = 1 + 2 * SKY_MODEL_AZ_ORDER
+    A = np.ones((W, nb))
+    for m in range(1, SKY_MODEL_AZ_ORDER + 1):
+        A[:, 2 * m - 1], A[:, 2 * m] = np.cos(m * az), np.sin(m * az)
+
+    def fit_sky(mask):
+        step_ = max(1, int(np.sqrt(mask.sum() / 200000.0)))
+        fr_, fc_ = np.nonzero(mask[::step_, ::step_])
+        fr_, fc_ = fr_ * step_, fc_ * step_
+        if len(fr_) < 200:
+            return None, None
+        B_ = _sky_basis(elr[fr_], az[fc_])
+        Y_ = np.log1p(rgb[fr_, fc_].astype(np.float64))
+        ok_ = np.ones(len(fr_), bool)
+        for _ in range(2):                                       # one refit without the outliers (a bright frame edge)
+            co_, *_ = np.linalg.lstsq(B_[ok_], Y_[ok_], rcond=None)
+            res_ = np.abs(Y_ - B_ @ co_).mean(axis=1)
+            ok_ = res_ < 4.0 * (float(np.median(res_[ok_])) + 1e-6)
+        if SKY_HOLD:                                             # 1.0.6: where the fit has data (see SKY_HOLD)
+            e_top[id(co_)] = float(np.percentile(elr[fr_], SKY_HOLD_PCT))
+        return co_, float(np.sqrt(np.mean(((Y_ - B_ @ co_)[ok_]) ** 2)))
+    e_top: Dict[int, float] = {}
+
+    def fit_row(co_, r_):                                        # the fit's log colors along row r_ (W, 3)
+        e_, ce_ = float(elr[r_]), float(np.cos(elr[r_]))
+        top_ = e_top.get(id(co_))
+        if top_ is not None and e_ > top_:                       # 1.0.6: held above the data, the azimuth terms fading
+            x_ = min(1.0, (e_ - top_) / np.radians(SKY_HOLD_FADE_DEG))
+            ce_ = float(np.cos(top_)) * (1.0 - x_ * x_ * (3.0 - 2.0 * x_))
+            e_ = top_
+        w_ = sum((e_ ** k_) * co_.reshape(SKY_MODEL_EL_DEGREE + 1, nb, -1)[k_] * np.r_[1.0, np.full(nb - 1, ce_)][:, None]
+                 for k_ in range(SKY_MODEL_EL_DEGREE + 1))
+        return A @ w_
+    # 1.0 (the Van Zyl east view: the hazy tops of the far hills, brighter than midway, were cut off): the terrain is
+    # told from the sky by the sky itself - a first fit to the bright far pixels SKY_PRELIM_EL_DEG and higher, and a
+    # far pixel darker than it by SKY_TERRAIN_DARK (log), or redder (log R/B) by SKY_TERRAIN_RED, is terrain
+    pre, _ = fit_sky(far & seen & (lum >= cut) & (el_deg >= SKY_PRELIM_EL_DEG)[:, None])
+    band = ((el_deg < SKYLINE_MAX_EL_DEG) & (el_deg > -SKYLINE_BELOW_DEG))[:, None]
+    terrain = band & surf
+    lin = np.log1p(rgb.astype(np.float32))
+    for r in np.flatnonzero(band[:, 0]):
+        if pre is None:
+            terrain[r] |= far[r] & (lum[r] < cut)
+            continue
+        f_ = fit_row(pre, r)
+        dark = lin[r].mean(axis=1) - f_.mean(axis=1) < -SKY_TERRAIN_DARK
+        red = (lin[r, :, 0] - lin[r, :, 2]) - (f_[:, 0] - f_[:, 2]) > SKY_TERRAIN_RED
+        terrain[r] |= far[r] & (dark | red | (lum[r] < cut))
+    del lin
+    r_h = int(np.searchsorted(-el_deg, 0.0))                     # the first row below the horizon
+    # the terrain that stands on the ground: per column, up from SKYLINE_BELOW_DEG below the horizon while the pixels are
+    # terrain (gaps of up to SKYLINE_GAP_DEG); a dark band afloat in the sky (a frame's top edge) is not reached
+    r_bot = int(np.searchsorted(-el_deg, SKYLINE_BELOW_DEG)) - 1
+    r_top = int(np.searchsorted(-el_deg, -SKYLINE_MAX_EL_DEG))
+    gmax = max(1, int(round(SKYLINE_GAP_DEG / 180.0 * H)))
+    alive = np.ones(W, bool)
+    gap = np.zeros(W, np.int64)
+    first = np.full(W, r_h, np.int64)
+    for r in range(min(H - 1, r_bot), max(0, r_top) - 1, -1):
+        t_r = terrain[r]
+        gap = np.where(t_r, 0, gap + 1)
+        alive &= gap <= gmax
+        first = np.where(alive & t_r, r, first)
+        if not alive.any():
+            break
+    k = max(3, int(round(SKYLINE_MEDIAN_DEG / 360.0 * W)) | 1)
+    sk = median_filter(first.astype(np.int64), size=k, mode="wrap")
+    sky = rows[:, None] < sk[None, :]
+    margin = max(1, int(round(SKY_MODEL_MARGIN_DEG / 180.0 * H)))
+    coef, rms = fit_sky(sky & (rows[:, None] < (sk - margin)[None, :]) & seen)
+    if coef is None:
+        return {}
+    # the fit, row by row (a 16k eye's sky is tens of millions of pixels): within a row the elevation terms are one number
+    n_sky = 0
+    for r in range(int(sk.max())):
+        cols = np.flatnonzero(sk > r)
+        if not len(cols):
+            continue
+        fit_log = fit_row(coef, r)[cols]
+        above = el_deg[r] - el_deg[sk[cols]]                     # degrees above the skyline
+        x = np.clip((above - SKY_KEEP_DEG) / (SKY_FIT_DEG - SKY_KEEP_DEG), 0.0, 1.0)
+        keep = 1.0 - x * x * (3.0 - 2.0 * x)                     # 1 at the skyline, 0 from SKY_FIT_DEG up
+        if keep.any():
+            orig = np.log1p(rgb[r, cols].astype(np.float64))
+            dev = orig - fit_log
+            keep = keep[:, None] * (np.abs(dev).mean(axis=1, keepdims=True) <= SKY_KEEP_MAX_LOG)
+            fit_log = fit_log + keep * dev
+        rgb[r, cols] = np.clip(np.expm1(fit_log), 0, top).astype(rgb.dtype)
+        n_sky += len(cols)
+    # specks of sky below the skyline: the row's terrain on either side
+    sb = max(1, int(round(SKYLINE_SPECK_DEG / 180.0 * H)))
+    below = (rows[:, None] >= sk[None, :]) & (rows[:, None] < (sk + sb)[None, :])
+    speck = below & far & (lum >= cut)
+    if speck.any():                                              # specks only: small patches, not a band of haze
+        import cv2
+        n_, lab_, st_, _ = cv2.connectedComponentsWithStats(speck.astype(np.uint8), connectivity=8)
+        small = np.zeros(n_, bool)
+        small[1:] = st_[1:, cv2.CC_STAT_AREA] <= max(4, int(SKYLINE_SPECK_MAX_PX * (W / 8192.0) ** 2))
+        speck = small[lab_]
+    n_speck = 0
+    for r in np.unique(np.nonzero(speck)[0]):
+        bad = speck[r]
+        good = below[r] & ~bad & (surf[r] | (far[r] & (lum[r] < cut)))
+        if good.sum() < 2:
+            continue
+        g = np.flatnonzero(good)
+        b = np.flatnonzero(bad)
+        for ch in range(rgb.shape[2]):
+            rgb[r, b, ch] = np.interp(b, g, rgb[r, g, ch].astype(np.float64), period=W).astype(rgb.dtype)
+        n_speck += len(b)
+    log.info("ods: one skyline, the sky above it a smooth fit (rms %.3f in log) - %d sky pixels, %d specks below it",
+             rms, n_sky, n_speck)
+    return {"skyline_rows": [int(sk.min()), int(sk.max())], "sky_px": int(n_sky), "specks_px": int(n_speck),
+            "fit_rms_log": round(rms, 4)}
+
+
+def blend_pole(rgb: np.ndarray, from_deg: float = POLE_BLEND_FROM_DEG, sigma_deg: float = POLE_SIGMA_DEG) -> Dict[str, Any]:
+    """The sky about the zenith of an equirectangular eye (in place): no frame edge or fill column converges there to
+    a point.  Returns {"rows", "from_deg"}."""
+    from scipy.ndimage import gaussian_filter1d
+    H, W = rgb.shape[:2]
+    el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    rows = np.flatnonzero(el > float(from_deg))
+    if not len(rows):
+        return {"rows": 0, "from_deg": float(from_deg)}
+    top = 255.0 if rgb.dtype == np.uint8 else LINEAR_TOP
+    blk = rgb[rows].astype(np.float32)
+    top_rows = el[rows] > POLE_TOP_DEG
+    pole = blk[top_rows].reshape(-1, blk.shape[-1]).mean(axis=0) if top_rows.any() else blk[0].mean(axis=0)
+    for i, r in enumerate(rows):
+        e = float(el[r])
+        t = np.clip((e - from_deg) / (90.0 - from_deg), 0.0, 1.0)
+        t = t * t * (3.0 - 2.0 * t)
+        sig = sigma_deg / 360.0 * W / max(np.cos(np.radians(e)), 1e-6)
+        if e > POLE_TOP_DEG:
+            avg, t = np.broadcast_to(pole, blk[i].shape), 1.0
+        elif sig >= W / 2.0:
+            avg = np.broadcast_to(blk[i].mean(axis=0), blk[i].shape)
+        else:
+            avg = gaussian_filter1d(blk[i], sig, axis=0, mode="wrap")
+        blk[i] = (1.0 - t) * blk[i] + t * avg
+    rgb[rows] = np.clip(blk, 0, top).astype(rgb.dtype)
+    return {"rows": int(len(rows)), "from_deg": float(from_deg)}
 
 
 def fill_sky(rgb: np.ndarray, source: np.ndarray, label: np.ndarray) -> np.ndarray:
@@ -1834,7 +2113,16 @@ def stack_file(out_dir: PathLike, prefix: str = "", ext: str = ".png", suffix: s
 
 GEOMETRY_VIEWS = ("range_log", "range_linear", "normal")
 NORMAL_FILL_DIM = 0.45            # 0.99.32: the hole fill's normal colors times this in the normal panorama
-GEOMETRY_WIDTH = 4096             # 0.98.12 (Christian, 15 Nov 2026: "Make those extra channels 4k and the same with the range
+GEOMETRY_FRACTION = 2            # 0.99.51 (Christian, 20 Nov 2026: "The normal and range maps should be rendered at
+#                                   half the terrain resolution. So if the terrain is 16k, then the normal and range
+#                                   should be 8k"): the range and normal panoramas' width = the color one's / this
+
+
+def geometry_width(width: int) -> int:
+    return max(1, int(width) // GEOMETRY_FRACTION)
+
+
+GEOMETRY_WIDTH = 4096             # 0.98.12 - until 0.99.51 the width at most; now geometry_width(); 0.98.12 (Christian, 15 Nov 2026: "Make those extra channels 4k and the same with the range
 #                                   map ... It doesn't need to be as high res as the ods"): the range and normal panoramas'
 #                                   width (the color ones' until 0.98.11)
 
@@ -1925,8 +2213,8 @@ def _radiance_record(frames: Sequence[Dict[str, Any]], exposure16: Optional[floa
     """0.98.0 (Christian, 14 Nov 2026: "The 16 bit images should have a universal scale to radiance"): how a value of
     the 16-bit panorama turns back into radiance.  A frame's 16-bit value is
         radiance x white balance x brightness / zenith scale x scale_rad_to_int16
-    with the block's settings (the same at every station) and the frame's own zenith scale (the sun's height and the
-    opacity, :func:`rpp.radiometry.zenith_scale`; one 360 is taken within minutes, so it hardly varies in a station).
+    with the block's settings (the same at every station) and the frame's own zenith scale (the sun's height, the
+    opacity and, since 1.0.1, the Sun's distance, :func:`rpp.radiometry.zenith_scale`; one 360 is taken within minutes, so it hardly varies in a station).
     The panorama multiplies by exposure16 and by each frame's blending gain (median 1)."""
     if not frames or exposure16 is None:
         return None
@@ -2080,6 +2368,24 @@ def auto_width(rec, names: Sequence[str], scale: float = 1.0, zcam_scale: float 
                "mastcam_z": zcam, "width": w, "panorama_mrad": round(2000.0 * np.pi / w, 4)}
 
 
+def _pano_of_folder(out: PathLike, prefix: Optional[str], k16_of, azimuth0_deg: float):
+    """1.0.5: (the left eye's panorama of ``out`` in the linear units of a render, its first azimuth) from its 16-bit
+    file - for the full 3D texture's sky when the model is made alone (no eye is rendered).  None without the file."""
+    import cv2
+    f = Path(out) / f"{prefix + '_' if prefix else ''}ods_left_16.png"
+    try:
+        if not f.is_file():
+            return None
+        im = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
+        if im is None or im.ndim != 3:
+            return None
+        k16 = float(k16_of(None))
+        return np.ascontiguousarray(im[..., ::-1]).astype(np.float32) / np.float32(k16), float(azimuth0_deg)
+    except Exception as e:                                       # noqa: BLE001 - the texture's own sky, smoothed
+        log.warning("ods: the panorama %s could not serve the full 3D sky (%s)", f.name, e)
+        return None
+
+
 def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width: Union[int, str] = DEFAULT_WIDTH, ipd_m: float = DEFAULT_IPD_M,
                    families: str = "N", scale: float = 1.0, zcam_scale: float = 1.0, images: Optional[Sequence[str]] = None,
                    rows_per_chunk: int = 128, eyes: Sequence[str] = ("left", "right"), use_masks: bool = True,
@@ -2091,7 +2397,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                    fill_families: str = "", nadir_mark: bool = True, site_name: Optional[str] = None,
                    nadir_mark_deg: Optional[float] = None, far_field: Optional[bool] = None,
                    context_images: Sequence[str] = (), geometry: bool = True, workers: Optional[int] = None,
-                   station_mesh: Union[bool, str] = False, rover_zcam: bool = False) -> Dict[str, Any]:
+                   station_mesh: Union[bool, str] = False, rover_zcam: bool = False,
+                   rover_part_from: Optional[PathLike] = None) -> Dict[str, Any]:
     """0.99.46: ``rover_zcam`` - the Mastcam-Z frames color the rover too (a run with a dedicated Mastcam-Z deck pan in
     stereo, e.g. Three Forks North's ZCAM05086); else the rover is colored by the Navcam frames alone, in the panorama
     and in the 3D rover (Christian, 19 Nov 2026: "the rover texture should come from the ncam images unless and there
@@ -2141,6 +2448,9 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         want = [n for n in (list(images) if images else [n for n in station.images if n[:1].upper() in set(families.upper())])
                 if n in by and n not in set(ctx_names)]
         lin_rep = ensure_linear16(project, want + fill_names, pds=pds)
+        from .linear16 import reset_stale_levels                # 1.0.1: levels measured under other radiometry go
+        if reset_stale_levels(tone_levels_file, lin_rep.get("radiometry_key")):
+            log.info("ods: %s held levels of other radiometric settings - found again", tone_levels_file)
         lost = [n for n in fill_names if n in lin_rep["missing"]]
         if lost:                                     # a fill frame without a 16-bit image is left out, not the 16 bits
             log.warning("ods --bits 16: %d fill-only frame(s) left out (no 16-bit image): %s", len(lost), ", ".join(lost))
@@ -2249,9 +2559,10 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                                  "rover_forward_azimuth_deg": round(float(fwd), 3) if fwd_known else None,
                                  "text_from_forward_deg": _nadir.TEXT_AZIMUTH_FROM_FORWARD_DEG,
                                  "note": "a light blue disc with this text in black, ahead of the rover's front, not data; it lies on the "
-                                         "horizontal plane depth_below_pivot_m below the pivot (each eye sees it with that plane's "
-                                         "disparity; from the pivot it covers the rows from first_row down); in every color "
-                                         "panorama, not in the depth products"}
+                                         "horizontal plane depth_below_pivot_m below the pivot (from the pivot it covers the rows from "
+                                         "first_row down). " + ("It is drawn into every color panorama, not into the depth products."
+                                                                if _nadir.MARK_IN_PANORAMA else "It is the picture 'texture' alone, "
+                                                                "which the viewer lays on that plane; no panorama carries it (in_panorama).")}
     if gains:
         g = estimate_gains(scene, sources, station.pivot, width=min(GAIN_PASS_WIDTH, width), rows_per_chunk=rows_per_chunk, **axes)
         rec_out["gains"] = g
@@ -2292,7 +2603,9 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
     rec_out["render_processes"] = n_workers if (pool is not None and pool.failed is None) else 1
     try:
         for eye in (() if station_mesh == "only" else eyes):
-            if mark0 is not None and eye in ("left", "right"):       # 0.97.13: the mark as this eye sees it on the ground
+            if mark0 is not None and not _nadir.MARK_IN_PANORAMA:     # 0.99.53: the mark is the viewer's disc only
+                mark = None
+            elif mark0 is not None and eye in ("left", "right"):     # 0.97.13: the mark as this eye sees it on the ground
                 m0 = max(0, mark0["row0"] - int(np.ceil(_nadir.GROUND_MARGIN_DEG / 180.0 * height)))
                 al = np.zeros((height - m0, width), np.float32)
                 ins = np.zeros((height - m0, width), bool)
@@ -2415,19 +2728,49 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 else:
                     v = tone_soft(lin8) if tone == "soft" else np.clip(lin8, 0, 255)
                 return np.clip(np.rint(v), 0, 255).astype(np.uint8)
+            scape_done = False
+            if use_masks and _sm.SCAPE:                  # 0.99.51 (Christian, 20 Nov 2026: "The ..._station_mesh_terrain
+                try:                                     # should use the same texture as the ..._station_scape_terrain just
+                    try:                                 # 1.0.2: the sky of the full 3D texture is the panorama's (the
+                        sky_pano = (res["rgb"], float(azimuth0_deg))     # eye rendered last: the sky is far, either serves)
+                    except Exception:                    # noqa: BLE001 - no eye in reach: the texture's own, smoothed
+                        sky_pano = None
+                    if sky_pano is None and station_mesh == "only":      # 1.0.5: the model alone - the panorama of the
+                        sky_pano = _pano_of_folder(out, prefix, k16_of, azimuth0_deg)      # run before, from its file
+                    part = _sm.terrain_part(scene, sources, station, pool, size=_sm.TEXTURE_PX,    # with a smaller mesh"):
+                                            target=_sm.TARGET_TRIANGLES, linear=linear,            # the full 3D part
+                                            rows_per_chunk=rows_per_chunk, full=True, sky_pano=sky_pano)   # first; the local 3D
+                    rec_out["station_scape"] = _sm.write_part(out, pf, "scape", part, station, to8, to16)   # terrain is its
+                    local = dict(part, shell=None, record=dict(part["record"], texture_of="station_scape_terrain",  # mesh
+                                                               shell=None))                                       # without
+                    rec_out["station_mesh"] = _sm.write_part(out, pf, "terrain", local, station, to8, to16)      # the shell
+                    del part, local
+                    scape_done = True
+                except Exception as e:                   # noqa: BLE001
+                    log.warning("ods: the full 3D terrain was not made (%s: %s)", type(e).__name__, e)
+                    rec_out["station_scape"] = {"failed": f"{type(e).__name__}: {e}"}
             try:
-                if use_masks:
+                if scape_done:
+                    pass
+                elif use_masks:
                     part, kind = _sm.terrain_part(scene, sources, station, pool, size=_sm.TEXTURE_PX, target=_sm.TARGET_TRIANGLES, linear=linear,
                                                      rows_per_chunk=rows_per_chunk), "terrain"
+                elif rover_part_from and _sm.copy_part(rover_part_from, out, pf, "rover") is not None:
+                    # 1.0.6: the Navcam run's rover for a Mastcam-Z version (Christian, 22 Nov 2026: "The z34 full 3d
+                    # should use the ncam rover texture")
+                    rec_out["station_mesh"] = json.loads((Path(out) / f"{pf + '_' if pf else ''}{_sm.PART['rover']}.json").read_text(encoding="utf-8"))
+                    scape_done = True
+                    log.info("ods: the rover part copied from %s", rover_part_from)
                 else:
                     part, kind = _sm.rover_part(scene, sources, station, pool, size=_sm.ROVER_TEXTURE_PX, linear=linear,
                                                    rows_per_chunk=rows_per_chunk), "rover"
-                rec_out["station_mesh"] = _sm.write_part(out, pf, kind, part, station, to8, to16)
-                del part
+                if not scape_done:
+                    rec_out["station_mesh"] = _sm.write_part(out, pf, kind, part, station, to8, to16)
+                    del part
             except Exception as e:                       # noqa: BLE001 - the panoramas are not lost for it
                 log.warning("ods: the station mesh's part was not made (%s: %s)", type(e).__name__, e)
                 rec_out["station_mesh"] = {"failed": f"{type(e).__name__}: {e}"}
-            if use_masks and _sm.SCAPE:                  # 0.99.32: the fifth mode's terrain, out to the horizon and the sky
+            if use_masks and _sm.SCAPE and not scape_done and "station_scape" not in rec_out:   # 0.99.32: the fifth mode
                 try:                                     # 0.99.34: its own record - a failure here is not the station mesh's
                     part = _sm.terrain_part(scene, sources, station, pool, size=_sm.TEXTURE_PX, target=_sm.TARGET_TRIANGLES,
                                             linear=linear, rows_per_chunk=rows_per_chunk, full=True)
@@ -2444,6 +2787,12 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 rec_out["render_processes"] = 1
             pool.close()
     if station_mesh == "only":
+        if use_masks and linear and rec_out.get("station_scape") and not rec_out["station_scape"].get("failed"):
+            try:                                         # 1.0.5: the new texture's color skins (the cells moved)
+                from .station_mesh import write_skins
+                write_skins(out, tone_levels_file)
+            except Exception as e:                       # noqa: BLE001
+                log.warning("ods: no color skins of the full 3D texture (%s)", e)
         return rec_out.get("station_mesh") or {}
     if center_depth and depth_rec is None:               # 0.97.11: the depth without the center panorama's colors
         td = time.time()                                 # (Christian, 13 Nov 2026: "skip the center render because it
@@ -2471,6 +2820,9 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         if linear:
             rec_out["stacked_16bit"] = stack_eyes(out, top=stack_top, prefix=prefix, suffix="_16")
             rec_out.setdefault("linear16", {})["exposure16"] = float(exposure16)
+            fr0 = [v for v in (lin_rep.get("frames") or {}).values() if v]     # 0.99.51: the raw color view divides
+            if fr0:                                                             # by it (it was not there yet)
+                rec_out["linear16"].update(white_balance=fr0[0].get("white_balance"), brightness=fr0[0].get("brightness"))
             (out / "ods.json").write_text(json.dumps(rec_out, indent=1, default=str), encoding="utf-8")   # write_enhanced reads the exposure
             from .linear16 import write_enhanced
             rec_out["enhanced"] = write_enhanced(out, prefix, top=stack_top, levels_file=tone_levels_file)
@@ -2510,7 +2862,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
             log.warning("ods: the nadir mark's texture was not written (%s)", e)
         mark0.update({k_: mark_seen[k_] for k_ in ("bg8", "bg16") if k_ in mark_seen})
         rec_out["nadir_mark"]["in_centre_panorama"] = False
-        rec_out["nadir_mark"]["background_bgr_8bit"] = [float(x) for x in mark_seen.get("bg8", [])]
+        rec_out["nadir_mark"]["in_panorama"] = bool(_nadir.MARK_IN_PANORAMA)   # 0.99.53
+        rec_out["nadir_mark"]["background_bgr_8bit"] = [float(x) for x in mark_seen.get("bg8", np.asarray(_nadir.BACKGROUND_RGB)[::-1])]
         if "bg16" in mark_seen:
             rec_out["nadir_mark"]["background_bgr_16bit"] = [float(x) for x in mark_seen["bg16"]]
     if depth_rec:
@@ -2522,6 +2875,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         fr = [v for v in (lin_rep.get("frames") or {}).values() if v]
         rec_out["linear16"] = {
             "rendered": linear, "missing": lin_rep["missing"], "dir": lin_rep["dir"],
+            "radiometry_key": lin_rep.get("radiometry_key"),              # 1.0.1: the settings of the frames' values
             "left_out_without_16bit": lin_rep.get("left_out", []),        # 0.99.41: station frames left out
             "encoding": "uint16 linear, no gamma: value = radiance x white balance x brightness / zenith scale x "
                         "scale_rad_to_int16 x the frame's gain (gains in this file); value / 64 = the 8-bit panorama "
@@ -2542,21 +2896,45 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
             "frames_clipped_in_8bit_share_max": max([f["clipped_in_8bit_share"] for f in fr], default=None)}
     if geometry and set(eyes) >= {"left", "right"}:                         # 0.97.20: the model through the same rays
         tg = time.time()
-        rec_out["geometry"] = {"files": geometry_panorama(scene, station, out, prefix or "", min(width, GEOMETRY_WIDTH), ipd_m, azimuth0_deg, pole_merge_deg,
+        rec_out["geometry"] = {"files": geometry_panorama(scene, station, out, prefix or "", geometry_width(width), ipd_m, azimuth0_deg, pole_merge_deg,
                                                           rows_per_chunk, top=stack_top),
                                "range": "from each eye's ray origin; colors as the per-image depth pictures (photometry_jpg/scales.json: "
                                         "depth_log, depth_linear)",
                                "normal": "station frame: [R, G, B] = 127.5 * (1 + [east, north, up]) on the mesh and the rover model; "
                                          "the ground plane black (0.98.12), sky white",
-                               "width": min(width, GEOMETRY_WIDTH),
+                               "width": geometry_width(width),
                                "note": "the model alone (mesh, plane, rover model, far field): no source frame is used"}
         rec_out["geometry"]["seconds"] = round(time.time() - tg, 1)
         log.info("ods: range and normal panoramas in %.0f s", rec_out["geometry"]["seconds"])
     rec_out["seconds"] = round(time.time() - t0, 1)
     try:                                                                    # 0.97.4: XMP in the stacked products
         from .xmp import tag_folder
+        from .xmp import author_fields, tag_products
+        rec_out.update(author_fields())                                     # 0.99.53: the author and the RPP version
+        # 1.0.1 (Christian, 21 Nov 2026: "Every PNG saved should have metadata with the provenances and scaling factors
+        # plus whatever info is useful downstream"): the station, its Mars position, the frame, the block and its
+        # model, the radiometric key and the levels of the 8-bit views, in every picture of the folder
+        tags = {"Station": str(getattr(station, "label", "") or prefix)}
+        try:
+            from ..sfm.dense import model_stamp
+            from .linear16 import block_manifest, station_position
+            tags.update({k: v for k, v in station_position(block_manifest(project), list(station.images)).items() if v is not None})
+            tags.update({"Frame": "station frame: east, north, up (m) about the pivot on the mast axis; "
+                                  "column 0 of a panorama at AzimuthOfColumn0Deg east of north",
+                         "AzimuthOfColumn0Deg": rec_out.get("azimuth_of_column_0_deg"),
+                         "Block": Path(project.root).parent.name,
+                         "BlockModel": model_stamp(Path(project.root) / "gui_native" / "sparse"),
+                         "RadiometryKey": (rec_out.get("linear16") or {}).get("radiometry_key"),
+                         "Exposure16": (rec_out.get("linear16") or {}).get("exposure16"),
+                         "ViewLevels8bitUnits": json.dumps((rec_out.get("linear16") or {}).get("view_levels_8bit_units")),
+                         "SourceFrames": len(list(station.images)), "Record": "ods.json (every setting and source frame)"})
+            tags = {k: v for k, v in tags.items() if v is not None}
+            rec_out["position"] = {k: tags[k] for k in tags if k.startswith(("Latitude", "Longitude", "Elevation", "Datum"))}
+        except Exception as e:                                               # noqa: BLE001 - the station's name still goes in
+            log.warning("ods: the products' metadata without the position (%s: %s)", type(e).__name__, e)
         rec_out["xmp"] = tag_folder(out, heading_center_deg=float(rec_out.get("azimuth_of_column_0_deg") or 0.0) + 180.0,
-                                    extra={"Station": str(getattr(station, "label", "") or prefix)})
+                                    extra=tags)
+        rec_out["xmp_author"] = len(tag_products(out, tags))
     except Exception as e:                                                  # noqa: BLE001 - the products are complete without it
         log.warning("ods: XMP not written (%s: %s)", type(e).__name__, e)
     (out / "ods.json").write_text(json.dumps(rec_out, indent=1, default=float), encoding="utf-8")

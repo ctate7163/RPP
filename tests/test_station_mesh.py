@@ -47,7 +47,7 @@ def test_terrain_texture_is_seen_from_above_the_pivot_and_hidden_faces_get_cells
     src = O.station_sources(proj, rec, st, scale=1.0)
     tp = SM.terrain_part(sc, src, st, size=1024, target=8000)
     r = tp["record"]
-    assert r["triangles"] <= 8000 and r["center_above_pivot_m"] == 0.5 and 70 < r["theta_max_deg"] < 85
+    assert r["triangles"] <= 8000 and r["center_above_pivot_m"] == 0.0 and 70 < r["theta_max_deg"] < 88
     assert r["triangles_in_cells"] > 10 and r["hidden_from_center"] > 10 and r["disc_texels_colored"] > 0.6
     uv = tp["uv"]
     assert uv.min() >= 0 and uv.max() <= 1 and len(tp["V"]) == len(uv) and tp["F"].max() == len(uv) - 1
@@ -142,7 +142,7 @@ def test_render_station_part_web_entry_and_plan(tmp_path, monkeypatch):
     assert web.station_mesh(out, tmp_path, pano)["fade_m"] == [8.0, 10.0]      # a file of before 0.99.39: its 10 m mesh
     assert web.TERRAIN_3D == ("terrain3d", "3D terrain and rover")
     src = (SS.__file__)
-    page = (__import__("pathlib").Path(src).resolve().parents[3] / "docs" / "ods" / "index.html").read_text(encoding="utf-8")
+    page = (__import__("pathlib").Path(src).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     assert "showRover(sm, { normals: nmView, distance: dView," in page and "holdNearPivot" in page
 
 
@@ -177,10 +177,10 @@ def test_sol121_seitah_station_in_the_list():
     from pathlib import Path
     from rpp.ibr import single_sites as SS
     cfg = json.loads((Path(SS.__file__).parents[1] / "data" / "single_sites.json").read_text(encoding="utf-8"))
-    st = cfg["stations"]["Sol0116_S004D1250"]
+    st = cfg["stations"]["Sol0116"]
     assert st["station"] == "4_1250" and len(st["frames"]["images"]) == 11 and all("N0041250" in n for n in st["frames"]["images"])
     assert len(st["context"]) == 2 and all("N0041206NCAM00310" in n for n in st["context"])
-    run = SS.plan(cfg, "/tmp/root", labels=["Sol0116_S004D1250"])[0]
+    run = SS.plan(cfg, "/tmp/root", labels=["Sol0116"])[0]
     ods = [c for c in run["commands"] if c["step"] == "ods"]
     assert ods and all("--context-images" in c["argv"] for c in ods) and run["work"].endswith("seitah_overlook_zcam")
 
@@ -214,7 +214,8 @@ def test_fifth_mode_surface_to_the_horizon_one_texture(tmp_path):
     assert np.isfinite(tp["texture"]).all() and tp["texture"].shape == (1024, 1024, 3)
     # 0.99.41: the sky and the unused texels white; the ground not
     w = tp["white"]
-    assert w.shape == (1024, 1024) and w[512, 1023] and not w[512, 512] and rr["white_texels"] == int(w.sum()) > 0
+    assert w.shape == (1024, 1024) and w.any() and not w[512, 512] and rr["white_texels"] == int(w.sum()) > 0
+    assert not w[512, 1023]                                     # 0.99.51: the band about the disc takes its colors
     # the map and its inverse agree across the knee
     knee = (np.radians(rr["skyline_deg"] + 90.0), 0.97)
     rows, cols = np.array([100, 512, 900, 30]), np.array([512, 300, 700, 512])
@@ -243,7 +244,7 @@ def test_fifth_mode_surface_to_the_horizon_one_texture(tmp_path):
     assert dv["track_m"] == 2.3 and dv["speed_m_s"] == 0.25 and dv["limit_m"] == 15.0 and len(dv["wheels_fwd_m"]) == 3
     assert abs(dv["pivot_fwd_right_m"][0] - 0.80) < 0.01 and abs(dv["pivot_fwd_right_m"][1] - 0.56) < 0.01      # the mast: ahead and right of the center
     import pathlib
-    page = (pathlib.Path(web.__file__).resolve().parents[3] / "docs" / "ods" / "index.html").read_text(encoding="utf-8")
+    page = (pathlib.Path(web.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     for s in ("function driveStep", "(vr - vl) * DRIVE.speed / DRIVE.track", "length() <= 1.0", "rs.drive && rs.whole", "driveKeys"):
         assert s in page, s
 
@@ -253,7 +254,7 @@ def test_viewer_has_the_screen_eye_movement_the_fade_and_every_mesh():
     the terrain mesh")."""
     import pathlib
     from rpp.ibr import single_sites as SS
-    page = (pathlib.Path(SS.__file__).resolve().parents[3] / "docs" / "ods" / "index.html").read_text(encoding="utf-8")
+    page = (pathlib.Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     # 0.99.38 (Christian: "remove the swaying"): no sway; 0.99.39 (Christian: "the curser should move 5 cm")
     assert "SWAY_M" not in page and "swayGain" not in page
     for s in ("NECK_M = 0.15", "HOVER_M = 0.05", "half = 20.5", "limit: 15.0,", "'dcs color': 'decorrelation stretch'", "'raw color': 'original color'", "smoothstep(fade.x, fade.y, vR)", "NORMAL_FRAG", "skipRover", "O_PITCH_DEG = -30",
@@ -268,24 +269,35 @@ def test_viewer_terrain_modes_rover_button_and_hidden_drive():
     should be hidden ... The full 3d terrain model does not need the ods")."""
     import pathlib
     from rpp.ibr import single_sites as SS
-    page = (pathlib.Path(SS.__file__).resolve().parents[3] / "docs" / "ods" / "index.html").read_text(encoding="utf-8")
-    for s in ("['stereo', 'terrain stereo'], ['local', 'terrain local 3D'], ['full', 'terrain full 3D']",
-              "get('experimental') === '1'", 'id="driveBtn"', "$('driveBtn').onclick = driveToggle;",
+    page = (pathlib.Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
+    for s in ("['stereo', 'terrain stereo'], ['full', 'terrain 3D']",
+              "d.style.display = vs.some(q => q.key === 'drive3d')", 'id="driveBtn"',
+              "stickTurn += Math.sign(x)", "Math.min(1, stickL + tt)), Math.max(-1, Math.min(1, stickR - tt))",
+              "} else if (Math.abs(x) > STICK_DEAD) {", "$('driveBtn').onclick = driveToggle;",
               "if (isWhole(vr)) return null;", "if (!whole) {", "rk !== 'no-rover'", "roverOn = false, roverId = 0",
-              "if (e.data && e.data.handedness === 'left') roverToggle(); else step('v', 1);",
-              "right grip: terrain   |   left grip: rover", 'id="driveBeta"', "if (pressed(src, 3) &&",
+              "c.addEventListener('squeezestart', () => roverToggle());", "session.end(); return;",
+              "grip: rover on / off   |   hold Y: leave VR", 'id="driveBeta"', "if (down && !bDone && now - bDown > HOLD_B_MS) { bDone = true; driveByHold(); }",
               "outlineWidth: 0.14, spacing: 0.12", "az, 24, 40, 10.5", "const on = welcome.visible || infoPanel.visible;",
               "#title { font-weight: 600; margin-right: 6px; color: #fff; }", "#bar button#home, #compass button#faceO { color: #ff9500; }",
               "const MAP_ORANGE = '#ff9500';", "#nav button#roverBtn { color: #ff9500; }", "#nav button#roverBtn.on { color: #fff; border-color: #555; }",
-              "q.key === 'scape3d' && q.station_mesh", "noHorizon: true", "skipHorizon: isMain && !!rs.noHorizon",
-              "function stereoOrFull()", "const DIST_FRAG", "canSwap(sm, skinUrl) ? swapSkin(skinUrl)", "sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map'", "if (id !== swapId || rid !== roverId) { bmp.close(); return; }",
+              "noHorizon: true", "skipHorizon: isMain && !!rs.noHorizon",
+              "function stereoOrFull()", "pick(p, to, 'standard');", "const DIST_FRAG", "canSwap(sm, skinUrl) ? swapSkin(skinUrl)", "sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map'", "if (id !== swapId || rid !== roverId) { bmp.close(); return; }",
               "B: stereo / full 3D"):
         assert s in page, s
     nav = page[page.index('<div id="nav">'):page.index('<div id="msg">')]
     assert nav.index('id="driveBtn"') < nav.index('id="roverBtn"') and "#nav button#driveBtn { position: absolute;" in page
     assert "lastRoverKey" not in page and "grip: rover on, off, 3D, 3D terrain" not in page
-    drive = page[page.index("if (pressed(src, 3) &&"):page.index("const x = gp.axes.length >= 4")]
+    drive = page[page.index("if (DRIVE.on) {                                              // 0.99.33"):page.index("const x = gp.axes.length >= 4")]
     assert "continue;" not in drive                               # in the drive the sticks still turn the view
+    # 1.0.5 (Christian, 22 Nov 2026: "Move the beta icon to the right side of the drive mode button. Enter it by
+    # holding B"): the label right of the wheel; B held starts the drive (keys and the right controller), a short
+    # press is still stereo / full 3D; the stick's click no longer starts it
+    assert "#driveBeta { position: absolute; left: calc(100% + 6px);" in page and "pressed(src, 3)" not in page
+    assert "if (!bKey.done) stereoOrFull();" in page and "if (!down && bDown) { if (!bDone) stereoOrFull(); bDown = 0; }" in page
+    assert "hold B: drive (beta)" in page and "stick click: drive" not in page
+    # Christian, 22 Nov 2026: "From the viewer, let's remove or hide all sites that don't have full-3d models"
+    assert "const with3d = panos.filter(p => p.welcome || variants(p).some(q => q.key === 'scape3d'));" in page
+    assert "get('all') !== '1'" in page and "if (with3d.some(p => !p.welcome)) panos = with3d;" in page
 
 
 def test_station_mesh_textures_kept_in_16_bits_and_retoned_as_the_panoramas(tmp_path):
@@ -372,7 +384,7 @@ def test_sky_texels_keep_the_far_hills():
     sky = SM.sky_texels(rgb, far, have, in_disc, S, rpx, knee)
     assert not sky[hill].any() and not sky[in_disc & ~far].any()
     assert sky[far & ~hill].mean() > 0.999
-    assert "surfState.drive !== !!(sm.drive && sm.whole)" in (__import__("pathlib").Path(SM.__file__).resolve().parents[3] / "docs" / "ods" / "index.html").read_text(encoding="utf-8")
+    assert "surfState.drive !== !!(sm.drive && sm.whole)" in (__import__("pathlib").Path(SM.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
 
 
 def test_zcam_companions_follow_their_navcam_station_and_block_cameras(tmp_path, monkeypatch):
@@ -382,23 +394,23 @@ def test_zcam_companions_follow_their_navcam_station_and_block_cameras(tmp_path,
     import copy
     from rpp.ibr import single_sites as SS
     cfg = copy.deepcopy(SS.load_config())
-    lab = "Sol0461_S026D0630"
+    lab = "Sol0461"
     z = [f"ZL0_0466_07083{i:05d}_000RAD_N0260630ZCAM08500_0340LMJ01.png" for i in range(40)]
     z += [f"ZL0_0470_07090{i:05d}_000RAD_N0260630ZCAM08501_0340LMJ01.png" for i in range(10)]      # too few: no 360
     z += [f"ZL0_0466_07083{i:05d}_000RAD_N0260850ZCAM08500_1100LMJ01.png" for i in range(50)]      # 110 mm: not 34
     monkeypatch.setattr(SS, "block_aligned", lambda w: "pico" not in str(w))
     pairs = SS.zcam_companions(cfg, tmp_path, names_of=lambda work: z if "rockytop" in str(work) else [])
-    assert "Sol1308_S061D1678" in cfg["_zcam_pending"]            # 0.99.44: its Mastcam-Z block is not aligned yet
-    zlab = "Sol0466_S026D0630_Z34"
-    assert pairs[lab] == zlab and pairs["Sol0686_S032D1184"] == "Sol0690_S032D1184_Z34"           # the config's own pair
-    assert "Sol0474_S026D0850" not in pairs
+    assert "Sol1308" in cfg["_zcam_pending"]            # 0.99.44: its Mastcam-Z block is not aligned yet
+    zlab = "Sol0466_Z34"
+    assert pairs[lab] == zlab and pairs["Sol0686"] == "Sol0690_Z34"           # the config's own pair
+    assert "Sol0474" not in pairs
     st = cfg["stations"][zlab]
     assert SS.is_zcam_station(st) and st["work"].endswith("rockytop_zcam") and st["ods_args"][:4] == ["--cameras", "Z", "--sols", "466"]
     assert "N?F_*_N0260630NCAM*.png" in st["context"] and SS.viewer_name(st, zlab).endswith("(zcam)")
     oa = st["ods_args"]                                            # 0.99.46: the 34 mm frames of that sol named, both eyes
     assert oa[oa.index("--images") + 1:] == sorted(n for n in z if n.startswith("ZL0_0466") and "_0340" in n)
-    runs = SS.plan(cfg, tmp_path, labels=[lab, "Sol0474_S026D0850"], companions=pairs, block_cameras="NF", terrain="block")
-    assert [r["label"] for r in runs] == [lab, zlab, "Sol0474_S026D0850"]
+    runs = SS.plan(cfg, tmp_path, labels=[lab, "Sol0474"], companions=pairs, block_cameras="NF", terrain="block")
+    assert [r["label"] for r in runs] == [lab, zlab, "Sol0474"]
     assert not any(c["step"] == "depthmaps" for c in runs[1]["commands"])
     zods = next(c["argv"] for c in runs[1]["commands"] if c["step"] == "ods")
     assert "--images" in zods and "--sols" in zods
@@ -425,35 +437,38 @@ def test_zcam_360_over_two_sols_uses_both(tmp_path, monkeypatch):
         z += [f"Z{e}0_{sol:04d}_07300{i:05d}_000RAD_N0261222ZCAM08{sol:03d}_0340LMJ01.png" for i in range(n) for e in "LR"]
     monkeypatch.setattr(SS, "block_aligned", lambda w: True)
     pairs = SS.zcam_companions(cfg, tmp_path, names_of=lambda work: z)
-    ro, wi = pairs["Sol0180_S007D0000"], pairs["Sol0502_S026D1222"]
-    assert ro == "Sol0181_S007D0000_Z34" and wi == "Sol0518_S026D1222_Z34"
+    ro, wi = pairs["Sol0180"], pairs["Sol0502"]
+    assert ro == "Sol0181_Z34" and wi == "Sol0518_Z34"
     for lab, sols, n in ((ro, ["181", "182"], 2 * 95), (wi, ["518", "530"], 2 * 110)):
         oa = cfg["stations"][lab]["ods_args"]
         assert oa[oa.index("--sols") + 1:oa.index("--zcam-scale")] == sols
         imgs = oa[oa.index("--images") + 1:]
         assert len(imgs) == n and sorted({x[4:8] for x in imgs}) == [s.zfill(4) for s in sols]   # sol 520 left out
-    st = cfg["stations"]["Sol0072_S003D2346"]
+    st = cfg["stations"]["Sol0072"]
     assert st["station"] == "3_2346" and len(st["frames"]["images"]) == 10
     labs = SS.sol_order(list(cfg["stations"]))
-    assert labs.index("Sol0072_S003D2346") < labs.index("Sol0073_S003D2430")
+    assert labs.index("Sol0072") < labs.index("Sol0073")
 
 
 def test_skip_done_leaves_out_stations_already_made(tmp_path):
     """0.99.47 (Christian, 19 Nov 2026: "recolor_rpv.bat should skip sites already processed"): any code version."""
     import json
     from rpp.ibr import single_sites as SS
-    run = {"label": "Sol0009_S003D0000", "out": str(tmp_path / "Sol0009_S003D0000"), "variants": ["rover", "masked"],
+    run = {"label": "Sol0009", "out": str(tmp_path / "Sol0009"), "variants": ["rover", "masked"],
            "commands": [{"step": "ods", "variant": "rover", "argv": []}]}
     assert not SS.station_done(run)
+    code = SS.code_key()
     for sub in ("with_rover", ""):
-        d = tmp_path / "Sol0009_S003D0000" / sub
+        d = tmp_path / "Sol0009" / sub
         d.mkdir(parents=True, exist_ok=True)
-        (d / "step_ods.json").write_text(json.dumps({"key": "old code", "exit": 0}))
+        (d / "step_ods.json").write_text(json.dumps({"key": "old", "exit": 0, "code": code, "finished": "2026-11-19T18:24:54"}))
     assert not SS.station_done(run)                                # no ods.json in the folders yet
     for sub in ("with_rover", ""):
-        (tmp_path / "Sol0009_S003D0000" / sub / "ods.json").write_text("{}")
+        (tmp_path / "Sol0009" / sub / "ods.json").write_text("{}")
     assert SS.station_done(run)
-    (tmp_path / "Sol0009_S003D0000" / "step_ods.json").write_text(json.dumps({"key": "x", "exit": 1}))
+    (tmp_path / "Sol0009" / "step_ods.json").write_text(json.dumps({"key": "x", "exit": 0, "code": "other"}))
+    assert not SS.station_done(run)                                # 0.99.51: made by other code: made again
+    (tmp_path / "Sol0009" / "step_ods.json").write_text(json.dumps({"key": "x", "exit": 1, "code": code}))
     assert not SS.station_done(run)                                # the masked one failed: made again
 
 
@@ -487,13 +502,13 @@ def test_stations_in_sol_order_butler_z34_and_rose_river_falls():
     runs = SS.plan(cfg, "/r", labels=None)
     labs = [r["label"] for r in runs]
     sols = [int(l[3:7]) for l in labs]
-    assert sols == sorted(sols) and labs[0] == "Sol0009_S003D0000"
-    runs = SS.plan(cfg, "/r", labels=SS.sol_order(list(cfg["stations"])), companions={"Sol0009_S003D0000": "Sol0011_S003D0000_Z34"})
+    assert sols == sorted(sols) and labs[0] == "Sol0009"
+    runs = SS.plan(cfg, "/r", labels=SS.sol_order(list(cfg["stations"])), companions={"Sol0009": "Sol0011_Z34"})
     labs = [r["label"] for r in runs]
-    assert labs[:2] == ["Sol0009_S003D0000", "Sol0011_S003D0000_Z34"]
+    assert labs[:2] == ["Sol0009", "Sol0011_Z34"]
     z = next(c["argv"] for c in runs[1]["commands"] if c["step"] == "ods")
     assert "Z?0_0011_*_N0030000ZCAM*_034*" in z and not any(c["step"] == "depthmaps" for c in runs[1]["commands"])
-    assert cfg["stations"]["Sol0449_S026D0000"]["work"] == "mars2020_sol_0449_rose_river_falls_zcam"
+    assert cfg["stations"]["Sol0449"]["work"] == "mars2020_sol_0449_rose_river_falls_zcam"
     import json as _json
     from rpp.waypoints.sites import load_site_table
     g = load_site_table().get("groups") or _json.loads((__import__("pathlib").Path(SS.__file__).resolve().parents[1] / "data" / "sites.json").read_text())["groups"]
@@ -513,10 +528,8 @@ def test_fusion_is_reused_after_a_restart(tmp_path):
     a = NS(keep_rover=False)
     assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # no cloud
     (ws / "fused.ply").write_bytes(b"ply\n" + b"0" * 100)
-    assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # a cloud from before 0.99.47 without its run record
     (ws / "mppp_dense_run.json").write_text('{"steps": {"stereo": {}, "fusion": {"points": 5}}}')
-    assert cli._fusion_cached(ws, {}, {}, 0, a)                     # ... with it: the run fused these maps
-    (ws / "rpp_fusion.json").unlink()
+    assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # 0.99.51: a cloud without its record: fused again
     cli._fusion_record(ws, {}, {}, 0, a, write=True)
     assert cli._fusion_cached(ws, {}, {}, 0, a)
     assert not cli._fusion_cached(ws, {}, {"min_num_pixels": 3}, 0, a)   # other fusion options
@@ -525,3 +538,894 @@ def test_fusion_is_reused_after_a_restart(tmp_path):
     (ws / "stereo" / STEREO_RECORD).write_text('{"options": {}}')
     os.utime(ws / "fused.ply", (1, 1))
     assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # not the file that fusion wrote
+
+
+
+def test_fusion_key_is_the_dense_code(tmp_path, monkeypatch):
+    """1.0 (the 0.99.52 note: "The fusion is redone on every code change, because the record carries code_key ...
+    limit the fusion's key to sfm/dense.py"): a change to the station steps' code does not fuse again; the clouds of
+    0.99.51 to 0.99.53 (their record holds the station code key) and of 0.99.52's dense.py are kept for a single
+    fusion - 1.0's loose fusion is 0.99.52's; a two-pass fusion (rpp dense --two-pass-fusion) fuses them again."""
+    import json
+    from types import SimpleNamespace as NS
+    from rpp import cli
+    from rpp.ibr import single_sites as SS
+    from rpp.sfm.dense import STEREO_RECORD
+    ws = tmp_path / "dense_block_FN"
+    (ws / "stereo").mkdir(parents=True)
+    (ws / "stereo" / STEREO_RECORD).write_text('{"options": {}}')
+    (ws / "fused.ply").write_bytes(b"ply\n" + b"0" * 100)
+    a = NS(keep_rover=False)
+    cli._fusion_record(ws, {}, {}, 0, a, write=True)
+    rec = json.loads((ws / cli.FUSION_RECORD).read_text())
+    assert rec["code"] == cli.fusion_code() != SS.code_key()
+    assert cli.fusion_code() != cli.DENSE_CODE_0P99                  # 1.0's dense.py has more in it
+    for old in cli.LOOSE_FUSION_CODES:                               # a record written by 0.99.51 to 0.99.53
+        (ws / cli.FUSION_RECORD).write_text(json.dumps(dict(rec, code=old)))
+        assert cli._fusion_cached(ws, {}, {}, 0, a), old             # the same single fusion: kept
+        a2 = NS(keep_rover=False, _fusion_strict={"min_num_pixels": 4})
+        assert not cli._fusion_cached(ws, {}, {}, 0, a2), old        # the two-pass fusion: fused again
+    (ws / cli.FUSION_RECORD).write_text(json.dumps(dict(rec, code="ffffffffffffffff")))
+    assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # another code
+    (ws / cli.FUSION_RECORD).write_text(json.dumps(dict(rec, code="0123456789abcdef")))
+    assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # a cloud of some other dense.py
+
+
+def test_freeze3_root_block_order_busy_and_recolor(tmp_path):
+    """0.99.50 (Christian, 20 Nov 2026: "always runs rockytop first and then goes to the end of the mission and runs in
+    reverse chronological order skipping any that has ran on v0p99 or newer"; "Add a flag for --recolor"; "run
+    rockytop and others in parallel with the present rpv_products")."""
+    import json, os, time
+    from pathlib import Path
+    from rpp.ibr import single_sites as SS
+    root = tmp_path / "rover_blocks_f3"
+    for b, names in (("mars2020_sol_0460_rockytop_zcam", ["NLF_0461_0707868000_000RAD_N0260630NCAM03461_0A0195J01.png",
+                                                         "NRF_0461_0707868000_000RAD_N0260630NCAM03461_0A0195J01.png",
+                                                         "ZL0_0484_0709000000_000RAD_N0261004ZCAM08484_0340LMJ01.png"]),
+                     ("mars2020_sol_0072_chal_rocks_large_zcam", ["NLF_0461_0707868000_000RAD_N0260630NCAM00301_0A0295J01.png"])):
+        (root / b / "colmap").mkdir(parents=True)
+        (root / b / "colmap" / "project.json").write_text(json.dumps({"images": [{"name": n} for n in names]}))
+        (root / b / "colmap" / "run_done.json").write_text("{}")
+    st = {"site": "rockytop", "station": "26_630"}
+    assert SS.block_folder(st, root).name == "mars2020_sol_0460_rockytop_zcam"     # no ..._rockytop Navcam block here
+    assert SS.block_folder({"site": "rockytop", "station": "99_1"}, root).name == "mars2020_sol_0460_rockytop"   # no frames
+    w = str(root / "mars2020_sol_0460_rockytop_zcam")
+    runs = [{"label": lab, "work": wk, "out": str(tmp_path / "out" / lab), "variants": ["rover", "masked"], "commands": []}
+            for lab, wk in (("Sol0009", "x/mars2020_sol_0001_butler_landing_zcam"), ("Sol0461", w),
+                            ("Sol1955", "x/b"), ("Sol0477", w), ("Sol0484_S026D1004_Z34", w),
+                            ("Sol0670", "x/c"), ("Sol0670_Z34", "x/c"))]
+    order = [r["label"] for r in SS.run_order(runs, {"Sol0477": "Sol0484_S026D1004_Z34",
+                                                     "Sol0670": "Sol0670_Z34"},
+                                              first=["rockytop"], reverse=True)]
+    assert order == ["Sol0461", "Sol0477", "Sol0484_S026D1004_Z34", "Sol1955",
+                     "Sol0670", "Sol0670_Z34", "Sol0009"]
+    order = [r["label"] for r in SS.run_order(runs, {"Sol0477": "Sol0484_S026D1004_Z34", "Sol0670": "Sol0670_Z34"},
+                                              first=["rockytop", "oeb"], reverse=True)]     # 1.0.3: in the order given
+    assert order == ["Sol0461", "Sol0477", "Sol0484_S026D1004_Z34", "Sol0009", "Sol1955", "Sol0670", "Sol0670_Z34"]
+    assert SS._made_by_0p99({"rpp": "0.99.50"}) and not SS._made_by_0p99({"rpp": "0.98.31"})
+    assert SS._made_by_0p99({"finished": "2026-11-19T18:24:54"}) and not SS._made_by_0p99({"finished": "2026-11-10T01:00:00"})
+    r = runs[1]
+    assert not SS.busy_elsewhere(r)
+    Path(r["out"]).mkdir(parents=True)
+    (Path(r["out"]) / "single_site_log.txt").write_text("rendering")
+    assert SS.busy_elsewhere(r) and not SS.busy_elsewhere(r, mine={r["label"]})
+    old = time.time() - SS.BUSY_S - 60
+    os.utime(Path(r["out"]) / "single_site_log.txt", (old, old))
+    assert not SS.busy_elsewhere(r)
+    assert not SS.has_16bit(r)
+    for sub in ("with_rover", ""):
+        (Path(r["out"]) / sub).mkdir(parents=True, exist_ok=True)
+        (Path(r["out"]) / sub / "Sol0461_ods_right_16.png").write_bytes(b"x")
+    assert SS.has_16bit(r)
+    assert not SS.freeze_alive(root)
+    (root / "mppp_pipeline").mkdir()
+    import datetime
+    hb = datetime.datetime.now().isoformat(timespec="seconds")
+    (root / "mppp_pipeline" / "freeze_status.json").write_text(json.dumps({"state": "running", "heartbeat": hb}))
+    assert SS.freeze_alive(root)
+    (root / "mppp_pipeline" / "freeze_status.json").write_text(json.dumps({"state": "done", "heartbeat": hb}))
+    assert not SS.freeze_alive(root)
+
+
+def test_small_hidden_patches_keep_the_disc_and_borders_take_their_colors():
+    """0.99.51 (Christian, 20 Nov 2026: "could you warp the UV a little so that slightly occluded spots are included in
+    the main texture as opposed to being put in the corners? Only larger and more continuous back faces should go to
+    the corners"; borders "a neutral color with its surroundings so that jpg compress blurring does not bleed")."""
+    import numpy as np
+    from rpp.ibr import station_mesh as SM
+    n = 6                                                       # a 6 x 6 grid of 0.1 m squares, 72 triangles
+    xs, ys = np.meshgrid(np.arange(n + 1) * 0.1, np.arange(n + 1) * 0.1)
+    V = np.c_[xs.ravel(), ys.ravel(), np.zeros(xs.size)]
+    vid = lambda i, j: j * (n + 1) + i
+    F = np.array([t for j in range(n) for i in range(n) for t in ((vid(i, j), vid(i + 1, j), vid(i + 1, j + 1)),
+                                                                  (vid(i, j), vid(i + 1, j + 1), vid(i, j + 1)))])
+    area = np.full(len(F), 0.005)
+    uv = V[:, :2] * 100.0                                       # the disc's coordinates: x, y in cm
+    vis = np.ones(len(F), bool)
+    mid = [k for k, (a, b, c) in enumerate(F) if all(0.2 - 1e-9 <= V[x, 0] <= 0.3 + 1e-9 and 0.2 - 1e-9 <= V[x, 1] <= 0.3 + 1e-9 for x in (a, b, c))]
+    assert len(mid) == 2
+    vis[mid] = False                                            # a small hidden square: 0.01 m2 > WARP_MAX_M2 at 0.005 each?
+    uv2, vis2, rec = SM.warp_small_patches(V, F, uv.copy(), vis, area, max_m2=0.02)
+    assert vis2.all() and rec["warped_patches"] == 1 and rec["warped_triangles"] == 2 and rec["inner_vertices"] == 0
+    big = np.ones(len(F), bool)                                 # a 4 x 4 block hidden, 32 triangles = 0.16 m2: cells
+    blk = [k for k, (a, b, c) in enumerate(F) if all(0.1 - 1e-9 <= V[x, 0] <= 0.5 + 1e-9 and 0.1 - 1e-9 <= V[x, 1] <= 0.5 + 1e-9 for x in (a, b, c))]
+    big[blk] = False
+    uv3, vis3, rec3 = SM.warp_small_patches(V, F, uv.copy(), big, area, max_m2=0.02)
+    assert not vis3[blk].any() and rec3["warped_patches"] == 0
+    uv4, vis4, rec4 = SM.warp_small_patches(V, F, uv.copy() * 0 + uv, big, area, max_m2=1.0)   # a large limit: warped,
+    assert vis4.all() and rec4["inner_vertices"] == 9                                          # 3 x 3 inner vertices
+    inner = [vid(i, j) for i in (2, 3, 4) for j in (2, 3, 4)]
+    assert np.allclose(uv4[inner], uv[inner], atol=1e-6)        # harmonic on a regular grid: the plane itself
+    rgb = np.zeros((64, 64, 3), np.float32)
+    used = np.zeros((64, 64), bool)
+    used[20:40, 20:40] = True
+    rgb[used] = (100, 150, 200)
+    far, k = SM.border_fill(rgb, used, border_px=8)
+    assert k > 0 and np.allclose(rgb[18, 30], (100, 150, 200)) and far[0, 0] and not far[15, 30]
+
+
+def test_unpublish_and_no_navcam(tmp_path):
+    """0.99.51 (Christian, 20 Nov 2026: "Sol0362 should be taken down until it is regenerated"; its Navcam
+    frames are no 360: only its Mastcam-Z version is made)."""
+    import json
+    from rpp.ibr import single_sites as SS
+    (tmp_path / "panos.json").write_text(json.dumps({"panos": [{"id": "welcome"}, {"id": "Sol0362"}, {"id": "Sol0086"}]}))
+    r = SS.unpublish(tmp_path, ["sol0362_s011d0108", "Sol9999_S000D0000"])
+    assert r["removed"] == ["Sol0362"] and r["left"] == 2
+    assert [p["id"] for p in json.loads((tmp_path / "panos.json").read_text())["panos"]] == ["welcome", "Sol0086"]
+    cfg = SS.load_config()
+    assert cfg["stations"]["Sol0362"]["no_navcam"]
+    runs = SS.plan(cfg, tmp_path, labels=["Sol0362", "Sol0086"],
+                   companions={"Sol0362": "Sol0086"})
+    assert [r_["label"] for r_ in runs] == ["Sol0086"]
+
+
+def test_two_runs_take_turns_by_station_locks(tmp_path):
+    """0.99.53 (Christian, 20 Nov 2026: "relax the conflict control so that I can run more than one rpv products at once
+    as long as they are not working on the same sites at the same time"): a station another process holds is skipped
+    and named for later; the lock is the OS's, let go when its holder ends."""
+    import subprocess, sys
+    from pathlib import Path
+    from rpp.ibr import single_sites as SS
+    base = tmp_path / "Sol0009"
+    base.mkdir()
+    holder = subprocess.Popen([sys.executable, "-c", "import sys, time; sys.path.insert(0, %r); "
+                               "from rpp.ibr.single_sites import FileLock; l = FileLock(%r); l.acquire(); "
+                               "print('held', flush=True); time.sleep(30)" % (str(Path(SS.__file__).parents[2]), str(base / SS.STATION_LOCK))],
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        runs = [{"label": "Sol0009", "out": str(base), "work": str(tmp_path / "b"), "note": "",
+                 "variants": ["masked"], "commands": []}]
+        SS.run_all(runs, tmp_path)
+        assert SS.BUSY_SKIPPED == ["Sol0009"]
+        assert not SS.FileLock(base / SS.STATION_LOCK).acquire(blocking=False)
+    finally:
+        holder.kill(); holder.wait()
+    lk = SS.FileLock(base / SS.STATION_LOCK)
+    assert lk.acquire(blocking=False)                                  # the holder is gone: free again
+    lk.release()
+    SS.run_all(runs, tmp_path)
+    assert SS.BUSY_SKIPPED == []
+
+
+def _box_mesh(side=0.3, n=6):
+    """A closed box of side ``side`` m, each face an n x n grid of quads (two triangles each), outward normals; the
+    vertices repeated per face (as the rover model repeats them along its hard edges)."""
+    V, F, N = [], [], []
+    h = side / 2.0
+    for axis in range(3):
+        for sign in (-1.0, 1.0):
+            u, v = [(axis + 1) % 3, (axis + 2) % 3]
+            base = len(V)
+            for i in range(n + 1):
+                for j in range(n + 1):
+                    p = np.zeros(3)
+                    p[axis] = sign * h
+                    p[u] = -h + side * i / n
+                    p[v] = -h + side * j / n
+                    V.append(p)
+            for i in range(n):
+                for j in range(n):
+                    a = base + i * (n + 1) + j
+                    b, c, d = a + 1, a + (n + 1), a + (n + 1) + 1
+                    F += [[a, c, b], [b, c, d]]
+                    nn = np.zeros(3)
+                    nn[axis] = sign
+                    N += [nn, nn]
+    return np.asarray(V), np.asarray(F), np.asarray(N)
+
+
+def test_rover_texture_charts_are_whole_faces_and_map_texels_to_their_triangles():
+    """1.0 (Christian, 20 Nov 2026: "the mesh_rover texture should also have larger texture islands if possible"):
+    the triangles of a flat face share one chart; a chart's corners map back to the triangles' vertices exactly; every
+    chart texel's point lies on its triangle's plane; the charts do not overlap."""
+    from rpp.ibr import station_mesh as SM
+    V, F, N = _box_mesh()
+    areas = np.full(len(F), 0.5 * (0.3 / 6) ** 2)
+    cells = SM.layout_charts(V, F, N, areas, 256, reserved=[(0, 0, 4, 64)])
+    assert cells["charts"] == 6 and len(cells["pos"]) == 6                  # one per face (432 triangles)
+    assert len(np.unique(cells["chart_of"])) == 6
+    S = 256
+    for t in range(len(F)):                                                  # the corners map back exactly
+        q = np.concatenate([cells["uv"][t] * S, np.ones((3, 1))], axis=1)
+        assert np.allclose(q @ cells["tri_A"][t].T, V[F[t]], atol=1e-9)
+    tm = cells["tri_map"]
+    yy, xx = np.nonzero(tm >= 0)
+    tt = tm[yy, xx]
+    X = np.einsum("nij,nj->ni", cells["tri_A"][tt], np.stack([xx + 0.5, yy + 0.5, np.ones(len(xx))], 1))
+    d = ((X - V[F[tt, 0]]) * N[tt]).sum(1)
+    assert np.abs(d).max() < 1e-9                                            # on the triangle's own plane
+    assert not (tm[0:64, 0:4] >= 0).any()                                    # the gray strip is left free
+    occ = np.zeros((S, S), int)
+    for (x, y), (w, h) in zip(cells["pos"], cells["wh"]):
+        occ[y:y + h, x:x + w] += 1
+    assert occ.max() == 1                                                    # the charts' rectangles do not overlap
+    one = SM.layout_charts(V, F, N, areas, 256, max_deg=0.0)                 # the angle decides: within a face, 0 deg still joins
+    assert one["charts"] == 6
+    each = SM.layout_charts(V, F, N, areas, 256, max_m=0.01)                 # charts no larger than a triangle: one each
+    assert each["charts"] == len(F)
+    assert cells["texel_m"] < each["texel_m"]                                # fewer gutters: finer texels in the same square
+
+
+def test_a_chart_that_folds_over_itself_is_split():
+    from rpp.ibr import station_mesh as SM
+    V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0.2, 0.2, 0.05], [-1, 0.5, 0]], float)
+    F = np.array([[0, 1, 2], [1, 2, 3], [0, 2, 4]])
+    n_b = np.cross(V[2] - V[1], V[3] - V[1])
+    n_b = n_b / np.linalg.norm(n_b) * np.sign(n_b[2])
+    N = np.array([[0, 0, 1.0], n_b, [0, 0, 1.0]])
+    ch = SM.triangle_charts(V, F, N, np.array([0.5, 0.3, 0.5]), max_m=5.0)
+    assert len(ch) == 3                                                      # the fold over the first triangle: split
+    V2 = V.copy()
+    V2[3] = [1.0, 1.0, 0.05]                                                 # the same, not folded: one chart
+    n2 = np.cross(V2[2] - V2[1], V2[3] - V2[1])
+    N2 = np.array([[0, 0, 1.0], n2 / np.linalg.norm(n2) * np.sign(n2[2]), [0, 0, 1.0]])
+    assert len(SM.triangle_charts(V2, F, N2, np.array([0.5, 0.3, 0.5]), max_m=5.0)) == 1
+
+
+def test_belva_crater_from_sol_770_and_the_sol_784_context(monkeypatch):
+    """1.0 (Christian, 20 Nov 2026): "belva crater large should not include anything before sol 770"; the Sol 784
+    station's context (sol 784 NCAM00301, sol 797 NCAM03795 and NCAM02797, both eyes) and, for its Z34 version only,
+    the ZCAM08826 frames."""
+    from rpp.ibr import single_sites as SS
+    from rpp.waypoints.sites import load_site_table
+    site = load_site_table()["sites"]["belva_crater_large"]
+    assert site["sols"] == [[770, 821]] and site["settings"].get("NEARBY_FROM_FIRST_SOL") is True
+    cfg = SS.load_config()
+    st = cfg["stations"]["Sol0784"]
+    assert len(st["context"]) == 6 and {n[:3] for n in st["context"]} == {"NLF", "NRF"}
+    assert any("NCAM03795" in n for n in st["context"]) and any("NCAM02797" in n for n in st["context"])
+    names = [f"ZL0_0789_07369{i:05d}_803RAD_N0390926ZCAM08808_0340LMA01.png" for i in range(40)] + \
+            ["ZL0_0805_0738401589_803RAD_N0391170ZCAM08826_0340LMA03.png"]
+    monkeypatch.setattr(SS, "block_aligned", lambda w: True)
+    one = {"stations": {"Sol0784": st}}
+    pairs = SS.zcam_companions(one, "/blocks", names_of=lambda w: names)
+    z = one["stations"][pairs["Sol0784"]]
+    assert pairs["Sol0784"] == "Sol0789_Z34" and "Z?0_*ZCAM08826_034*.png" in z["context"]
+    assert "ZCAM08826" not in str(SS.plan(cfg, "/blocks", labels=["Sol0784"], steps=("ods",))[0]["commands"])
+
+
+def test_station_names_are_the_sol_alone(tmp_path):
+    """1.0 (Christian, 20 Nov 2026: "let's shorten the rpv_process site names to just the Sol numbers"): Sol0052 and
+    Sol0789_Z34; the old names still name them (single-sites, --unpublish), a config of old names is read with the new,
+    the viewer lists a station once - by its new name - and places it on the map from its station.json."""
+    import json
+    from rpp.ibr import single_sites as SS
+    from rpp.ibr import web
+    assert SS.short_label("Sol0052_S003D2046") == "Sol0052" and SS.short_label("Sol0011_S003D0000_Z34") == "Sol0011_Z34"
+    assert SS.short_label("Sol0052") == "Sol0052" and SS.short_label("welcome") == "welcome"
+    cfg = SS.load_config()
+    assert all(not __import__("re").search(r"_S\d{3}D\d{4}", k) for k in cfg["stations"])
+    assert cfg["stations"]["Sol0052"]["old_label"] == "Sol0052_S003D2046"
+    assert SS.station_code_of(cfg["stations"]["Sol0052"], "Sol0052") == "S003D2046"
+    for name in ("Sol0052_S003D2046", "S003D2046", "Sol0052"):
+        assert [r["label"] for r in SS.plan(cfg, tmp_path, labels=[name], steps=("ods",))] == ["Sol0052"]
+    old = {"stations": {"Sol0052_S003D2046": {"site": "x", "station": "3_2046"},
+                        "Sol0100_S001D0001": {"site": "x", "station": "1_1"}, "Sol0100_S001D0002": {"site": "x", "station": "1_2"}}}
+    (tmp_path / "old.json").write_text(json.dumps(old))
+    c2 = SS.load_config(tmp_path / "old.json")
+    assert sorted(c2["stations"]) == ["Sol0052", "Sol0100_S001D0001", "Sol0100_S001D0002"]    # two of one sol: kept long
+    # the viewer: Sol0052 published while Sol0052_S003D2046 is listed - one entry; the map from station.json
+    out = tmp_path / "out" / "Sol0052"
+    out.mkdir(parents=True)
+    import cv2
+    import numpy as np
+    cv2.imwrite(str(out / "Sol0052_360_3DTD.jpg"), np.zeros((64, 64, 3), np.uint8))
+    (out / "station.json").write_text(json.dumps({"key": "S003D2046", "label": "Sol0052_S003D2046"}))
+    assert web.station_code_in(out) == "S003D2046"
+    w = tmp_path / "web"
+    w.mkdir()
+    (w / "panos.json").write_text(json.dumps({"panos": [{"id": "Sol0052_S003D2046", "variants": [{"key": "masked", "views": {"standard": "a.jpg"}}]}]}))
+    doc = web.publish(tmp_path / "out", w, width=64)
+    ids = [p["id"] for p in doc["panos"]]
+    assert "Sol0052" in ids and "Sol0052_S003D2046" not in ids
+    entry = next(p for p in doc["panos"] if p["id"] == "Sol0052")
+    assert entry.get("map")
+
+
+def test_charts_take_a_triangle_without_area():
+    """1.0 (Van Zyl, 20 Nov 2026: "ods: the station mesh's part was not made (OverflowError: int too big to convert)"):
+    a triangle of no area (its normal 0 or NaN) gets a chart like any other - the layout's sizes stay finite."""
+    from rpp.ibr import station_mesh as SM
+    V, F, N = _box_mesh()
+    V = np.vstack([V, [[0.0, 0.0, 0.0]] * 3])
+    F = np.vstack([F, [[len(V) - 3, len(V) - 2, len(V) - 1]]])               # three times the same point
+    N = np.vstack([N, [[np.nan, np.nan, np.nan]]])
+    areas = np.r_[np.full(len(F) - 1, 0.5 * (0.3 / 6) ** 2), 0.0]
+    cells = SM.layout_charts(V, F, N, areas, 256)
+    assert np.isfinite(cells["uv"]).all() and cells["charts"] >= 7 and (cells["wh"] < 256).all()
+
+
+def test_full_3d_sky_ends_at_one_skyline():
+    """1.0 (Van Zyl: "the van zyl sky looks really bad here too"): in the fifth mode's texture the white sky ends at one
+    skyline per azimuth - a white hole in the hills is filled from them, a hill patch standing alone in the sky is white."""
+    from rpp.ibr import station_mesh as SM
+    size, rpx = 400, 200.0
+    knee = (np.radians(100.0), 0.8)                                  # the knee at 10 deg above the horizon
+    yy, xx = np.mgrid[0:size, 0:size]
+    rho = np.hypot(xx + 0.5 - size / 2, size / 2 - (yy + 0.5))
+    rho2 = (rho ** 2).astype(np.float32)
+    in_disc = rho < rpx
+    r_h = float(SM._rho_of_theta(np.array([np.pi / 2]), rpx, np.pi, knee)[0])
+    r_4 = float(SM._rho_of_theta(np.array([np.pi / 2 + np.radians(4.0)]), rpx, np.pi, knee)[0])
+    far = in_disc & (rho > r_h)
+    hill = far & (rho <= r_4)
+    sky = far & ~hill
+    hole = hill & (np.abs(xx - 347) < 2) & (np.abs(yy - 200) < 2)
+    sky0 = sky | hole                                                # a white hole in the hills
+    lone = far & (np.abs(xx - 200) < 3) & (yy > 10) & (yy < 25)
+    sky0 &= ~lone                                                    # a patch taken for hill, alone in the sky
+    rgb = np.where(hill[..., None], 80.0, 220.0).astype(np.float32) * np.ones((1, 1, 3), np.float32)
+    have = in_disc.copy()
+    out = SM.one_skyline(rgb, sky0, far, have, in_disc, rho2, size, rpx, knee)
+    assert not out[hole].any() and rgb[hole].max() < 120                          # filled from the hills
+    assert out[lone].all()                                                         # white now
+    assert not (out & ~far).any()                                                  # the mesh is never sky
+    assert hole.any() and lone.any()
+
+
+def test_a_block_in_another_root(tmp_path, monkeypatch):
+    """1.0 ("Sol0052 should run from RPP_RPV_ROOT=D:\\rover_blocks_f3 the same as Sol0784"): a block aligned only in
+    another root is found through RPP_BLOCK_ROOTS; a folder of the same name without a project (a lock file alone) is not it."""
+    from rpp.ibr import single_sites as SS
+    f3, old = tmp_path / "f3", tmp_path / "old"
+    (f3 / "mars2020_sol_0015_van_zyl_overlook_huge" / "colmap").mkdir(parents=True)   # a lock file's folder only
+    vz = old / "mars2020_sol_0015_van_zyl_overlook_huge" / "colmap"
+    vz.mkdir(parents=True)
+    (vz / "project.json").write_text('{"images": []}')
+    st = {"site": "van_zyl_overlook_huge", "station": "3_2046"}
+    monkeypatch.delenv("RPP_BLOCK_ROOTS", raising=False)
+    assert SS.block_folder(st, f3) == f3 / "mars2020_sol_0015_van_zyl_overlook_huge"
+    monkeypatch.setenv("RPP_BLOCK_ROOTS", str(old))
+    assert SS.block_folder(st, f3) == old / "mars2020_sol_0015_van_zyl_overlook_huge"
+
+
+def test_the_sky_keeps_its_hills_and_is_smooth_above_the_skyline():
+    """1.0.1 (Christian, 21 Nov 2026: "use the panoramas own sky instead of white. Make sure that artifacts above the sky
+    line are smoothed out"): far texels below the skyline's circle keep their colors (a bright hazy hill is not sky),
+    above it they are the far texels' smooth mean - a frame's edge is gone."""
+    from rpp.ibr import station_mesh as M
+    S, rpx = 512, 250.0
+    knee = (np.pi / 2 + np.radians(5.0), 0.9)
+    yy, xx = np.mgrid[:S, :S]
+    rho = np.hypot(xx + 0.5 - S / 2, S / 2 - (yy + 0.5))
+    r_h = float(M._rho_of_theta(np.array([np.pi / 2]), rpx, np.pi, knee)[0])          # the horizon
+    r_k = knee[1] * rpx
+    far = (rho > r_h) & (rho <= rpx)
+    rgb = np.full((S, S, 3), 100.0, np.float32)
+    rgb[far] = 200.0
+    hill = far & (rho < r_h + 0.3 * (r_k - r_h)) & (xx > S / 2)                       # a bright hill, low
+    rgb[hill] = 230.0
+    edge = far & (rho > r_k + 2) & (xx < S / 2)                                       # a frame's edge in the sky: a step
+    rgb[edge] = 160.0
+    n = M.smooth_sky(rgb, far, S, rpx, knee)
+    assert n > 0 and np.allclose(rgb[hill], 230.0) and np.allclose(rgb[~far], 100.0)
+    up = far & (rho > r_k + 4)
+    row = rgb[int(S / 2 - r_k - 8), :, 0]                                             # a row high in the sky, across the step
+    seg = row[S // 2 - 20:S // 2 + 20]
+    assert float(np.abs(np.diff(seg)).max()) < 6.0 and 160.0 < float(seg.min()) and float(seg.max()) < 200.5   # a ramp
+
+
+def test_a_sheet_under_the_surface_takes_the_disc_and_bright_sky_keeps_its_hue():
+    """1.0.2: (a) a level sheet 0.1 m under another is "under a sheet", open ground is not; (b) the standard 8-bit view
+    rolls a bright sky off through its own color - no channel order changes, nothing changes below the knee, and far
+    above the knee it is white."""
+    from rpp.ibr import station_mesh as M
+    from rpp.ibr.linear16 import tone_pipeline, PIPELINE_KNEE
+    q = lambda z, s: np.array([[-s, -s, z], [s, -s, z], [s, s, z], [-s, s, z]], float)     # noqa: E731
+    V = np.concatenate([q(0.0, 1.0), q(-0.1, 3.0)])
+    F = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+    rc = M._raycaster(V, F)
+    up = (0.0, 0.0, 1.0)
+    got = M.under_a_sheet(rc, np.array([[0.2, 0.1, -0.1], [2.5, 2.5, -0.1], [0.2, 0.1, 0.0]]), up)
+    assert got.tolist() == [True, False, False]
+    sky = np.array([[235.0, 232.0, 248.0], [250.0, 240.0, 270.0], [100.0, 90.0, 80.0], [600.0, 500.0, 700.0]], np.float32)
+    out = tone_pipeline(sky)
+    assert np.allclose(out[2], sky[2])                                         # no channel above the knee: unchanged
+    assert (np.argsort(out[0]) == np.argsort(sky[0])).all() and (np.argsort(out[1]) == np.argsort(sky[1])).all()
+    assert out[0].max() <= 255 and out[0].max() - out[0].min() < sky[0].max() - sky[0].min()      # paler, same hue
+    assert (out[3] > 253).all() and PIPELINE_KNEE == 235.0                     # far above: white
+    ramp = np.stack([np.linspace(200, 400, 201)] * 3, axis=-1).astype(np.float32) * np.array([0.95, 0.9, 1.0], np.float32)
+    o = tone_pipeline(ramp)
+    assert (np.diff(o.max(axis=-1)) >= -1e-3).all() and float(np.abs(np.diff(o, axis=0)).max()) < 2.0    # no step
+
+
+def test_the_full_3d_sky_is_the_panoramas_above_the_skyline():
+    """1.0.2 (Christian, 21 Nov 2026: "fix the streaks in the full-3d. it isn't an issue in the ods"): pano_sky reads an
+    eye along a direction (row 0 the zenith, column 0 at azimuth0 east of north), and smooth_sky puts the panorama's
+    sky on the far texels above the skyline's circle - streaks in the texture's own sky are gone, the hills below stay."""
+    from rpp.ibr import station_mesh as M
+    up, north, east = (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)
+    H, W = 180, 360
+    pano = np.zeros((H, W, 3), np.float32)
+    pano[..., 0] = (np.arange(W) + 0.5)[None, :]                     # red: the azimuth in degrees (azimuth0 = 0)
+    pano[..., 1] = (90.0 - (np.arange(H) + 0.5))[:, None] + 100.0    # green: the elevation + 100
+    pano[..., 2] = 50.0
+    d = np.array([[np.sin(np.radians(90.0)) * np.cos(np.radians(30.0)), np.cos(np.radians(90.0)) * np.cos(np.radians(30.0)), np.sin(np.radians(30.0))],
+                  [np.sin(np.radians(200.0)) * np.cos(np.radians(60.0)), np.cos(np.radians(200.0)) * np.cos(np.radians(60.0)), np.sin(np.radians(60.0))]])
+    c = M.pano_sky(pano, 0.0, d, up, north, east)
+    assert np.allclose(c[:, 0], [90.0, 200.0], atol=0.6) and np.allclose(c[:, 1], [130.0, 160.0], atol=0.6)
+    assert np.allclose(M.pano_sky(pano, 40.0, d[:1], up, north, east)[0, 0], 50.0, atol=0.6)       # azimuth0 = 40
+    S, rpx = 512, 250.0
+    knee = (np.pi / 2 + np.radians(5.0), 0.9)
+    yy, xx = np.mgrid[:S, :S]
+    rho = np.hypot(xx + 0.5 - S / 2, S / 2 - (yy + 0.5))
+    r_h = float(M._rho_of_theta(np.array([np.pi / 2]), rpx, np.pi, knee)[0])
+    far = (rho > r_h) & (rho <= rpx)
+    rgb = np.full((S, S, 3), 80.0, np.float32)
+    rgb[far] = 200.0
+    rgb[far & (((np.degrees(np.arctan2(xx - S / 2, S / 2 - yy)) // 20) % 2) == 0)] = 150.0       # streaks to the zenith
+    hill = far & (rho < r_h + 0.3 * (knee[1] * rpx - r_h))
+    before = rgb[hill].copy()
+    flat = np.full((H, W, 3), 210.0, np.float32)
+    n = M.smooth_sky(rgb, far, S, rpx, knee, pano=(flat, 0.0), frame=(up, north, east))
+    high = far & (rho > knee[1] * rpx + 2)
+    assert n > 0 and np.allclose(rgb[high], 210.0, atol=0.5) and np.allclose(rgb[hill], before)
+
+
+def test_the_viewers_terrain_is_one_sheet_with_smaller_triangles_near_the_rover(monkeypatch):
+    """1.0.5 (Christian, 21 and 22 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; "There are still some
+    holes though"): top_sheet makes one sheet of a mesh of several - a ground with a crack in it, a second sheet under
+    the crack and an unsewn box on it: one height per place (the top), the crack raised to its rim, no rim inside the
+    sheet, and smaller triangles near the pivot than far from it."""
+    from rpp.ibr import station_mesh as SM
+    Vg, Fg = _grid(n=241, half=12.0)                                  # 0.1 m cells, z = 0
+    c = Vg[Fg].mean(axis=1)
+    Fg = Fg[~((np.abs(c[:, 0] - 3.05) < 0.05) & (np.abs(c[:, 1]) < 2.0))]        # a crack 10 cm wide, 4 m long
+    Vg = Vg + [0.02, 0.0, 0.0]                                        # (from x = 3.02 to 3.12)
+    Vu, Fu = _grid(n=25, half=12.0)
+    Vu = Vu - [0, 0, 0.2]                                             # the sheet beneath (the fill's underlay)
+    Vb, Fb = _box([0.0, 5.0, 0.3], [1.0, 1.0, 0.6])                   # a rock, not sewn to the ground
+    rng = np.random.default_rng(0)
+    Vg = Vg + np.c_[np.zeros((len(Vg), 2)), 0.01 * rng.standard_normal(len(Vg))]   # rough ground: nothing simplifies away
+    V = np.vstack([Vg, Vu, Vb])
+    F = np.vstack([Fg, Fu + len(Vg), Fb + len(Vg) + len(Vu)])
+    P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+    monkeypatch.setattr(SM, "TOP_ROCK_P95_MM", 1e6)                    # (the box's walls on a 5 cm grid: no limit here)
+    Vt, Ft, rec = SM.top_sheet(V, F, P, up, 10.0, 40000, step_m=0.05)
+    assert rec["no_surface"] == 0 and rec["pits_raised"] > 50 and 30000 < len(Ft) <= 40000
+    # Christian, 22 Nov 2026: "The simplification should simplify iteratively, reducing polygon count by ~50% repairing
+    # the mesh, then repeat until target poly count is met. Make sure not to simply the rocks in front of the rover too
+    # much": passes of a half each, the sheet repaired after every one, and the rocks by the rover held to the grid
+    ps = rec["passes"]
+    assert len(ps) >= 3 and all(0.45 < q["to"] / q["from"] < 0.56 for q in ps[:-1]) and ps[-1]["to"] == len(Ft)
+    assert all({"removed", "folded", "folds_dropped", "holes_closed"} <= set(q) for q in ps)
+    assert (SM.triangle_normals(Vt, Ft)[0] @ up > 0).all()            # no triangle folded over
+    nr = rec["near_rocks"]
+    assert nr["places"] > 100 and nr["within_m"] == 6.0 and nr["p95_mm"] < 60 and nr["triangles"] == len(Ft)
+    monkeypatch.setattr(SM, "TOP_ROCK_P95_MM", 1e-3)                   # a limit the rocks cannot meet: more triangles,
+    _, F2, rec2 = SM.top_sheet(V, F, P, up, 10.0, 40000, step_m=0.05)  # twice at most
+    assert 40000 * 1.3 * 1.3 * 0.9 < len(F2) <= 40000 * 1.3 * 1.3 and rec2["near_rocks"]["p95_mm"] <= nr["p95_mm"]
+    rc = SM._raycaster(Vt, Ft)
+    xy = rng.uniform(-9, 9, (4000, 2))
+    xy = xy[np.hypot(xy[:, 0], xy[:, 1]) < 9]
+    o = np.c_[xy, np.full(len(xy), 50.0)]
+    t, _ = SM._cast(rc, o, np.broadcast_to(-up, o.shape))
+    z = 50.0 - t
+    box = (np.abs(xy[:, 0]) < 0.4) & (np.abs(xy[:, 1] - 5.0) < 0.4)
+    crack = (np.abs(xy[:, 0] - 3.07) < 0.04) & (np.abs(xy[:, 1]) < 1.8)
+    away = (np.abs(xy[:, 0]) > 0.7) | (np.abs(xy[:, 1] - 5.0) > 0.7)
+    assert np.isfinite(z).all() and np.abs(z[box] - 0.6).max() < 0.02 and np.abs(z[away]).max() < 0.06
+    assert crack.sum() >= 2 and z[crack].min() > -0.06                # not the sheet 0.2 m beneath
+    t2, _ = SM._cast(rc, np.c_[xy, z + 0.05], np.broadcast_to(-up, o.shape))     # nothing under the sheet: one height
+    t3, _ = SM._cast(rc, np.c_[xy, z - 0.02], np.broadcast_to(-up, o.shape))
+    assert np.isfinite(t2).all() and not np.isfinite(t3[away]).any()
+    E = np.sort(np.concatenate([Ft[:, [0, 1]], Ft[:, [1, 2]], Ft[:, [2, 0]]]), axis=1)
+    _, cnt = np.unique(E, axis=0, return_counts=True)
+    rim = np.unique(E, axis=0)[cnt == 1]
+    assert np.hypot(*(Vt[rim].mean(axis=1)[:, :2]).T).min() > 9.5      # the only rim is the sheet's edge
+    cen = Vt[Ft].mean(axis=1)
+    edge = np.linalg.norm(Vt[Ft] - np.roll(Vt[Ft], 1, axis=1), axis=2).max(axis=1)
+    rr = np.hypot(cen[:, 0], cen[:, 1])
+    assert np.median(edge[rr < 3]) < 0.75 * np.median(edge[rr > 7])
+    Xw = SM._range_warp(Vt, P)
+    assert np.abs(SM._range_warp(Xw, P, back=True) - Vt).max() < 1e-9
+
+
+def test_hidden_cells_take_colors_grown_in_from_their_seen_edges():
+    """1.0.5 (Van Zyl: flat, jagged shards on the ground behind rocks): the vertices of hidden triangles take the
+    harmonic interpolation of the seen ones' colors, and a cell's texels no frame colored are interpolated between
+    its corners - a ramp, not one flat color; the texels a frame colored stay."""
+    from rpp.ibr import station_mesh as SM
+    n = 6                                                             # a strip of 5 quads along x; the ends are seen
+    V = np.array([[i, j, 0.0] for i in range(n) for j in range(2)], float)
+    F = np.array([t for i in range(n - 1) for t in ([2 * i, 2 * i + 2, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 1])])
+    vis = np.zeros(len(F), bool)
+    vis[[0, 1, len(F) - 2, len(F) - 1]] = True
+    col = np.zeros((len(V), 3))
+    col[V[:, 0] >= n - 2] = 100.0                                     # the far end's seen vertices
+    got = SM.grown_vertex_colors(F, vis, col, default=(50.0, 50.0, 50.0))
+    mid = got[(V[:, 0] == 2) | (V[:, 0] == 3)][:, 0]
+    assert (got[V[:, 0] <= 1] == 0).all() and (got[V[:, 0] >= n - 2] == 100).all()
+    assert 20 < mid.min() < mid.max() < 80 and got[V[:, 0] == 2][:, 0].mean() < got[V[:, 0] == 3][:, 0].mean()
+    lone = SM.grown_vertex_colors(np.array([[0, 1, 2]]), np.array([False]), np.zeros((3, 3)), default=(7.0, 8.0, 9.0))
+    assert np.allclose(lone, [7.0, 8.0, 9.0], atol=1e-3)              # a patch that touches nothing seen: the default
+    size = 64
+    rgb = np.zeros((size, size, 3), np.float32)
+    have = np.zeros((size, size), bool)
+    have[10:12, 10:14] = True
+    rgb[10:12, 10:14] = 5.0
+    cells = {"pos": np.array([[8, 8]]), "wh": np.array([[40, 30]]),
+             "uv": np.array([[[12.0, 12.0], [44.0, 12.0], [12.0, 34.0]]]) / size}
+    k = SM.grow_cells(rgb, have, cells, np.array([[[0.0] * 3, [200.0] * 3, [0.0] * 3]]))
+    assert k == 40 * 30 - 8 and (rgb[10:12, 10:14] == 5.0).all()
+    row = rgb[13, 12:44, 0]
+    assert (np.diff(row) >= -1e-4).all() and row[-1] - row[0] > 150   # a ramp along the edge to the bright corner
+    assert rgb[9, 9, 0] < 5 and np.isfinite(rgb).all()                # the gutter: the nearest of the triangle
+
+
+def test_cells_that_do_not_fit_are_given_up_from_far_to_near(tmp_path, monkeypatch):
+    """1.0.5: a site of many hidden triangles - more cells than fit beside the disc - is not a failure: only those
+    nearer the mast get cells, the others take the disc."""
+    from rpp.ibr import ods as O, station_mesh as SM
+    proj, rec, st, sc = _scene(tmp_path)
+    src = O.station_sources(proj, rec, st, scale=1.0)
+    real = SM.layout_cells
+    seen = []
+
+    def tight(lay, areas, size, disc=None, **kw):
+        seen.append(len(areas))
+        if len(seen) < 3:
+            raise RuntimeError("station mesh: the cells do not fit the texture")
+        return real(lay, areas, size, disc=disc, **kw)
+    monkeypatch.setattr(SM, "layout_cells", tight)
+    tp = SM.terrain_part(sc, src, st, size=512, target=5000)
+    assert tp["record"]["cell_radius_m"] == 5.0 and seen[0] >= seen[1] >= seen[2]
+    assert tp["record"]["top_sheet"]["triangles"] <= 5000 and tp["record"]["under_a_sheet"] == 0
+    assert "grown" in tp["record"]["cell_fill"] or tp["record"]["triangles_in_cells"] == 0
+
+
+def test_the_full_3d_model_is_made_again_alone_when_only_its_code_changed(tmp_path, monkeypatch):
+    """1.0.5: the model's parts carry the hash of the module that makes them; a station whose panoramas stand and
+    whose model is of other code is not done, and the hash of the mesh / panorama code no longer takes the model's
+    module in - with a table of code that makes the same products as an earlier key."""
+    from rpp.ibr import ods as O, single_sites as SS, station_mesh as SM
+    proj, rec, st, sc = _scene(tmp_path)
+    sc.rover_triangles = None
+    monkeypatch.setattr(SM, "TEXTURE_PX", 512)
+    monkeypatch.setattr(SM, "TARGET_TRIANGLES", 5000)
+    out = tmp_path / "Sol0091"
+    out.mkdir()
+    O.render_station(proj, rec, st, sc, out, width=256, scale=1.0, rows_per_chunk=64, station_mesh="only", workers=1, prefix="Sol0091")
+    part = json.loads((out / "Sol0091_station_scape_terrain.json").read_text())
+    assert part["model_code"] == SM.model_code() and part["top_sheet"]["triangles"] <= 5000
+    assert not SS.model_stale(out, "masked") and SS.model_stale(out, "rover")
+    monkeypatch.setattr(SM, "model_code", lambda: "another")
+    assert SS.model_stale(out, "masked")
+    assert "station_mesh.py" in SS.NOT_IN_CODE_KEY
+    monkeypatch.setattr(SS, "SAME_PRODUCTS", {SS.code_hash(): "an-earlier-key"})
+    assert SS.code_key() == "an-earlier-key"
+    monkeypatch.setattr(SS, "SAME_PRODUCTS", {})
+    assert SS.code_key() == SS.code_hash()
+    run = {"out": str(out), "variants": ["masked"], "commands": [{"variant": "masked", "step": "ods", "argv": ["ods", "x", "--station-mesh"]}]}
+    (out / "ods.json").write_text("{}")
+    SS._CODE_CACHE.clear()
+    (out / "step_ods.json").write_text(json.dumps({"exit": 0, "code": SS.code_key()}))
+    assert not SS.station_done(run)                                   # the model is of other code
+    monkeypatch.undo()
+    SS._CODE_CACHE.clear()
+    (out / "step_ods.json").write_text(json.dumps({"exit": 0, "code": SS.code_key()}))
+    assert SS.station_done(run)
+    SS._CODE_CACHE.clear()
+
+
+def test_single_sites_makes_the_model_alone_when_the_panoramas_stand(tmp_path, monkeypatch):
+    """1.0.5: a station whose steps are up to date and whose full 3D model is of other code gets
+    ``rpp ods ... --station-mesh-only`` for each variant - no mesh, no maps, no panorama - and the panoramas' step
+    records are left as they are."""
+    from pathlib import Path
+    from rpp.ibr import single_sites as S, station_mesh as SM
+    work = tmp_path / "blk"
+    (work / "colmap" / "dense_S1").mkdir(parents=True)
+    (work / "colmap" / "dense_S1" / "fused.ply").write_bytes(b"x")
+    cfg = {"stations": {"S1": {"station": "1_2", "work": str(work)}}, "variants": ["rover", "masked"]}
+    ran = []
+
+    def fake(argv, fh):
+        only = "--station-mesh-only" in argv
+        ran.append((argv[0], "--rover" in argv, only))
+        if argv[0] in S.STEP_OUTPUT:
+            out = Path(argv[argv.index("--out") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            if not only:
+                (out / S.STEP_OUTPUT[argv[0]]).write_text("{}")
+            if argv[0] == "ods" and (only or "--station-mesh" in argv):
+                for kind in (("rover",) if "--rover" in argv else ("scape", "terrain")):
+                    (out / f"S1_{SM.PART[kind]}.json").write_text(json.dumps({"model_code": SM.model_code()}))
+        return 0
+    monkeypatch.setattr(S, "_run", fake)
+    out = tmp_path / "o"
+    assert S.run_all(S.plan(cfg, tmp_path, out, station_mesh=True), out) == 0 and len(ran) == 6
+    ran.clear()
+    assert S.run_all(S.plan(cfg, tmp_path, out, station_mesh=True), out) == 0 and ran == [("dense", False, False)]
+    before = {v: S.step_record(out / "S1" / v, "ods").read_text() for v in ("with_rover", "")}
+    monkeypatch.setattr(SM, "model_code", lambda: "the code of a later version")
+    ran.clear()
+    assert S.run_all(S.plan(cfg, tmp_path, out, station_mesh=True), out) == 0
+    assert ran == [("dense", False, False), ("ods", True, True), ("ods", False, True)]
+    assert before == {v: S.step_record(out / "S1" / v, "ods").read_text() for v in ("with_rover", "")}
+    assert "model" in (out / "single_sites_summary.md").read_text()
+    ran.clear()
+    assert S.run_all(S.plan(cfg, tmp_path, out, station_mesh=True), out) == 0 and ran == [("dense", False, False)]
+
+
+def test_1p0p5_stands_on_the_panoramas_of_1p0p4():
+    """1.0.5 changed the full 3D model alone: its mesh / panorama code carries the key of 1.0.4's records.  A change
+    to that code under this version number fails here - give the next version its own key, or its entry in
+    SAME_PRODUCTS when its meshes, maps and panoramas are truly the same."""
+    import rpp
+    from rpp.ibr import single_sites as SS
+    if rpp.__version__ == "1.0.5":
+        assert SS.code_key() == "9360937dcbf555b7" and SS.code_hash() != SS.code_key()
+
+
+class _SlopeScene:
+    """A ground that falls away to the south (20 deg) out to 40 m from the mast axis, nothing beyond it: a ray that
+    misses it meets the far surface ``far_m`` away (label far) or, with ``far_m`` None, nothing."""
+    def __init__(self, C, far_m):
+        self.C, self.far_m = np.asarray(C, float), far_m
+        self.n = np.array([0.0, -np.tan(np.radians(20.0)), 1.0])
+        self.n /= np.linalg.norm(self.n)
+        self.p0 = self.C - [0.0, 0.0, 2.0]
+
+    def cast(self, O, D):
+        from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH, LABEL_NONE, SKY_RANGE_M
+        den = D @ self.n
+        t = ((self.p0 - O) @ self.n) / np.where(np.abs(den) > 1e-12, den, 1e-12)
+        X = O + t[:, None] * D
+        hit = (t > 0) & (den < 0) & (np.hypot(X[:, 0] - self.C[0], X[:, 1] - self.C[1]) <= 40.0)
+        if self.far_m is None:
+            return {"t": np.where(hit, t, np.inf), "label": np.where(hit, LABEL_MESH, LABEL_NONE)}
+        return {"t": np.where(hit, t, min(self.far_m, SKY_RANGE_M)), "label": np.where(hit, LABEL_MESH, LABEL_FAR)}
+
+
+def test_the_horizon_shell_has_no_gap_where_the_ground_falls_away_nor_at_the_zenith():
+    """1.0.5 (Christian, 22 Nov 2026, in the headset: "a black semi circle behind skinner ridge and the others"): the
+    shell began at the angle of 17 m on LEVEL ground at every azimuth; downhill the ground at that angle is far beyond
+    the near terrain's end and the band between had no triangle.  And a far surface close overhead (105 m at Skinner
+    Ridge) put the last ring within 17 m of the axis: no sky in a wedge at the zenith.  Every direction whose surface
+    is beyond the near terrain now meets the shell."""
+    from rpp.ibr import station_mesh as SM
+    up, north, east = np.array([0.0, 0.0, 1.0]), np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0])
+    C = np.array([0.0, 0.0, 2.0])
+    for far_m in (100.0, None):
+        sc = _SlopeScene(C, far_m)
+        sh = SM.horizon_shell(sc, C, C, up, north, east)
+        rc = SM._raycaster(sh["V"], sh["F"])
+        az, el = np.meshgrid(np.radians(np.arange(0.25, 360.0, 2.0)), np.radians(np.r_[np.arange(-45.0, 0.0, 0.5), 30.0, 60.0, 85.0, 89.5]))
+        az, el = az.ravel(), el.ravel()
+        D = np.c_[np.cos(el) * np.sin(az), np.cos(el) * np.cos(az), np.sin(el)]
+        O = np.broadcast_to(C, D.shape).copy()
+        true = sc.cast(O, D)
+        X = O + np.where(np.isfinite(true["t"]), np.minimum(true["t"], 1e5), 1e5)[:, None] * D
+        beyond = np.hypot(X[:, 0], X[:, 1]) >= SM.SHELL_FROM_M + 1.0          # the near terrain does not cover it
+        t, _ = SM._cast(rc, O, D)
+        assert beyond.sum() > 2000 and np.isfinite(t[beyond]).all(), (far_m, int((~np.isfinite(t[beyond])).sum()))
+        south = beyond & (np.abs(np.degrees(az) - 180.0) < 20) & (np.degrees(el) < -21.0)
+        assert south.sum() > 20                                               # the band that was black
+        assert np.isfinite(t[np.degrees(el) > 80]).all()                      # ... and the zenith
+        hd = np.hypot(*(sh["V"][:, :2] - C[:2]).T)
+        ground = np.linalg.norm(sh["V"] - C, axis=1) < 60.0
+        assert hd[sh["F"]][ground[sh["F"]].all(axis=1)].max(axis=1).min() >= SM.SHELL_FROM_M - 1.5     # still nothing of the ground under the rover (a quad's other triangle)
+
+
+def test_the_full_3d_sky_is_a_model_of_the_panoramas_sky():
+    """1.0.5 (Christian, 22 Nov 2026, Rockytop in the headset: "the top pole has artifacts in the sky"): above the
+    skyline's circle the texture takes a model of the panorama's sky - one color per elevation (the median over the
+    azimuths, outliers and empty pixels out), the panorama's own color along the circle fading into it - so a dark
+    patch by the zenith and an oval of another color are not carried into the model."""
+    from rpp.ibr import station_mesh as M
+    H, W = 360, 720
+    el = 90.0 - (np.arange(H) + 0.5) * 180.0 / H
+    pano = np.zeros((H, W, 3), np.float32)
+    pano[:] = (200.0 + 0.5 * el)[:, None, None] * np.array([1.0, 0.95, 0.9], np.float32)      # brighter to the zenith
+    yy, xx = np.mgrid[:H, :W]
+    blob = (xx - 60) ** 2 / 50.0 ** 2 + (yy - 40) ** 2 / 25.0 ** 2 < 1                         # a dark red patch at 70 deg
+    pano[blob] = (90.0, 10.0, 5.0)
+    pano[:6] = 0.0                                                                             # nothing at the pole
+    oval = (xx - 400) ** 2 / 120.0 ** 2 + (yy - 120) ** 2 / 20.0 ** 2 < 1                      # another color low in the sky
+    pano[oval] *= np.array([0.93, 0.88, 0.95], np.float32)
+    m = M.sky_model(pano, 20.0)
+    assert m.shape == (180, 360, 3)
+    clean = (200.0 + 0.5 * (90.0 - (np.arange(180) + 0.5)))[:, None, None] * np.array([1.0, 0.95, 0.9])
+    assert np.abs(m[:45] - clean[:45]).max() < 3.0                    # the patch and the empty pole are gone
+    assert np.ptp(m[:30], axis=1).max() < 1.0 and np.ptp(m[:45], axis=1).max() < 4.0   # one color per elevation up there
+    assert np.abs(m[:70] - clean[:70]).max() < 26.0                   # the oval: the panorama's color at the circle, fading - no edge
+    assert np.abs(np.diff(m[:70], axis=1)).max() < 1.0 and np.abs(np.diff(m[:70], axis=0)).max() < 4.0
+    # smooth_sky uses it: the far texels above the circle carry the model, not the patch
+    up, north, east = (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)
+    S, rpx = 512, 250.0
+    knee = (np.pi / 2 + np.radians(20.0), 0.9)
+    yy, xx = np.mgrid[:S, :S]
+    rho = np.hypot(xx + 0.5 - S / 2, S / 2 - (yy + 0.5))
+    far = (rho > float(M._rho_of_theta(np.array([np.pi / 2]), rpx, np.pi, knee)[0])) & (rho <= rpx)
+    rgb = np.full((S, S, 3), 80.0, np.float32)
+    assert M.smooth_sky(rgb, far, S, rpx, knee, pano=(pano, 0.0), frame=(up, north, east)) > 0
+    high = far & (rho > knee[1] * rpx + 3)
+    assert rgb[high][:, 0].min() > 195.0 and (rgb[high][:, 1] > 0.9 * rgb[high][:, 0]).all()   # no dark red texel
+    rgb2 = np.full((S, S, 3), 80.0, np.float32)
+    M.SKY_MODEL = False
+    try:
+        M.smooth_sky(rgb2, far, S, rpx, knee, pano=(pano, 0.0), frame=(up, north, east))
+    finally:
+        M.SKY_MODEL = True
+    assert rgb2[high][:, 0].min() < 120.0                             # (the panorama's own pixels: the patch is there)
+
+
+def _patch(x0, x1, y0, y1, z, step=0.05):
+    xs, ys = np.arange(x0, x1 + 1e-9, step), np.arange(y0, y1 + 1e-9, step)
+    X, Y = np.meshgrid(xs, ys)
+    V = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
+    ny, nx = X.shape
+    i, j = np.meshgrid(np.arange(ny - 1), np.arange(nx - 1), indexing="ij")
+    a = (i * nx + j).ravel()
+    return V, np.r_[np.c_[a, a + 1, a + nx], np.c_[a + 1, a + nx + 1, a + nx]]
+
+
+def test_a_floater_on_a_post_is_lowered_and_a_ledge_and_a_boulders_overhang_stay(monkeypatch):
+    """1.0.5 (Christian, 22 Nov 2026, Wildcat Ridge: "a bad floater attached to the ground in front of the rover"): a
+    sheet in the air on a thin post goes down to the ground under it, the post with it; an outcrop's ledge (held by the
+    hill along its back), a boulder's overhang (smaller than the boulder) and a slab with the ground inside it (the
+    mast does not see that ground) stay as they are."""
+    from rpp.ibr import station_mesh as SM
+    monkeypatch.setattr(SM, "TOP_ROCK_P95_MM", 1e6)
+    Vg, Fg = _grid(n=241, half=12.0)                                  # the ground, z = 0, with ...
+    Vg[Vg[:, 0] <= -5.0 + 1e-9, 2] = 1.0                              # ... a hill 1 m high west of x = -5 (one sheet)
+    Vg[(np.abs(Vg[:, 0]) <= 0.5 + 1e-9) & (np.abs(Vg[:, 1] - 6.5) <= 0.5 + 1e-9), 2] = 0.9      # ... and a boulder 1 m x 1 m
+    Vg[(np.abs(Vg[:, 0] - 5.5) < 1e-6) & (np.abs(Vg[:, 1]) < 1e-6), 2] = 1.47                   # ... and a spike 1.47 m high:
+    parts = [(Vg, Fg)]                                                # the post of ...
+    parts.append(_patch(4.0, 7.0, -0.5, 0.5, 1.5))                    # ... the floater: 3 m x 1 m, 1.5 m up
+    parts.append(_patch(-5.0, -4.2, -9.0, -5.0, 1.0))                 # the hill's ledge, 0.8 m out over the ground
+    parts.append(_patch(0.5, 0.9, 6.0, 7.0, 0.9))                     # the boulder's overhang, 0.4 m
+    parts.append(_box([-2.0, -8.0, 0.25], [2.0, 2.0, 0.5]))           # a slab with the ground under it, walled in
+    V, F, n = [], [], 0
+    for v, f in parts:
+        V.append(v)
+        F.append(np.asarray(f) + n)
+        n += len(v)
+    V, F = np.vstack(V), np.vstack(F)
+    P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+    Vt, Ft, rec = SM.top_sheet(V, F, P, up, 11.5, 60000, step_m=0.05)
+    fl = rec["floaters"]
+    assert fl["pieces"] == 1 and 2.5 < fl["m2"] < 3.6 and fl["largest"][0]["held"] < 0.05 and fl["largest"][0]["seen_under"] > 0.8
+    assert fl["pieces_kept"] >= 3 and fl["posts_lowered"] >= 1
+    rc = SM._raycaster(Vt, Ft)
+
+    def height(x, y):
+        t, _ = SM._cast(rc, np.array([[x, y, 50.0]]), np.array([[0.0, 0.0, -1.0]]))
+        return 50.0 - float(t[0]) - P[2] + P[2]
+    assert max(abs(height(x, y)) for x in (4.3, 5.0, 5.5, 6.0, 6.7) for y in (-0.3, 0.0, 0.3)) < 0.08     # the floater and its post: gone
+    assert min(height(x, -7.0) for x in (-8.0, -6.0, -4.9, -4.5)) > 0.9                                   # the ledge stays ...
+    assert min(height(x, 6.5) for x in (0.0, 0.3, 0.6, 0.8)) > 0.8                                        # ... the boulder's overhang ...
+    assert height(-2.0, -8.0) > 0.42                                                                      # ... and the slab
+    monkeypatch.setattr(SM, "TOP_FLOATERS", False)                    # without the rule: the floater is a wall 1.5 m high
+    V0, F0, rec0 = SM.top_sheet(V, F, P, up, 11.5, 60000, step_m=0.05)
+    rc = SM._raycaster(V0, F0)
+    assert "floaters" not in rec0 and height(5.0, 0.0) > 1.4
+
+
+def test_the_rover_is_textured_where_the_frames_see_it_even_where_their_masks_miss_it(tmp_path, monkeypatch):
+    """1.0.5 (Christian, 22 Nov 2026: the rover model has more gray surfaces than it should - "Texture every surface
+    that the ncams see"): a rover triangle a frame of the station sees is textured even when no viewpoint within 1 m
+    sees it, and a texel the frames see but whose rover masks call it terrain (a strut, a rim the mask misses) is
+    colored in a second pass without the masks - not left gray."""
+    from rpp.ibr import ods as O, station_mesh as SM
+    proj, rec, st, sc = _scene(tmp_path)
+    src = O.station_sources(proj, rec, st, scale=1.0)
+    base = SM.rover_part(sc, src, st, size=256)["record"]
+    assert base["frames"] == len(src) and base["seen_by_frames"] > 0
+    for s in src:                                       # masks that see no rover anywhere
+        s.model_rover = np.zeros((s.H, s.W), bool)
+    monkeypatch.setattr(SM, "ROVER_UNMASKED_PASS", False)
+    r0 = SM.rover_part(sc, src, st, size=256)["record"]
+    monkeypatch.setattr(SM, "ROVER_UNMASKED_PASS", True)
+    r1 = SM.rover_part(sc, src, st, size=256)["record"]
+    assert r0["texels_colored_without_rover_mask"] == 0 and r0["texels_colored"] < 0.5 * base["texels_colored"]
+    assert r1["texels_colored_without_rover_mask"] > 0 and r1["texels_colored"] > r0["texels_colored"] + 0.1
+    assert O.SURFACE_CHECK is True                     # (the second pass leaves the panoramas' check as it was)
+    for s in src:
+        s.model_rover = None
+    s0 = src[0]
+    s0.context = True                                   # a frame of another place never colors the rover
+    assert SM.rover_sources(src, "N") == src[1:]
+    s0.context = False
+    # viewpoints that see nothing (50 m under the ground): what is textured is what the frames see
+    monkeypatch.setattr(SM, "viewpoints", lambda pivot, *a, **k: np.asarray(pivot, float)[None] + [[0.0, 0.0, -50.0]])
+    r2 = SM.rover_part(sc, src, st, size=256)["record"]
+    assert r2["textured_triangles"] == r2["seen_by_frames"] == r2["seen_by_frames_only"] > 0
+
+
+def test_the_terrain_is_held_under_the_mast_skyline():
+    """1.0.6 (Christian, 22 Nov 2026: "the white fill behind Skinner's crest"): where the panorama shows sky, nothing
+    solid lies along the ray.  A ridge 15 m north whose top the mesh carries on behind the crest, 0.6 m above the line
+    where the panorama sees sky: the crest stays, the top behind it goes under the skyline's ray; the other azimuths,
+    and anything within 3 m, are not touched."""
+    from rpp.ibr import station_mesh as SM
+    H, W = 900, 1800
+    el = 90.0 - (np.arange(H)[:, None] + 0.5) / H * 180.0
+    az = (np.arange(W)[None, :] + 0.5) / W * 360.0
+    P = np.array([0.0, 0.0, 2.0]); up, north, east = np.array([0, 0, 1.0]), np.array([0, 1.0, 0]), np.array([1.0, 0, 0])
+    crest_el = np.degrees(np.arctan2(3.0 - 2.0, 15.0))           # the crest: 3 m high at 15 m north, seen from 2 m
+    sky_line = np.where(np.abs(((az + 180) % 360) - 180) < 30, crest_el, -3.0)    # the ridge within 30 deg of north
+    pano = np.where((el > sky_line)[..., None], np.array([230.0, 200.0, 190.0]), np.array([120.0, 70.0, 50.0])).astype(np.float32)
+    sk = SM.pano_skyline(pano)
+    assert sk is not None and abs(float(sk[0]) - crest_el) < 0.5 and abs(float(sk[W // 2])) < 4.0
+    c = SM.SkyCeiling(sk, 0.0, P, up, north, east)
+    Vg, Fg = _grid(n=241, half=24.0)                              # 0.2 m cells
+    Vg = Vg.copy()
+    y = Vg[:, 1]
+    ridge = (y >= 15.0) & (np.abs(Vg[:, 0]) < 6.0)
+    Vg[ridge, 2] = 3.0 + 0.04 * (y[ridge] - 15.0) * 15.0          # the top rises behind the crest (0.6 m over 1 m...)
+    Vg[(np.abs(Vg[:, 0]) < 0.3) & (np.abs(y - 1.5) < 0.3), 2] = 4.0   # a mast-like post at 1.5 m: left alone
+    Vt, Ft, rec = SM.top_sheet(Vg, Fg, P, up, 20.0, 60000, step_m=0.1, ceiling=c)
+    sc = rec["sky_ceiling"]
+    assert sc["m2"] > 5.0 and sc["behind_the_crest_m2"] > 0.8 * sc["m2"] and sc["lowered_by_m_max"] < 4.0
+    rc = SM._raycaster(Vt, Ft)
+
+    def h(x, yy):
+        t, _ = SM._cast(rc, np.array([[x, yy, 50.0]]), np.array([[0.0, 0.0, -1.0]]))
+        return 50.0 - float(t[0])
+    assert abs(h(0.0, 15.05) - 3.0) < 0.1                         # the crest stays
+    r = 18.0
+    assert h(0.0, r) < 2.0 + r * np.tan(np.radians(crest_el))      # behind it: under the skyline's ray ...
+    assert h(0.0, r) > 2.0 + r * np.tan(np.radians(crest_el - 1.0))  # ... by a fraction of a degree
+    assert h(0.0, 1.5) > 3.5                                      # nearer than 3 m: not touched
+    assert abs(h(-10.0, -10.0)) < 0.05                            # other azimuths: as they were
+
+
+def test_a_mastcam_z_version_takes_the_navcam_runs_rover(tmp_path):
+    """1.0.6 (Christian, 22 Nov 2026: "The z34 full 3d should use the ncam rover texture"): the planned rover step of a
+    Mastcam-Z version names its Navcam station's with_rover folder, and copy_part brings that part in under its own
+    prefix."""
+    import json as _json
+    from rpp.ibr import single_sites as SS, station_mesh as SM
+    cfg = SS.load_config()
+    for z, n in (("Sol0011_Z34", "Sol0009"), ("Sol0690_Z34", "Sol0686")):
+        r = SS.plan(cfg, tmp_path, labels=[z], station_mesh=True)[0]
+        a = next(c["argv"] for c in r["commands"] if c["step"] == "ods" and c["variant"] == "rover")
+        assert a[a.index("--rover-part-from") + 1].endswith(str(__import__("pathlib").Path(n) / "with_rover"))
+        m = next(c["argv"] for c in r["commands"] if c["step"] == "ods" and c["variant"] == "masked")
+        assert "--rover-part-from" not in m
+    src, dst = tmp_path / "nav", tmp_path / "z"
+    src.mkdir(); dst.mkdir()
+    for ext, data in ((".npz", b"npz"), (".jpg", b"jpg"), ("_16.png", b"png")):
+        (src / f"Sol0009_rover_station_mesh_rover{ext}").write_bytes(data)
+    (src / "Sol0009_rover_station_mesh_rover.json").write_text(_json.dumps({"kind": "rover", "model_code": "m", "files": [
+        "Sol0009_rover_station_mesh_rover.npz", "Sol0009_rover_station_mesh_rover.jpg", "Sol0009_rover_station_mesh_rover_16.png"]}))
+    rec = SM.copy_part(src, dst, "Sol0011_Z34", "rover")
+    assert rec["files"] == ["Sol0011_Z34_station_mesh_rover.npz", "Sol0011_Z34_station_mesh_rover.jpg", "Sol0011_Z34_station_mesh_rover_16.png"]
+    assert (dst / "Sol0011_Z34_station_mesh_rover.jpg").read_bytes() == b"jpg" and rec["model_code"] == "m"
+    assert SM.copy_part(tmp_path / "none", dst, "x") is None
+
+
+def test_the_viewer_keeps_the_old_station_until_the_new_one_is_up():
+    """1.0.6 (Christian, 22 Nov 2026): no black screen between stations - the old surfaces are dropped only once the new
+    ones are made; the neighbors' 3D files are fetched ahead."""
+    from pathlib import Path
+    from rpp.ibr import single_sites as SS
+    page = (Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
+    i = page.index("async function showRover(")
+    body = page[i:page.index("async function loadSurface(")]
+    assert body.index("dropRover();                                                 // 1.0.6") > body.index("await loadSurface(")
+    assert "const buf = await fetchGlb(" in page and "prefetchNeighbors();" in page and "GLB_CACHE = 4" in page
