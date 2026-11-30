@@ -892,8 +892,17 @@ def stamp_rover(vout: PathLike, fit: Optional[Dict[str, Any]] = None) -> int:
 
 
 def _rover_places(c: Dict[str, Any], v: str) -> bool:
-    """The command is a rover-shown panorama or model that makes its own rover part (not a Mastcam-Z copy)."""
-    return v == "rover" and c["step"] == "ods" and "--station-mesh" in c["argv"] and "--rover-part-from" not in c["argv"]
+    """The command is a rover-shown panorama or model that makes its own rover part: not a Mastcam-Z version that
+    copies its Navcam station's.  1.0.9: a Mastcam-Z version whose Navcam station is not made (``"no_navcam"``:
+    Sol0369_Z34, whose Sol0362 has no 360) has nothing to copy and makes its own - without the stamp its model was
+    called stale after every pass, and the station "finished with a failure" (30 Nov 2026)."""
+    if not (v == "rover" and c["step"] == "ods" and "--station-mesh" in c["argv"]):
+        return False
+    if "--rover-part-from" not in c["argv"]:
+        return True
+    from .station_mesh import PART
+    i = c["argv"].index("--rover-part-from") + 1
+    return i >= len(c["argv"]) or len(list(Path(c["argv"][i]).glob(f"*_{PART['rover']}.json"))) != 1
 
 
 def place_rover(c: Dict[str, Any], vout: PathLike, log_fh, fitter=None) -> Optional[Dict[str, Any]]:
