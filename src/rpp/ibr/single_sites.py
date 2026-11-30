@@ -635,7 +635,12 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
                     if v not in (st.get("depthmaps_variants") or cfg.get("depthmaps_variants") or DEPTHMAPS_VARIANTS):
                         continue
                     if st.get("photometry", cfg.get("photometry", False)):
+                        # 1.0.9 (Christian, 30 Nov 2026: "turn on by default rendering the photometric bands for the
+                        # primary ecam images"): on in the config; the maps of the station's own frames where the
+                        # config names them (not its context frames), and its front Hazcams (--add-cameras F)
                         argv.append("--photometry")
+                        if frames.get("images") and not is_zcam_station(st):
+                            argv += ["--images", *frames["images"]]
                 if step == "ods" and ctx:
                     argv += ["--context-images", *ctx]
                 if step == "ods" and st.get("ods_exclude"):   # 10 Nov: pairs left out of the panorama

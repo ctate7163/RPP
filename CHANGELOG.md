@@ -39,6 +39,7 @@ new v1.0.9 to run this new sky cleaning method".)
 - Addresses: the repository is `ctate7163/RPP` and the documentation `https://ctate7163.github.io/RPP/` (the
   lower-case ones forward there through the user site).
 - Release guard: `tests/test_package.py::test_sources_parse_on_this_python`.
+- The photometric bands (incidence, emission, phase, shadow) are made by default for the station's own engineering-camera frames (`"photometry": true` in the station list).
 - The messages say "ods center" (the files keep their names).
 - The rover model: the bracket between the high-gain antenna's gimbal and its dish tilts with the dish
   (`scripts/build_rover_model.py`, `HGA_BRACKET_TILTS`); `docs/rover-model.md` lists every change to NASA's model,

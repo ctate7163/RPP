@@ -1190,7 +1190,10 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     steps = [(c["variant"], c["step"]) for c in r0["commands"]]
     assert steps == [("masked", "dense"), ("rover", "mesh"), ("rover", "ods"),             # 0.97.14: the maps for the
                      ("masked", "mesh"), ("masked", "depthmaps"), ("masked", "ods")]          # terrain only, no photometry
-    assert "--photometry" not in r0["commands"][4]["argv"]
+    d4 = r0["commands"][4]["argv"]                                 # 1.0.9: the photometric bands by default, own frames
+    assert "--photometry" in d4 and d4[d4.index("--images") + 1:][:12] == cfg["stations"]["Sol0052"]["frames"]["images"]
+    off = SS.plan(dict(cfg, photometry=False), root, labels=["S003D2046"])[0]["commands"][4]["argv"]
+    assert "--photometry" not in off and "--images" not in off
     both = SS.plan(dict(cfg, depthmaps_variants=["rover", "masked"], photometry=True), root, labels=["S003D2046"])[0]["commands"]
     assert [c["variant"] for c in both if c["step"] == "depthmaps"] == ["rover", "masked"]
     assert all("--photometry" in c["argv"] for c in both if c["step"] == "depthmaps")

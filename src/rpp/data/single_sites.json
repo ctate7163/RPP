@@ -9,7 +9,7 @@
  "depthmaps_variants": [
   "masked"
  ],
- "photometry": false,
+ "photometry": true,
  "dense_args": [
   "--full-fov"
  ],
