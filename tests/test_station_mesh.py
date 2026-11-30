@@ -1460,3 +1460,23 @@ def test_single_sites_runs_a_named_mastcam_z_version(tmp_path, capsys, monkeypat
     assert "Sol0001_Z34: " in out and "\nA: " not in out
     a = p.parse_args(["single-sites", "--config", str(cfgf), "--root", str(tmp_path), "--dry-run", "A"])
     assert SS.cmd_single_sites(a) == 0 and asked == [1]         # the stations of the config named: as before
+
+
+def test_wait_align_skips_stations_until_their_block_is_aligned_again(tmp_path):
+    """1.0.9 (Christian, 30 Nov 2026: "Skip the stations being aligned and come back to them later")."""
+    import os
+    from rpp.ibr import single_sites as SS
+    w = tmp_path / "mars2020_sol_0072_chal_rocks_large_zcam"
+    (w / "colmap").mkdir(parents=True)
+    done = w / "colmap" / "run_done.json"
+    done.write_text("{}")
+    os.utime(done, (1000, 1000))
+    other = tmp_path / "mars2020_sol_0072_chal_rocks_large"
+    runs = [{"label": "Sol0361", "work": str(w)}, {"label": "X", "work": str(other)}]
+    f = tmp_path / "aligning.txt"
+    assert SS.waiting_for_align(runs, f) == []                       # no file: nothing waits
+    f.write_text("# blocks\nafter: 1970-01-01T00:30:00+00:00\nchal_rocks_large_zcam\n")
+    os.utime(f, (5000, 5000))
+    assert [r["label"] for r, _ in SS.waiting_for_align(runs, f)] == ["Sol0361"]     # aligned before: waits
+    os.utime(done, (9000, 9000))
+    assert SS.waiting_for_align(runs, f) == []                       # aligned since: made
