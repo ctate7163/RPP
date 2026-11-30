@@ -268,7 +268,7 @@ def test_the_pivot_is_on_the_mast_s_axis_on_a_slope():
     P, axis, C, R = _mast_frames(16.0)
     G = ["NL"] * len(C)
     a = mast_axis(R, [0, 0, 1.0])
-    assert np.degrees(np.arccos(a @ axis)) < 0.01
+    assert np.degrees(np.arccos(np.clip(a @ axis, -1.0, 1.0))) < 0.01   # an exact match can give 1 + 1e-16
     f = fit_pivot(C, R, G)
     assert np.linalg.norm(f["pivot"] - P) < 1e-6
     off = lambda Q: np.linalg.norm((Q - P) - ((Q - P) @ axis) * axis)                   # noqa: E731
