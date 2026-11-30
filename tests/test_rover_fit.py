@@ -169,6 +169,9 @@ def test_a_rover_part_of_another_rover_stamp_is_made_again_rover_only(tmp_path):
     assert rec[SS.ROVER_STAMP_KEY] == model_stamp() and rec["rover_fit"]["result"] == "placed on the frames"
     assert SS.stale_models(run) == []
     # a Mastcam-Z version copies its rover: not placed, not stamped by itself
+    from rpp.ibr.station_mesh import PART
+    (tmp_path / "nav").mkdir()
+    (tmp_path / "nav" / f"Sol0001_{PART['rover']}.json").write_text("{}")
     cmds[1]["argv"] = cmds[1]["argv"] + ["--rover-part-from", str(tmp_path / "nav")]
     fits.clear()
     SS.model_again(run, ["rover"], runner=runner, fitter=fitter)
@@ -182,7 +185,13 @@ def test_run_all_places_and_stamps_the_rover_around_its_panorama(tmp_path, monke
     monkeypatch.setattr(SS, "ROVER_FIT_RUNNER", lambda argv, fh: calls.append(argv) or 1)
     c = {"step": "ods", "argv": ["ods", "blk", "--out", str(tmp_path), "--station-mesh"]}
     assert SS._rover_places(c, "rover") and not SS._rover_places(c, "masked")
-    assert not SS._rover_places(dict(c, argv=c["argv"] + ["--rover-part-from", "x"]), "rover")
+    from rpp.ibr.station_mesh import PART
+    src = tmp_path / "navcam_with_rover"
+    src.mkdir()
+    copy = dict(c, argv=c["argv"] + ["--rover-part-from", str(src)])
+    assert SS._rover_places(copy, "rover")                  # nothing to copy (Sol0369_Z34: its Sol0362 is not made)
+    (src / f"Sol0001_{PART['rover']}.json").write_text("{}")
+    assert not SS._rover_places(copy, "rover")              # the Navcam station's rover is copied
     assert SS.place_rover(c, tmp_path, None) is None and calls == []          # no rover pose: nothing to place
     (tmp_path / "rover_deck.json").write_text("{}")
     assert SS.place_rover(c, tmp_path, None) is None and calls == [["blk", "--out", str(tmp_path)]]   # failed: None

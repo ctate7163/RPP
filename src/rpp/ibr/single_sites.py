@@ -533,6 +533,48 @@ def block_aligned(work: PathLike) -> bool:
     return (Path(work) / "colmap" / "run_done.json").is_file()
 
 
+
+def read_wait_align(path: Optional[PathLike]) -> Tuple[Optional[float], List[str]]:
+    """1.0.9: the file of ``--wait-align``: one block per line, by the block folder's name after its sol
+    (``van_zyl_overlook``, ``chal_rocks_large_zcam``), ``#`` comments; ``after: <ISO time>`` (default: the file's own
+    time) - the time the alignment of these blocks was started.  (None, []) without the file."""
+    import datetime as _dt
+    if not path or not Path(path).is_file():
+        return None, []
+    after, names = Path(path).stat().st_mtime, []
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.lower().startswith("after:"):
+            try:
+                after = _dt.datetime.fromisoformat(line.split(":", 1)[1].strip()).timestamp()
+            except ValueError:
+                pass
+            continue
+        names.append(line)
+    return after, names
+
+
+def waiting_for_align(runs: Sequence[Dict[str, Any]], path: Optional[PathLike]) -> List[Tuple[Dict[str, Any], str]]:
+    """1.0.9 (Christian, 30 Nov 2026: "Skip the stations being aligned and come back to them later"): the stations whose
+    block is in the ``--wait-align`` file and has not finished an alignment since its ``after`` time
+    (``colmap/run_done.json`` older or missing).  A later pass (the launcher's loop) makes them once it has."""
+    import re as _re
+    after, names = read_wait_align(path)
+    if not names:
+        return []
+    out = []
+    for r in runs:
+        folder = Path(r["work"]).name
+        m = _re.match(r"^mars2020_sol_\d{4}_(.+)$", folder)
+        if not m or m.group(1) not in names:
+            continue
+        done = Path(r["work"]) / "colmap" / "run_done.json"
+        if not done.is_file() or done.stat().st_mtime < after:
+            out.append((r, f"its block {folder} is queued for an alignment (--wait-align) and has not finished it yet"))
+    return out
+
 def block_busy(work: PathLike) -> Optional[int]:
     """1.0.1: the pid of a run of the block that is going on (its ``mppp_status.json`` alive), else None.  A block
     being processed or aligned again keeps the ``run_done.json`` of the run before while its images, masks and model
@@ -892,8 +934,17 @@ def stamp_rover(vout: PathLike, fit: Optional[Dict[str, Any]] = None) -> int:
 
 
 def _rover_places(c: Dict[str, Any], v: str) -> bool:
-    """The command is a rover-shown panorama or model that makes its own rover part (not a Mastcam-Z copy)."""
-    return v == "rover" and c["step"] == "ods" and "--station-mesh" in c["argv"] and "--rover-part-from" not in c["argv"]
+    """The command is a rover-shown panorama or model that makes its own rover part: not a Mastcam-Z version that
+    copies its Navcam station's.  1.0.9: a Mastcam-Z version whose Navcam station is not made (``"no_navcam"``:
+    Sol0369_Z34, whose Sol0362 has no 360) has nothing to copy and makes its own - without the stamp its model was
+    called stale after every pass, and the station "finished with a failure" (30 Nov 2026)."""
+    if not (v == "rover" and c["step"] == "ods" and "--station-mesh" in c["argv"]):
+        return False
+    if "--rover-part-from" not in c["argv"]:
+        return True
+    from .station_mesh import PART
+    i = c["argv"].index("--rover-part-from") + 1
+    return i >= len(c["argv"]) or len(list(Path(c["argv"][i]).glob(f"*_{PART['rover']}.json"))) != 1
 
 
 def place_rover(c: Dict[str, Any], vout: PathLike, log_fh, fitter=None) -> Optional[Dict[str, Any]]:
@@ -2049,6 +2100,9 @@ def add_parser(sub) -> None:
     p.add_argument("--stop-file", metavar="FILE", default=None,
                    help="1.0.7: --finish-made ends before its next station when this file is there (and its first "
                         "word is not 'run')")
+    p.add_argument("--wait-align", metavar="FILE", default=None,
+                   help="1.0.9: skip the stations whose block is listed in FILE (one block folder name after its sol a "
+                        "line, 'after: <ISO time>') until that block has finished an alignment after that time")
     p.add_argument("--list", action="store_true", help="the stations of the config")
     p.add_argument("--dry-run", action="store_true", help="the commands, not run")
     p.add_argument("--install", metavar="DIR", default=None, help=f"write {BAT_NAME} (and make_square.bat) into DIR and stop")
@@ -2200,7 +2254,10 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         a.steps, a.station_mesh = ["ods"], True
     pairs = None
     # only in a run of the whole list (no station named, or --all): a run of named stations is those stations
-    if getattr(a, "zcam_companions", True) and (given is None or getattr(a, "all", False)) \
+    # 1.0.9 (30 Nov 2026, "run just the sol 1968 zcam site"): or a named station that is not in the config - a Mastcam-Z
+    # version (Sol1968_Z34), which comes from its block; the run is still only the stations named
+    named_z = bool(given) and any(g not in cfg["stations"] for g in given)
+    if getattr(a, "zcam_companions", True) and (given is None or getattr(a, "all", False) or named_z) \
             and not (a.squares_only or (a.retone and not getattr(a, "recolor", False)) or a.publish_only):
         try:                                                     # 0.99.43: the Z34 versions, where a block has a Z34 360
             pairs = zcam_companions(cfg, root)
@@ -2227,6 +2284,11 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     for r in under_run:                                         # --any-block); --wait-for-blocks comes back to it
         print(f"single-sites: {r['label']} skipped - a run of its block {r['work']} is going on")
     runs = [r for r in runs if r not in under_run]
+    waiting = waiting_for_align(runs, getattr(a, "wait_align", None))      # 1.0.9: blocks queued for an alignment
+    for r, why in waiting:
+        print(f"single-sites: {r['label']} skipped - {why}")
+    runs = [r for r in runs if r not in [w[0] for w in waiting]]
+    under_run = under_run + [w[0] for w in waiting]
     if not getattr(a, "any_block", False):                      # 0.99.28 (Christian, 18 Nov 2026: "The next ods should use
         late = [r for r in runs if not block_aligned(r["work"])]   # the post freeze blocks. Skip an ods site if the block
         for r in late:                                          # has not aligned yet")
