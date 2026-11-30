@@ -26,7 +26,8 @@ jobs:
       - name: The version is the tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          v=$(python -c "import sys; sys.path.insert(0, 'src'); import rpp; print(rpp.__version__)")
+          # read __version__ as text: importing rpp needs numpy, which this job does not install
+          v=$(python -c "import re, pathlib; print(re.search(r'^__version__ = [\"\']([^\"\']+)', pathlib.Path('src/rpp/__init__.py').read_text(), re.M).group(1))")
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} but __version__ $v"; exit 1; }
       - name: The wheel holds no checkpoints, PDS products or run folders
         run: |
