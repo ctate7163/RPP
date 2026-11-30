@@ -988,6 +988,11 @@ def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.
     return F, dropped
 
 
+# 1.0.9 (Christian, 30 Nov 2026: "by default, render the full-3d model without the shell"): the full 3D file holds the
+# terrain and the rover; the shell is still made (its files beside the model, for the check and for later) but left out
+SHELL_IN_MODEL = False
+
+
 def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
     """``<prefix>_station_scape.glb`` in ``folder`` with this module's shell: the meshes "terrain" (the near terrain
     and its texture, as :mod:`rpp.ibr.station_mesh` made them), "horizon" (the shell, with its OWN texture) and "rover".
@@ -1006,6 +1011,34 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     except (OSError, ValueError):
         srec = {}
     on_disc = srec.get("texture_kind") == "disc" and (d / f"{stem}{DISC_SUFFIX}.jpg").is_file()
+    if not SHELL_IN_MODEL:                                       # 1.0.9: the terrain with its own texture, no shell
+        rp = SM._part_files(Path(rover_folder) if rover_folder else d / "with_rover", "rover")
+        with np.load(tp[0]) as z:
+            tV, tF, tuv = z["V"], z["F"], z["uv"]
+        parts = [("terrain", tV, tF, tuv, tp[1].read_bytes())]
+        recs: Dict[str, Any] = {}
+        try:
+            recs["terrain"] = json.loads(tp[2].read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            recs["terrain"] = {}
+        if rp is not None:
+            with np.load(rp[0]) as z:
+                parts.append(("rover", z["V"], z["F"], z["uv"], SM.glb_texture(rp[1], "rover")))
+            try:
+                recs["rover"] = json.loads(rp[2].read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                recs["rover"] = {}
+        t = recs["terrain"]
+        extras = {"station_scape": {"frame": "meters about the pivot: x east, y up, z south", "parts": [p[0] for p in parts],
+                                    "shell": None, "fade_m": t.get("fade_m") or list(SM.FADE_M),
+                                    "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", SM.VIEW_RADIUS_M)}}
+        glb = Path(out) if out else d / (stem + SM.SCAPE_SUFFIX)
+        glb.write_bytes(SM.glb_bytes(parts, extras))
+        rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
+               "shell": None, "texture_kind": "terrain"}
+        glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
+        log.info("shell: %s - %s (no shell), %d triangles, %.1f MB", glb.name, " + ".join(p[0] for p in parts), rec["triangles"], rec["bytes"] / 1e6)
+        return rec
     if on_disc:                                                  # 1.0.9: the shell on the terrain's disc
         sp = (sp[0], d / f"{stem}{DISC_SUFFIX}.jpg", sp[2])
     if not all(f.is_file() for f in sp):

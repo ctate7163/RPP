@@ -1,0 +1,255 @@
+"""
+rpp.ibr.sky_model - where the far land ends and the sky begins, learned from painted strips (1.0.9).
+
+Christian, 30 Nov 2026: red marks "where large parts of the terrain was smoothed out like it was part of the sky", and
+"The distant hills to sky boundary can be very soft, so there should be a smooth transition from terrain to the sky
+where the sky keeps its original color and cleaning fades in gradually."
+
+The sky steps of the render (``fill_sky``, ``even_sky``, ``heal_sky``, ``skyline_sky`` in :mod:`rpp.ibr.ods`) find
+the skyline from the measured surface and the brightness; on hazy far hills, which no depth reaches, they put it too
+low and paint the hills over with the smooth sky.  This module gives each eye a CLEANING WEIGHT on its horizon strip
+(:mod:`rpp.ibr.sky_labels`: el +30 .. -8 deg):
+
+* a small tree model (:data:`MODEL_FILE`, trained on painted strips by ``scripts/dev/sky_model/train_sky_model.py``)
+  gives the chance that a pixel is sky, from the strip as the frames colored it BEFORE the sky steps;
+* per column, the land is what stands on the ground: climbing from the strip's foot while the model says terrain
+  (short gaps bridged) - a dark patch afloat in the sky is not reached;
+* the weight is 0 on and under the land's top and grows smoothly to 1 over ``FADE_DEG`` above it (and with the
+  model's own sky chance), so near a soft skyline the sky keeps the frames' colors and the cleaning fades in.
+
+:func:`restore` applies it: the cleaned eye where the weight is 1, the frames' pixels (the strip before the sky
+steps) where it is 0, a blend between.  The eye's sky weight (``<prefix>_ods_sky_weight.png``, which the later sky
+cleaning of the display and the enhanced views follow) is multiplied by the same weight.
+
+The model is pure numpy here (the trees exported from scikit-learn's HistGradientBoostingClassifier): the run needs
+no scikit-learn.
+"""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
+
+import numpy as np
+
+log = logging.getLogger(__name__)
+
+MODEL_FILE = Path(__file__).resolve().parents[1] / "data" / "terrain_sky_model.npz"
+ENABLED = True
+W, NR = 4096, 432                # the features' grid: the strip at 4096 x 432 (11 px a degree)
+DEG = 38.0 / NR
+LAND_P = 0.5                     # terrain where the sky chance is below this
+LAND_GAP_DEG = 0.4               # gaps in the land up to this tall are bridged on the climb
+FADE_FROM_DEG, FADE_DEG = 0.3, 4.0    # the cleaning starts this far above the land's top and is whole this far above it
+SMOOTH_AZ_DEG = 0.4              # the land's top smoothed around the strip (a median, then a Gaussian of this)
+MIN_WIDTH = 2048                 # narrower eyes (previews, the tests' small renders) keep the cleaned sky
+EDGE_DEG = 1.0                   # at the strip's top and foot the weight goes to the cleaned eye over this (no seam)
+DROP = ("elevation", "L_vs_row", "label", "far_label", "far_label_s6", "sky_weight")
+_MODEL: Dict[str, Any] = {}
+
+
+# ------------------------------------------------------------------------------------------------- features
+def _wrapblur(a: np.ndarray, k: int) -> np.ndarray:
+    import cv2
+    p = k // 2
+    b = np.concatenate([a[:, -p:], a, a[:, :p]], 1)
+    return cv2.blur(b, (k, 1))[:, p:-p]
+
+
+def _g(a: np.ndarray, s: float) -> np.ndarray:
+    import cv2
+    return cv2.GaussianBlur(a, (0, 0), s, borderType=cv2.BORDER_REPLICATE)
+
+
+def strip_grid(rgb_bgr: np.ndarray, measured: np.ndarray, rng: np.ndarray, imaged: np.ndarray) -> Dict[str, np.ndarray]:
+    """The model's inputs on its grid from a strip at any size: colors (BGR, any linear units), the measured surface
+    (bool), the range (m; anything where not measured) and the pixels a frame colored (bool)."""
+    import cv2
+    rgb = cv2.resize(rgb_bgr.astype(np.float32), (W, NR), interpolation=cv2.INTER_AREA)
+    cnt = cv2.resize(measured.astype(np.float32), (W, NR), interpolation=cv2.INTER_AREA)
+    rr = np.where(measured, np.log10(np.maximum(np.nan_to_num(rng, nan=0.1, posinf=0.1), 0.1)), 0).astype(np.float32)
+    rr = cv2.resize(rr, (W, NR), interpolation=cv2.INTER_AREA)
+    lr = np.where(cnt > 0.01, rr / np.maximum(cnt, 1e-3), 0).astype(np.float32)
+    im = cv2.resize(imaged.astype(np.float32), (W, NR), interpolation=cv2.INTER_AREA)
+    return {"rgb": rgb, "cnt": cnt, "lr": lr, "imaged": im}
+
+
+def features(x: Dict[str, np.ndarray]) -> Tuple[np.ndarray, list]:
+    """(NR, W, n) float32 features and their names (the colors against the strip's own sure sky: no units)."""
+    import cv2
+    rgb, cnt, lr, im = x["rgb"], x["cnt"], x["lr"], x["imaged"]
+    rows = np.arange(NR, dtype=np.float32)[:, None]
+    el = 30.0 - (rows + 0.5) * DEG
+    sure = (im > 0.99) & (cnt < 0.01) & (el > 20.0)
+    if sure.sum() < 2000:
+        sure = (cnt < 0.01) & (el > 20.0)
+    ref = np.median(rgb[sure], axis=0) if sure.sum() > 100 else np.percentile(rgb.reshape(-1, 3), 90, axis=0)
+    ref = np.maximum(ref, 1e-6)
+    lc = np.clip(np.log(np.maximum(rgb / ref, 1e-3)), -4, 1.5)
+    L = lc.mean(2); c1 = lc[..., 2] - lc[..., 1]; c2 = lc[..., 0] - lc[..., 1]      # B G R
+    F, N = [], []
+
+    def add(n, a):
+        N.append(n); F.append(np.asarray(a, np.float32))
+    add("L", L); add("c_rg", c1); add("c_bg", c2)
+    for s in (3, 12, 48):
+        Ls = _g(L, s); add(f"L_s{s}", Ls); add(f"c_rg_s{s}", _g(c1, s)); add(f"c_bg_s{s}", _g(c2, s))
+        add(f"L_std{s}", np.sqrt(np.maximum(_g(L * L, s) - Ls * Ls, 0)))
+        add(f"L_dy{s}", cv2.Sobel(Ls, cv2.CV_32F, 0, 1, ksize=3) * s); add(f"L_dx{s}", np.abs(cv2.Sobel(Ls, cv2.CV_32F, 1, 0, ksize=3)) * s)
+    top = np.median(L[:40], axis=0)[None, :]
+    add("L_vs_top", L - _wrapblur(top, 41))
+    add("L_vs_az", L - _wrapblur(L, 301))
+    add("measured", cnt); add("log_range", lr); add("measured_s3", _g(cnt, 3)); add("measured_s12", _g(cnt, 12))
+    has = cnt > 0.5
+    first = np.where(has.any(0), has.argmax(0), NR).astype(np.float32)
+    first = _wrapblur(first[None, :], 15)[0]
+    add("above_measured_deg", (first[None, :] - rows) * DEG)
+    add("imaged", im); add("imaged_s12", _g(im, 12))
+    add("L_min_above", np.minimum.accumulate(_g(L, 3), axis=0)); add("std_max_above", np.maximum.accumulate(F[N.index("L_std3")], axis=0))
+    add("L_max_below", np.maximum.accumulate(_g(L, 3)[::-1], axis=0)[::-1])
+    return np.stack(F, -1), N
+
+
+# ------------------------------------------------------------------------------------------------- the trees
+def export_trees(model, names, path: Path, meta: Optional[Dict[str, Any]] = None) -> None:
+    """A fitted binary HistGradientBoostingClassifier (classes 1 sky, 2 terrain) -> ``path`` (npz)."""
+    import json
+    trees = [p[0].nodes for p in model._predictors]
+    n = max(len(t) for t in trees)
+    keys = ("feature_idx", "num_threshold", "missing_go_to_left", "left", "right", "is_leaf", "value")
+    arr = {k: np.zeros((len(trees), n), np.float64 if k in ("num_threshold", "value") else np.int32) for k in keys}
+    for i, t in enumerate(trees):
+        for k in keys:
+            arr[k][i, :len(t)] = t[k]
+    np.savez_compressed(path, **arr, baseline=np.asarray(model._baseline_prediction, np.float64).ravel(),
+                        classes=np.asarray(model.classes_), names=np.array(names),
+                        meta=np.array(json.dumps(meta or {})))
+
+
+def load(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+    p = Path(path or MODEL_FILE)
+    if str(p) in _MODEL:
+        return _MODEL[str(p)]
+    if not p.is_file():
+        return None
+    z = np.load(p, allow_pickle=False)
+    m = {k: z[k] for k in z.files}
+    m["names"] = [str(n) for n in m["names"]]
+    _MODEL[str(p)] = m
+    return m
+
+
+def sky_chance(m: Dict[str, Any], F: np.ndarray, names: list, chunk: int = 1 << 18) -> np.ndarray:
+    """P(sky) of every feature row (F: (..., n) in ``names`` order)."""
+    idx = [names.index(n) for n in m["names"]]
+    X = F.reshape(-1, F.shape[-1])[:, idx].astype(np.float64)
+    out = np.empty(len(X), np.float32)
+    fi, th, ml, le, ri, lf, va = (m[k] for k in ("feature_idx", "num_threshold", "missing_go_to_left", "left", "right", "is_leaf", "value"))
+    for a in range(0, len(X), chunk):
+        x = X[a:a + chunk]
+        ar = np.arange(len(x))
+        raw = np.full(len(x), float(m["baseline"][0]))
+        for t in range(fi.shape[0]):
+            node = np.zeros(len(x), np.int64)
+            for _ in range(64):
+                leaf = lf[t, node].astype(bool)
+                if leaf.all():
+                    break
+                v = x[ar, fi[t, node]]
+                go = np.where(np.isnan(v), ml[t, node].astype(bool), v <= th[t, node])
+                node = np.where(leaf, node, np.where(go, le[t, node], ri[t, node]))
+            raw += va[t, node]
+        p2 = 1.0 / (1.0 + np.exp(-raw))                          # the second class (terrain)
+        out[a:a + chunk] = (1.0 - p2) if int(m["classes"][1]) == 2 else p2
+    return out.reshape(F.shape[:-1])
+
+
+# ------------------------------------------------------------------------------------------------- the weight
+def _smoothstep(x):
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def land_top(p_sky: np.ndarray, imaged: np.ndarray) -> np.ndarray:
+    """Per column, the row (on the grid) of the land's top: the climb from the foot while the model says terrain
+    (gaps of LAND_GAP_DEG bridged, an unimaged pixel ends it); NR where the foot is sky."""
+    from scipy.ndimage import gaussian_filter1d, median_filter
+    terr = (p_sky < LAND_P) & (imaged > 0.5)
+    gmax = max(1, int(round(LAND_GAP_DEG / DEG)))
+    alive = np.ones(W, bool); gap = np.zeros(W, np.int64); top = np.full(W, NR, np.int64)
+    for r in range(NR - 1, -1, -1):
+        t = terr[r]
+        gap = np.where(t, 0, gap + 1)
+        alive &= gap <= gmax
+        top = np.where(alive & t, r, top)
+        if not alive.any():
+            break
+    k = max(3, int(round(SMOOTH_AZ_DEG / 360.0 * W * 2)) | 1)
+    top = median_filter(top.astype(np.float64), size=k, mode="wrap")
+    return gaussian_filter1d(top, SMOOTH_AZ_DEG / 360.0 * W, mode="wrap")
+
+
+def clean_weight(p_sky: np.ndarray, imaged: np.ndarray) -> np.ndarray:
+    """(NR, W) float32: how much of the cleaned sky each pixel takes - 0 on the land and up to FADE_FROM_DEG over
+    it, 1 from FADE_DEG over it (smoothly), times the model's own sky chance (from LAND_P up); 1 where no frame
+    colored the pixel."""
+    top = land_top(p_sky, imaged)
+    rows = np.arange(NR, dtype=np.float64)[:, None]
+    above = (top[None, :] - rows - 0.5) * DEG                       # degrees above the land's top
+    w = _smoothstep((above - FADE_FROM_DEG) / (FADE_DEG - FADE_FROM_DEG))
+    w = w * _smoothstep((_g(p_sky.astype(np.float32), 2.0) - LAND_P) / (1.0 - LAND_P) * 1.5)
+    w = np.where(above > FADE_DEG, np.maximum(w, _smoothstep((above - FADE_DEG) / FADE_DEG)), w)   # well above: clean
+    w = np.where(imaged > 0.5, w, 1.0)
+    e = max(1, int(round(EDGE_DEG / DEG)))
+    ramp = _smoothstep(np.arange(e, dtype=np.float64) / e)
+    w[:e] = 1.0 - (1.0 - w[:e]) * ramp[:, None]                    # the strip's top: the cleaned eye
+    w[NR - e:] = 1.0 - (1.0 - w[NR - e:]) * ramp[::-1][:, None]     # ... and its foot
+    return np.clip(w, 0.0, 1.0).astype(np.float32)
+
+
+def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.ndarray,
+            sky_weight: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """In place on the eye ``rgb`` (H, W, 3, RGB, after the sky steps): the strip ``pre`` (:func:`rpp.ibr.ods.
+    render_eye`'s snapshot before them: {"rows", "rgb", "source"}) back where :func:`clean_weight` keeps the frames'
+    colors.  ``sky_weight`` (the eye's, same grid as ``rgb`` or smaller) is multiplied by the weight in place.
+    Returns the record (and "weight", the strip's weight at the eye's width)."""
+    import cv2
+    m = load()
+    if m is None or not ENABLED:
+        return {"skipped": "no model" if m is None else "off"}
+    if label.shape[1] < MIN_WIDTH:
+        return {"skipped": f"narrower than {MIN_WIDTH} px"}
+    from .raycast import LABEL_MESH, LABEL_PLANE
+    r0, r1 = pre["rows"]
+    H, Wf = label.shape
+    lab = label[r0:r1]
+    measured = (lab == LABEL_MESH) | (lab == LABEL_PLANE)
+    imaged = pre["source"] >= 0
+    x = strip_grid(pre["rgb"][..., ::-1], measured, rng[r0:r1], imaged)
+    F, names = features(x)
+    p = np.zeros((NR, W), np.float32)                         # the measured surface is land: the trees where it is not
+    ask = (x["cnt"] < 0.5) & (x["imaged"] > 0.5)
+    if ask.any():
+        p[ask] = sky_chance(m, F[ask][:, None, :], names)[:, 0]
+    p[~ask & (x["cnt"] < 0.5)] = 1.0                           # no frame and no surface: the cleaned sky
+    del F
+    w = clean_weight(p, x["imaged"])
+    wf = cv2.resize(w, (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
+    wf = np.where(imaged, wf, 1.0).astype(np.float32)
+    cleaned = rgb[r0:r1].astype(np.float32)
+    out = wf[..., None] * cleaned + (1.0 - wf[..., None]) * pre["rgb"].astype(np.float32)
+    changed = float(np.mean(np.abs(out - cleaned).max(axis=2) > (2.0 if rgb.dtype != np.uint8 else 1.0)))
+    rgb[r0:r1] = out.astype(rgb.dtype) if np.issubdtype(rgb.dtype, np.floating) else np.clip(np.rint(out), 0, 255).astype(rgb.dtype)
+    if sky_weight is not None:
+        sh, sw = sky_weight.shape[:2]
+        q0, q1 = int(round(r0 / H * sh)), int(round(r1 / H * sh))
+        if q1 > q0:
+            sky_weight[q0:q1] *= cv2.resize(w, (sw, q1 - q0), interpolation=cv2.INTER_AREA).astype(sky_weight.dtype)
+    top = land_top(p, x["imaged"])
+    land_el = 30.0 - top * DEG
+    return {"model": MODEL_FILE.name, "rows": [int(r0), int(r1)], "restored_share": round(changed, 4),
+            "kept_share": round(float(np.mean(wf < 0.5)), 4),
+            "land_top_el_deg": {"median": round(float(np.median(land_el)), 2), "max": round(float(land_el.max()), 2)},
+            "fade_deg": [FADE_FROM_DEG, FADE_DEG], "rule": "the frames' colors under the model's land top, the cleaned sky "
+            f"from {FADE_FROM_DEG} deg over it, whole from {FADE_DEG} deg (smoothstep, times the model's sky chance)",
+            "weight": wf}

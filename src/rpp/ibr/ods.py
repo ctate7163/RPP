@@ -1439,10 +1439,25 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
     healed = heal_sky(rgb, evened.get("weight"), label) if sky_fill else {}       # 0.98.4: the last check on the sky
     skyline = skyline_sky(rgb, label, source) if sky_fill and SKYLINE_SKY else {}   # 1.0: one skyline, one smooth sky
     pole = blend_pole(rgb) if sky_fill else {}           # 0.99.52: no discolored point at the zenith
+    restored: Dict[str, Any] = {}
+    if pre_sky is not None:                              # 1.0.9: the far land back, the cleaning fading in above it
+        from . import sky_model
+        try:
+            sw_ = evened.get("weight") if isinstance(evened, dict) else None
+            if sw_ is not None:
+                sw_ = np.asarray(sw_, np.float32)
+                evened["weight"] = sw_
+            restored = sky_model.restore(rgb, pre_sky, label, rng, sky_weight=sw_)
+            restored.pop("weight", None)
+            log.info("ods: %s eye - sky model: %s of the strip restored, land top at %s deg (median)", eye,
+                     restored.get("restored_share"), (restored.get("land_top_el_deg") or {}).get("median"))
+        except Exception as e:                           # noqa: BLE001 - the cleaned sky of before stands
+            log.warning("ods: %s eye - the sky model did not run (%s: %s); the sky as cleaned", eye, type(e).__name__, e)
+            restored = {"failed": f"{type(e).__name__}: {e}"}
     if checked:                                              # and any surface still without a source
         _brown((source == -1) & ((label == LABEL_MESH) | (label == LABEL_PLANE)))
     return {"brown_filled": brown, "rover": rover_px, "rgb": rgb, "source": source, "label": label, "range": rng, "hidden_fallback": hidden, "filled": filled,
-            "pre_sky": pre_sky, "sky_filled": sky, "sky_evened": evened, "sky_healed": healed, "sky_pole": pole, "skyline": skyline, "ground_filled": gfill,
+            "pre_sky": pre_sky, "sky_restored": restored, "sky_filled": sky, "sky_evened": evened, "sky_healed": healed, "sky_pole": pole, "skyline": skyline, "ground_filled": gfill,
             "islands": islands, "surface_check_rejected": rej, "provenance": prov,
             "sky_weight": evened.pop("weight", None), "effective_frames": _effective_frames(neff_vals)}
 
@@ -2146,6 +2161,27 @@ def provenance_png(source: np.ndarray, out_png: PathLike, n_sources: int, mix: O
 
 
 LINEAR_TOP = 65535.0 / 64.0      # the 16-bit ceiling in 8-bit units
+# 1.0.9 (Christian, 30 Nov 2026: "For the high-res navcam and Mastcam-Z sites, render the full-3d texture in 16k"): the
+# full 3D terrain's texture is HIGH_RES_TEXTURE_PX square when a regular source is a Mastcam-Z frame or a full-resolution
+# Navcam frame (at least HIGH_RES_MIN_WIDTH px wide as rendered), else rpp.ibr.station_mesh.TEXTURE_PX (8192).
+# RPP_TERRAIN_TEXTURE_PX_MAX caps it (memory).
+HIGH_RES_TEXTURE_PX = 16384
+HIGH_RES_MIN_WIDTH = 4000
+
+
+def terrain_texture_px(sources: Sequence[Any]) -> int:
+    from . import station_mesh as _sm
+    import os
+    own = [s for s in sources if not getattr(s, "fill_only", False) and not getattr(s, "context", False)]
+    hi = any(str(s.name)[:1].upper() == "Z" or (str(s.name)[:1].upper() == "N" and int(getattr(s, "W", 0)) >= HIGH_RES_MIN_WIDTH) for s in own)
+    px = HIGH_RES_TEXTURE_PX if hi else _sm.TEXTURE_PX
+    try:
+        cap = int(os.environ.get("RPP_TERRAIN_TEXTURE_PX_MAX") or 0)
+    except ValueError:
+        cap = 0
+    return min(px, cap) if cap > 0 else px
+
+
 PRE_SKY_STRIP = True             # 1.0.9 (Christian, 30 Nov 2026: far terrain "smoothed out like it was part of the sky"): the
 #                                  left eye's horizon strip (rpp.ibr.sky_labels: el +30 .. -8 deg) is kept as the frames
 #                                  colored it, BEFORE fill_sky, even_sky, heal_sky and skyline_sky - <prefix>_ods_left_
@@ -2769,6 +2805,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                                     "sky_filled": float(res["sky_filled"].sum() / n),
                                     "ground_filled": float(res["ground_filled"].sum() / n)},
                                     "sources_used": int(len(np.unique(res["source"][res["source"] >= 0])))}
+            if res.get("sky_restored"):                       # 1.0.9: the sky model's record
+                rec_out["eyes"][eye]["sky_model"] = res["sky_restored"]
             if linear:
                 rec_out["eyes"][eye].update(file_16bit=str(f16), above_8bit_range=over, clipped_in_16bit=clipped16)
             rec_out["eyes"][eye]["effective_frames"] = res.get("effective_frames")      # 0.98.0
@@ -2811,7 +2849,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                         sky_pano = None
                     if sky_pano is None and station_mesh == "only":      # 1.0.5: the model alone - the panorama of the
                         sky_pano = _pano_of_folder(out, prefix, k16_of, azimuth0_deg)      # run before, from its file
-                    part = _sm.terrain_part(scene, sources, station, pool, size=_sm.TEXTURE_PX,    # with a smaller mesh"):
+                    part = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources),    # with a smaller mesh"):
                                             target=_sm.TARGET_TRIANGLES, linear=linear,            # the full 3D part
                                             rows_per_chunk=rows_per_chunk, full=True, sky_pano=sky_pano)   # first; the local 3D
                     rec_out["station_scape"] = _sm.write_part(out, pf, "scape", part, station, to8, to16)   # terrain is its
@@ -2827,7 +2865,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 if scape_done:
                     pass
                 elif use_masks:
-                    part, kind = _sm.terrain_part(scene, sources, station, pool, size=_sm.TEXTURE_PX, target=_sm.TARGET_TRIANGLES, linear=linear,
+                    part, kind = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources), target=_sm.TARGET_TRIANGLES, linear=linear,
                                                      rows_per_chunk=rows_per_chunk), "terrain"
                 elif rover_part_from and _sm.copy_part(rover_part_from, out, pf, "rover") is not None:
                     # 1.0.6: the Navcam run's rover for a Mastcam-Z version (Christian, 22 Nov 2026: "The z34 full 3d
@@ -2846,7 +2884,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 rec_out["station_mesh"] = {"failed": f"{type(e).__name__}: {e}"}
             if use_masks and _sm.SCAPE and not scape_done and "station_scape" not in rec_out:   # 0.99.32: the fifth mode
                 try:                                     # 0.99.34: its own record - a failure here is not the station mesh's
-                    part = _sm.terrain_part(scene, sources, station, pool, size=_sm.TEXTURE_PX, target=_sm.TARGET_TRIANGLES,
+                    part = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources), target=_sm.TARGET_TRIANGLES,
                                             linear=linear, rows_per_chunk=rows_per_chunk, full=True)
                     rec_out["station_scape"] = _sm.write_part(out, pf, "scape", part, station, to8, to16)
                     del part

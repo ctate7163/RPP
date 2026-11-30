@@ -1,0 +1,119 @@
+{
+ "trained_on": [
+  "Sol0052",
+  "Sol0078_Z34",
+  "Sol0449",
+  "Sol0474",
+  "Sol0477",
+  "Sol0686",
+  "Sol0816",
+  "Sol0965_Z34",
+  "Sol1177",
+  "Sol1308",
+  "Sol1411",
+  "Sol1965",
+  "Sol2009"
+ ],
+ "params": {
+  "max_iter": 200,
+  "max_depth": 5,
+  "learning_rate": 0.08,
+  "l2_regularization": 2.0,
+  "min_samples_leaf": 300,
+  "random_state": 0
+ },
+ "leave_one_station_out": [
+  {
+   "held": "Sol0052",
+   "sky_right": 0.9976,
+   "terrain_right": 1.0,
+   "sky_cleaned_weight": 0.7251,
+   "terrain_kept_weight": 1.0
+  },
+  {
+   "held": "Sol0078_Z34",
+   "sky_right": 0.9951,
+   "terrain_right": 0.9749,
+   "sky_cleaned_weight": 0.7708,
+   "terrain_kept_weight": 0.9952
+  },
+  {
+   "held": "Sol0449",
+   "sky_right": 0.929,
+   "terrain_right": 0.932,
+   "sky_cleaned_weight": 0.7738,
+   "terrain_kept_weight": 0.937
+  },
+  {
+   "held": "Sol0474",
+   "sky_right": 1.0,
+   "terrain_right": 0.9686,
+   "sky_cleaned_weight": 0.27,
+   "terrain_kept_weight": 0.9997
+  },
+  {
+   "held": "Sol0477",
+   "sky_right": 0.9817,
+   "terrain_right": 0.9829,
+   "sky_cleaned_weight": 0.6728,
+   "terrain_kept_weight": 0.9967
+  },
+  {
+   "held": "Sol0686",
+   "sky_right": 0.9767,
+   "terrain_right": 0.9964,
+   "sky_cleaned_weight": 0.6923,
+   "terrain_kept_weight": 0.9839
+  },
+  {
+   "held": "Sol0816",
+   "sky_right": 0.9618,
+   "terrain_right": 0.9768,
+   "sky_cleaned_weight": 0.8115,
+   "terrain_kept_weight": 0.9837
+  },
+  {
+   "held": "Sol0965_Z34",
+   "sky_right": 0.9459,
+   "terrain_right": 0.9994,
+   "sky_cleaned_weight": 0.7336,
+   "terrain_kept_weight": 1.0
+  },
+  {
+   "held": "Sol1177",
+   "sky_right": 0.9995,
+   "terrain_right": 0.9792,
+   "sky_cleaned_weight": 0.7671,
+   "terrain_kept_weight": 0.9921
+  },
+  {
+   "held": "Sol1308",
+   "sky_right": 0.9845,
+   "terrain_right": 0.9615,
+   "sky_cleaned_weight": 0.8171,
+   "terrain_kept_weight": 0.9908
+  },
+  {
+   "held": "Sol1411",
+   "sky_right": 1.0,
+   "terrain_right": 0.9636,
+   "sky_cleaned_weight": 0.8809,
+   "terrain_kept_weight": 0.9791
+  },
+  {
+   "held": "Sol1965",
+   "sky_right": 0.9998,
+   "terrain_right": 0.9379,
+   "sky_cleaned_weight": 0.8254,
+   "terrain_kept_weight": 0.9983
+  },
+  {
+   "held": "Sol2009",
+   "sky_right": 0.9862,
+   "terrain_right": 0.9879,
+   "sky_cleaned_weight": 0.8263,
+   "terrain_kept_weight": 0.9969
+  }
+ ],
+ "made": "30 Nov 2026"
+}

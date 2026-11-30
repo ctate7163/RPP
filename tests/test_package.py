@@ -27,7 +27,7 @@ def test_package_data_and_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("RPP_CHECKPOINTS", str(tmp_path / "k"))
     assert paths.checkpoints_dir() == tmp_path / "k"
     pyproject = (ROOT / "pyproject.toml").read_text()
-    assert '"data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/cmods/*.json", "data/cmods/*.md"' in pyproject
+    assert '"data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/*.npz", "data/cmods/*.json", "data/cmods/*.md"' in pyproject
     assert "history" not in pyproject and "m20_sites" not in pyproject
 
 
@@ -88,7 +88,7 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
 
 def test_version():
     import rpp
-    assert rpp.__version__ == "1.0.8" and rpp.VERSION_TAG == "v1p0"
+    assert rpp.__version__ == "1.0.9" and rpp.VERSION_TAG == "v1p0"
     cff = (ROOT / "CITATION.cff").read_text()
     assert f"version: {rpp.__version__}" in cff
     assert f"## {rpp.__version__}" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

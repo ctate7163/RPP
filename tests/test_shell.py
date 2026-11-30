@@ -367,7 +367,7 @@ def _disc_folder(tmp_path, S=1024, skyline_deg=5.0):
     return old, eye, V, uv, rpx, fr, tk
 
 
-def test_the_shell_on_the_disc(tmp_path):
+def test_the_shell_on_the_disc(tmp_path, monkeypatch):
     """1.0.9: the shell on the terrain's disc - the disc resampled with a higher circle, the terrain's coordinates
     moved with the picture, the shell's its directions; one texture in the file and in the page."""
     import cv2
@@ -400,6 +400,9 @@ def test_the_shell_on_the_disc(tmp_path):
     th_deg = el + 90
     assert np.median(np.abs(c[hi, 0] - th_deg[hi] / 180 * 255)) < 6
     # the file and the page: one texture, no shell entry, the disc's skins
+    nos = shell.assemble_scape(tmp_path)                         # 1.0.9: by default the file has no shell
+    assert nos["shell"] is None and list(nos["parts"]) == ["terrain"]
+    monkeypatch.setattr(shell, "SHELL_IN_MODEL", True)
     g = shell.assemble_scape(tmp_path)
     assert g["one_texture"]
     from rpp.ibr import web

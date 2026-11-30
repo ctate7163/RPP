@@ -238,9 +238,9 @@
   },
   "Sol0052": {
    "old_label": "Sol0052_S003D2046",
-   "site": "van_zyl_overlook_huge",
+   "site": "van_zyl_overlook",
    "station": "3_2046",
-   "note": "Van Zyl Overlook, sol 52: the six Navcam pairs NCAM00303, NCAM03052 x3, NCAM02052 x2 (Christian, 10 Nov) Context (13 Nov): the pair NCAM00301 of sol 52 at S003D2016, before the drive (quarter resolution). 0.98.19 (Christian, 16 Nov 2026: \"For the first ods site, add sol 33 eod as context\"): + the sol 33 end-of-drive 360 at S003D1374 (NCAM03033 x3, NCAM02033 x2; 63 m west).",
+   "note": "Van Zyl Overlook, sol 52: the six Navcam pairs NCAM00303, NCAM03052 x3, NCAM02052 x2 (Christian, 10 Nov) Context (13 Nov): the pair NCAM00301 of sol 52 at S003D2016, before the drive (quarter resolution). 0.98.19 (Christian, 16 Nov 2026: \"For the first ods site, add sol 33 eod as context\"): + the sol 33 end-of-drive 360 at S003D1374 (NCAM03033 x3, NCAM02033 x2; 63 m west). 1.0.9 (Christian, 30 Nov 2026: \"give the command to align van zyl regular\"; \"Huge and large blocks are not suitable for RPV\"): in the block of the site van_zyl_overlook (sols 49-71) under D:\\rover_blocks_f3, aligned with the freeze-3 camera models.",
    "frames": {
     "images": [
      "NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png",
@@ -603,7 +603,8 @@
      "NLF_1411_0792200805_817RAD_N0680142NCAM13411_0A0195J01.png",
      "NRF_1411_0792200805_817RAD_N0680142NCAM13411_0A0195J01.png"
     ]
-   }
+   },
+   "name": "South Arm"
   },
   "Sol1792": {
    "old_label": "Sol1792_S087D0000",
@@ -672,6 +673,16 @@
     "NLF_1463_0796819232_724RAD_N0710160NCAM03463_0A0195J01.png",
     "NRF_1463_0796819232_724RAD_N0710160NCAM03463_0A0195J01.png"
    ]
+  },
+  "Sol1516": {
+   "old_label": "Sol1516_S074D0000",
+   "name": "Falbreen",
+   "site": "falbreen",
+   "work": "mars2020_sol_1512_falbreen_zcam",
+   "station": "74_0",
+   "terrain": "block",
+   "frames": {},
+   "note": "1.0.9 (Christian, 30 Nov 2026): \"include the eod ncam images and zcam from ... Falbreen sol 1516\": the Navcam frames of station S074D0000 (the rover stood there sols 1512-1517; the end-of-drive 360), its Mastcam-Z versions from the block of the site falbreen, to be aligned."
   },
   "Sol0009": {
    "old_label": "Sol0009_S003D0000",
@@ -794,7 +805,7 @@
   },
   "Sol0204": {
    "old_label": "Sol0204_S007D1836",
-   "site": "seitah_huge",
+   "site": "village",
    "station": "7_1836",
    "frames": {
     "images": [
@@ -816,7 +827,37 @@
     "NLF_0204_0685057916_324RAD_N0071786NCAM00301_0A0295J01.png",
     "NRF_0204_0685057916_324RAD_N0071786NCAM00301_0A0295J01.png"
    ],
-   "note": "Seitah, sol 204: the 6 left and 6 right Navcam frames of station S007D1836 between the two frames Christian named (14 Nov 2026) - NCAM00718, NCAM02204, NCAM03204; names as in the block mars2020_sol_0201_seitah_huge. Context: 2 frames he named, both eyes where the block has them. 0.98.9: in the Seitah huge block - Seitah North large has never been aligned."
+   "note": "Seitah, sol 204: the 6 left and 6 right Navcam frames of station S007D1836 between the two frames Christian named (14 Nov 2026) - NCAM00718, NCAM02204, NCAM03204; names as in the block mars2020_sol_0201_seitah_huge. Context: 2 frames he named, both eyes where the block has them. 0.98.9: in the Seitah huge block - Seitah North large has never been aligned. 1.0.9 (Christian, 30 Nov 2026): \"Sol 204 should have Mastcam-Z version\"; \"use the zcam blocks so that the zcam 360 image projections are valid in the ncam station projections\" - the block of the site village (Bastide and Village, sols 204-236, Navcam + Mastcam-Z), to be aligned; its Z34 versions come with it.",
+   "name": "Bastide",
+   "work": "mars2020_sol_0204_village_zcam",
+   "terrain": "block"
+  },
+  "Sol0210": {
+   "old_label": "Sol0210_S007D2050",
+   "name": "Village",
+   "site": "village",
+   "work": "mars2020_sol_0204_village_zcam",
+   "station": "7_2050",
+   "frames": {
+    "images": [
+     "NLF_0236_0687897998_979RAD_N0072050NCAM05236_0A20LLJ01.png",
+     "NLF_0236_0687898291_533RAD_N0072050NCAM05236_0A10LLJ04.png",
+     "NLF_0236_0687898643_863RAD_N0072050NCAM05236_0A00LLJ01.png",
+     "NLF_0236_0687899009_037RAD_N0072050NCAM05236_0A10LLJ01.png",
+     "NLF_0236_0687899406_236RAD_N0072050NCAM05236_0A20LLJ02.png",
+     "NRF_0236_0687897998_979RAD_N0072050NCAM05236_0A10LLJ01.png",
+     "NRF_0236_0687898291_533RAD_N0072050NCAM05236_0A10LLJ02.png",
+     "NRF_0236_0687898643_863RAD_N0072050NCAM05236_0A00LLJ01.png",
+     "NRF_0236_0687899009_037RAD_N0072050NCAM05236_0A10LLJ01.png",
+     "NRF_0236_0687899406_236RAD_N0072050NCAM05236_0A20LLJ02.png"
+    ]
+   },
+   "context": [
+    "NLF_0210_0685590357_659RAD_N0072038NCAM00301_0A0295J02.png",
+    "NRF_0210_0685590357_659RAD_N0072038NCAM00301_0A0295J02.png"
+   ],
+   "note": "1.0.9 (Christian, 30 Nov 2026: \"Include the Sol 210 station called Village, which has a high res ncam 360 on sol 236, and a z34 360 and a rover deck pan. Use NLF_0210_0685590357_659RAD_N0072038NCAM00301_0A0295J02 as context\"): Seitah, station S007D2050 (the rover stood there from sol 210 to 236) - the full-resolution Navcam 360 NCAM05236 of sol 236, 5 pairs, as named in the block mars2020_sol_0202_seitah_north_large (Navcam only). Context: the mid-drive pair NCAM00301 of sol 210 at S007D2038, both eyes. The Z34 360 and the deck pan need a block with Mastcam-Z: the site 'village' of sites.json (sols 204-236, Bastide and Village), to be aligned - then this station's 'work' becomes it and its Z34 version comes with it. 1.0.9 (Christian, 30 Nov 2026): \"Sol 204 should have Mastcam-Z version\"; \"use the zcam blocks so that the zcam 360 image projections are valid in the ncam station projections\" - the block of the site village (Bastide and Village, sols 204-236, Navcam + Mastcam-Z), to be aligned; its Z34 versions come with it.",
+   "terrain": "block"
   },
   "Sol0248": {
    "old_label": "Sol0248_S008D0000",
@@ -848,7 +889,8 @@
     "NLF_0239_0688165030_759RAD_N0072440NCAM03239_0A0195J02.png",
     "NRF_0239_0688165030_759RAD_N0072440NCAM03239_0A0195J02.png"
    ],
-   "note": "Seitah, sol 248: the 6 left and 6 right Navcam frames of station S008D0000 between the two frames Christian named (14 Nov 2026) - NCAM00303, NCAM02248, NCAM03248; names as in the block mars2020_sol_0201_seitah_huge. Context: 8 frames he named, both eyes where the block has them. 0.98.9: in the Seitah huge block - Seitah North large has never been aligned."
+   "note": "Seitah, sol 248: the 6 left and 6 right Navcam frames of station S008D0000 between the two frames Christian named (14 Nov 2026) - NCAM00303, NCAM02248, NCAM03248; names as in the block mars2020_sol_0201_seitah_huge. Context: 8 frames he named, both eyes where the block has them. 0.98.9: in the Seitah huge block - Seitah North large has never been aligned.",
+   "name": "Brac"
   },
   "Sol0361": {
    "old_label": "Sol0361_S011D0000",
@@ -1300,9 +1342,9 @@
   },
   "Sol1177": {
    "old_label": "Sol1177_S054D0000",
-   "site": "bright_angle_large",
+   "site": "bright_angel",
    "station": "54_0",
-   "note": "Bright Angel, sol 1177 (Christian, 16 Nov 2026: \"add sol 1177 edo with the sol 1177 mid dirive as context\"): the 6 Navcam pairs of the end-of-drive 360 at S054D0000 taken on sol 1177 (NCAM00709, NCAM03177 x3, NCAM02177 x2); names as in the block mars2020_sol_1175_bright_angle_large. Context: the sol 1177 mid-drive pair NCAM00301 at S053D0198 (6 m back, quarter resolution) and the 360's last tier NCAM14177, taken the next morning (sol 1178), so context and not panorama.",
+   "note": "Bright Angel, sol 1177 (Christian, 16 Nov 2026: \"add sol 1177 edo with the sol 1177 mid dirive as context\"): the 6 Navcam pairs of the end-of-drive 360 at S054D0000 taken on sol 1177 (NCAM00709, NCAM03177 x3, NCAM02177 x2); names as in the block mars2020_sol_1175_bright_angle_large. Context: the sol 1177 mid-drive pair NCAM00301 at S053D0198 (6 m back, quarter resolution) and the 360's last tier NCAM14177, taken the next morning (sol 1178), so context and not panorama. 1.0.9 (Christian, 30 Nov 2026): in the Mastcam-Z block mars2020_sol_1176_bright_angel_zcam (the zcam blocks rule), its terrain from the block.",
    "frames": {
     "images": [
      "NLF_1177_0771434374_183RAD_N0540000NCAM00709_0A1095J01.png",
@@ -1330,7 +1372,59 @@
     "NRF_1178_0771519803_506RAD_N0540000NCAM14177_0A0195J01.png",
     "NLF_1178_0771519884_550RAD_N0540000NCAM14177_0A0195J01.png",
     "NRF_1178_0771519884_550RAD_N0540000NCAM14177_0A0195J01.png"
-   ]
+   ],
+   "work": "mars2020_sol_1176_bright_angel_zcam",
+   "terrain": "block"
+  },
+  "Sol1178_Z63": {
+   "old_label": "Sol1178_S054D0000_Z63",
+   "name": "Bright Angel (Z63)",
+   "site": "bright_angel",
+   "work": "mars2020_sol_1176_bright_angel_zcam",
+   "station": "54_0",
+   "frames": {
+    "images": [
+     "NLF_1177_0771434374_183RAD_N0540000NCAM00709_0A1095J01.png",
+     "NRF_1177_0771434374_183RAD_N0540000NCAM00709_0A1095J01.png",
+     "NLF_1177_0771435061_942RAD_N0540000NCAM03177_0A0195J01.png",
+     "NRF_1177_0771435061_942RAD_N0540000NCAM03177_0A0195J01.png",
+     "NLF_1177_0771435214_880RAD_N0540000NCAM03177_0A1195J01.png",
+     "NRF_1177_0771435214_880RAD_N0540000NCAM03177_0A1195J01.png",
+     "NLF_1177_0771435385_880RAD_N0540000NCAM03177_0A0195J01.png",
+     "NRF_1177_0771435385_880RAD_N0540000NCAM03177_0A0195J01.png",
+     "NLF_1177_0771435605_926RAD_N0540000NCAM02177_0A0195J01.png",
+     "NRF_1177_0771435605_926RAD_N0540000NCAM02177_0A0195J01.png",
+     "NLF_1177_0771435756_926RAD_N0540000NCAM02177_0A1195J02.png",
+     "NRF_1177_0771435756_926RAD_N0540000NCAM02177_0A1195J02.png"
+    ]
+   },
+   "variants": [
+    "masked",
+    "rover"
+   ],
+   "terrain": "block",
+   "ods_args": [
+    "--cameras",
+    "Z",
+    "--sols",
+    "1178",
+    "--zcam-scale",
+    "0.5",
+    "--fill-cameras",
+    "NF",
+    "--no-gains",
+    "--images",
+    "Z?0_1178_*_N0540000ZCAM0921[9]_063*",
+    "Z?0_1178_*_N0540000ZCAM09220_063*"
+   ],
+   "depthmaps_variants": [
+    "none"
+   ],
+   "context": [
+    "N?F_*_N0540000NCAM*.png",
+    "F?F_*_N0540000FHAZ*.png"
+   ],
+   "note": "1.0.9 (Christian, 30 Nov 2026): \"Add bright angle z63 to the list\": the Mastcam-Z 63 mm 360 of sol 1178 at S054D0000 (ZCAM09219 312 frames and ZCAM09220 360, both eyes) at half size, after Sol1177; block mars2020_sol_1176_bright_angel_zcam."
   },
   "Sol1183": {
    "old_label": "Sol1183_S054D0866",
@@ -1435,6 +1529,40 @@
     "NLF_1307_0782970503_284RAD_N0611578NCAM13307_0A0195J01.png",
     "NRF_1307_0782970503_284RAD_N0611578NCAM13307_0A0195J01.png"
    ]
+  },
+  "Sol1399": {
+   "old_label": "Sol1399_S065D0802",
+   "name": "Shallow Bay",
+   "site": "shallow_bay",
+   "work": "mars2020_sol_1397_shallow_bay_zcam",
+   "station": "65_802",
+   "terrain": "block",
+   "frames": {
+    "between": [
+     "NLF_1397_0790964251_897RAD_N0650802NCAM03397_0A0195J01.png",
+     "NLF_1398_0791046658_159RAD_N0650802NCAM14397_0A0195J01.png"
+    ]
+   },
+   "note": "1.0.9 (Christian, 30 Nov 2026): \"Shallow Bay sol 1399 with NLF_1397_0790964251_897RAD_N0650802NCAM03397_0A0195J01 through NLF_1398_0791046658_159RAD_N0650802NCAM14397_0A0195J01 primary\": every Navcam frame of S065D0802 between those two (by spacecraft clock, both eyes); the block of the site shallow_bay (Navcam + Mastcam-Z), to be aligned."
+  },
+  "Sol1438": {
+   "old_label": "Sol1438_S069D2124",
+   "name": "Broom Point",
+   "site": "broom_point",
+   "work": "mars2020_sol_1431_broom_point_zcam",
+   "station": "69_2124",
+   "terrain": "block",
+   "frames": {
+    "between": [
+     "NLF_1435_0794336633_722RAD_N0692124NCAM03435_0A0195J02.png",
+     "NLF_1441_0794877220_820RAD_N0692124NCAM00709_0A0095J02.png"
+    ]
+   },
+   "context": [
+    "NLF_1431_0793982323_800RAD_N0692000NCAM03431_0A0195J02.png",
+    "NRF_1431_0793982323_800RAD_N0692000NCAM03431_0A0195J02.png"
+   ],
+   "note": "1.0.9 (Christian, 30 Nov 2026): \"Broom Point sol 1438 with NLF_1435_0794336633_722RAD_N0692124NCAM03435_0A0195J02 to NLF_1441_0794877220_820RAD_N0692124NCAM00709_0A0095J02 primary and NLF_1431_0793982323_800RAD_N0692000NCAM03431_0A0195J02 for context\": every Navcam frame of S069D2124 between those two (both eyes); context the sol 1431 pair at S069D2000 (44 m away), both eyes; the block of the site broom_point, to be aligned."
   },
   "Sol0609": {
    "old_label": "Sol0609_S030D1172",
@@ -1770,7 +1898,8 @@
    "context": [
     "NLF_1606_0809514256_159RAD_N0784826NCAM00301_0A0295J01.png",
     "NRF_1606_0809514256_159RAD_N0784826NCAM00301_0A0295J01.png"
-   ]
+   ],
+   "name": "Vernodden"
   },
   "Sol1615": {
    "old_label": "Sol1615_S079D0198",
@@ -1845,6 +1974,16 @@
     "NLF_1883_0834107920_050RAD_N0881694NCAM00301_0A0295J02.png",
     "NRF_1883_0834107920_050RAD_N0881694NCAM00301_0A0295J02.png"
    ]
+  },
+  "Sol1932": {
+   "old_label": "Sol1932_S089D4246",
+   "name": "Groloy",
+   "site": "groloy",
+   "work": "mars2020_sol_1922_groloy_zcam",
+   "station": "89_4246",
+   "terrain": "block",
+   "frames": {},
+   "note": "1.0.9 (Christian, 30 Nov 2026): \"include the eod ncam images and zcam from Groloy sol 1932\": the Navcam frames of station S089D4246 (sols 1927-1934; the end-of-drive 360), its Mastcam-Z versions from the block of the site groloy (Navcam + Mastcam-Z), to be aligned."
   },
   "Sol0116": {
    "old_label": "Sol0116_S004D1250",

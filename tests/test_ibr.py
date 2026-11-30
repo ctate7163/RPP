@@ -1166,7 +1166,10 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert all(cfg["stations"][k]["work"].endswith("_zcam") and cfg["stations"][k]["frames"]["images"] for k in new99p46)
     new99p47 = {"Sol0072"}                     # 0.99.47: "Add sol 72 to the site list"
     assert cfg["stations"]["Sol0072"]["work"].endswith("_zcam") and cfg["stations"]["Sol0072"]["context"]
-    assert set(cfg["stations"]) - Z34 - new98p6 - new99p46 - new99p47 == {"Sol0052", "Sol0461", "Sol0686", "Sol0474",
+    new109 = {"Sol0210", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63"}   # 1.0.9: Village, Shallow Bay, Broom Point, Falbreen, Groloy, Bright Angel Z63
+    assert cfg["stations"]["Sol0210"]["name"] == "Village" and len(cfg["stations"]["Sol0210"]["frames"]["images"]) == 10
+    assert (cfg["stations"]["Sol0204"]["name"], cfg["stations"]["Sol0248"]["name"]) == ("Bastide", "Brac")
+    assert set(cfg["stations"]) - Z34 - new98p6 - new99p46 - new99p47 - new109 == {"Sol0052", "Sol0461", "Sol0686", "Sol0474",
                                     "Sol1635", "Sol1411", "Sol1792", "Sol1454", "Sol0477", "Sol0502", "Sol2009", "Sol2022", "Sol1947",
                                     "Sol1177", "Sol1183", "Sol1308", "Sol0609", "Sol0116"} | new98p30   # 0.98.19: + Skinner Ridge, Wildcat Ridge, Hippo Pools 1947 / 2009 / 2022, Bright Angel 1177 / 1183, Pico Turquino 1308, Hidden Harbor 609
     assert len(cfg["stations"]["Sol0052"]["frames"]["images"]) == 12
@@ -1180,7 +1183,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     sols = [int(r["label"][3:7]) for r in runs]
     assert sols == sorted(sols)                          # 0.99.46: in sol order (0.98.3-0.99.45: the config's last first)
     by = {r["label"]: Path(r["work"]).name for r in runs}
-    assert by["Sol0052"] == "mars2020_sol_0015_van_zyl_overlook_huge" and by["Sol0461"] == "mars2020_sol_0460_rockytop"
+    assert by["Sol0052"] == "mars2020_sol_0049_van_zyl_overlook" and by["Sol0461"] == "mars2020_sol_0460_rockytop"   # 1.0.9: Van Zyl in its regular block
     assert by["Sol0686"] == "mars2020_sol_0413_threeforks_large" and by["Sol0009"] == "mars2020_sol_0001_butler_landing_zcam"
     assert by["Sol1411"] == "mars2020_sol_1355_witch_hazel_large" and by["Sol0180"] == "mars2020_sol_0178_rochette_zcam"
     r0 = next(r for r in runs if r["label"] == "Sol0052")
@@ -1203,10 +1206,10 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert block_name("van_zyl_overlook_huge") == "Van Zyl Overlook" and block_name("witch_hazel_large") == "Witch Hazel Hill"
     assert block_name("taylorfjellet_large") == "Taylorfjellet" and block_name("rockytop") == "Rockytop"
     assert block_name("not_a_site_tiny") == "Not A Site" and block_name(None) is None
-    assert all("name" not in v for k, v in cfg["stations"].items() if k not in ("Sol0477", "Sol0502", "Sol0686", "Sol0690_Z34", "Sol0670_Z34", "Sol0116", "Sol0011_Z34", "Sol1155_Z48"))   # 0.98.19: these two are not "Rockytop"; 0.98.31: the Z34 station has no site to name it
+    assert all("name" not in v for k, v in cfg["stations"].items() if k not in ("Sol0477", "Sol0502", "Sol0686", "Sol0690_Z34", "Sol0670_Z34", "Sol0116", "Sol0011_Z34", "Sol1155_Z48", "Sol0204", "Sol0210", "Sol0248", "Sol1411", "Sol1601", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63"))   # 1.0.9: the stations Christian named; 0.98.19: these two are not "Rockytop"; 0.98.31: the Z34 station has no site to name it
     names = {k: next(c["argv"][c["argv"].index("--site-name") + 1] for c in r["commands"] if c["step"] == "ods") for k, r in
              ((r["label"], r) for r in runs)}
-    assert names["Sol0474"] == "Rockytop" and names["Sol1411"] == "Witch Hazel Hill"
+    assert names["Sol0474"] == "Rockytop" and names["Sol1411"] == "South Arm"
     assert not any(w in n.lower().split() for n in names.values() for w in ("large", "huge", "tiny", "small"))
     tl = str(root / "single_sites" / "Sol0052" / "tone_levels.json")                     # 0.97.0: one scaling per station
     assert rover_ods[rover_ods.index("--tone-levels") + 1] == tl

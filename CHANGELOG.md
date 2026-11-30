@@ -9,6 +9,27 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.0.9 — in progress
+
+(Christian, 30 Nov 2026: "prepare for v1.0.9 which will reprocess the last v1.0.8 results from scratch"; "Prepare a
+new v1.0.9 to run this new sky cleaning method".)
+
+- The sky cleaning learns where the far land ends (`rpp.ibr.sky_model`): a small tree model, trained on 13 stations'
+  painted horizon strips, finds the land's top on each eye's strip as the frames colored it, before the sky steps;
+  the frames' colors are kept under it and the cleaning fades in over 0.3-4 degrees above it.  The eye's sky weight
+  (which the display's and the enhanced views' sky cleaning follow) is multiplied by the same weight.  The strip
+  before the sky steps is kept (`<prefix>_ods_left_presky_strip_16.png`, `_source.png`) for training.
+- Sky labels are labels of directions (`rpp.ibr.sky_labels`): carried to the shell's disc and into the frames.
+- The full 3D file holds the terrain and the rover, no shell (`rpp.ibr.shell.SHELL_IN_MODEL`); the terrain texture
+  is 16384 px square at Mastcam-Z and full-resolution Navcam stations.
+- `single-sites --remake-older VERSION` (with `--finish-made`): every station of an older RPP is made again by a
+  normal run; the 1.0.9 run goes Van Zyl, Rockytop, then from the last sol back.
+- Stations: Village (Sol0210), Shallow Bay (Sol1399), Broom Point (Sol1438), Falbreen (Sol1516), Groloy (Sol1932),
+  Bright Angel Z63 (Sol1178_Z63); names Bastide, Brac, South Arm, Vernodden; `"frames": {"between": [first, last]}`.
+- Sites: village, shallow_bay, broom_point, falbreen; Z79 and Z100 in the blocks to align; Z100 at Issole;
+  ZCAM08513 (110 mm) at Rockytop.
+- The viewer: "Stereo" and "Full 3D"; each menu opens with its bold title.
+
 ## 1.0.8 — in progress
 
 (Christian, 25 Nov 2026: "Make the next version v1.0.8".)

@@ -475,6 +475,38 @@ def block_roots() -> List[Path]:
     return [Path(x.strip()) for x in raw.replace(",", ";").split(";") if x.strip() and Path(x.strip()).is_dir()]
 
 
+def frames_between(frames: Dict[str, Any], work: Optional[PathLike], label: str = "") -> Dict[str, Any]:
+    """1.0.9 (Christian, 30 Nov 2026: "Shallow Bay sol 1399 with NLF_1397_... through NLF_1398_... primary"): a
+    station's ``"frames": {"between": [first, last]}`` - every Navcam frame of the block (``colmap/images``) at the
+    station of ``first`` (its N<site><drive> code) whose spacecraft clock is from ``first``'s to ``last``'s, both eyes
+    - as ``"images"``.  Without the block's images (not aligned yet) the frames are left as they are."""
+    import re
+    if not frames.get("between") or frames.get("images"):
+        return frames
+    first, last = [str(x) for x in frames["between"]]
+    pat = re.compile(r"^N[LR]F_\d{4}_(\d{10})_\d{3}RAD_(N\d{7})NCAM")
+    m0, m1 = pat.match(first), pat.match(last)
+    d = Path(work) / "colmap" / "images" if work else None
+    if not (m0 and m1) or d is None or not d.is_dir():
+        if not (m0 and m1):
+            print(f"single-sites: {label} - 'between' needs two Navcam frame names: {first}, {last}", flush=True)
+        return frames
+    t0, t1 = sorted((int(m0.group(1)), int(m1.group(1))))
+    got = []
+    for f in sorted(d.iterdir()):
+        mm = pat.match(f.name)
+        if mm and mm.group(2) == m0.group(2) and t0 <= int(mm.group(1)) <= t1:
+            got.append(f.name)
+    out = dict(frames)
+    out.pop("between", None)
+    if got:
+        out["images"] = got
+        print(f"single-sites: {label} - {len(got)} Navcam frames from {first[:20]} to {last[:20]} in the block", flush=True)
+    else:
+        print(f"single-sites: {label} - no Navcam frame of the block between {first} and {last}", flush=True)
+    return out
+
+
 def frame_args(frames: Dict[str, Any]) -> List[str]:
     out: List[str] = []
     if frames.get("images"):
@@ -552,7 +584,7 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
         st = cfg["stations"][lab]
         work = block_folder(st, root)
         vs = [v for v in (variants or st.get("variants") or cfg.get("variants") or VARIANTS)]
-        frames = dict(st.get("frames") or {})
+        frames = frames_between(dict(st.get("frames") or {}), work, lab)     # 1.0.9: "from ... through ..."
         ctx = [n if str(n).lower().endswith(".png") else f"{n}.png" for n in (st.get("context") or [])]
         ctx = context_in_block(ctx, work, lab)       # 1.0.8: only frames of the station's own block
         fa = frame_args(frames)
@@ -694,6 +726,7 @@ def code_hash() -> str:
     # 1.0.1: and what turns a product into a frame's values - the image, radiometry and Sun modules and the opacity
     # table (a change there used to leave every panorama as it was)
     more = [here.parent / n for n in ("image.py", "radiometry.py", "sun.py")] + sorted((here.parent / "data").glob("*taus*.csv"))
+    more += [here.parent / "data" / "terrain_sky_model.npz"]     # 1.0.9: the sky model (rpp.ibr.sky_model)
     for f in sorted(here.glob("*.py")) + [here.parent / "sfm" / "dense.py"] + more:
         if f.is_file() and f.name not in NOT_IN_CODE_KEY:
             h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
@@ -1369,6 +1402,17 @@ def pivot_stale(run: Dict[str, Any]) -> Optional[str]:
     return f"rendered from a pivot of an older rule ({', '.join(old)})" if old else None
 
 
+def made_before(run: Dict[str, Any], version: str) -> Optional[str]:
+    """1.0.9 (Christian, 30 Nov 2026: "prepare for v1.0.9 which will reprocess the last v1.0.8 results from scratch"):
+    why the station is to be made again by a normal run under ``version`` - a variant's panorama made by an older RPP,
+    or none made well; None when every variant's panorama is of ``version`` or newer."""
+    st = _ods_stamps(run)
+    if st is None:
+        return "no panorama of it ended well yet"
+    old = sorted({x.rsplit(":", 1)[-1] for x in st if _version_tuple(x.rsplit(":", 1)[-1]) < _version_tuple(version)})
+    return f"its panoramas are of RPP {', '.join(old)}" if old else None
+
+
 def made_since(run: Dict[str, Any], version: str) -> bool:
     """1.0.7: True when every variant's panorama of this station ended well under RPP ``version`` or newer and the
     full 3D model's terrain is there - whatever the code's key says now (the post steps work from finished products)."""
@@ -1539,7 +1583,8 @@ def newer_code(next_file: Optional[PathLike] = None, bundles: Optional[str] = No
 
 def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None,
                    out_root: Optional[PathLike] = None, model_runner=None, stop_check=None,
-                   remake: Sequence[str] = (), remaker=None, done_file: Optional[PathLike] = None) -> int:
+                   remake: Sequence[str] = (), remaker=None, done_file: Optional[PathLike] = None,
+                   remake_older: Optional[str] = None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
     run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
@@ -1564,6 +1609,15 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
                     _PASS_LOG.warning("finishing pass: %s - %s, and its remake for that did not mend it", r["label"], why)
                     continue
                 _PASS_LOG.warning("finishing pass: %s - %s: made again whole", r["label"], why)
+                todo_remake.add(r["label"])
+    if remaker is not None and remake_older:                    # 1.0.9: every station of an older RPP made again whole
+        for r in runs:
+            why = made_before(r, remake_older)
+            if why and _read(Path(r["out"]) / REMADE_FILE).get("failed") == code_key():
+                _PASS_LOG.warning("finishing pass: %s - %s, but its remake failed with this code: not tried again", r["label"], why)
+                continue
+            if why and r["label"] not in todo_remake:
+                _PASS_LOG.warning("finishing pass: %s - %s: made again by a normal run (--remake-older %s)", r["label"], why, remake_older)
                 todo_remake.add(r["label"])
     todo_render = {r["label"] for r in runs if r["label"] not in todo_remake and made_since(r, version) and pivot_stale(r)}
     for lab in sorted(todo_render):
@@ -1636,6 +1690,12 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
                 (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                                             "moved": station_moved(r) or mesh_unclean(r)}), encoding="utf-8")
             else:
+                try:                                      # 1.0.9: not tried again for --remake-older until the code changes
+                    rec_ = dict(_read(base / REMADE_FILE), failed=code_key(), failed_exit=rc_, failed_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                    base.mkdir(parents=True, exist_ok=True)
+                    (base / REMADE_FILE).write_text(json.dumps(rec_), encoding="utf-8")
+                except OSError:
+                    pass
                 print(f"######## {r['label']}: the remake did not end well (exit {rc_}) - left for the next pass", flush=True)
                 say(f"finishing pass: {r['label']} - the remake did not end well (exit {rc_}); left for the next pass")
                 left.append(r["label"])
@@ -1965,6 +2025,10 @@ def add_parser(sub) -> None:
     p.add_argument("--remake", nargs="*", metavar="LABEL", default=None,
                    help="1.0.8, with --finish-made: these stations are made again by a normal run (mesh, maps, panorama, "
                         "model) when the pass reaches them, once for this code, then finished")
+    p.add_argument("--remake-older", metavar="VERSION", default=None,
+                   help="1.0.9, with --finish-made: every station whose panoramas an RPP older than VERSION made (or that "
+                        "has none yet) is made again by a normal run (mesh, maps, panorama, model - the dense cloud stays) "
+                        "when the pass reaches it, then finished")
     p.add_argument("--stop-next", metavar="FILE", default=None,
                    help="1.0.8, with --finish-made: the pass ends before the next station when FILE is there (a newer run file)")
     p.add_argument("--stop-bundles", metavar="PATTERN", default=None,
@@ -2310,6 +2374,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
                               stop_file=getattr(a, "stop_file", None), out_root=out_root,
                               remake=list(getattr(a, "remake", None) or []), done_file=getattr(a, "done_file", None),
+                              remake_older=getattr(a, "remake_older", None),
                               remaker=lambda r: run_all([r], out_root, force=False),
                               stop_check=lambda: newer_code(getattr(a, "stop_next", None), getattr(a, "stop_bundles", None),
                                                             getattr(a, "stop_bundle_in_use", None)))

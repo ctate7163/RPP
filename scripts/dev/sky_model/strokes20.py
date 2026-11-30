@@ -1,8 +1,10 @@
 import cv2, numpy as np
-P='/mnt/user-data/uploads/_transfer/sky_labels/shells20/'; O='/mnt/user-data/outputs/sky_labels_shells20/'
+import os
+P='/mnt/user-data/uploads/_transfer/sky_labels/shells20/'; O='/mnt/user-data/outputs/sky_labels_shells20/'; O2='/mnt/user-data/outputs/sky_labels_more/'
+MORE=('Sol0449','Sol0078_Z34')
 def read(lab):
     """codes at 8192 x 865: 1 sky (blue), 2 terrain (yellow), 9 red; only pixels the painter changed"""
-    a=cv2.imread(P+lab+'_paint.png',cv2.IMREAD_UNCHANGED)[...,:3].astype(int); o=cv2.imread(O+lab+'_paint.png').astype(int)
+    a=cv2.imread(P+lab+'_paint.png',cv2.IMREAD_UNCHANGED)[...,:3].astype(int); o=cv2.imread((O if os.path.isfile(O+lab+'_paint.png') and lab not in MORE else O2)+lab+'_paint.png').astype(int)
     ch=np.abs(a-o).max(2)>24
     b,g,r=a[...,0],a[...,1],a[...,2]
     y=np.zeros(a.shape[:2],np.uint8)
