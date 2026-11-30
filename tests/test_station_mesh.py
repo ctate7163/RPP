@@ -1432,3 +1432,31 @@ def test_the_viewer_keeps_the_old_station_until_the_new_one_is_up():
     body = page[i:page.index("async function loadSurface(")]
     assert body.index("dropRover();                                                 // 1.0.6") > body.index("await loadSurface(")
     assert "const buf = await fetchGlb(" in page and "prefetchNeighbors();" in page and "GLB_CACHE = 6" in page
+
+
+def test_single_sites_runs_a_named_mastcam_z_version(tmp_path, capsys, monkeypatch):
+    """1.0.9 (30 Nov 2026): a Mastcam-Z version is not in the config - it comes from its block; named alone
+    ("Sol1968_Z34") it was "not in the config" and the run ended with exit 2."""
+    import argparse
+    from rpp.ibr import single_sites as SS
+    cfg = {"stations": {"A": {"work": "m_a", "station": "3_10"}}}
+    cfgf = tmp_path / "ss.json"
+    cfgf.write_text(json.dumps(cfg))
+    (tmp_path / "m_a" / "colmap").mkdir(parents=True)
+    (tmp_path / "m_a" / "colmap" / "run_done.json").write_text("{}")
+    asked = []
+
+    def companions(c, root, names_of=None):
+        asked.append(1)
+        c["stations"]["Sol0001_Z34"] = {"work": "m_a", "station": "3_10", "derived_from": "A"}
+        return {"A": "Sol0001_Z34"}
+
+    monkeypatch.setattr(SS, "zcam_companions", companions)
+    p = argparse.ArgumentParser()
+    SS.add_parser(p.add_subparsers(dest="cmd"))
+    a = p.parse_args(["single-sites", "--config", str(cfgf), "--root", str(tmp_path), "--dry-run", "Sol0001_Z34"])
+    assert SS.cmd_single_sites(a) == 0 and asked == [1]
+    out = capsys.readouterr().out
+    assert "Sol0001_Z34: " in out and "\nA: " not in out
+    a = p.parse_args(["single-sites", "--config", str(cfgf), "--root", str(tmp_path), "--dry-run", "A"])
+    assert SS.cmd_single_sites(a) == 0 and asked == [1]         # the stations of the config named: as before

@@ -2209,7 +2209,10 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         a.steps, a.station_mesh = ["ods"], True
     pairs = None
     # only in a run of the whole list (no station named, or --all): a run of named stations is those stations
-    if getattr(a, "zcam_companions", True) and (given is None or getattr(a, "all", False)) \
+    # 1.0.9 (30 Nov 2026, "run just the sol 1968 zcam site"): or a named station that is not in the config - a Mastcam-Z
+    # version (Sol1968_Z34), which comes from its block; the run is still only the stations named
+    named_z = bool(given) and any(g not in cfg["stations"] for g in given)
+    if getattr(a, "zcam_companions", True) and (given is None or getattr(a, "all", False) or named_z) \
             and not (a.squares_only or (a.retone and not getattr(a, "recolor", False)) or a.publish_only):
         try:                                                     # 0.99.43: the Z34 versions, where a block has a Z34 360
             pairs = zcam_companions(cfg, root)
