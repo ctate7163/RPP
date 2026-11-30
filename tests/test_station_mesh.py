@@ -272,7 +272,7 @@ def test_viewer_terrain_modes_rover_button_and_hidden_drive():
     import pathlib
     from rpp.ibr import single_sites as SS
     page = (pathlib.Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
-    for s in ("['stereo', 'terrain stereo'], ['full', 'terrain 3D']",
+    for s in ("['stereo', 'Stereo'], ['full', 'Full 3D']", "const MENU_TITLES = {station: 'Stations:', variant: 'View Mode:', view: 'Color:', eye: 'Eye:'};",
               "d.style.display = vs.some(q => q.key === 'drive3d')", 'id="driveBtn"',
               "stickTurn += Math.sign(x)", "Math.min(1, stickL + tt)), Math.max(-1, Math.min(1, stickR - tt))",
               "} else if (Math.abs(x) > STICK_DEAD) {", "$('driveBtn').onclick = driveToggle;",

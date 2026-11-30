@@ -138,8 +138,8 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   <span id="title">Rover Photogrammetry Viewer</span>
   <select id="station" title="station"></select>
   <select id="view" title="color view (space; headset: A)"></select>
-  <select id="variant" title="terrain: stereo panorama or 3D (V or B; headset: B)"></select>
-  <select id="eye" title="terrain stereo: which eye's panorama a screen shows - or the center, where the station has it (a headset shows both eyes)">
+  <select id="variant" title="view mode: Stereo or Full 3D (V or B; headset: B)"></select>
+  <select id="eye" title="Stereo: which eye's panorama a screen shows - or the center, where the station has it (a headset shows both eyes)">
     <option value="left">left eye</option><option value="right">right eye</option>
   </select>
 </div>
@@ -1319,7 +1319,8 @@ const viewLabel = k => VIEW_LABEL[k] || k;
 // shown only with ?experimental=1.  panos.json keeps its variants: the terrain and the rover pick one of them.
 // 0.99.52 (Christian, 20 Nov 2026: "remove the terrain 3d local for now so that the viewer just shows terrain stereo or
 // terrain 3D"): two modes; a station without the full 3D file shows its station mesh (terrain3d) as terrain 3D
-const TERRAIN_MODES = [['stereo', 'terrain stereo'], ['full', 'terrain 3D']];
+// 1.0.9 (Christian, 30 Nov 2026: 'change "terrain stereo" and "terrain 3D" to "Stereo" and "Full 3D"')
+const TERRAIN_MODES = [['stereo', 'Stereo'], ['full', 'Full 3D']];
 const MODE_OF = { masked: 'stereo', rover: 'stereo', rover3d: 'stereo', terrain3d: 'full', scape3d: 'full', drive3d: 'drive' };
 const MODE_KEYS = { full: ['scape3d', 'terrain3d'], drive: ['drive3d'] };
 const MODE_FALLBACK = { drive: 'full', full: 'stereo' };   // where a station lacks the mode
@@ -1358,18 +1359,24 @@ function modeLabel() {
 }
 const hashOf = (p, vr) => `#${p.id}/${vr.key}/${viewLabel(viewName())}${mode !== 'stereo' && !roverShown() ? '/no-rover' : ''}`;
 
+// 1.0.9 (Christian, 30 Nov 2026: "For each of the drop down boxes put a title in bold in the first entry when
+// expanded"): each list in an optgroup - its label is the list's bold, unselectable first line in every browser and
+// the headset's picker, and the closed box still shows the choice alone
+const MENU_TITLES = {station: 'Stations:', variant: 'View Mode:', view: 'Color:', eye: 'Eye:'};
+const titled = (id, opts) => `<optgroup label="${MENU_TITLES[id]}">${opts}</optgroup>`;
+
 function fill() {
   const p = panos[cur.s];
-  $('station').innerHTML = panos.map((q, i) => `<option value="${i}">${menuLabel(q)}</option>`).join('');
+  $('station').innerHTML = titled('station', panos.map((q, i) => `<option value="${i}">${menuLabel(q)}</option>`).join(''));
   $('station').value = cur.s;
-  $('variant').innerHTML = modesOf(p).map(([m, label]) => `<option value="${m}">${label}</option>`).join('');   // 0.99.40
+  $('variant').innerHTML = titled('variant', modesOf(p).map(([m, label]) => `<option value="${m}">${label}</option>`).join(''));   // 0.99.40
   $('variant').value = mode === 'drive' ? 'full' : mode;
   $('eye').style.display = mode === 'stereo' ? '' : 'none';      // 0.99.52: the eyes are the stereo panorama's
-  $('view').innerHTML = views(p, cur.v).map((k, i) => `<option value="${i}">${viewLabel(k)}</option>`).join('');
+  $('view').innerHTML = titled('view', views(p, cur.v).map((k, i) => `<option value="${i}">${viewLabel(k)}</option>`).join(''));
   $('view').value = cur.w;
   centerOk = !!centerFileOf();                                   // 0.99.36: center, where this choice has one
-  $('eye').innerHTML = '<option value="left">left eye</option>' +     // 0.99.52: the center between the eyes
-    (centerOk ? '<option value="center">center</option>' : '') + '<option value="right">right eye</option>';
+  $('eye').innerHTML = titled('eye', '<option value="left">left eye</option>' +     // 0.99.52: the center between the eyes
+    (centerOk ? '<option value="center">center</option>' : '') + '<option value="right">right eye</option>');
   $('eye').value = screenEye;
 }
 
@@ -1787,7 +1794,7 @@ const tilt = { base: null, t: 0, on: false, state: '', events: 0 };
 function tiltState(t) { tilt.state = t; if (window.rppDiagnostics) showDev(window.rppDiagnostics); }
 function onTilt(e) {
   if (e.beta == null || e.gamma == null) { if (tilt.state !== 'tilt: no sensor') tiltState('tilt: no sensor'); return; }
-  if (!tilt.events++) tiltState('tilt on (only in terrain 3D)');
+  if (!tilt.events++) tiltState('tilt on (only in Full 3D)');
   if (!tiltSign) return;
   const ang = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) % 360;
   // the tilt about the screen's up axis (x: the eye right) and about its right axis (y: the eye up), by the screen's turn

@@ -1429,6 +1429,11 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
         _brown((source == -1) & rover_px, gray=True)         # the rest of the model nobody colored
     islands = fill_islands(rgb, source, label, sources) if ISLANDS else {}     # 1.0.6
     gfill = fill_ground(rgb, source, ground) if ground_fill else np.zeros(label.shape, bool)
+    pre_sky = None
+    if sky_fill and PRE_SKY_STRIP:                           # 1.0.9: the horizon strip before any sky step (see PRE_SKY_STRIP)
+        from .sky_labels import strip_rows
+        s0, s1 = strip_rows(label.shape[0])
+        pre_sky = {"rows": (s0, s1), "rgb": rgb[s0:s1].copy(), "source": source[s0:s1].copy()}
     sky = fill_sky(rgb, source, label) if sky_fill else np.zeros(label.shape, bool)
     evened = even_sky(rgb, label) if sky_fill else {}
     healed = heal_sky(rgb, evened.get("weight"), label) if sky_fill else {}       # 0.98.4: the last check on the sky
@@ -1437,7 +1442,7 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
     if checked:                                              # and any surface still without a source
         _brown((source == -1) & ((label == LABEL_MESH) | (label == LABEL_PLANE)))
     return {"brown_filled": brown, "rover": rover_px, "rgb": rgb, "source": source, "label": label, "range": rng, "hidden_fallback": hidden, "filled": filled,
-            "sky_filled": sky, "sky_evened": evened, "sky_healed": healed, "sky_pole": pole, "skyline": skyline, "ground_filled": gfill,
+            "pre_sky": pre_sky, "sky_filled": sky, "sky_evened": evened, "sky_healed": healed, "sky_pole": pole, "skyline": skyline, "ground_filled": gfill,
             "islands": islands, "surface_check_rejected": rej, "provenance": prov,
             "sky_weight": evened.pop("weight", None), "effective_frames": _effective_frames(neff_vals)}
 
@@ -2141,6 +2146,13 @@ def provenance_png(source: np.ndarray, out_png: PathLike, n_sources: int, mix: O
 
 
 LINEAR_TOP = 65535.0 / 64.0      # the 16-bit ceiling in 8-bit units
+PRE_SKY_STRIP = True             # 1.0.9 (Christian, 30 Nov 2026: far terrain "smoothed out like it was part of the sky"): the
+#                                  left eye's horizon strip (rpp.ibr.sky_labels: el +30 .. -8 deg) is kept as the frames
+#                                  colored it, BEFORE fill_sky, even_sky, heal_sky and skyline_sky - <prefix>_ods_left_
+#                                  presky_strip_16.png and ..._presky_strip_source.png (0 = no frame, else 255).  The sky
+#                                  labels are labels of directions: they apply to this strip pixel for pixel, so a sky /
+#                                  terrain model can be trained on what the frames show, not on the sky already painted in.
+PRE_SKY_NAME = "ods_left_presky_strip"
 SKY_WEIGHT_NAME = "ods_sky_weight.png"   # 0.97.13: 8-bit, small: 255 = sky well above the skyline (see even_sky)
 SAT_DOWNWEIGHT = 0.98            # a saturated source pixel keeps this much less weight in the blend
 STACK_NAME = "360_3DTD"              # .png and .jpg: the left eye on top of the right (Christian, 10 Nov: "put the left view on
@@ -2697,6 +2709,11 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     mark["bg16"] = np.clip(np.asarray(_nadir.BACKGROUND_RGB)[::-1] * _nadir.BACKGROUND_LINEAR_FACTOR * k16, 0, 65535)
                     _nadir.apply_mark(v16, mark, mark["bg16"])                  # light blue (BGR here)
                 cv2.imwrite(str(f16), v16)
+                if eye == "left" and res.get("pre_sky") is not None:        # 1.0.9: the strip before the sky steps
+                    ps = res["pre_sky"]
+                    stem_ = f"{prefix + '_' if prefix else ''}{PRE_SKY_NAME}"
+                    cv2.imwrite(str(Path(out) / (stem_ + "_16.png")), np.clip(np.rint(ps["rgb"][..., ::-1] * k16), 0, 65535).astype(np.uint16))
+                    cv2.imwrite(str(Path(out) / (stem_ + "_source.png")), np.where(ps["source"] >= 0, 255, 0).astype(np.uint8))
                 from .linear16 import auto_levels, tone_levels, tone_soft, tone_pipeline
                 lin8 = v16[..., ::-1].astype(np.float32) / k16           # 0.98.0: the 8-bit view is made from the 16-bit image
                 del v16
