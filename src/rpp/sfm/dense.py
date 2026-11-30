@@ -884,11 +884,13 @@ def read_ply_vertices(path: PathLike) -> Tuple[bytes, np.ndarray]:
     """(the header, the vertex records) of a binary little-endian PLY of vertices only (COLMAP's fused cloud)."""
     with open(path, "rb") as fh:
         head = b""
-        while not head.endswith(b"end_header\n"):
+        while True:                                  # COLMAP on Windows ends the header lines with \r\n
             ln = fh.readline()
             if not ln:
                 raise ValueError(f"{path}: no end_header")
             head += ln
+            if ln.rstrip(b"\r\n") == b"end_header":
+                break
         txt = head.decode("ascii", "replace").splitlines()
         if "format binary_little_endian 1.0" not in txt:
             raise ValueError(f"{path}: not a binary little-endian PLY")

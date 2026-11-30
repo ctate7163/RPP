@@ -16,6 +16,7 @@ def _no_disk_wait(monkeypatch):
     """The disk-space wait (MIN_FREE_GB) is off in the tests - a CI disk may be smaller than the PC's."""
     from rpp_studies.calibration import freeze_chain as F
     monkeypatch.setattr(F, "MIN_FREE_GB", 0.0)
+    monkeypatch.setattr(F, "_runs_bats", lambda: False)      # the same steps on Windows CI as on Linux
 
 
 def _ab_csv(path, v3, v42):

@@ -2693,7 +2693,7 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
         out1.mkdir(parents=True, exist_ok=True)
         rec.write(str(out1))
         (out1 / "mppp_sfm_log.json").write_text(json.dumps(log, indent=1, default=str), encoding="utf-8")
-        navcam_stage = {"path": str(out1.relative_to(project.root)), "log": log,
+        navcam_stage = {"path": out1.relative_to(project.root).as_posix(), "log": log,
                         "tracks": track_statistics(rec, project), "cameras": {}}
         if thermal_after_stage1 and thermal_bins_deg and temperatures:
             # the Navcam temperature bins before the Mastcam-Z frames come in (the Navcam-only model is the
@@ -2711,7 +2711,7 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
                                                verbose=verbose, fine_range=_fine_range, fine_deg=_fine_deg)
             n_bad = filter_observations(rec, project, float(schedule[-1][2])) + drop_short_tracks(rec, min_track_length)
             thermal_early["filtered_after"] = n_bad
-            thermal_early["single_camera_model"] = str(single.relative_to(project.root))
+            thermal_early["single_camera_model"] = single.relative_to(project.root).as_posix()
             thermal_early["when"] = "end of stage 1 (Navcam only)"
             navcam_stage["thermal"] = {k: v for k, v in thermal_early.items() if k != "rows"}
         log = [{"stage": 2, "note": "Mastcam-Z" + (" and Hazcam" if h_frames else "")
@@ -3166,7 +3166,7 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
                                      verbose=verbose, fine_range=_fine_range, fine_deg=_fine_deg)
         n_bad = filter_observations(rec, project, float(schedule[-1][2])) + drop_short_tracks(rec, min_track_length)
         thermal["filtered_after"] = n_bad
-        thermal["single_camera_model"] = str(single.relative_to(project.root))
+        thermal["single_camera_model"] = single.relative_to(project.root).as_posix()
         log.append({"thermal": {k: v for k, v in thermal.items() if k != "rows"}})
         project.settings["thermal"] = thermal
     elif thermal_bins_deg and verbose:
@@ -3189,7 +3189,7 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
     if final_unloc:
         log.append({"unlocalized_stations": final_unloc})
     (out / "mppp_sfm_log.json").write_text(json.dumps(log, indent=1, default=str), encoding="utf-8")
-    project.settings["reconstruction"] = {"path": str(out.relative_to(project.root)), "log": log,
+    project.settings["reconstruction"] = {"path": out.relative_to(project.root).as_posix(), "log": log,
                                           "sigma_px_native": sigma_px, "refine_rig": refine_rig,
                                           "min_track_length": min_track_length,
                                           "min_tri_angle_deg": min_tri_angle_deg,

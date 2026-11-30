@@ -2099,7 +2099,7 @@ def cmd_single_sites(a: argparse.Namespace) -> int:
         if not ran and getattr(a, "root", None) and not freeze_alive(a.root):        # 0.99.50: no freeze on the root - no block will come in
             print(f"single-sites: no freeze runs on {a.root} - stopped with {len(late)} left: {', '.join(late)}", flush=True)
             return rc
-        if time.time() - last > float(wait_h) * 3600.0:
+        if time.time() - last >= float(wait_h) * 3600.0:      # >=: Windows' clock ticks every ~16 ms, so a 0 h wait looped
             print(f"single-sites: no block came in for {float(wait_h):g} h - stopped with {len(late)} left: {', '.join(late)}", flush=True)
             return rc
         print(f"single-sites: {len(done)} done, waiting for the blocks of {len(late)}: {', '.join(late)}", flush=True)

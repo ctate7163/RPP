@@ -581,6 +581,11 @@ def zcam_sites() -> list:
         return []
 
 
+def _runs_bats() -> bool:
+    """Whether the chain runs the Windows .bat studies (figures, maps); the tests switch it off on every OS."""
+    return os.name == "nt"
+
+
 def after_studies(c: Chain) -> None:
     """The studies that exist, on the freeze run's blocks (the .bat ones on Windows only)."""
     env = {"RPP_SCAPES": str(c.root)}
@@ -588,7 +593,7 @@ def after_studies(c: Chain) -> None:
     for name, (bat, hours) in bats.items():
         if c.done(name):
             continue
-        if os.name != "nt":
+        if not _runs_bats():
             c.log(f"{name}: {bat.name} is a Windows script - skipped here")
             c.step(name, state="done", note="not Windows")
             continue
