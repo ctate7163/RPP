@@ -2927,6 +2927,11 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 write_skins(out, tone_levels_file)
             except Exception as e:                       # noqa: BLE001
                 log.warning("ods: no color skins of the full 3D texture (%s)", e)
+            try:                                         # 1.1.0: the measured surface's normal map in the texture's layout
+                from .normal_bake import bake_folder
+                bake_folder(out)
+            except Exception as e:                       # noqa: BLE001 - the viewer falls back to the triangles' normals
+                log.warning("ods: no normal map of the full 3D model (%s)", e)
         return rec_out.get("station_mesh") or {}
     if center_depth and depth_rec is None:               # 0.97.11: the depth without the center panorama's colors
         td = time.time()                                 # (Christian, 13 Nov 2026: "skip the center render because it
@@ -2973,6 +2978,11 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     rec_out["station_scape_skins"] = write_skins(out, tone_levels_file)
                 except Exception as e:                   # noqa: BLE001
                     log.warning("ods: no color skins of the full 3D texture (%s)", e)
+                try:                                     # 1.1.0: the measured surface's normal map in the texture's layout
+                    from .normal_bake import bake_folder
+                    rec_out["station_scape_normal_map"] = bake_folder(out)
+                except Exception as e:                   # noqa: BLE001 - the viewer falls back to the triangles' normals
+                    log.warning("ods: no normal map of the full 3D model (%s)", e)
     if prefix:                                       # the unprefixed files of before 10 Nov would be stale
         for n in OLD_NAMES:
             if (out / n).is_file():

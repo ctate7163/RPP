@@ -880,17 +880,31 @@ _PLY_TYPES = {"float": "<f4", "float32": "<f4", "double": "<f8", "float64": "<f8
               "uint": "<u4", "uint32": "<u4", "int": "<i4", "int32": "<i4"}
 
 
+PLY_HEADER_MAX_BYTES = 65536
+
+
+def read_ply_header(fh, path: PathLike = "") -> bytes:
+    """The header of a PLY opened in binary mode, up to and with its ``end_header`` line; the file is left at the first
+    byte of the data.  1.1.0: the one header reader of the package - COLMAP on Windows ends the header lines with \r\n,
+    so the end is the line whose text is ``end_header`` whatever ends it, and a header longer than
+    PLY_HEADER_MAX_BYTES is an error, not a read through gigabytes of binary data one "line" at a time (what kept
+    make_figures.bat on JOSS figure 3: Butler Landing's 13.7 M-point fused.ply)."""
+    head = b""
+    while True:
+        ln = fh.readline(PLY_HEADER_MAX_BYTES)
+        if not ln:
+            raise ValueError(f"{path}: no end_header")
+        head += ln
+        if ln.rstrip(b"\r\n") == b"end_header":
+            return head
+        if len(head) > PLY_HEADER_MAX_BYTES:
+            raise ValueError(f"{path}: no end_header in the first {PLY_HEADER_MAX_BYTES} bytes")
+
+
 def read_ply_vertices(path: PathLike) -> Tuple[bytes, np.ndarray]:
     """(the header, the vertex records) of a binary little-endian PLY of vertices only (COLMAP's fused cloud)."""
     with open(path, "rb") as fh:
-        head = b""
-        while True:                                  # COLMAP on Windows ends the header lines with \r\n
-            ln = fh.readline()
-            if not ln:
-                raise ValueError(f"{path}: no end_header")
-            head += ln
-            if ln.rstrip(b"\r\n") == b"end_header":
-                break
+        head = read_ply_header(fh, path)
         txt = head.decode("ascii", "replace").splitlines()
         if "format binary_little_endian 1.0" not in txt:
             raise ValueError(f"{path}: not a binary little-endian PLY")

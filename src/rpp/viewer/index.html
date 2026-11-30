@@ -804,7 +804,8 @@ async function showRover(rs, opt = {}) {
     for (const [file, isMain] of [[rs, true]].concat(second ? [[opt.rover, false]] : [])) {
       const got = await loadSurface(file, { normals: !!opt.normals, distance: !!opt.distance, over: !isMain && over,
                                             skipRover: isMain && !!second && !over,
-                                            skipHorizon: isMain && !!rs.noHorizon, skin: isMain ? opt.skin : null, shellSkin: isMain ? opt.shellSkin : undefined });
+                                            skipHorizon: isMain && !!rs.noHorizon, skin: isMain ? opt.skin : null, shellSkin: isMain ? opt.shellSkin : undefined,
+                                            normalSkin: isMain ? opt.normalSkin : null });   // 1.1.0
       if (got.fade) fadeU = got.fade;
       made.push(...got.made);
       if (id !== roverId) break;
@@ -845,10 +846,30 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         g.setIndex(new THREE.BufferAttribute(arr(prim.indices, Uint32Array, 1), 1));
         const terrain = kind === 'terrain', horizon = kind === 'horizon', fade = new THREE.Vector2(0, 0);
         if (terrain && rs.fade_m) { fade.set(rs.fade_m[0], rs.fade_m[1]); fadeU = fade; }
-        const mat = new THREE.ShaderMaterial({ vertexShader: opt.distance ? DIST_VERT : NORMAL_VERT, fragmentShader: opt.distance ? DIST_FRAG : NORMAL_FRAG, side: THREE.DoubleSide,
-          uniforms: { fade: { value: fade } }, transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
+        // 1.1.0 (Christian, 30 Nov 2026: "The full-3d model should have a normal map of the actual mesh. this can extend
+        // into the sky"): where the station has its baked normal map (rpp.ibr.normal_bake: the measured surface's
+        // normals in the texture's layout, the sky dome's beyond), the terrain wears it as a picture - its values as they
+        // are (no color space), no gain - in place of the simplified triangles' flat normals and the black beyond 100 m
+        let mat, texs = [];
+        if (opt.normalSkin && !opt.distance && (terrain || horizon) && prim.attributes.TEXCOORD_0 !== undefined) {
+          g.setAttribute('uv', new THREE.BufferAttribute(arr(prim.attributes.TEXCOORD_0, Float32Array, 2), 2));
+          let nt = shared.get('normal:' + opt.normalSkin);
+          if (!nt) {
+            nt = new THREE.Texture(await createImageBitmap(await fetchBlob(opt.normalSkin), { colorSpaceConversion: 'none' }));
+            nt.flipY = false; nt.wrapS = THREE.RepeatWrapping; nt.colorSpace = THREE.NoColorSpace; nt.generateMipmaps = true;
+            nt.minFilter = THREE.LinearMipmapLinearFilter; nt.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+            nt.needsUpdate = true; shared.set('normal:' + opt.normalSkin, nt);
+          }
+          texs = [nt];
+          mat = new THREE.ShaderMaterial({ vertexShader: MESH_VERT, fragmentShader: MESH_FRAG, side: THREE.DoubleSide,
+            uniforms: { map: { value: nt }, fade: { value: fade }, gain: { value: new THREE.Vector3(1, 1, 1) } },
+            transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
+        } else {
+          mat = new THREE.ShaderMaterial({ vertexShader: opt.distance ? DIST_VERT : NORMAL_VERT, fragmentShader: opt.distance ? DIST_FRAG : NORMAL_FRAG, side: THREE.DoubleSide,
+            uniforms: { fade: { value: fade } }, transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
+        }
         const m = new THREE.Mesh(g, mat);
-        m.userData.textures = []; m.userData.kind = kind;
+        m.userData.textures = texs; m.userData.kind = kind;
         m.renderOrder = horizon ? 0.5 : 1; m.frustumCulled = false;
         m.visible = roverOn || kind !== 'rover';
         made.push(m);
@@ -1031,6 +1052,10 @@ let ctlPhone = null, ctlHeadsetOut = null;  // 1.0.1: a phone's, and a headset's
 // Those should also become visible in info mode when I or X or pushed"): 10.5 m wide at 40 m (14 before), 24 deg up
 // (32), white in a solid orange outline, 0.12 em between the letters; their own group, shown in the welcome view and
 // while the info page is up (any station)
+// 1.1.0 (Christian, 30 Nov 2026: "move the rpv sky directions North ... down so that they are a little above the
+// horizon"): centered 4 deg up (24 before) - the words are 3.4 m tall at 40 m (+-2.4 deg), so their foot is about 1.6 deg
+// above the horizon; drawn without the depth test, so a hill in front does not hide them
+const SKY_WORDS_EL_DEG = 4;
 const skyWords = new THREE.Group();
 skyWords.visible = false;
 world.add(skyWords);
@@ -1041,7 +1066,7 @@ function updateSkyWords() {
     skyWordsBuilt = true;
     for (const [name, az] of [['NORTH', 0], ['EAST', 90], ['SOUTH', 180], ['WEST', 270]]) {
       const m = place(textPanel([{ text: name, px: 300, weight: 800, outline: MAP_ORANGE, outlineWidth: 0.14, spacing: 0.12 }],
-                                { width: 1400 }), az, 24, 40, 10.5);
+                                { width: 1400 }), az, SKY_WORDS_EL_DEG, 40, 10.5);
       if (name === 'WEST') westWord = m;
       skyWords.add(m);
     }
@@ -1538,6 +1563,9 @@ async function show() {
     // 0.99.38: in the normal-map view a 3D mode draws its surfaces with their own normals; the station mesh's rover is
     // the third mode's projected rover surface where the station has one
     const nmView = /^normal/.test(names[cur.w] || '');
+    // 1.1.0: the baked normal map of the full 3D model (station_mesh.skins.normal), when the station has one
+    const nmSkinFile = nmView && vr.station_mesh && vr.station_mesh.skins && vr.station_mesh.skins.normal;
+    const nmSkinUrl = nmSkinFile ? new URL(nmSkinFile, base).href : null;
     // 1.0.6, 22 Nov (Christian, two views of the black sphere: "There is gray on each side, meaning that the ncams
     // projected on the sphere is from one point and does not include the paralax from a stereo pair. What I asked for
     // earlier was that every surface seen by the navcams is textured by them"): the 3D file's own rover is textured
@@ -1561,7 +1589,7 @@ async function show() {
     const shellUrl = sm && sm.shell ? (shellFile ? new URL(shellFile, base).href : null) : undefined;   // 1.0.7: the shell's own skin
     if (hop && whole) { await veilTo(1); if (id !== loadId) return; }   // 1.0.7: the surfaces change behind the veil
     const surf = sm && color(names[cur.w]) && canSwap(sm, skinUrl) ? swapSkin(skinUrl, shellUrl)       // 0.99.41: the picture alone
-      : sm && (color(names[cur.w]) || nmView || dView) ? showRover(sm, { normals: nmView, distance: dView,
+      : sm && (color(names[cur.w]) || nmView || dView) ? showRover(sm, { normals: nmView, distance: dView, normalSkin: nmSkinUrl,
         skin: skinUrl, shellSkin: shellUrl, rover: navcamRover(p, vr) || vr.rover_surface || scape && scape.rover_surface, roverOver: ownRover(sm) })
       : showRover(color(names[cur.w]) || (nmView && vr.rover_surface) ? (vr.rover_surface && navcamRover(p, vr) || vr.rover_surface) : null, { normals: nmView });   // 1.0.6: a Mastcam-Z stereo view's rover from its Navcam station
     if (whole) {                                                 // 0.99.40: the 3D file is the picture: "loading" until it is in

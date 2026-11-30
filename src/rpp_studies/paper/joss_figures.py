@@ -143,14 +143,9 @@ def read_cloud(ply: PathLike, center: Optional[Sequence[float]] = None, within_m
                max_points: int = CLOUD_MAX_POINTS) -> Tuple[np.ndarray, np.ndarray]:
     """(xyz, rgb uint8) of a fused cloud (COLMAP's binary PLY), read in parts from the file: only the points within
     ``within_m`` of ``center`` (x, y), and at most ``max_points`` of them (every k-th point)."""
-    from rpp.sfm.dense import _PLY_TYPES
-    with open(ply, "rb") as fh:
-        head = b""
-        while not head.endswith(b"end_header\n"):
-            ln = fh.readline()
-            if not ln:
-                raise ValueError(f"{ply}: no end_header")
-            head += ln
+    from rpp.sfm.dense import _PLY_TYPES, read_ply_header
+    with open(ply, "rb") as fh:                      # 1.1.0: \r\n headers (COLMAP on Windows) - make_figures hung here
+        head = read_ply_header(fh, ply)
         start = fh.tell()
     txt = head.decode("ascii", "replace").splitlines()
     if "format binary_little_endian 1.0" not in txt:

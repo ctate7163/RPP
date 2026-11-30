@@ -16,7 +16,7 @@ stop at a time. RPP combines the images of nearby stops: it turns the public ima
 - **See the results:** the Rover Photogrammetry Viewer (RPV), <https://ctate7163.github.io/rpv/>, in a browser or a
   VR headset
 - **Rover mask model:** <https://huggingface.co/ctate7163/rpp-mask>
-- **Cite:** [doi:10.5281/zenodo.24408629](https://doi.org/10.5281/zenodo.24408629) (Zenodo, all versions; 1.0.0rc1 alone: [doi:10.5281/zenodo.24408630](https://doi.org/10.5281/zenodo.24408630)); see [Citing RPP](https://ctate7163.github.io/RPP/citing/)
+- **Cite:** [doi:10.5281/zenodo.24408629](https://doi.org/10.5281/zenodo.24408629) (Zenodo; resolves to the newest version); see [Citing RPP](https://ctate7163.github.io/RPP/citing/)
 
 ## What RPP does
 

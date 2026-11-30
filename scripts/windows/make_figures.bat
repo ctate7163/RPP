@@ -1,6 +1,6 @@
 @echo off
 REM ======================================================================================================
-REM RPP - make_figures.bat (0.91, 20 Oct 2026): the standard figure set, like make_maps.bat
+REM RPP - make_figures.bat (0.91, 20 Oct 2026; 1.1.0: the promoted calibrations): the standard figure set, like make_maps.bat
 REM
 REM Double-click it. Writes into "Claude outputs\figures_<yyyymmdd>" (200 dpi):
 REM   navcam_rig_trends_<tag>.png                 rig pitch / yaw / roll against sol, stereo cx against temperature
@@ -25,7 +25,8 @@ REM                                              D:\rover_blocks_f3). RPP_FIG_AR
 REM Other joints or a Hazcam fit: set RPP_FIG_ARGS=--zcam-joints FOLDER ... --hazcam FOLDER (or - for none)
 REM
 REM   make_figures.bat [NAVCAM_JOINT_FOLDER] [ZCAM_CALIBRATION_FOLDER] [DPI]
-REM Defaults: the newest %RPP_SCAPES%\camera_analysis\navcal_tied_* and zcam34_calibration_* folders; 200 dpi.
+REM Defaults: the Navcam joint the models in use came from (else the newest navcal_tied_*), the newest
+REM zcam34_calibration_* folder; 200 dpi.
 REM Pass - to skip one (make_figures.bat - D:\scapes\camera_analysis\zcam34_calibration_20261021).
 REM Set RPP_NOPAUSE=1 to run it from another script.
 REM ======================================================================================================
@@ -36,8 +37,22 @@ if exist "%RPP_WIN%\rpp_env.bat" ( call "%RPP_WIN%\rpp_env.bat" || ( pause & exi
 if not defined RPP_SCAPES set "RPP_SCAPES=D:\rover_blocks"
 set "CA=%RPP_SCAPES%\camera_analysis"
 
+REM 1.1.0 (Christian, 30 Nov 2026: "make_figures.bat should use the last valid calibration results, which are not from
+REM f3 final"): the Navcam joint, the Mastcam-Z joints and the Hazcam fit the camera models in use were PROMOTED from
+REM (their CHANGES.md: rpp_studies.paper.calib_sources), not the newest folders - the newest are tests or runs never
+REM promoted (navcal_tied_fxfy_test_aniso; freeze 3's navcal_tied_20261124, degenerate).  The newest folder only
+REM where the record names none.  An argument or RPP_FIG_ARGS still picks by hand.
 set "STUDY=%~1"
+if "%STUDY%"=="" for /f "usebackq delims=" %%D in (`python -m rpp_studies.paper.calib_sources --get navcam 2^>nul`) do set "STUDY=%%D"
 if "%STUDY%"=="" for /f "delims=" %%D in ('dir /b /ad /o:d "%CA%\navcal_tied_*" 2^>nul') do set "STUDY=%CA%\%%D"
+if not defined RPP_FIG_ARGS (
+  set "ZJ="
+  for /f "usebackq delims=" %%D in (`python -m rpp_studies.paper.calib_sources --get zcam-joints 2^>nul`) do set "ZJ=%%D"
+  set "HZ="
+  for /f "usebackq delims=" %%D in (`python -m rpp_studies.paper.calib_sources --get hazcam 2^>nul`) do set "HZ=%%D"
+  if defined ZJ set "RPP_FIG_ARGS=--zcam-joints !ZJ!"
+  if defined HZ set "RPP_FIG_ARGS=!RPP_FIG_ARGS! --hazcam "!HZ!""
+)
 set "ZCAM=%~2"
 if "%ZCAM%"=="" for /f "delims=" %%D in ('dir /b /ad /o:d "%CA%\zcam34_calibration_*" 2^>nul') do set "ZCAM=%CA%\%%D"
 set "DPI=%~3"
@@ -57,7 +72,9 @@ if not "%ZCAM%"=="-" if not "%ZCAM%"=="" set "ARGS=!ARGS! --zcam "%ZCAM%""
 if not defined TAG if not "%ZCAM%"=="-" if not "%ZCAM%"=="" for %%F in ("%ZCAM%") do set "TAG=%%~nxF"
 if defined TAG set "ARGS=!ARGS! --tag !TAG!"
 
+python -m rpp_studies.paper.calib_sources
 echo make_figures: Navcam joint  %STUDY%
+echo make_figures: other args    !RPP_FIG_ARGS!
 echo make_figures: Mastcam-Z     %ZCAM%
 echo make_figures: DTMs          %M20_DEMS%
 echo make_figures: out           %OUT%  (%DPI% dpi)

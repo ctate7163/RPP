@@ -2550,6 +2550,11 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
             f = tex.with_name(tex.name[:-4] + f"_{tag}.jpg")
             if f.is_file():
                 out[key] = f
+        # 1.1.0: the normal map of the measured surface in the same layout (rpp.ibr.normal_bake) - the normal view's skin
+        from .normal_bake import NORMAL_TAG, NORMAL_VIEW_KEY
+        f = tex.with_name(tex.name[:-4] + f"_{NORMAL_TAG}.png")
+        if f.is_file():
+            out[NORMAL_VIEW_KEY] = f
     return out
 
 

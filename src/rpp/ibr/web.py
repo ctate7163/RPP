@@ -224,6 +224,13 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
                 shutil.copy2(f, dst_s)
             skins[key] = "panos/" + f.name
         out["parts"] = [k for k in out["parts"] if k != "shell"]
+    from .normal_bake import NORMAL_VIEW_KEY                     # 1.1.0: the measured surface's normal map (the normal view)
+    nf = skin_files(folder).get(NORMAL_VIEW_KEY)
+    if nf is not None and NORMAL_VIEW_KEY not in skins:
+        dst_s = (Path(pano_dir) if pano_dir else web / "panos") / nf.name
+        if not (dst_s.is_file() and dst_s.stat().st_mtime >= nf.stat().st_mtime):
+            shutil.copy2(nf, dst_s)
+        skins[NORMAL_VIEW_KEY] = "panos/" + nf.name
     if skins:
         out["skins"] = skins
     if (rec.get("parts") or {}).get("shell") and not rec.get("one_texture"):   # 1.0.7: the shell has its own texture
