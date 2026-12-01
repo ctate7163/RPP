@@ -88,6 +88,16 @@ https://ctate7163.github.io/rpv/#Sol0052/rover/enhanced
 
 `?experimental=1` before the `#` shows features that are still being tried, such as the simulated rover drive.
 
+The full 3D mode is `full3d` in a link (`#Sol0052/rover/full3d`).
+
+## Visitor counts
+
+The public site counts visits with [Umami](https://umami.is): which station and view was opened, on what kind of
+device, and for how long it stayed active. Umami sets no cookies. Nothing is loaded or sent
+when the browser sends Do Not Track or Global Privacy Control, and the count only runs on `ctate7163.github.io`: a copy
+of the viewer on another host sends nothing. The settings are in `analytics.json` beside the page; a copy published
+with `RPP_ANALYTICS=none` has no counting at all.
+
 ## Where the files are
 
 - The page is part of the RPP package (`rpp.viewer`: `index.html` and `vendor/`).

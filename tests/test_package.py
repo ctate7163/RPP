@@ -65,7 +65,12 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
     from rpp import paths as _P                                # 0.99.38: and not the tree's scripts/windows/rpp_cmods.txt
     monkeypatch.setattr(_P, "source_root", lambda: tmp_path)  # (the PC's points at D:\scapes\cmods: the sync's one failure)
     # v0p50: one camera-model folder in the package data; params/ is gone
-    assert cmods_dir() == package_cmods_dir() == data_dir() / "cmods" == NAVCAM_PACKAGE_CONSENSUS_DIR
+    # 1.1.0 (1 Dec 2026, the sync's failure again): NAVCAM_PACKAGE_CONSENSUS_DIR is set when rpp.sfm.project is first
+    # imported - under the PC's RPP_CMODS / rpp_cmods.txt that is D:\\scapes\\cmods - so it is compared with the folder
+    # in use now through the function it was made by, not with the package folder
+    from rpp import calib as _calib
+    assert cmods_dir() == package_cmods_dir() == data_dir() / "cmods" == _calib.models._folder(None)
+    assert NAVCAM_PACKAGE_CONSENSUS_DIR.name == "cmods"
     assert navcam_consensus_dir() == cmods_dir()
     assert zcam_focus_model_path() == cmods_dir() / "M2020_ZCAM034_focus_model.json"
     assert not (REPO_ROOT / "params").exists()

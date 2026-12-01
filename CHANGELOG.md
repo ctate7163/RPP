@@ -44,6 +44,25 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
 - `release.yml` publishes the GitHub release after the PyPI upload (Zenodo archives releases, not tags: 1.0.6 was
   tagged but never released, so Zenodo did not archive it), and checks that the sources parse on Python 3.11.
 
+- **Two passes over the hosted stations** (Christian, 1 Dec): `rpp single-sites --finish-made V --fast` does the post
+  steps alone on what a station has (views from the 16-bit panoramas, clean sky, shell, one model and one texture,
+  check, KTX2, publish); the heavy pass (`--remake-older`) makes each station again from its block. A second instance
+  (`--instance`) can run the fast pass beside the heavy one: they share stations through each station's lock.
+- pf3 tests for paper 2 (`rpp_studies.calibration.pf3_tests`; steps `tests`, `nztest`, `bartest`): the grouped block
+  jackknife, the model form, temperature, start values, priors, the Navcam + 34 mm joint, the differential bar, and the
+  Mastcam-Z thermal test (focal length and principal point against the block's optics temperature, the rig's angles
+  against the lens temperature). `calib navcam --prior-scale`, `--rig-translation`, `--early-offsets`.
+- `outlier_thresholds {"keep": [patterns]}`: frames with tie points kept through the outlier and mis-tie tests, each
+  logged with the reason it would have gone. `zcam_line_skip ["ZCAM08114:63"]`: sequences whose bins stay off the
+  Mastcam-Z focus lines (no change of the run key without it). Seitah Overlook keeps its sol 121 zoom ladder.
+- `calib zcam --zcam-seq-gauge weighted`: each state's line through its observation-weighted data (not the default).
+- Viewer analytics: `viewer/analytics.json` (Umami) loaded only without Do Not Track / Global Privacy Control and only
+  on the listed domains; `RPP_ANALYTICS=none` leaves it out. Links use `full3d` for the full 3D mode.
+- Figures: the rig trends' sol panels on rigs joined to at least 30 frames, with the stereo pointing against
+  temperature drawn as the rig's yaw law; the zoom ladder on two rows; `lmst_histogram_pooled_zcam_blocks_<tag>.png`
+  (Navcam, front Hazcam, Mastcam-Z 34 mm over the aligned Mastcam-Z blocks, temperatures below);
+  `paper_figures --deck-frame-sol32`.
+
 ### Changed
 - The full 3D model has its horizon again (Christian, 1 Dec: "show the full full-3d mesh and horizon by default so that
   you don't need to load an extra texture"): the shell on the terrain's disc, one picture, so the page loads no
@@ -105,14 +124,28 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
 - `make_figures.bat` uses the promoted calibrations (the Navcam joint `navcal_tied_20261118_rigT`, the 22 Nov
   Mastcam-Z joints, the 18 Nov Hazcam fit on the PC today) instead of the newest folders (a test joint drew the
   30 Nov figures; freeze 3's own Navcam joint of 24 Nov is degenerate and was never promoted).
-- RPV: the NORTH / EAST / SOUTH / WEST words 4 degrees above the horizon (24 before).
+- RPV: the NORTH / EAST / SOUTH / WEST words 10 degrees above the horizon, measured to the words' center (24 before).
 - README, `docs/citing.md`, `CITATION.cff`: the concept DOI only (the v1.0.0rc1 version DOI removed).
+
+- The enhanced color views are as bright as the standard view over the terrain: a brightness curve half way from the
+  gamma to the terrain band's histogram equalization (slope-limited), lifted to the standard view's mean; the levels
+  are found on the panorama as shown (the sky painted) - before, a few bright sky pixels set the white too high
+  (Sol 2022: terrain mean 91 against the standard view's 127). `DISPLAY_VERSION` 3.
+- The terrain / sky model retrained on 22 painted strips (sky against terrain; held out: sky 98.7 %, terrain 98.5 %
+  right). Training: `scripts/dev/sky_model/train_sky_model.py`, labels in `SKY_LABELS`.
+- The clean sky keeps "land joined to the skyline" only within 3 deg of it and takes bright frame slabs as sky.
+- Mastcam-Z joints: bins go on the lines from 500 observations at 48 and 63 mm and 300 at 79 mm (1000 before); at
+  63 mm a negative focus slope is held at 0 and the joint fitted again.
+- Mastcam-Z 360s of a block taken within 1 m of one another count once (5 m before); the site maps show the counts
+  of `sites.json`.
+- JOSS figure 4: the panorama with the rover first.
 
 ### Fixed
 - `make_figures.bat` no longer hangs on JOSS figure 3: a PLY header ended by `\r\n` (COLMAP on Windows) made
   `joss_figures.read_cloud` read Butler Landing's 13.7 M-point cloud line by line through its binary data.  One
   header reader for the package (`rpp.sfm.dense.read_ply_header`), capped at 64 kB.  Figure 3 itself
   (`paper/figure3.png`, the Van Zyl block) is drawn by the same code and settings as on 22 Nov.
+- pf3: the report step stopped on the zoom ladder's record (no `report.md` at the end of a run).
 
 ## 1.0.9 — 2026-11-30
 
