@@ -36,13 +36,23 @@ CLOUD_PREFIXES = ("/tmp", "/home", "/mnt", "/root")
 
 
 def cmods_folder(folder: Optional[PathLike] = None) -> Path:
-    """The camera models in use: ``folder``, ``RPP_CMODS`` (through :mod:`rpp.env`), the freeze's models
-    (``<RPP_FREEZE_ROOT>/cmods_freeze3``, default ``D:\\rover_blocks_f3``), else the package's."""
+    """The camera models the figures show: ``folder`` when given; else, of ``RPP_CMODS`` (through :mod:`rpp.env`) and
+    the freeze's models (``<RPP_FREEZE_ROOT>/cmods_freeze3``, default ``D:\\rover_blocks_f3``), the one whose
+    ``CHANGES.md`` holds the newest promotion (1.1.0, Christian 1 Dec 2026: "do not see the ncam temp and tend laws
+    plotted. Please add those using the latest results" - the PC's RPP_CMODS, D:\\scapes\\cmods, last took a
+    hand-made Navcam package of 15 Nov, so no Navcam figure was drawn; freeze 3 promoted the 18 Nov joint after it);
+    else the package's."""
     from rpp import env as rpp_env
+    if folder and Path(folder).is_dir() and (Path(folder) / "CHANGES.md").is_file():
+        return Path(folder)
     fr = rpp_env.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3"
-    for f in (folder, rpp_env.get("RPP_CMODS"), str(Path(fr) / "cmods_freeze3")):
+    found = []
+    for f in (rpp_env.get("RPP_CMODS"), str(Path(fr) / "cmods_freeze3")):
         if f and Path(f).is_dir() and (Path(f) / "CHANGES.md").is_file():
-            return Path(f)
+            stamps = [p[0] for p in promotions(Path(f) / "CHANGES.md")]
+            found.append((max(stamps) if stamps else "", Path(f)))
+    if found:
+        return max(found, key=lambda x: x[0])[1]
     import rpp
     return Path(rpp.__file__).parent / "data" / "cmods"
 
@@ -66,6 +76,10 @@ def _study_folder(src: str) -> str:
     if d.name.lower() in ("navcam_joint", "candidate", "hazcam_fit"):
         d = d.parent
     return str(d)
+
+
+def _name_of(src: str) -> str:
+    return (PureWindowsPath(src) if ("\\" in src or re.match(r"^[A-Za-z]:", src)) else Path(src)).name
 
 
 def promotions(changes: PathLike) -> List[Tuple[str, str, Dict[str, str]]]:
@@ -94,6 +108,10 @@ def promoted_sources(folder: Optional[PathLike] = None, on_disk: bool = True) ->
     for stamp, _title, cams in promotions(f):
         for cam, src in cams.items():
             if src.replace("\\", "/").startswith(CLOUD_PREFIXES):
+                continue
+            # 1.1.0: the Navcam figures need a joint (navcal_tied_*: tied_joint.json, rig_residuals.json); a promotion
+            # from a hand-made package (a rig or pp-slope change, e.g. freeze3_2026-11-15\cmods_candidate_rigT) is not one
+            if cam == "navcam" and not _name_of(src).lower().startswith("navcal_tied"):
                 continue
             if cam not in best or stamp >= best[cam][0]:
                 best[cam] = (stamp, src)

@@ -380,6 +380,23 @@ def test_deck_figure_insets_doubled_and_the_second_frame_shows_all_nine():
     with another that shows all nine fiducials"): +-16 px insets; the second frame is sol 448's right Navcam frame."""
     from rpp_studies.calibration import fiducials as FD
     from rpp_studies.paper import paper_figures as PF
-    assert FD.DECK_INSET_HALF_PX == 16
+    assert FD.DECK_INSET_HALF_PX == 32                    # 1.1.0 (1 Dec): twice as wide again, same subplot size
     assert "NRF_0448_0706724176" in PF.DECK_FRAME_EARLY and "0031" not in PF.DECK_FRAME_EARLY
     assert len(FD.RIGID) + len(FD.BAR) + len(FD.UNSURVEYED) == 9
+
+
+def test_deck_figure_is_narrower_and_says_which_image(tmp_path):
+    """1.1.0 (Christian, 1 Dec 2026): the standard color product, the frame's column as wide as its aspect, less white."""
+    import numpy as np
+    from PIL import Image
+    from rpp_studies.calibration import fiducials as FD
+    img = np.full((960, 1280, 3), 90, np.uint8)
+    T = {k: {"measured": [200.0 + 100 * i, 300.0 + 40 * i], "label": [203.0 + 100 * i, 301.0 + 40 * i],
+             "constrained": [201.0 + 100 * i, 300.5 + 40 * i], "kind": "rigid", "rigid": True}
+         for i, k in enumerate(["AFT1", "AFT2", "FWD1", "FWD2", "TDF1", "TDF2"])}
+    res = {"image": img, "targets": T, "scale": 2.0, "eye": "L", "sol": 1642, "T": -20.0, "az": 0.1, "el": -0.5,
+           "stem": "x", "rms_px": {"label": 3.0, "constrained": 1.0}, "scatter_px": {"label": 1.0, "constrained": 0.5}}
+    p = FD.plot_deck_frame(res, tmp_path / "d.png", dpi=50)
+    w, h = Image.open(p).size
+    assert w / h < 15.5 / 7.6 - 0.05                       # narrower than the old 15.5 x 7.6 in
+    assert FD.standard_color(tmp_path / "missing.IMG", (10, 10)) is None

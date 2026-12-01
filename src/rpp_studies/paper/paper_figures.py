@@ -232,8 +232,34 @@ def main(argv=None) -> int:
             print(f"{f.name}: skipped ({type(e).__name__}: {e})")
     print(f"{len(res)} finished blocks")
     # ---- 0.97.0 (Christian, 12 Nov 2026): the Seitah Overlook zoom ladder of sol 121 - low against high at each zoom
+    # 1.1.0 (Christian, 1 Dec 2026: "should inlucde z100 pull the latest seitah overlook block alignment points"): from
+    # the block's latest alignment (rpp_studies.calibration.zoom_ladder, made again when the block is newer); the states
+    # study only where there is no such block
+    lad_done = False
     try:
-        st = _newest(Path(a.root).glob("camera_analysis/zcam_states_*/images.csv")) if a.root else None
+        from rpp_studies.calibration import zoom_ladder as ZL
+        fr = Path(os.environ.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3")
+        blk = fr / "mars2020_sol_0113_seitah_overlook_zcam"
+        sp = blk / "colmap" / "sparse" / "cahv_ba" / "images.bin"
+        if sp.is_file():
+            lf = ZL.newest_ladder(fr)
+            if lf is None or lf.stat().st_mtime < sp.stat().st_mtime:
+                rec_l = ZL.make(blk, dpi=a.dpi)
+                lf = ZL.newest_ladder(fr)
+            else:
+                rec_l = json.loads(lf.read_text(encoding="utf-8"))
+            src_png = lf.parent / rec_l["figure"]
+            shutil.copy2(src_png, out / src_png.name)
+            (out / src_png.name.replace(".png", ".json")).write_text(json.dumps(rec_l, indent=1), encoding="utf-8")
+            print("zoom ladder (block): " + ", ".join(f"{k} {v['gap_pct']:.2f} %" for k, v in sorted(rec_l["gaps"].items())
+                                                       if v.get("gap_pct") is not None)
+                  + "; ratios for the next 48 / 79 / 100 mm joints: " + ", ".join(f"{k} {v:.4f}" for k, v in sorted(rec_l["ratios"].items()))
+                  + f" -> {src_png.name}")
+            lad_done = True
+    except Exception as e:                                                 # noqa: BLE001
+        print(f"zoom ladder from the block: skipped ({type(e).__name__}: {e})")
+    try:
+        st = _newest(Path(a.root).glob("camera_analysis/zcam_states_*/images.csv")) if (a.root and not lad_done) else None
         if st is not None:
             rows = C.zoom_ladder_rows(st / "images.csv")
             if rows:

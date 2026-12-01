@@ -224,6 +224,7 @@ class SourceImage:
         self.extra_mask: Optional[np.ndarray] = None      # True = may not be used (the mast-head hardware, rover shown)
         self.rover_mask_file: Optional[Path] = None       # 0.97.0, rover shown: the rover mask kept for the surface check
         self.fill_only = False                            # 0.97.7: colors only what no regular source sees (a Hazcam frame)
+        self.sharpness = 1.0                              # 1.1.0: 1 in focus, less for a soft frame (rate_sharpness)
         self.context = False                              # 0.97.15: a frame from another place or sol (see station_sources)
         self.no_rover = False                             # 0.99.46: never colors the rover model (render_station: rover_zcam)
         self._rover: Optional[np.ndarray] = None
@@ -600,6 +601,8 @@ def station_sources(project, rec, station, families: str = "N", scale: float = 1
                     src.mast_masked = True
             log.info("ods: the mast and its booms masked in %d of %d frames (the rover model at the rover pose)",
                      sum(1 for m in mm if m is not None), len(out))
+    if out and SHARP_FAMILIES:                               # 1.1.0: soft Mastcam-Z frames give way to sharper ones
+        rate_sharpness(out)
     return out
 
 
@@ -780,6 +783,9 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
         aterm = 1.0 / (1.0 + ang / ANGLE_SCALE_RAD)
         feather = _smoothstep(dist / (FEATHER_LOW_FRAC * src.short_side)).astype(np.float32)
         w = (feather * aterm ** (1.0 + near[ij] * (NEAR_LOW_POWER - 1.0))).astype(np.float32) + 1e-6   # near: steeper
+        sh_ = float(getattr(src, "sharpness", 1.0) or 1.0)
+        if sh_ < 1.0:                                        # 1.1.0: a soft frame ranks after a sharp one
+            w = w * np.float32(sh_ ** SHARP_POWER)
         if getattr(src, "fill_only", False):
             w = w * FILL_RANK                                # ranked after every regular source
         else:
@@ -793,7 +799,7 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
         best["dist"][ij, slot] = dist[take]
         best["short"][ij, slot] = src.short_side
         best["ang"][ij, slot] = aterm[take]
-        best["res"][ij, slot] = (_focal_px(src) / np.maximum(np.linalg.norm(X[ij] - src.C, axis=1), 1e-6)).astype(np.float32)
+        best["res"][ij, slot] = (_focal_px(src) * sh_ / np.maximum(np.linalg.norm(X[ij] - src.C, axis=1), 1e-6)).astype(np.float32)   # 1.1.0: x sharpness
     none = best["k"][:, 0] < 0
     for slot in range(1, K):
         none &= best["k"][:, slot] < 0
@@ -1238,6 +1244,82 @@ def _focal_px(src) -> float:
     return f * float(src.scale)
 
 
+# 1.1.0 (Christian, 1 Dec 2026: "Some z34 images are out of focus, so make sure that the rpv mosaicking prefers the
+# sharper image"): each Mastcam-Z frame gets a sharpness - its high-band to mid-band detail ratio (mean |Laplacian| of
+# the frame against that of the frame blurred by SHARP_BLUR_PX, on its textured half) over the median ratio of the
+# frames of its zoom at the station, at most 1.  Defocus takes the high band down more than the mid band, while the
+# scene's own contrast and haze divide out of the ratio.  A soft frame then loses where a sharper one sees the same
+# place: its effective resolution (focal length / range) is multiplied by it, and its detail-band weight by it **
+# SHARP_POWER (the low band, the brightness, only by it once).  Where it is alone it still colors the place.
+SHARP_FAMILIES = "Z"              # the rated frames (the Navcam and Hazcams have fixed focus)
+SHARP_BLUR_PX = 2.0
+SHARP_POWER = 4.0                 # 0.7 sharp: weight x 0.24; 0.5: x 0.06
+SHARP_FLOOR = 0.1
+SHARP_MIN_GROUP = 3               # fewer frames of a zoom: not rated (no median to compare with)
+SHARP_LOG_BELOW = 0.8
+
+
+def focus_ratio(gray: np.ndarray, blur_px: float = SHARP_BLUR_PX) -> float:
+    """The high-band to mid-band detail ratio of a grayscale frame (:data:`SHARP_FAMILIES` above); nan when it has no
+    texture."""
+    import cv2
+    g = np.asarray(gray, np.float32)
+    h, w = g.shape[:2]
+    b = int(0.05 * min(h, w))
+    g = g[b:h - b, b:w - b] if b > 0 else g
+    hi = np.abs(cv2.Laplacian(g, cv2.CV_32F, ksize=1))
+    mid = np.abs(cv2.Laplacian(cv2.GaussianBlur(g, (0, 0), blur_px), cv2.CV_32F, ksize=1))
+    sel = mid > np.percentile(mid, 50)                         # the textured half: sky and flat shadow left out
+    if sel.sum() < 100 or float(mid[sel].mean()) <= 1e-6:
+        return float("nan")
+    return float(hi[sel].mean() / mid[sel].mean())
+
+
+def _zcam_zoom(name: str) -> Optional[str]:
+    import re
+    m = re.search(r"ZCAM\d{5}_(\d{3})", str(name))
+    return m.group(1) if m else None
+
+
+def rate_sharpness(sources: Sequence[SourceImage], families: str = SHARP_FAMILIES,
+                   reader=None) -> Dict[str, float]:
+    """Set ``sharpness`` of the sources of ``families`` (see above); returns {name: sharpness} of the rated frames.
+    ``reader(src)`` gives a frame's grayscale image (default: its image file at native size)."""
+    import cv2
+    if not families:
+        return {}
+    rd = reader or (lambda s_: cv2.imread(str(s_.image_file), cv2.IMREAD_GRAYSCALE))
+    groups: Dict[str, List[Tuple[Any, float]]] = {}
+    for src in sources:
+        if src.name[:1].upper() not in families.upper() or getattr(src, "context", False):
+            continue
+        key = f"{src.name[:1]}{_zcam_zoom(src.name) or ''}"
+        try:
+            img = rd(src)
+            r = focus_ratio(img) if img is not None else float("nan")
+        except Exception as e:                                   # noqa: BLE001 - an unread frame stays at 1
+            log.warning("ods: sharpness of %s not measured (%s)", src.name, e)
+            r = float("nan")
+        groups.setdefault(key, []).append((src, r))
+    out: Dict[str, float] = {}
+    for key, rows in groups.items():
+        rs = np.array([r for _, r in rows], float)
+        ok = np.isfinite(rs)
+        if ok.sum() < SHARP_MIN_GROUP:
+            continue
+        med = float(np.median(rs[ok]))
+        for src, r in rows:
+            sh = 1.0 if not np.isfinite(r) or med <= 0 else float(np.clip(r / med, SHARP_FLOOR, 1.0))
+            src.sharpness = sh
+            out[src.name] = sh
+        soft = sorted((n_ for n_ in out if out[n_] < SHARP_LOG_BELOW and any(s_.name == n_ for s_, _ in rows)), key=out.get)
+        if soft:
+            log.info("ods: %d of %d %s frames softer than %.1f of the median (%s%s) - a sharper frame wins where both see",
+                     len(soft), len(rows), key, SHARP_LOG_BELOW, ", ".join(f"{n_} {out[n_]:.2f}" for n_ in soft[:6]),
+                     " ..." if len(soft) > 6 else "")
+    return out
+
+
 def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: np.ndarray, up=(0, 0, 1),
                linear: bool = False, detail_one_frame: Optional[float] = None,
                facing: Optional[np.ndarray] = None, facing_min_cos: Optional[float] = None) -> Dict[str, Any]:
@@ -1297,6 +1379,9 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
             nr = c["near"][sel]                              # 0.97.13: 0 (terrain) to 1 (near): the powers rise
             w_lo = _smoothstep(dist / (FEATHER_LOW_FRAC * src.short_side)) * aterm ** (1.0 + nr * (NEAR_LOW_POWER - 1.0)) * fwt
             w_hi = _smoothstep(dist / (FEATHER_HIGH_FRAC * src.short_side)) * aterm ** (TERRAIN_DETAIL_POWER + nr * (NEAR_PARALLAX_POWER - TERRAIN_DETAIL_POWER)) * fwt
+            sh_ = float(getattr(src, "sharpness", 1.0) or 1.0)
+            if sh_ < 1.0:                                    # 1.1.0: a soft frame gives way to a sharper one
+                w_lo, w_hi = w_lo * sh_, w_hi * sh_ ** SHARP_POWER
             if det is not None:
                 q_ = det[sel]
                 if q_.any():
@@ -2653,6 +2738,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                                "head_hardware_masked": [s.name for s in sources if s.extra_mask is not None and s.extra_mask.any()],
                                "mast_masked": [s.name for s in sources if getattr(s, "mast_masked", False)],
                                "fill_only_sources": [s.name for s in sources if s.fill_only],
+                               "soft_sources": {s.name: round(float(s.sharpness), 3) for s in sources
+                                                if float(getattr(s, "sharpness", 1.0)) < SHARP_LOG_BELOW},   # 1.1.0
                                "context_sources": [s.name for s in sources if s.context],
                                "near_blend": {"range_m": NEAR_BLEND_M, "parallax_power_colour": NEAR_LOW_POWER, "parallax_power_detail": NEAR_PARALLAX_POWER},
                                "eyes": {}}

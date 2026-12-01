@@ -119,6 +119,41 @@ def site_waypoint_stats(site: Dict[str, Any], W: np.ndarray, radius_m: float = N
 
 # --- official blocks -------------------------------------------------------------------------------------------------
 
+ZCAM_360_SAME_PLACE_M = 5.0     # 1.1.0: two Mastcam-Z 360s taken from rover positions this close are one 360 of the block
+
+
+def zcam_360s(panos: Sequence[Sequence[Any]], recs: Sequence[Dict[str, Any]], ce: float, cn: float, half_size_m: float,
+              sols: Optional[Sequence[Sequence[int]]] = None,
+              same_place_m: float = ZCAM_360_SAME_PLACE_M) -> Tuple[List[int], List[int]]:
+    """The Mastcam-Z 360s of a block (1.1.0; Christian, 1 Dec 2026: "I don't think OEB, issole, threeforks north, or
+    olifants should have two zcam 360s (sometimes there are two at the same location, but that doens't count)").
+
+    A 360 (``panos`` rows (number, [sols], name, zooms)) counts when the rover position at one of its sols (the last
+    waypoint at or before it) is inside the block's box (``ce``, ``cn`` +-``half_size_m``) and, with ``sols`` given
+    (the site's sol ranges), that sol is among them - the block does not hold the frames of a 360 outside its sols.
+    Of those taken within ``same_place_m`` of one another only the first counts.  Returns (the 360s that count, the
+    ones taken at the place of an earlier one)."""
+    def pos_at(sol):
+        w = [r for r in recs if r["sol"] <= sol]
+        return w[-1] if w else recs[0]
+    hits = []
+    for num, ps, *_ in sorted(panos, key=lambda p: min(int(x) for x in p[1])):
+        for sol in sorted(int(x) for x in ps):
+            if sols is not None and not _in(sol, sols):
+                continue
+            r = pos_at(sol)
+            if abs(r["e"] - ce) <= half_size_m and abs(r["n"] - cn) <= half_size_m:
+                hits.append((int(num), r["e"], r["n"]))
+                break
+    keep: List[Tuple[int, float, float]] = []
+    same: List[int] = []
+    for h in hits:
+        if any(np.hypot(h[1] - k[1], h[2] - k[2]) <= same_place_m for k in keep):
+            same.append(h[0])
+        else:
+            keep.append(h)
+    return sorted(k[0] for k in keep), sorted(same)
+
 def official_table(blocks_sites: Dict[str, Any], W: np.ndarray) -> Dict[str, Dict[str, Any]]:
     """The ``"official_blocks"`` table from the block sites of a ``sites_blocks.json`` (``blkNN_...`` entries with a
     ``"block"`` record), with the waypoint statistics of each block's visits.  The ``"site"`` field is filled by
@@ -354,11 +389,7 @@ def official_block_from_site(table: Dict[str, Any], site: str, waypoints: Union[
     eod_sols = sorted({r["sol"] for r in ins if r["final"] == "y"})
     n_part = sum(1 for r in ins if r["final"] == "m")
 
-    def pos_at(sol):
-        w = [r for r in recs if r["sol"] <= sol]
-        return w[-1] if w else recs[0]
-    zp = sorted(int(num) for num, sols, *_ in panos
-                if abs(pos_at(int(sols[0]))["e"] - ce) <= half_size_m and abs(pos_at(int(sols[0]))["n"] - cn) <= half_size_m)
+    zp, zsame = zcam_360s(panos, recs, ce, cn, half_size_m, rs)        # 1.1.0: in the site's sols, one per place
     first = visits[0][0]
     if region is None:
         prev = [b for b in (table.get("official_blocks") or {}).values() if min(a for a, _ in _ranges(b["visits"])) <= first]
@@ -367,6 +398,7 @@ def official_block_from_site(table: Dict[str, Any], site: str, waypoints: Union[
     rec = {"name": label, "site": site, "region": region, "kind": "sites.json", "source_key": site,
            "visits": sorted(visits, key=lambda r: (-(r[1] - r[0]), r[0])), "end_of_drive_sols": eod_sols,
            "n_navcam_360": len(eod_sols), "n_partial_navcam": int(n_part), "mastcam_z_360": zp,
+           **({"mastcam_z_360_same_place": zsame} if zsame else {}),
            "centre": {"lon": round(float(np.mean([r["lon"] for r in eod])), 7), "lat": round(float(np.mean([r["lat"] for r in eod])), 7),
                       "easting": round(ce, 2), "northing": round(cn, 2), "frame": "M20_waypoints easting/northing"},
            "half_size_m": float(half_size_m),

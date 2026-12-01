@@ -1752,7 +1752,26 @@ def set_ratio_holds(sg: Dict[str, Any], zoom: int, verbose: bool = True) -> Dict
     except Exception:                                # noqa: BLE001
         ref = None
     forced = int(zoom) in RATIO_AT_34MM                 # 0.99.30
+    # 1.1.0 (Christian, 1 Dec 2026: "make note of those backlash offsets and use them for the offsets of the next 48, 79,
+    # and 100 joint"): the Seitah sol 121 ladder of the block's latest alignment (rpp_studies.calibration.zoom_ladder)
+    ladder: Dict[str, float] = {}
+    lad_file = None
+    try:
+        from .zoom_ladder import LADDER_ZOOMS, newest_ladder
+        if int(zoom) in LADDER_ZOOMS:
+            lad_file = newest_ladder()
+            if lad_file is not None:
+                ladder = {k: float(v) for k, v in (json.loads(lad_file.read_text(encoding="utf-8")).get("ratios") or {}).items()}
+    except Exception as ex:                          # noqa: BLE001 - no ladder: the rules below
+        log.warning(f"Mastcam-Z joint: the zoom ladder was not read ({type(ex).__name__}: {ex})")
     for eye, e in sg["eyes"].items():
+        if not is_single_state(eye) and eye[:5] in ladder:
+            e["ratio_hold"] = ladder[eye[:5]]
+            e["ratio_hold_source"] = f"the Seitah sol 121 ladder ({lad_file.parent.name})"
+            out[eye] = e["ratio_hold"]
+            if verbose:
+                log.info(f"Mastcam-Z joint: {eye}: its high / low ratio held at {e['ratio_hold']:.4f} ({e['ratio_hold_source']})")
+            continue
         n = int((sg.get("low_images") or {}).get(eye, 0))
         if is_single_state(eye) or (n >= MIN_LOW_IMAGES and not forced):   # (n == 0 too: no measurement - the 34 mm ratio)
             continue

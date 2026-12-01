@@ -145,3 +145,10 @@ def _coarse_top_sheet(monkeypatch):
 def _no_ktx2_unless_asked(monkeypatch):
     """1.0.9: the KTX2 step (rpp.ibr.ktx2) would find the encoder of the package in tests that finish stations."""
     monkeypatch.setenv("RPP_KTX2", "0")
+
+
+@pytest.fixture(autouse=True)
+def _no_zoom_ladder_unless_asked(monkeypatch):
+    """1.1.0: the Mastcam-Z joints would hold the 48, 79 and 100 mm ratios at a Seitah ladder found on the machine
+    (D:\\rover_blocks_f3\\camera_analysis\\zoom_ladder_seitah_*); the ladder's own tests set RPP_ZCAM_LADDER."""
+    monkeypatch.setenv("RPP_ZCAM_LADDER", "none")

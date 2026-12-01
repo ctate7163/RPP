@@ -602,6 +602,15 @@ def step_zooms(r: Run) -> None:
     a = r.a
     fin = r.out / "final"
     zst = r.status.setdefault("zooms", {})
+    # 1.1.0 (Christian, 1 Dec 2026): the 48, 79 and 100 mm joints hold each eye's high / low ratio at the Seitah sol 121
+    # ladder of the block's latest alignment - made here when the block is newer than the newest ladder
+    if not zst.get("ladder"):
+        blk = Path(a.root) / "mars2020_sol_0113_seitah_overlook_zcam"
+        rc = r.rpp(["rpp_studies.calibration.zoom_ladder", str(blk)], "zoom_ladder.log", fin, 1.0) \
+            if (blk / "colmap" / "sparse" / "cahv_ba").is_dir() else None
+        zst["ladder"] = {"exit": rc, "block": str(blk)}
+        r.save()
+        r.log(f"zoom ladder: {'made' if rc == 0 else 'not made (the rules of the joint instead)'}")
     for z in a.zooms:
         key = str(z)
         if (zst.get(key) or {}).get("state") == "done" and "zooms" not in (a.redo or []):

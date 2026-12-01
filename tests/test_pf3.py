@@ -106,3 +106,22 @@ def test_dry_run_builds_the_chain(tmp_path, capsys):
     assert "--nav-law" in out and "calib navcam" in out.replace('"', "") or "navcam" in out
     st = json.loads((tmp_path / "pf3" / "pf3_status.json").read_text())
     assert st["loops"]["1"]["deck"]["state"] == "done" and st["steps"]["zooms"]["state"] == "done"
+
+
+def test_figures_take_the_newest_promotion_record_and_a_navcam_joint(tmp_path, monkeypatch):
+    """1.1.0 (Christian, 1 Dec 2026: "do not see the ncam temp and tend laws plotted"): the older record named a
+    hand-made Navcam package (no joint to plot); the newest record's Navcam joint is taken."""
+    from rpp_studies.paper import calib_sources as C
+    old, new = tmp_path / "scapes_cmods", tmp_path / "f3" / "cmods_freeze3"
+    old.mkdir(); new.mkdir(parents=True)
+    (old / "CHANGES.md").write_text("## 20261118-010035 - rig_T set\n"
+                                    "  - `M2020_NL_fisheye_tangential.json` aa from `D:\\x\\freeze3_2026-11-15\\cmods_candidate_rigT\\M2020_NL_fisheye_tangential.json`\n")
+    (new / "CHANGES.md").write_text("## 20261118-010035 - rig_T set\n"
+                                    "  - `M2020_NL_fisheye_tangential.json` aa from `D:\\x\\freeze3_2026-11-15\\cmods_candidate_rigT\\M2020_NL_fisheye_tangential.json`\n"
+                                    "## 20261118-210812 - the 18 Nov joint\n"
+                                    "  - `M2020_NL_fisheye_tangential.json` bb from `D:\\r\\navcal_tied_20261118_rigT\\navcam_joint\\M2020_NL_fisheye_tangential.json`\n")
+    monkeypatch.setenv("RPP_CMODS", str(old))
+    monkeypatch.setenv("RPP_FREEZE_ROOT", str(tmp_path / "f3"))
+    assert C.cmods_folder() == new
+    assert C.promoted_sources(on_disk=False)["navcam"].endswith("navcal_tied_20261118_rigT")
+    assert "navcam" not in C.promoted_sources(old, on_disk=False)

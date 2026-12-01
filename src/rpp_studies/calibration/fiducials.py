@@ -1290,7 +1290,7 @@ def fit_unsurveyed(pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
 # ------------------------------------------------------------------------------------------------ one deck frame
 DECK_FRAME_DEFAULT = "NRF_1642_0812712250_112RAD_N0790870NCAM03642_0A0095J01"   # sol 1642, full resolution, -8.6 C:
 #                                                     all six rigid targets, TDF4 and both differential-bar targets
-DECK_INSET_HALF_PX = 16            # 16 Nov (Christian: "Double the window patch"): 32 x 32 px insets (12 Nov: 16 x 16); half-size of a target's inset (full-resolution px)
+DECK_INSET_HALF_PX = 32            # 16 Nov (Christian: "Double the window patch"): 32 x 32 px insets (12 Nov: 16 x 16); 1.1.0 (1 Dec: "Make the fiucal patches twices as many pixels wide bu the same size subplots"): 64 x 64; half-size of a target's inset (full-resolution px)
 MODEL_COLORS = {"measured": "#ffd400", "label": "#e6007e", "constrained": "#00c8a0"}
 
 
@@ -1382,11 +1382,37 @@ def deck_frame_models(path: PathLike, chain: Union[PathLike, Dict[str, Any]], cm
                                                   "tag" if k in vf_doc.get("tag", []) else "good"),
                                       "archive_rms_px": v.get("archive_rms_px"), "station_jackknife_sd_mm": v.get("station_jackknife_sd_mm"),
                                       "station_frames_kept": v.get("station_frames_kept"), "station_frames_tried": v.get("station_frames_tried")}
+    std = standard_color(path, np.asarray(img).shape[:2])
+    if std is not None:                                # 1.1.0 (Christian, 1 Dec 2026: "The deck_fiducials plots should use
+        out["image"] = std                             # the standard color products")
+        out["image_kind"] = "standard color (rpp.image: the pipeline's 8-bit product)"
+        return out
     a = np.asarray(img, np.float32)
     lo, hi = np.percentile(a[a > 0], [0.5, 99.7]) if np.any(a > 0) else (0.0, 1.0)
     a = np.clip((a - lo) / max(hi - lo, 1e-6), 0.0, 1.0) ** (1 / 2.2)           # one stretch for all bands, display gamma
     out["image"] = (255.0 * a).astype(np.uint8)        # read_pds gives the bands in file order: red, green, blue
+    out["image_kind"] = "the RAD product, one percentile stretch (the standard color product could not be made)"
     return out
+
+
+def standard_color(path: PathLike, shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """1.1.0: the frame as the pipeline's standard 8-bit color product (:class:`rpp.image.RPPImage`, the default
+    radiometry and color; no mask inference, no undistortion) when it has the product's own size ``shape`` (rows,
+    columns) - so its pixels are the figure's; None otherwise."""
+    try:
+        from rpp.config import load_config
+        from rpp.image import RPPImage
+        cfg = load_config({"masking": {"infer_mask": False}, "resize": {"undistort": False}})
+        im = RPPImage(path, cfg)
+        a = np.asarray(im.image_int8)
+        if a.shape[:2] != tuple(shape):
+            log.warning("deck frame %s: the standard product is %s, the frame %s - the RAD stretch instead",
+                        Path(path).name, a.shape[:2], tuple(shape))
+            return None
+        return a[..., :3].astype(np.uint8) if a.ndim == 3 else a.astype(np.uint8)
+    except Exception as e:                             # noqa: BLE001 - the RAD stretch instead
+        log.warning("deck frame %s: no standard color product (%s: %s)", Path(path).name, type(e).__name__, e)
+        return None
 
 
 def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inset_half_px: int = DECK_INSET_HALF_PX,
@@ -1402,9 +1428,16 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
     n = len(names)
     ncol = 3
     nrow = max(1, int(np.ceil(n / ncol)))
-    fig = plt.figure(figsize=(15.5, 7.6))
-    gs = fig.add_gridspec(nrow, 2 * ncol + ncol, wspace=0.10, hspace=0.34, left=0.005, right=0.995, top=0.88, bottom=0.02)
-    ax = fig.add_subplot(gs[:, :2 * ncol])
+    # 1.1.0 (Christian, 1 Dec 2026: "Make the plots narrower so ther there is less white space"): the frame's column
+    # as wide as its aspect needs at the figure's height, each inset column about one inset square
+    H_IN, TOP, BOT = 7.6, 0.88, 0.02
+    avail = H_IN * (TOP - BOT)
+    img_w = avail * img.shape[1] / img.shape[0]
+    cell = 15.5 * 0.99 / 9                           # the insets keep their 0.98 size (Christian: "the same size subplots")
+    fig = plt.figure(figsize=(img_w + ncol * cell * 1.10 + 0.15, H_IN))
+    gs = fig.add_gridspec(nrow, 1 + ncol, width_ratios=[img_w] + [cell] * ncol, wspace=0.08, hspace=0.34,
+                          left=0.004, right=0.996, top=TOP, bottom=BOT)
+    ax = fig.add_subplot(gs[:, 0])
     kw = {"cmap": "gray"} if img.ndim == 2 else {}
     ext = (0, img.shape[1] / s, img.shape[0] / s, 0)                     # full-resolution px, corner origin
     ax.imshow(img, extent=ext, interpolation="bilinear", **kw)
@@ -1439,7 +1472,7 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
                  f"{res['stem']}", fontsize=10.5, y=0.985)
     h = inset_half_px
     for i, k in enumerate(names):
-        a = fig.add_subplot(gs[i // ncol, 2 * ncol + i % ncol])
+        a = fig.add_subplot(gs[i // ncol, 1 + i % ncol])
         x, y = T[k]["measured"]
         a.imshow(img, extent=ext, interpolation="nearest", **kw)
         a.set_xlim(x - h, x + h); a.set_ylim(y + h, y - h)
