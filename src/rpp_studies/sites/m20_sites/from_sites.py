@@ -91,7 +91,12 @@ def blocks_from_sites(path):
         if W is not None:      # 20 Oct: the block's own waypoints (primary sols + 10 m), and the counts of them
             mem = block_members(shown, doc.get('sites', {}).get(b.get('site')), W)
             out[-1]['members'] = [int(i) for i in mem]
-            out[-1].update(block_counts(mem, W, PANOS))
+            # 1.1.0 (Christian, 1 Dec 2026: "Make sure the make_maps.bat uses the latest sites.json file with the updated
+            # rules for how to count zcam 360s"): the Mastcam-Z 360s stay those of sites.json (rpp.waypoints.blocks.
+            # zcam_360s: taken in the block's sols inside its square, those within 1 m of one another once) - the
+            # count made here (every numbered 360 at a member waypoint) is kept beside it as nz_at_members
+            cnt = block_counts(mem, W, PANOS)
+            out[-1].update({'n360': cnt['n360'], 'npart': cnt['npart'], 'nz_at_members': cnt['nz']})
             out[-1]['n360_sites_json'], out[-1]['nz_sites_json'] = int(b.get('n_navcam_360', 0)), len(b.get('mastcam_z_360', []))
     return doc, out
 

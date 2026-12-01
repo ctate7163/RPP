@@ -984,7 +984,7 @@ def _station_folder(labels: Sequence[str], places: Sequence[str], roots: Dict[st
 
 
 def figure4_station(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi: int = DPI) -> Dict[str, Any]:
-    """A station's 3D assets: A and B the stereo 360 panorama's left eye (the top third cut) without and with the rover,
+    """A station's 3D assets: A and B the stereo 360 panorama's left eye (the top third cut) with and without the rover,
     C the full 3D model's radial texture, D a render of the full 3D model from a head position."""
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -1034,7 +1034,8 @@ def figure4_station(key: str, roots: Dict[str, Optional[Path]], out_png: Path, d
     fig = plt.figure(figsize=(FW, FH))
     y = FH
     TP = "Omnidirectional stereo 360-degree panorama in cylindrical projection; left eye; "
-    for im, lab in ((pano[hh // 3:hh], "A. " + TP + "terrain only"), (rov[rov.shape[0] // 2 // 3:rov.shape[0] // 2], "B. " + TP + "terrain with rover")):
+    # 1.1.0 (Christian, 1 Dec 2026: "for joss figure4, switch subplots A and B"): the rover first
+    for im, lab in ((rov[rov.shape[0] // 2 // 3:rov.shape[0] // 2], "A. " + TP + "terrain with rover"), (pano[hh // 3:hh], "B. " + TP + "terrain only")):
         ax = fig.add_axes([0, (y - TT - ph) / FH, 1, ph / FH])
         ax.imshow(im, aspect="auto")
         ax.axis("off")
