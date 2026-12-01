@@ -81,3 +81,23 @@ def test_pf3_has_the_test_steps_and_stops_after():
     assert a.stop_after == "loop" and a.tests == "none" and a.t3_start == ["f2=D:/x"] and a.jk_groups == 6
     argv = T._sub_argv(a, __import__("pathlib").Path("o"), __import__("pathlib").Path("s"))
     assert "--stop-after" in argv and "--no-deck-start" in argv and argv[argv.index("--tests") + 1] == "none"
+
+
+def test_zcam_thermal_fit_recovers_a_slope_and_judges_noise():
+    import numpy as np
+    from rpp_studies.calibration import pf3_tests as PT
+    rng = np.random.default_rng(3)
+    T_of = {f"b{i}": float(t) for i, t in enumerate(np.linspace(-40, 10, 8))}
+    pools = []
+    for b, t in T_of.items():
+        for k in range(3):
+            pools.append({"eye": "ZL", "block": b, "observations": 5000, "dfx_ppm": 4.0 * t + rng.normal(0, 5), "dfy_ppm": rng.normal(0, 5),
+                          "dcx_px": rng.normal(0, 0.05), "dcy_px": 0.01 * t + rng.normal(0, 0.02)})
+    pools.append({"eye": "ZL", "block": "b0", "observations": 9e9, "dfx_ppm": 1e5, "weak": True})
+    rows = {r["term"]: r for r in PT.zcam_thermal_fit(pools, T_of)}
+    fx = rows["focal length (ppm/degC)"]
+    assert abs(fx["slope"] - 4.0) < 0.3 and fx["z"] > 10 and fx["blocks"] == 8 and fx["pools"] == 24
+    assert rows["focal length y (ppm/degC)"]["z"] < 3
+    assert abs(rows["principal point y (px/degC)"]["slope"] - 0.01) < 0.002
+    assert PT.zcam_block_temperatures({"rigs": [{"block": "a", "T_optics_degC": -3.0}, {"block": "c", "T_optics_degC": None}], "x": 1}) == {"a": -3.0}
+    assert PT.zcam_thermal_fit(pools[:3], T_of)[0]["slope"] is None

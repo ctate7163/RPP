@@ -677,6 +677,7 @@ def step_tests(r: Run) -> None:
 def step_nztest(r: Run) -> None:
     if r.a.tests != "none":
         _tests(r).run("test5")
+        _tests(r).run("test7")                      # 1.1.0: the Mastcam-Z thermal test (focal length, principal point, rig)
 
 
 def step_bartest(r: Run) -> None:
@@ -707,7 +708,7 @@ def step_report(r: Run) -> None:
     zs = r.status.get("zooms") or {}
     if zs:
         L += ["", "## Mastcam-Z zooms", ""]
-        for z, rec in sorted(zs.items(), key=lambda x: int(x[0])):
+        for z, rec in sorted(((k, v) for k, v in zs.items() if str(k).isdigit()), key=lambda x: int(x[0])):
             L.append(f"- {z} mm: {rec.get('state')}, {rec.get('chosen')}" + (f" ({', '.join(rec['free']['terms'])} free)" if rec.get("free") else ""))
     if r.a.tests != "none" and (r.out / "tests").is_dir():
         try:

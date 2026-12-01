@@ -163,6 +163,61 @@ def temperature_rows(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+# 1.1.0 (Christian, 1 Dec 2026 12:19: "Add to the scope of the giant joint a test to clarify if zcam has any
+# significant thermal dependence in its residuals. The first thing to look for is efl, principal point, and rig yaw"):
+# test 7.  Per zoom a refit from the final law with the rig in lens-temperature bins (calib zcam --zcam-rig-T-test);
+# from its diagnostics (a) the sequence pools' focal length (ppm about the law) and principal point (px) against the
+# block's optics temperature - between blocks only: a pool has one temperature, its block's - and (b) the rig's yaw,
+# pitch and roll against the lens temperature within the blocks and jointly (ztied.rig_T_test).
+ZCAM_THERMAL_ZOOMS = (34, 63, 110)
+ZCAM_THERMAL_BIN_DEG = 4.0
+ZCAM_THERMAL_TERMS = (("dfx_ppm", "focal length (ppm/degC)", "sd_dfx_ppm"), ("dfy_ppm", "focal length y (ppm/degC)", "sd_dfy_ppm"),
+                      ("dcx_px", "principal point x (px/degC)", "sd_dcx_px"), ("dcy_px", "principal point y (px/degC)", "sd_dcy_px"))
+
+
+def zcam_block_temperatures(diag: Dict[str, Any]) -> Dict[str, float]:
+    """{block: optics temperature} from whatever table of the Mastcam-Z joint's diagnostics carries it."""
+    out: Dict[str, float] = {}
+    for v in (diag or {}).values():
+        if isinstance(v, list):
+            for r in v:
+                if isinstance(r, dict) and r.get("block") is not None and r.get("T_optics_degC") is not None:
+                    out.setdefault(str(r["block"]), float(r["T_optics_degC"]))
+    return out
+
+
+def zcam_thermal_fit(pools: Sequence[Dict[str, Any]], T_of: Dict[str, float]) -> List[Dict[str, Any]]:
+    """Per eye and term: value = c + s (T_block - mean T), weighted by the pools' observations, over the pools that
+    are not weak; the slope's sd from a delete-one-block jackknife (None under 4 blocks).  Rows {eye, term, slope,
+    jk_sd, z, blocks, pools, T_span_degC, across_span} (across_span: |slope| x the temperature span)."""
+    rows = []
+    for eye in sorted({str(p_.get("eye")) for p_ in pools}):
+        ps = [p_ for p_ in pools if str(p_.get("eye")) == eye and not p_.get("weak") and str(p_.get("block")) in T_of]
+        for key, label, _sd in ZCAM_THERMAL_TERMS:
+            q = [p_ for p_ in ps if p_.get(key) is not None]
+            bl = sorted({str(p_["block"]) for p_ in q})
+            if len(bl) < 3:
+                rows.append({"eye": eye, "term": label, "slope": None, "jk_sd": None, "z": None, "blocks": len(bl), "pools": len(q),
+                             "T_span_degC": None, "across_span": None})
+                continue
+
+            def slope(sub):
+                T = np.array([T_of[str(p_["block"])] for p_ in sub]); y = np.array([float(p_[key]) for p_ in sub])
+                w = np.array([max(float(p_.get("observations") or 1), 1.0) for p_ in sub])
+                if np.ptp(T) < 1e-6:
+                    return float("nan")
+                b, _ = _wls(np.column_stack([np.ones(len(T)), T - np.average(T, weights=w)]), y, w)
+                return float(b[1])
+            s_ = slope(q)
+            jk = [slope([p_ for p_ in q if str(p_["block"]) != b]) for b in bl]
+            jk = [v for v in jk if np.isfinite(v)]
+            sd = float(np.sqrt((len(jk) - 1) / len(jk) * np.sum((np.array(jk) - np.mean(jk)) ** 2))) if len(jk) >= 4 else None
+            span = float(np.ptp([T_of[b] for b in bl]))
+            rows.append({"eye": eye, "term": label, "slope": s_, "jk_sd": sd, "z": (abs(s_) / sd if sd else None), "blocks": len(bl),
+                         "pools": len(q), "T_span_degC": span, "across_span": abs(s_) * span})
+    return rows
+
+
 def _wls(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> Tuple[np.ndarray, float]:
     sw = np.sqrt(w)
     b = np.linalg.lstsq(X * sw[:, None], y * sw, rcond=None)[0]
@@ -638,6 +693,39 @@ class Tests:
         plot_temperature(rows, self.out / "temperature.png", t2)
         self.mark("test2", "done", bins=len(rows))
 
+    def step_test7(self) -> None:
+        rows, keep = [], {}
+        for z in ZCAM_THERMAL_ZOOMS:
+            v = self.zcam(z, "rigT", ("--zcam-rig-T-test", f"{ZCAM_THERMAL_BIN_DEG:g}"))
+            f = next(iter(sorted(v.rglob("zcam_joint.json"))), None)
+            if f is None:
+                rows.append({"zoom": z, "eye": "", "term": "no joint (see its log)"})
+                continue
+            res = json.loads(f.read_text(encoding="utf-8"))
+            diag = res.get("diagnostics") or {}
+            T_of = zcam_block_temperatures(diag)
+            fit = zcam_thermal_fit(diag.get("pools") or [], T_of)
+            for r_ in fit:
+                rows.append(dict(r_, zoom=z, how="between blocks"))
+            rt = diag.get("rig_T_test") or {}
+            for ang, e in (rt.get("angles") or {}).items():
+                w = e.get("within_mdeg_per_degC") or {}
+                if w:
+                    sd = w.get("jackknife_se") or w.get("se")
+                    rows.append({"zoom": z, "eye": "rig", "term": f"rig {ang} (mdeg/degC)", "slope": w.get("slope"), "jk_sd": sd,
+                                 "z": (abs(w["slope"]) / sd if sd else None), "blocks": w.get("blocks"), "pools": w.get("units"),
+                                 "how": "within blocks", "ratio_to_navcam": e.get("ratio_to_navcam_within")})
+                j = e.get("joint") or {}
+                if j:
+                    rows.append({"zoom": z, "eye": "rig", "term": f"rig {ang} (mdeg/degC)", "slope": j.get("T_mdeg_per_degC"),
+                                 "jk_sd": j.get("se_T"), "z": (abs(j["T_mdeg_per_degC"]) / j["se_T"] if j.get("se_T") else None),
+                                 "how": "joint with sol (fit sd, not a jackknife)"})
+            keep[str(z)] = {"block_T_degC": T_of, "fit": fit, "rig_T_test": rt}
+        _csv(self.out / "zcam_thermal.csv", rows, ["zoom", "eye", "term", "how", "slope", "jk_sd", "z", "blocks", "pools", "T_span_degC",
+                                                   "across_span", "ratio_to_navcam"])
+        (self.out / "zcam_thermal.json").write_text(json.dumps(keep, indent=1, default=float), encoding="utf-8")
+        self.mark("test7", "done", rows=len(rows))
+
     def step_test4(self) -> None:
         from .pf3 import compare, law_params
         bf = self.blocks_file()
@@ -760,7 +848,7 @@ class Tests:
 
     def run(self, which: str) -> None:
         fn = {"jk": self.step_jk, "test1": self.step_test1, "test2": self.step_test2, "test4": self.step_test4,
-              "test3": self.step_test3, "test5": self.step_test5, "test6": self.step_test6}[which]
+              "test3": self.step_test3, "test5": self.step_test5, "test6": self.step_test6, "test7": self.step_test7}[which]
         if self.done(which):
             return
         self.r.log(f"tests: {which}")
@@ -776,7 +864,8 @@ class Tests:
              f"Realistic sd: the grouped block jackknife ({self.a.jk_groups} groups) on `{self.blocks_file().name}`; a term is justified "
              f"at |jk z| >= {Z_JUSTIFIED:g} and >= {self.a.edge_px:g} px at the frame's edge.", ""]
         for key, f in (("test1", "model_form.csv"), ("test2", "temperature.csv"), ("test4", "priors.csv"),
-                       ("test4", "baseline_by_block.csv"), ("test3", "starts.csv"), ("test5", "nz34.csv")):
+                       ("test4", "baseline_by_block.csv"), ("test3", "starts.csv"), ("test5", "nz34.csv"),
+                       ("test7", "zcam_thermal.csv")):
             p = self.out / f
             L.append(f"- {key}: `tests/{f}`" + ("" if p.is_file() else " (not made yet)"))
         p = self.out / "diff_bar.json"
