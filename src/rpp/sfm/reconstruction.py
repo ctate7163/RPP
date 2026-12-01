@@ -62,6 +62,10 @@ ATTITUDE_PRIOR_DEG = 1.0      # weak CAHV attitude prior per frame (holds the bl
 # 1 m prior.  Project settings unsurveyed_prior_sigma_m / unsurveyed_attitude_prior_deg override these.
 UNSURVEYED_PRIOR_SIGMA_M = 10.0
 UNSURVEYED_ATTITUDE_PRIOR_DEG = 3.0
+# 1.1.0 (pf3 test 4, Christian 1 Dec 2026: "look at how much the priors pull"): every position prior's sigma is
+# multiplied by PRIOR_SCALE["position"] (0 or less: the prior left out) and every attitude prior's by "attitude" -
+# set by a calibration run for its sweep, 1 everywhere else
+PRIOR_SCALE = {"position": 1.0, "attitude": 1.0}
 
 
 def is_unsurveyed(row: Optional[Dict[str, Any]]) -> bool:
@@ -958,15 +962,18 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
                 c3 = cov3_u if unsurveyed else cov3
                 if r_ref.get("prior_sigma_m"):              # 0.93: a Hazcam frame placed on its station's Navcam
                     c3 = np.diag(np.broadcast_to(np.asarray(r_ref["prior_sigma_m"], float), 3) ** 2)
-                prob.add_residual_block(cf.AbsolutePosePositionPriorCost(c3, C), None, [pose])
-                prior_frames.append((fid, C, 1.0 / float(np.mean(np.diag(c3)))))
-                n_prior += 1
-            if attitude_prior_deg:
+                ps = float(PRIOR_SCALE.get("position", 1.0))
+                if ps > 0:
+                    c3 = c3 * ps ** 2
+                    prob.add_residual_block(cf.AbsolutePosePositionPriorCost(c3, C), None, [pose])
+                    prior_frames.append((fid, C, 1.0 / float(np.mean(np.diag(c3)))))
+                    n_prior += 1
+            if attitude_prior_deg and float(PRIOR_SCALE.get("attitude", 1.0)) > 0:
                 # 6-DoF prior: rotation block first (checked), translation effectively free (the position
                 # prior above holds the center)
                 ref_r = by_name[rec.images[ref[0]].name]
                 T0 = _rigid(ref_r["prior_R_w2c"], ref_r["prior_C"])
-                att = max(float(attitude_prior_deg), att_u) if unsurveyed else float(attitude_prior_deg)
+                att = (max(float(attitude_prior_deg), att_u) if unsurveyed else float(attitude_prior_deg)) * float(PRIOR_SCALE.get("attitude", 1.0))
                 cov6 = np.diag([np.radians(att) ** 2] * 3 + [1e8] * 3)
                 prob.add_residual_block(cf.AbsolutePosePriorCost(cov6, T0), None, [pose])
                 n_att += 1

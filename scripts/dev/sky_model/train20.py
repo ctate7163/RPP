@@ -8,6 +8,23 @@ import strokes20 as L
 ROOT, OUT = sys.argv[1:3]
 GOOD = "Sol0052 Sol0474 Sol0477 Sol0686 Sol0816 Sol0965_Z34 Sol1177 Sol1308 Sol1411 Sol1965 Sol2009".split()
 REST = "Sol0784 Sol0797 Sol1154 Sol1454 Sol1601 Sol1615 Sol1883 Sol2022".split()
+# 1.1.0 (1 Dec 2026): every other strip painted in both colors (>= MIN_STROKE_PX each) joins the training - the 1 Dec
+# strips (Sol1968_Z34, Sol2022 on its new panorama) and any REST station painted since
+MIN_STROKE_PX = 2000
+import glob as _glob
+for _f in sorted(_glob.glob(L.P + "*_paint.png")):
+    _lab = os.path.basename(_f)[:-10]
+    if _lab in GOOD:
+        continue
+    try:
+        _y = L.read_carried(_lab)[0]
+    except Exception:                                    # noqa: BLE001 - no original to compare with
+        continue
+    if (_y == 1).sum() >= MIN_STROKE_PX and (_y == 2).sum() >= MIN_STROKE_PX:
+        GOOD.append(_lab)
+        if _lab in REST:
+            REST.remove(_lab)
+print("training on", " ".join(GOOD), flush=True)
 DROP = ("elevation", "L_vs_row", "label", "far_label", "far_label_s6")
 LEAK = ("sky_weight",)          # the render's own sky boundary: the rule this model is to replace
 P = dict(max_iter=200, max_depth=5, learning_rate=0.08, l2_regularization=2.0, min_samples_leaf=300, random_state=0)
@@ -23,7 +40,7 @@ def small(y8):
 data = {}
 for lab in GOOD + REST:
     f = f"{OUT}/features_{lab}.npz"
-    y = small(L.read(lab)[0])
+    y = small(L.read_carried(lab)[0])
     if not os.path.isfile(f):
         x = strip_inputs(os.path.join(ROOT, lab), lab)
         F, N = features(x)
@@ -60,7 +77,10 @@ def column_rule(p, cnt, th=0.5):
 
 table = []
 for held in GOOD:
-    m = fit([l for l in GOOD if l != held]); p, cnt = psky(m, held); y = data[held]["y"]
+    # 1 Dec 2026: a strip that shares strokes with another (strokes20.CARRY: Mastcam-Z and Navcam at one stop) is held
+    # out together with it, so the held-out score never sees its own labels
+    same = {held, L.CARRY.get(held)} | {k for k, v in L.CARRY.items() if v == held}
+    m = fit([l for l in GOOD if l not in same]); p, cnt = psky(m, held); y = data[held]["y"]
     np.save(f"{OUT}/psky_heldout_{held}.npy", p.astype(np.float16))
     s = column_rule(p, cnt)
     row = {"held": held, "sky_right": round(float(((p > 0.5) & (y == 1)).sum() / (y == 1).sum()), 4), "terrain_right": round(float(((p <= 0.5) & (y == 2)).sum() / (y == 2).sum()), 4),

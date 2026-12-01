@@ -119,6 +119,10 @@ EARLY_HELD_AT_ZERO = ("E_NL_cy",)
 # the slopes (cy +0.023 px/degC in both eyes) is head pointing, which every block's poses take.  pp_T: the form up to
 # 0.99.10 (the slopes free, no rig temperature rate).
 NAVCAM_FORM = "rig_T"
+# 1.1.0 (pf3 test 4): "rotation" - the rig units' translation held at the start rig's (the deck's baseline; the run's
+# form); True - the translation free in each rig unit, the scale then from the waypoint priors alone (the baseline
+# each block implies: unit_rows' "baseline_m")
+RIG_REFINE = {"navcam": "rotation"}
 NAVCAM_FORMS = ("rig_T", "pp_T")
 PP_SLOPE_TERMS = ("S_NL_cx", "S_NL_cy", "S_NR_cx", "S_NR_cy")
 # 0.95.4 (Christian, 3 Nov 2026: "let's remove early mission offset altogether"): the early-mission offsets are held at
@@ -275,6 +279,35 @@ def camera_params(st: Dict[str, Any], eye: str, T: float, early: bool) -> np.nda
 
 
 # ====================================================================================== the units
+def _sclk_of(name: str) -> Optional[float]:
+    """The spacecraft clock (s) of an M2020 product name (NLF_2022_0846447859_224RAD_...), else None."""
+    parts = str(name).split("_")
+    try:
+        return float(parts[2]) + float(parts[3][:3]) / 1000.0
+    except (IndexError, ValueError):
+        return None
+
+
+def _lmst_h(r: Optional[Dict[str, Any]]) -> Optional[float]:
+    """The local mean solar time (hours) of a project image record, when it has one."""
+    if not r:
+        return None
+    for k in ("lmst_h", "lmst_hours", "lmst", "LOCAL_MEAN_SOLAR_TIME"):
+        v = r.get(k)
+        if v is None:
+            continue
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            try:
+                from rpp.image import lmst_hours
+                h = lmst_hours(str(v))
+                return None if h is None else float(h)
+            except Exception:                                    # noqa: BLE001
+                return None
+    return None
+
+
 def frame_table(rec, proj, idx: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
     """Per registered frame of a merged reconstruction: median temperature and sol of its images, block, rig."""
     by_id = {int(r["image_id"]): r for r in proj.images}
@@ -290,6 +323,16 @@ def frame_table(rec, proj, idx: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
             continue
         frames[fid] = {"T": float(np.median(T)), "sol": int(np.median(sols)), "scape": idx["scape_of_image"][ims[0]],
                        "rig": int(fr.rig_id), "images": ims}
+        # 1.1.0 (pf3 test 2): the frame's spacecraft clock and local mean solar time, for the season and time-of-day
+        # regressions of the bins (nothing in the fit uses them)
+        sc = [_sclk_of(rec.images[i].name) for i in ims]
+        sc = [x for x in sc if x is not None]
+        lm = [_lmst_h(by_id.get(i)) for i in ims]
+        lm = [x for x in lm if x is not None]
+        if sc:
+            frames[fid]["sclk"] = float(np.median(sc))
+        if lm:
+            frames[fid]["lmst_h"] = float(np.median(lm))
     return frames
 
 
@@ -390,8 +433,11 @@ def tied_reconstruction(rec, proj, idx: Dict[str, Any], st: Dict[str, Any], bin_
     cam_units: Dict[tuple, Dict[str, Any]] = {}
     for k, f in frames.items():
         for i in f["images"]:
-            u = cam_units.setdefault(cam_key(f, eye_of_cam[int(rec.images[i].camera_id)]), {"T": [], "images": 0})
+            u = cam_units.setdefault(cam_key(f, eye_of_cam[int(rec.images[i].camera_id)]), {"T": [], "images": 0, "sol": [], "lmst_h": []})
             u["T"].append(f["T"])
+            u["sol"].append(f["sol"])                     # 1.1.0: for pf3's test 2 (season, time of day)
+            if f.get("lmst_h") is not None:
+                u["lmst_h"].append(f["lmst_h"])
             u["images"] += 1
     new = pycolmap.Reconstruction()
     cam_id: Dict[tuple, int] = {}
@@ -420,7 +466,8 @@ def tied_reconstruction(rec, proj, idx: Dict[str, Any], st: Dict[str, Any], bin_
         else:
             newproj.cameras[name] = navcam_distortion_terms(c, "refine")
         units["cameras"][n] = {"key": name, "scape": scape or None, "eye": eye, "bin": b, "early": early, "T": T,
-                               "images": u["images"]}
+                               "images": u["images"], "sol": float(np.median(u["sol"])) if u.get("sol") else None,
+                               "lmst_h": float(np.median(u["lmst_h"])) if u.get("lmst_h") else None}
     newproj.settings = dict(newproj.settings)
     newproj.settings["database"] = {"cameras": db}
     newproj.settings["navcam_rig_yaw"] = "refine"
@@ -842,7 +889,7 @@ def adjust_tied(rec, proj, idx: Dict[str, Any], st: Dict[str, Any], units: Dict[
         last = p_ == n_pass - 1
         ba = bundle_adjust(rec, proj, zcam_aspect="free", sigma_px=0.5, loss_scale=2.0, refine_intrinsics=True, refine_tangential=False if pp_prior else refine_pp,
                            refine_principal_point=refine_pp,
-                           refine_rig="rotation", max_iterations=iterations, attitude_prior_deg=5.0,
+                           refine_rig=RIG_REFINE["navcam"], max_iterations=iterations, attitude_prior_deg=5.0,
                            covariance=covariance and last, navcam_aspect="free",
                            linear_solver="sparse_schur", keypoint_scale=ks, keypoint_map=kmap, extra_residuals=hook)
         if iso:
@@ -1075,7 +1122,11 @@ def unit_rows(rec, proj, idx: Dict[str, Any], units: Dict[str, Any], st: Dict[st
         R_law = R_of_q(rig_q_at(g["Q0"], g["D"], g["H"], u["sol"], st["knot"], K=stl.get("K"), T=u.get("T"),
                                 T0=st.get("T0_rig", st["T0"])))
         a = J.rig_angles(R, R_ref=R_law)
-        rigs.append(dict(u, **{f"d{k}": v for k, v in a.items()}, **J.rig_angles(R)))
+        try:                                              # 1.1.0: the unit's own baseline (pf3 test 4, translation free)
+            bl = float(np.linalg.norm(np.asarray(rg.sensor_from_rig(sid).translation, float)))
+        except Exception:                                 # noqa: BLE001
+            bl = None
+        rigs.append(dict(u, **{f"d{k}": v for k, v in a.items()}, **J.rig_angles(R), baseline_m=bl))
     return {"cameras": cams, "rigs": rigs}
 
 

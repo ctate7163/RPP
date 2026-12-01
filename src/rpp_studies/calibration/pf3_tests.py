@@ -1,0 +1,825 @@
+"""
+pf3's six tests for paper 2 (1.1.0; Christian, 1 Dec 2026, 11:20: "for the postf3 tests, include these
+recommendations so that the run produces the values needed for the paper").  The recommendations are in the
+project as ``claude/pf3-tests-2026-12-01-...``; each test here writes one table under ``<pf3 out>/tests``:
+
+  jk      the grouped block jackknife of the converged Navcam law on the test blocks (--tests-blocks-file, 12 blocks by
+          default: one refit per left-out group of --jk-groups) - the realistic sd every test below is judged in
+  test1   model-form tests: each term of the final form removed (or a held term freed) in one refit each; the Navcam,
+          the Hazcams and Mastcam-Z 34 / 63 / 110 mm -> tests/model_form.csv
+  test2   temperature against season and block: the diagnostic bins of the converged law split into the within-block
+          and the between-block temperature, then L_s (sin, cos), sol and local time one at a time -> tests/temperature.csv
+          and tests/temperature.png
+  test4   the priors: position and attitude prior sigmas x0.25, x4 and (nearly) off, alone and together; the rig
+          translation free (each block's own baseline against the deck's) -> tests/priors.csv, tests/baseline_by_block.csv
+  test3   the start: the pf3 loop again from a perturbed start (every law term about 3 jackknife sd off) and from any
+          --t3-start NAME=DIR -> tests/starts.csv
+  test5   the Navcam + 34 mm joint on the final law and the final 34 mm model, and the lawcheck of its Navcam law on the
+          Navcam-only blocks -> tests/nz34.csv
+  test6   the differential bar (LDIFF-RDIFF, 909.90 mm surveyed, never fitted) measured in every archive deck pair with
+          the final models; station jackknife -> tests/diff_bar.json
+
+Every effect is given twice: in jackknife sd ("jk z") and as a size (px at the frame's edge over -50 .. +10 degC,
+ppm of focal length, % of range at 10 m).  A term is justified when |jk z| >= 2 and it moves the edge by >= --edge-px.
+
+What the six tests cannot do yet (listed in the report, not run): the roll with a late knee or a step at sol 900
+(no such rig term), the Hazcam k1 thermal at 0, the Mastcam-Z sequence offsets at 0, the thermal lag (the joint's
+index keeps one temperature per image, no history), other temperature keywords (the index keeps one), the per-block
+pull of the Mastcam-Z frames on the Navcam (19 Nov proposal), the Mastcam-Z 34 mm bar.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+import os
+import shutil
+import zlib
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+TEST_STEPS = ("jk", "test1", "test2", "test4", "test3", "test5", "test6")
+JK_GROUPS = 6
+KNOTS = (200.0, 250.0, 300.0, 340.0, 380.0, 420.0)
+Z_JUSTIFIED = 2.0
+EDGE_T_DEGC = (-50.0, -20.0, 10.0)
+DIFF_BAR_MM = 909.90
+
+# test 1, the Navcam: (name, calib navcam arguments, degrees of freedom of the comparison, what it tests).  dof > 0:
+# the variant has that many fewer free terms than "full" (Δχ² = its cost above full's); dof < 0: the variant has more
+# (Δχ² = full's cost above its); None: not nested - only ΔBIC.
+NAV_VARIANTS: Tuple[Tuple[str, Tuple[str, ...], Optional[int], str], ...] = (
+    ("alpha0", ("--zero", "S_NL_fx", "S_NR_fx"), 2, "focal thermal slope alpha = 0, both eyes"),
+    ("alpha_shared", ("--tie-f-slope",), 1, "one alpha for both eyes (ppm/degC)"),
+    ("beta0", ("--zero", "S_NL_k1", "S_NR_k1"), 1, "k1 thermal beta = 0 (NR's is tied to NL's)"),
+    ("aniso_f", ("--aniso-f",), -2, "fx and fy their own thermal slopes"),
+    ("pp_T", ("--form", "pp_T"), None, "pp_T form (principal points move with T) against rig_T"),
+    ("K_pitch0", ("--zero", "K_pitch"), 1, "rig thermal pitch rate = 0"),
+    ("K_yaw0", ("--zero", "K_yaw"), 1, "rig thermal yaw rate = 0"),
+    ("K_roll0", ("--zero", "K_roll"), 1, "rig thermal roll rate = 0"),
+    ("knee_linear", ("--zero", "H_pitch", "H_yaw"), 2, "no knee: pitch and yaw linear in sol"),
+    ("early_free", ("--early-offsets",), -8, "early-mission offsets free (held at 0 since 3 Nov)"),
+) + tuple((f"knot_{int(k)}", ("--knot", f"{k:g}"), 0, f"the knee at sol {k:g} (profile)") for k in KNOTS)
+HAZ_VARIANTS = (
+    ("haz_full", ("--hazcam-slope", "front"), 0, "the form: FL and FR their own slope, the rear the front mean"),
+    ("haz_per_eye", ("--hazcam-slope", "per_eye"), -2, "a thermal slope per eye (the rear their own)"),
+    ("haz_all", ("--hazcam-slope", "all"), 1, "one thermal slope for the four eyes"),
+)
+ZCAM_TEST_ZOOMS = (34, 63, 110)
+ZCAM_VARIANTS = (
+    ("full", (), 0, "the form"),
+    ("ratio_global", ("--zcam-ratio-by", "global"), None, "one high / low ratio per eye (against one per block)"),
+    ("aspect1", ("--zcam-aspect", "1.0"), 2, "square pixels (fy / fx = 1)"),
+    ("no_early_step", ("--zcam-early-sol", "0"), 2, "no right-eye early step before sol 150"),
+    ("eye_slopes", ("--eye-slope-tests",), 0, "one focus slope for both eyes (the joint's own eye-slope tests)"),
+)
+PRIOR_VARIANTS = (
+    ("pos_x0.25", ("--prior-scale", "0.25", "1")), ("pos_x4", ("--prior-scale", "4", "1")),
+    ("pos_off", ("--prior-scale", "100", "1")),                  # x100: off in effect, the blocks' datum still defined
+    ("att_x0.25", ("--prior-scale", "1", "0.25")), ("att_x4", ("--prior-scale", "1", "4")),
+    ("att_off", ("--prior-scale", "1", "0")),
+    ("both_x0.25", ("--prior-scale", "0.25", "0.25")), ("both_x4", ("--prior-scale", "4", "4")),
+)
+PERTURB = {"f_rel": 5e-4, "alpha_ppm": 10.0, "beta": 3e-6, "rig_mdeg": 10.0, "baseline_mm": 0.3}
+NOT_RUN = (
+    "Navcam roll with a late knee (about sol 1500) or a step at sol 900: no such rig term in the joint",
+    "Hazcam k1 thermal at 0: no option for it in calib hazcam",
+    "Mastcam-Z sequence offsets at 0: no option for it in calib zcam",
+    "thermal lag (an exponential average of earlier label temperatures): the joint's index keeps one temperature per image",
+    "other temperature keywords: the index keeps one (the camera temperature)",
+    "the per-block pull of the Mastcam-Z frames on the Navcam (one gradient evaluation): not built",
+    "the Mastcam-Z 34 mm bar: the two ends never share a frame; not built",
+)
+
+
+# ------------------------------------------------------------------------------------------------- statistics
+def delta_chi2(cost_reduced: float, cost_full: float, vf_full: float) -> float:
+    """Δχ² of a reduced model against the fuller one: 2 (cost_reduced - cost_full) / the fuller fit's variance factor
+    (the costs are Ceres' 0.5 Σ ρ(r²) of the same observations)."""
+    return 2.0 * (float(cost_reduced) - float(cost_full)) / max(float(vf_full), 1e-12)
+
+
+def delta_bic(dchi2: float, dof: int, n_obs: Optional[int]) -> Optional[float]:
+    """BIC(reduced) - BIC(full) = Δχ² - dof ln n: positive when the fuller model is preferred."""
+    if n_obs is None or n_obs <= 1:
+        return None
+    return float(dchi2) - int(dof) * math.log(float(n_obs))
+
+
+def jackknife_sd(values: Sequence[float]) -> Optional[float]:
+    """The delete-group jackknife sd of a parameter from its leave-group-out values: sqrt((g - 1) / g Σ (x_i - x̄)²)."""
+    x = np.asarray([v for v in values if v is not None and np.isfinite(v)], float)
+    g = len(x)
+    if g < 2:
+        return None
+    return float(np.sqrt((g - 1) / g * np.sum((x - x.mean()) ** 2)))
+
+
+def groups_of(names: Sequence[str], n_groups: int = JK_GROUPS) -> List[List[str]]:
+    """The blocks in ``n_groups`` groups by a stable hash of the name (crc32): the same groups at every run."""
+    out: List[List[str]] = [[] for _ in range(n_groups)]
+    for n in names:
+        out[zlib.crc32(n.encode()) % n_groups].append(n)
+    if any(not g for g in out):                                  # a hash that left a group empty: round-robin
+        out = [list(names[i::n_groups]) for i in range(n_groups)]
+    return [g for g in out if g]
+
+
+# ------------------------------------------------------------------------------------------------- Mars season
+def mars_ls_deg(sol: float, landing_jd_utc: float = 2459264.3722) -> float:
+    """The areocentric longitude of the Sun (deg) at a Mars 2020 sol (sol 0 = the landing sol; Allison & McEwen 2000,
+    the main terms).  Landing: 2021-02-18 20:55 UTC."""
+    msd0 = (landing_jd_utc + 69.184 / 86400.0 - 2405522.0028779) / 1.0274912517
+    jd_tt = (msd0 + float(sol)) * 1.0274912517 + 2405522.0028779
+    dt = jd_tt - 2451545.0
+    M = math.radians(19.3871 + 0.52402073 * dt)
+    a_fms = 270.3871 + 0.524038496 * dt
+    eq = (10.691 + 3.0e-7 * dt) * math.sin(M) + 0.623 * math.sin(2 * M) + 0.050 * math.sin(3 * M) + 0.005 * math.sin(4 * M) \
+        + 0.0005 * math.sin(5 * M)
+    return (a_fms + eq) % 360.0
+
+
+# ------------------------------------------------------------------------------------------------- test 2
+def temperature_rows(res: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The diagnostic bins of a Navcam joint's result (tied_joint.json): eye, block, T, sol, local time, images and
+    the bin's focal offset in ppm about the law's T0 (the bin's deviation from the law plus the law's own thermal
+    term) - the data of test 2."""
+    diag = res.get("diagnostics") or {}
+    units = diag.get("units") if isinstance(diag.get("units"), dict) else diag
+    cams = units.get("cameras") if isinstance(units, dict) else None
+    if not cams:
+        return []
+    T0 = float(res.get("T0_degC", -20.0))
+    out = []
+    for c in cams:
+        eye = c.get("eye")
+        if eye not in ("NL", "NR") or c.get("scape") is None or c.get("dfx_ppm") is None:
+            continue
+        a = float((res.get(eye) or {}).get("fx_ppm_per_degC") or 0.0)
+        out.append({"eye": eye, "block": str(c["scape"]), "T": float(c["T"]), "sol": c.get("sol"), "lmst_h": c.get("lmst_h"),
+                    "n": int(c.get("images") or 1), "ppm": float(c["dfx_ppm"]) + a * (float(c["T"]) - T0)})
+    return out
+
+
+def _wls(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> Tuple[np.ndarray, float]:
+    sw = np.sqrt(w)
+    b = np.linalg.lstsq(X * sw[:, None], y * sw, rcond=None)[0]
+    r = y - X @ b
+    return b, float(np.sum(w * r * r))
+
+
+def temperature_test(rows: Sequence[Dict[str, Any]], T0: float = -20.0) -> Dict[str, Any]:
+    """Per eye: ppm = c + α_w (T - T̄_block) + α_b (T̄_block - T0) (weights: the bin's images), its block jackknife;
+    then L_s (sin, cos), sol / 1000 and local time (h - 12) added one at a time, each with Δχ² (in the base fit's
+    reduced χ²), dof and the change it makes to α_w and α_b.  The single-slope law (α_w = α_b) is the reference."""
+    out: Dict[str, Any] = {}
+    for eye in ("NL", "NR"):
+        R = [r for r in rows if r["eye"] == eye]
+        if len(R) < 6:
+            continue
+        y = np.array([r["ppm"] for r in R], float)
+        w = np.array([max(1, r["n"]) for r in R], float)
+        T = np.array([r["T"] for r in R], float)
+        blocks = sorted({r["block"] for r in R})
+        tbar = {b: float(np.average([r["T"] for r in R if r["block"] == b], weights=[max(1, r["n"]) for r in R if r["block"] == b]))
+                for b in blocks}
+        Tb = np.array([tbar[r["block"]] for r in R])
+
+        def design(extra=None):
+            cols = [np.ones_like(T), T - Tb, Tb - T0]
+            if extra is not None:
+                cols += list(extra)
+            return np.column_stack(cols)
+        X0 = design()
+        b0, q0 = _wls(X0, y, w)
+        s2 = q0 / max(len(y) - X0.shape[1], 1)
+        b1, q1 = _wls(np.column_stack([np.ones_like(T), T - T0]), y, w)       # one slope
+        jk = []
+        for b in blocks:
+            k = np.array([r["block"] != b for r in R])
+            if k.sum() > X0.shape[1] + 2 and len({r["block"] for r, kk in zip(R, k) if kk}) >= 2:
+                jk.append(_wls(X0[k], y[k], w[k])[0])
+        jk = np.array(jk) if jk else None
+        sd = None if jk is None or len(jk) < 2 else np.sqrt((len(jk) - 1) / len(jk) * ((jk - jk.mean(0)) ** 2).sum(0))
+        e = {"n_bins": len(R), "n_blocks": len(blocks), "alpha_within_ppm": float(b0[1]), "alpha_between_ppm": float(b0[2]),
+             "jk_sd_within": None if sd is None else float(sd[1]), "jk_sd_between": None if sd is None else float(sd[2]),
+             "alpha_single_ppm": float(b1[1]), "dchi2_split_vs_single": float((q1 - q0) / s2), "dof_split": 1, "terms": {}}
+        sol = np.array([np.nan if r.get("sol") is None else float(r["sol"]) for r in R])
+        lm = np.array([np.nan if r.get("lmst_h") is None else float(r["lmst_h"]) for r in R])
+        cand = {}
+        if np.isfinite(sol).all():
+            Ls = np.radians([mars_ls_deg(s) for s in sol])
+            cand["L_s (sin, cos)"] = (np.sin(Ls), np.cos(Ls))
+            cand["sol / 1000"] = (sol / 1000.0,)
+        if np.isfinite(lm).sum() >= 0.8 * len(lm) and np.isfinite(lm).any():
+            cand["local time (h - 12)"] = (np.where(np.isfinite(lm), lm - 12.0, 0.0),)
+        for name, cols in cand.items():
+            X = design(cols)
+            b, q = _wls(X, y, w)
+            e["terms"][name] = {"dchi2": float((q0 - q) / s2), "dof": len(cols), "alpha_within_ppm": float(b[1]),
+                                "alpha_between_ppm": float(b[2]), "coef": [float(x) for x in b[3:]]}
+        out[eye] = e
+    return out
+
+
+def plot_temperature(rows: Sequence[Dict[str, Any]], out_png: Path, res_t2: Dict[str, Any]) -> Optional[Path]:
+    """Test 2's figure: the bins' focal-length offsets against T (left) and against L_s (right), left eye in cool,
+    right eye in warm colors, one y range."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except Exception:                                            # noqa: BLE001
+        return None
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
+    cmap = {"NL": plt.get_cmap("winter"), "NR": plt.get_cmap("autumn")}
+    for eye in ("NL", "NR"):
+        R = [r for r in rows if r["eye"] == eye]
+        if not R:
+            continue
+        blocks = sorted({r["block"] for r in R})
+        for i, b in enumerate(blocks):
+            rr = [r for r in R if r["block"] == b]
+            col = cmap[eye](i / max(len(blocks) - 1, 1))
+            ax[0].scatter([r["T"] for r in rr], [r["ppm"] for r in rr], s=[6 + 2 * np.sqrt(r["n"]) for r in rr], color=col, alpha=0.7)
+            if all(r.get("sol") is not None for r in rr):
+                ax[1].scatter([mars_ls_deg(r["sol"]) for r in rr], [r["ppm"] for r in rr], s=8, color=col, alpha=0.7)
+        e = res_t2.get(eye) or {}
+        if e:
+            t = np.linspace(min(r["T"] for r in R), max(r["T"] for r in R), 20)
+            ax[0].plot(t, e["alpha_single_ppm"] * (t + 20.0), color=cmap[eye](0.5), lw=2,
+                       label=f"{eye}: one slope {e['alpha_single_ppm']:.1f}; within {e['alpha_within_ppm']:.1f}, between {e['alpha_between_ppm']:.1f} ppm/degC")
+    ax[0].set_xlabel("camera temperature (degC)")
+    ax[0].set_ylabel("bin focal length about the law at -20 degC (ppm)")
+    ax[1].set_xlabel("L_s (deg)")
+    ax[0].legend(fontsize=8)
+    fig.suptitle("Navcam focal length: temperature, block and season (pf3 test 2)")
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=150)
+    plt.close(fig)
+    return out_png
+
+
+# ------------------------------------------------------------------------------------------------- effect sizes
+def edge_px(model_a: Dict[str, Any], model_b: Dict[str, Any], temps: Sequence[float] = EDGE_T_DEGC, sol: float = 500.0,
+            n: int = 9) -> Optional[float]:
+    """The largest image change (px) between two camera files of one eye over the frame (an n x n grid, 2 % in from
+    the edges) and the temperatures ``temps``: each point's ray under ``model_a`` projected by ``model_b``."""
+    try:
+        import pycolmap
+        from rpp.calib.constrain import camera_at
+    except Exception:                                            # noqa: BLE001
+        return None
+    W, H = int(model_a["width"]), int(model_a["height"])
+    u, v = np.meshgrid(np.linspace(0.02 * W, 0.98 * W, n), np.linspace(0.02 * H, 0.98 * H, n))
+    uv = np.c_[u.ravel(), v.ravel()]
+    worst = 0.0
+    for T in temps:
+        na, pa, _ = camera_at(model_a, T, sol)
+        nb, pb, _ = camera_at(model_b, T, sol)
+        ca = pycolmap.Camera(model=na, width=W, height=H, params=pa)
+        cb = pycolmap.Camera(model=nb, width=W, height=H, params=pb)
+        xy = np.asarray(ca.cam_from_img(uv), float)
+        if xy.shape[1] == 2:
+            xyz = np.c_[xy, np.ones(len(xy))]
+        else:
+            xyz = xy
+        try:
+            uv2 = np.asarray(cb.img_from_cam(xyz), float)
+        except Exception:                                        # noqa: BLE001 - older pycolmap
+            uv2 = np.asarray(cb.img_from_cam(xyz[:, :2] / xyz[:, 2:3]), float)
+        d = np.hypot(*(uv2 - uv).T)
+        if np.isfinite(d).any():
+            worst = max(worst, float(np.nanmax(d)))
+    return worst
+
+
+def range_pct_10m(folder_a: Path, folder_b: Path, T: float = -20.0) -> Optional[float]:
+    """The Navcam range change at 10 m (%) between two model folders, its focal and baseline part: the range goes as
+    f B / disparity, so Δr / r = Δf / f (the eyes' mean fx at T) + ΔB / B."""
+    try:
+        from rpp.calib.constrain import camera_at
+        fa, fb = [], []
+        for e in ("L", "R"):
+            ma = json.loads((Path(folder_a) / f"M2020_N{e}_fisheye_tangential.json").read_text(encoding="utf-8"))
+            mb = json.loads((Path(folder_b) / f"M2020_N{e}_fisheye_tangential.json").read_text(encoding="utf-8"))
+            fa.append(camera_at(ma, T)[1][0])
+            fb.append(camera_at(mb, T)[1][0])
+        ra = json.loads((Path(folder_a) / "M2020_N_rig.json").read_text(encoding="utf-8"))
+        rb = json.loads((Path(folder_b) / "M2020_N_rig.json").read_text(encoding="utf-8"))
+        df = (np.mean(fb) - np.mean(fa)) / np.mean(fa)
+        dB = (float(rb.get("baseline_m") or 0) - float(ra.get("baseline_m") or 0)) / max(float(ra.get("baseline_m") or 1), 1e-9)
+        return float(100.0 * (df + dB))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+# ------------------------------------------------------------------------------------------------- joints' records
+def find_json(folder: Path, name: str) -> Optional[Dict[str, Any]]:
+    hits = sorted(Path(folder).rglob(name))
+    return json.loads(hits[0].read_text(encoding="utf-8")) if hits else None
+
+
+def _search(o: Any, key: str):
+    if isinstance(o, dict):
+        if key in o and isinstance(o[key], (int, float)):
+            return o[key]
+        for v in o.values():
+            x = _search(v, key)
+            if x is not None:
+                return x
+    elif isinstance(o, list):
+        for v in o[:50]:
+            x = _search(v, key)
+            if x is not None:
+                return x
+    return None
+
+
+def joint_record(folder: Path, kind: str = "navcam") -> Dict[str, Any]:
+    """The cost, variance factor and residual count of a joint's run folder (tied_joint.json / zcam_joint.json /
+    hazcam_joint.json)."""
+    name = {"navcam": "tied_joint.json", "zcam": "zcam_joint.json", "hazcam": "hazcam_joint.json"}.get(kind, "tied_joint.json")
+    res = find_json(folder, name) or {}
+    return {"final_cost": res.get("final_cost", _search(res, "final_cost")), "variance_factor": _search(res, "variance_factor"),
+            "n_obs": _search(res, "residuals") if isinstance(_search(res, "residuals"), int) else _search(res, "observations"),
+            "res": res}
+
+
+def model_folder(run_folder: Path) -> Path:
+    """Where a joint's candidate model files are (navcam_joint/, or the folder itself)."""
+    for sub in ("navcam_joint", "candidate", "zcam_joint", "hazcam_joint"):
+        if (Path(run_folder) / sub).is_dir() and any((Path(run_folder) / sub).glob("M2020_*.json")):
+            return Path(run_folder) / sub
+    hits = sorted({f.parent for f in Path(run_folder).rglob("M2020_*.json")})
+    return hits[0] if hits else Path(run_folder)
+
+
+# ------------------------------------------------------------------------------------------------- test 3 start
+def perturbed_start(src: Path, dst: Path, sign: float = 1.0, p: Dict[str, float] = PERTURB) -> Path:
+    """A copy of the model folder ``src`` with every Navcam law term pushed by about 3 jackknife sd: fx, fy x (1 +- f_rel),
+    the focal thermal slopes +- alpha_ppm, k1's thermal +- beta, the rig rotation +- rig_mdeg in each angle, the
+    baseline +- baseline_mm (NL up, NR down; ``sign`` flips all)."""
+    dst = Path(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in Path(src).glob("M2020_*.json"):
+        shutil.copy2(f, dst / f.name)
+    for e, s in (("L", sign), ("R", -sign)):
+        f = dst / f"M2020_N{e}_fisheye_tangential.json"
+        if not f.is_file():
+            continue
+        d = json.loads(f.read_text(encoding="utf-8"))
+        names = d.get("param_names") or []
+        for k in ("fx", "fy"):
+            if k in names:
+                d["params"][names.index(k)] *= 1.0 + s * p["f_rel"]
+        th = d.get("thermal") or {}
+        for k in ("fx_ppm_per_degC", "fy_ppm_per_degC"):
+            if isinstance(th.get(k), (int, float)):
+                th[k] += s * p["alpha_ppm"]
+        if isinstance(th.get("k1_per_degC"), (int, float)):
+            th["k1_per_degC"] += s * p["beta"]
+        d["source"] = f"pf3 test 3: perturbed from {src} ({p})"
+        f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    f = dst / "M2020_N_rig.json"
+    if f.is_file():
+        from scipy.spatial.transform import Rotation
+        d = json.loads(f.read_text(encoding="utf-8"))
+        dw = np.radians(np.full(3, sign * p["rig_mdeg"] * 1e-3))
+        if d.get("rotvec_rad") is not None:
+            R = Rotation.from_rotvec(dw).as_matrix() @ np.asarray(d["R_sensor_from_ref"], float)
+            d["R_sensor_from_ref"] = R.tolist()
+            d["rotvec_rad"] = Rotation.from_matrix(R).as_rotvec().tolist()
+        if d.get("t_sensor_from_ref_m") is not None and d.get("baseline_m"):
+            t = np.asarray(d["t_sensor_from_ref_m"], float)
+            B = float(np.linalg.norm(t))
+            t = t * (B + sign * p["baseline_mm"] * 1e-3) / B
+            d["t_sensor_from_ref_m"] = t.tolist()
+            d["baseline_m"] = float(np.linalg.norm(t))
+        f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    (dst / "PERTURBED.json").write_text(json.dumps({"from": str(src), "sign": sign, **p}, indent=1), encoding="utf-8")
+    return dst
+
+
+# ------------------------------------------------------------------------------------------------- test 6
+def bar_summary(rows: Sequence[Dict[str, Any]], max_rms: float = 1.0, clip: float = 3.5,
+                bar_mm: float = DIFF_BAR_MM) -> Dict[str, Any]:
+    """The differential bar over the archive deck pairs (rows of deck_rig_trend's deck_pairs.csv: bar_mm, station,
+    the fit's rms): pairs whose rig-held fit is within ``max_rms`` px, clipped at ``clip`` robust sd about the median;
+    the pooled length minus 909.90 mm (mm and ppm) with its station jackknife."""
+    def num(x):
+        try:
+            v = float(x)
+            return v if math.isfinite(v) else None
+        except (TypeError, ValueError):
+            return None
+    ok = []
+    for r in rows:
+        b = num(r.get("bar_mm"))
+        rms = num(r.get("rig_rms") if r.get("rig_rms") not in (None, "") else r.get("rot_rms"))
+        if b is None or (rms is not None and rms > max_rms):
+            continue
+        ok.append({"bar_mm": b, "station": str(r.get("station") or r.get("pair")), "sol": num(r.get("sol")),
+                   "T": num(r.get("T_L"))})
+    if len(ok) < 3:
+        return {"pairs": len(ok), "note": "fewer than 3 pairs with both bar targets measured"}
+    x = np.array([o["bar_mm"] for o in ok])
+    med = float(np.median(x))
+    rsd = 1.4826 * float(np.median(np.abs(x - med))) or 1e-6
+    keep = np.abs(x - med) <= clip * rsd
+    K = [o for o, k in zip(ok, keep) if k]
+    xk = np.array([o["bar_mm"] for o in K])
+    mean = float(xk.mean())
+    st = sorted({o["station"] for o in K})
+    jk = [float(np.mean([o["bar_mm"] for o in K if o["station"] != s])) for s in st if any(o["station"] != s for o in K)]
+    sd_jk = jackknife_sd(jk)
+    return {"pairs": len(ok), "used": int(keep.sum()), "stations": len(st), "mean_mm": mean,
+            "minus_survey_mm": mean - bar_mm, "minus_survey_ppm": 1e6 * (mean / bar_mm - 1.0),
+            "station_jackknife_sd_mm": sd_jk, "station_jackknife_sd_ppm": None if sd_jk is None else 1e6 * sd_jk / bar_mm,
+            "pair_sd_mm": float(xk.std(ddof=1)) if len(xk) > 1 else None, "survey_mm": bar_mm,
+            "clip": f"{clip} robust sd about the median ({med:.3f} mm)"}
+
+
+# ------------------------------------------------------------------------------------------------- the runs
+def _blocks(path: Path) -> List[Tuple[str, str]]:
+    out = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if s and not s.startswith("#") and "=" in s:
+            k, v = s.split("=", 1)
+            out.append((k.strip(), v.strip()))
+    return out
+
+
+def _write_blocks(path: Path, blocks: Sequence[Tuple[str, str]], note: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# {note}\n" + "".join(f"{k}={v}\n" for k, v in blocks), encoding="utf-8")
+    return path
+
+
+class Tests:
+    """The tests of one pf3 run (``r``: pf3's Run - its args, logging, status and the joint runners)."""
+
+    def __init__(self, r):
+        self.r = r
+        self.a = r.a
+        self.out = r.out / "tests"
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.final = r.out / "final"
+        st = r.status.setdefault("tests", {})
+        self.st = st
+
+    def done(self, key: str) -> bool:
+        return (self.st.get(key) or {}).get("state") == "done" and key not in (self.a.redo or [])
+
+    def mark(self, key: str, state: str, **kw) -> None:
+        self.st[key] = dict(self.st.get(key) or {}, state=state, **kw)
+        self.r.save()
+
+    # ---- one Navcam / Hazcam / Mastcam-Z refit, skipped when its folder has its record
+    def navcam(self, name: str, extra: Sequence[str], blocks_file: Path, start: Path, diagnostics: bool = False,
+               sub: str = "T1") -> Path:
+        out = self.out / sub / f"nav_{name}"
+        if (out / "navcam_joint").is_dir() and any(out.rglob("tied_joint.json")):
+            return out
+        args = ["rpp_studies.calibration", "calib", "navcam", "--root", str(self.a.root), "--blocks-file", str(blocks_file),
+                "--drop-duplicates", "--start-dir", str(start), "--no-promote", "--wait-h", "0", "--out", str(out)]
+        if "--form" not in extra:
+            args += ["--form", "rig_T"]
+        if not diagnostics:
+            args += ["--no-diagnostics"]
+        self.r.rpp(args + list(extra), f"tests_{sub}_nav_{name}.log", start, self.a.joint_timeout_h)
+        return out
+
+    def hazcam(self, name: str, extra: Sequence[str]) -> Path:
+        out = self.out / "T1" / name
+        if any(out.rglob("M2020_FL.json")):
+            return out
+        self.r.rpp(["rpp_studies.calibration", "calib", "hazcam", "--root", str(self.a.root), "--blocks-file",
+                    str(self.a.hazcam_blocks_file), "--hazcam-method", "joint", "--no-promote", "--wait-h", "0",
+                    "--out", str(out)] + list(extra), f"tests_T1_{name}.log", self.final, 12)
+        return out
+
+    def zcam(self, zoom: int, name: str, extra: Sequence[str]) -> Path:
+        out = self.out / "T1" / f"z{zoom:03d}_{name}"
+        if any(out.rglob("zcam_joint.json")):
+            return out
+        self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(zoom), "--root", str(self.a.root), "--no-promote",
+                    "--wait-h", "0", "--out", str(out)] + list(extra), f"tests_T1_z{zoom}_{name}.log", self.final,
+                   self.a.joint_timeout_h)
+        return out
+
+    # ---- the steps
+    def blocks_file(self) -> Path:
+        f = Path(self.a.tests_blocks_file)
+        return f if f.is_file() else Path(self.a.blocks_file)
+
+    def step_jk(self) -> None:
+        bf = self.blocks_file()
+        blocks = _blocks(bf)
+        full = self.navcam("full", (), bf, self.final, diagnostics=True)
+        gs = groups_of([k for k, _ in blocks], int(self.a.jk_groups))
+        folders = []
+        for g, names in enumerate(gs):
+            keep = [(k, v) for k, v in blocks if k not in set(names)]
+            f = _write_blocks(self.out / "JK" / f"blocks_g{g}.txt", keep, f"pf3 jackknife group {g}: without {', '.join(names)}")
+            folders.append(self.navcam(f"jk_g{g}", (), f, self.final, sub="JK"))
+        from .pf3 import law_params
+        vals: Dict[str, List[List[float]]] = {}
+        for f in folders:
+            for k, p in law_params(model_folder(f)).items():
+                vals.setdefault(k, []).append(p["value"])
+        sd = {}
+        for k, v in vals.items():
+            if len(v) >= 2 and all(len(x) == len(v[0]) for x in v):
+                A = np.asarray(v, float)
+                sd[k] = [jackknife_sd(A[:, i]) for i in range(A.shape[1])]
+        rec = {"groups": gs, "blocks_file": str(bf), "full": str(full), "sd": sd}
+        (self.out / "jackknife.json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
+        self.mark("jk", "done", groups=len(gs))
+
+    def jk_sd(self) -> Dict[str, List[Optional[float]]]:
+        f = self.out / "jackknife.json"
+        return json.loads(f.read_text(encoding="utf-8")).get("sd", {}) if f.is_file() else {}
+
+    def step_test1(self) -> None:
+        from .pf3 import compare, law_params
+        bf = self.blocks_file()
+        full = self.out / "T1" / "nav_full"
+        if not full.is_dir():
+            full = self.navcam("full", (), bf, self.final, diagnostics=True)
+        jr_full = joint_record(full)
+        P_full = law_params(model_folder(full))
+        sdj = self.jk_sd()
+        rows = []
+        for name, extra, dof, what in NAV_VARIANTS:
+            v = self.navcam(name, extra, bf, self.final)
+            jr = joint_record(v)
+            row = {"camera": "Navcam", "test": name, "what": what, "dof": dof, "dchi2": None, "dbic": None}
+            if jr["final_cost"] is not None and jr_full["final_cost"] is not None:
+                if dof is None or dof == 0:
+                    row["dchi2"] = delta_chi2(jr["final_cost"], jr_full["final_cost"], jr_full["variance_factor"] or 1.0)
+                elif dof > 0:
+                    row["dchi2"] = delta_chi2(jr["final_cost"], jr_full["final_cost"], jr_full["variance_factor"] or 1.0)
+                else:
+                    row["dchi2"] = delta_chi2(jr_full["final_cost"], jr["final_cost"], jr["variance_factor"] or 1.0)
+                row["dbic"] = delta_bic(row["dchi2"], abs(dof or 0), jr_full.get("n_obs"))
+            c = compare(law_params(model_folder(v)), P_full, sd_of=sdj, tol=Z_JUSTIFIED)
+            big = sorted([x for x in c["rows"] if x["z"] is not None], key=lambda x: -x["z"])[:3]
+            row["largest_jk_z"] = "; ".join(f"{x['name']} {x['z']:.1f}" for x in big)
+            row["edge_px"] = max([edge_px(*[json.loads((model_folder(fo) / f"M2020_N{e}_fisheye_tangential.json").read_text(encoding="utf-8"))
+                                             for fo in (full, v)]) or 0.0 for e in ("L", "R")
+                                  if (model_folder(v) / f"M2020_N{e}_fisheye_tangential.json").is_file()] or [None])
+            row["range_pct_10m"] = range_pct_10m(model_folder(full), model_folder(v))
+            rows.append(row)
+        # the Hazcams (the Navcam at the final law)
+        hz = {}
+        for name, extra, dof, what in HAZ_VARIANTS:
+            hz[name] = (self.hazcam(name, extra), dof, what)
+        if "haz_full" in hz:
+            jf = joint_record(hz["haz_full"][0], "hazcam")
+            for name, (fo, dof, what) in hz.items():
+                if name == "haz_full":
+                    continue
+                jr = joint_record(fo, "hazcam")
+                d = None
+                if jr["final_cost"] is not None and jf["final_cost"] is not None:
+                    d = (delta_chi2(jr["final_cost"], jf["final_cost"], jf["variance_factor"] or 1.0) if dof > 0
+                         else delta_chi2(jf["final_cost"], jr["final_cost"], jr["variance_factor"] or 1.0))
+                rows.append({"camera": "Hazcam", "test": name, "what": what, "dof": dof, "dchi2": d,
+                             "dbic": None if d is None else delta_bic(d, abs(dof), jf.get("n_obs"))})
+        # Mastcam-Z 34, 63, 110 mm
+        for z in [z for z in ZCAM_TEST_ZOOMS if z in (self.a.zooms or ZCAM_TEST_ZOOMS)]:
+            base = None
+            for name, extra, dof, what in ZCAM_VARIANTS:
+                fo = self.zcam(z, name, extra)
+                jr = joint_record(fo, "zcam")
+                if name == "full":
+                    base = jr
+                    continue
+                d = None
+                if base and jr["final_cost"] is not None and base["final_cost"] is not None:
+                    d = delta_chi2(jr["final_cost"], base["final_cost"], base["variance_factor"] or 1.0)
+                rows.append({"camera": f"Mastcam-Z {z} mm", "test": name, "what": what, "dof": dof, "dchi2": d,
+                             "dbic": None if (d is None or dof is None) else delta_bic(d, abs(dof), base.get("n_obs") if base else None),
+                             "note": "the joint's own record (eye_slope_tests)" if name == "eye_slopes" else ""})
+            zs = (self.r.status.get("zooms") or {}).get(str(z)) or {}
+            if zs.get("free"):
+                rows.append({"camera": f"Mastcam-Z {z} mm", "test": "held_distortion_freed", "what": f"freed: {', '.join(zs['free']['terms'])}",
+                             "dof": -len(zs["free"]["terms"]), "dchi2": None, "note": "pf3's zoom step (Z{:03d}_free)".format(z)})
+        for nr in NOT_RUN:
+            rows.append({"camera": "-", "test": "not run", "what": nr})
+        _csv(self.out / "model_form.csv", rows, ["camera", "test", "what", "dof", "dchi2", "dbic", "largest_jk_z", "edge_px",
+                                                  "range_pct_10m", "note"])
+        self.mark("test1", "done", rows=len(rows))
+
+    def step_test2(self) -> None:
+        full = self.out / "T1" / "nav_full"
+        if not full.is_dir():
+            full = self.navcam("full", (), self.blocks_file(), self.final, diagnostics=True)
+        res = joint_record(full)["res"]
+        rows = temperature_rows(res)
+        t2 = temperature_test(rows, float(res.get("T0_degC", -20.0)))
+        out = []
+        for eye, e in t2.items():
+            out.append({"eye": eye, "model": "within + between", "alpha_within_ppm": e["alpha_within_ppm"], "jk_sd_within": e["jk_sd_within"],
+                        "alpha_between_ppm": e["alpha_between_ppm"], "jk_sd_between": e["jk_sd_between"],
+                        "alpha_single_ppm": e["alpha_single_ppm"], "dchi2": e["dchi2_split_vs_single"], "dof": 1,
+                        "bins": e["n_bins"], "blocks": e["n_blocks"]})
+            for name, t in e["terms"].items():
+                out.append({"eye": eye, "model": f"+ {name}", "alpha_within_ppm": t["alpha_within_ppm"],
+                            "alpha_between_ppm": t["alpha_between_ppm"], "dchi2": t["dchi2"], "dof": t["dof"],
+                            "coef": ";".join(f"{c:.4g}" for c in t["coef"])})
+        _csv(self.out / "temperature.csv", out, ["eye", "model", "alpha_within_ppm", "jk_sd_within", "alpha_between_ppm",
+                                                 "jk_sd_between", "alpha_single_ppm", "dchi2", "dof", "coef", "bins", "blocks"])
+        (self.out / "temperature_bins.json").write_text(json.dumps({"rows": rows, "fit": t2}, indent=1), encoding="utf-8")
+        plot_temperature(rows, self.out / "temperature.png", t2)
+        self.mark("test2", "done", bins=len(rows))
+
+    def step_test4(self) -> None:
+        from .pf3 import compare, law_params
+        bf = self.blocks_file()
+        full = self.out / "T1" / "nav_full"
+        if not full.is_dir():
+            full = self.navcam("full", (), bf, self.final, diagnostics=True)
+        P_full = law_params(model_folder(full))
+        sdj = self.jk_sd()
+        rows = []
+        for name, extra in PRIOR_VARIANTS:
+            v = self.navcam(name, extra, bf, self.final, sub="T4")
+            c = compare(law_params(model_folder(v)), P_full, sd_of=sdj, tol=0.5)
+            judged = [x for x in c["rows"] if x["z"] is not None]
+            big = sorted(judged, key=lambda x: -x["z"])[:4]
+            rows.append({"variant": name, "args": " ".join(extra), "worst_jk_z": c["worst_z"], "moved_over_0.5": sum(not x["ok"] for x in judged),
+                         "largest": "; ".join(f"{x['name']} {x['z']:.2f}" for x in big)})
+        _csv(self.out / "priors.csv", rows, ["variant", "args", "worst_jk_z", "moved_over_0.5", "largest"])
+        # the rig translation free: each block's baseline against the deck's
+        v = self.navcam("rig_translation_free", ("--rig-translation", "free"), bf, self.final, diagnostics=True, sub="T4")
+        res = joint_record(v)["res"]
+        deck_B = None
+        try:
+            deck_B = 1e3 * float(json.loads((self.final / "M2020_N_rig.json").read_text(encoding="utf-8"))["baseline_m"])
+        except (OSError, KeyError, ValueError):
+            pass
+        rigs = ((res.get("units") or {}).get("rigs") or [])
+        by: Dict[str, List[float]] = {}
+        for u in rigs:
+            if u.get("baseline_m"):
+                by.setdefault(str(u.get("scape") or u.get("block")), []).append(1e3 * float(u["baseline_m"]))
+        sites = _rover_sites()
+        brow = []
+        for b, xs in sorted(by.items()):
+            name = Path(b).name.split("_", 3)[-1] if b else b
+            ns = sites.get(name.replace("_zcam", ""))
+            brow.append({"block": name, "rig_units": len(xs), "baseline_mm": float(np.median(xs)),
+                         "minus_deck_mm": None if deck_B is None else float(np.median(xs)) - deck_B,
+                         "minus_deck_ppm": None if deck_B is None else 1e6 * (float(np.median(xs)) / deck_B - 1.0),
+                         "rover_sites": ns, "waypoints": "one site (visual odometry)" if ns == 1 else "several sites (re-localized)" if ns else ""})
+        _csv(self.out / "baseline_by_block.csv", brow, ["block", "rig_units", "baseline_mm", "minus_deck_mm", "minus_deck_ppm",
+                                                        "rover_sites", "waypoints"])
+        self.mark("test4", "done", variants=len(rows), blocks=len(brow), deck_baseline_mm=deck_B)
+
+    def step_test3(self) -> None:
+        from .pf3 import compare, law_params
+        starts = {}
+        L0 = self.r.out / "L0"
+        if not getattr(self.a, "no_t3_perturb", False) and L0.is_dir():
+            starts["perturbed"] = perturbed_start(L0, self.out / "T3" / "start_perturbed")
+        for s in self.a.t3_start or []:
+            if "=" in s:
+                k, v = s.split("=", 1)
+                if Path(v).is_dir():
+                    starts[k] = Path(v)
+        sdj = self.jk_sd()
+        P_main = law_params(self.final)
+        rows = []
+        for name, start in starts.items():
+            sub = self.out / "T3" / name
+            if not (sub / "final").is_dir():
+                self.r.sh([self.r.python, "-m", "rpp_studies.calibration.pf3"] + _sub_argv(self.a, sub, start),
+                          f"tests_T3_{name}.log", None, 72)
+            fin = sub / "final"
+            if not fin.is_dir():
+                rows.append({"start": name, "note": "the loop did not end"})
+                continue
+            c = compare(law_params(fin), P_main, sd_of=sdj, tol=0.5)
+            loops = (json.loads((sub / "pf3_status.json").read_text(encoding="utf-8")).get("final_loop")
+                     if (sub / "pf3_status.json").is_file() else None)
+            judged = [x for x in c["rows"] if x["z"] is not None]
+            big = sorted(judged, key=lambda x: -x["z"])[:4]
+            rows.append({"start": name, "folder": str(start), "loops": loops, "worst_jk_z": c["worst_z"],
+                         "over_0.5": sum(not x["ok"] for x in judged), "largest": "; ".join(f"{x['name']} {x['z']:.2f}" for x in big),
+                         "pass": c["worst_z"] < 0.5})
+        _csv(self.out / "starts.csv", rows, ["start", "folder", "loops", "worst_jk_z", "over_0.5", "largest", "pass", "note"])
+        self.mark("test3", "done", starts=len(rows))
+
+    def step_test5(self) -> None:
+        from .pf3 import compare, law_params
+        out = self.out / "T5" / "nz34"
+        extra = []
+        z = (self.r.status.get("zooms") or {}).get("34") or {}
+        if z.get("chosen") == "free" and z.get("free"):
+            extra = ["--zcam-free"] + list(z["free"]["terms"])
+        if not any(out.rglob("M2020_NL_fisheye_tangential.json")):
+            self.r.rpp(["rpp_studies.calibration", "calib", "nz", "--zoom", "34", "--root", str(self.a.root), "--no-promote",
+                        "--wait-h", "0", "--out", str(out)] + extra, "tests_T5_nz34.log", self.final, self.a.joint_timeout_h)
+        mf = model_folder(out)
+        c = compare(law_params(mf), law_params(self.final), sd_of=self.jk_sd(), tol=Z_JUSTIFIED)
+        rows = [{"name": x["name"], "final": x["old"], "nz34": x["new"], "change": x["change"], "jk_sd": x["sd"], "jk_z": x["z"]}
+                for x in c["rows"]]
+        _csv(self.out / "nz34.csv", rows, ["name", "final", "nz34", "change", "jk_sd", "jk_z"])
+        lc = self.out / "T5" / "lawcheck"
+        if not any(lc.rglob("*.json")):
+            self.r.rpp(["rpp_studies.calibration", "calib", "lawcheck", "--root", str(self.a.root), "--blocks-file",
+                        str(self.a.blocks_file), "--law", f"pf3={self.final}", "--law", f"nz34={mf}", "--out", str(lc)],
+                       "tests_T5_lawcheck.log", self.final, 12)
+        self.mark("test5", "done", rows=len(rows))
+
+    def step_test6(self) -> None:
+        out = self.out / "T6"
+        f = out / "deck_pairs.csv"
+        if not f.is_file():
+            env = {"RPP_CMODS": str(self.final)}
+            self.r.sh([self.r.python, "-m", "rpp_studies.calibration.deck_rig_trend", "--pds", str(self.a.pds), "--joint",
+                       str(self.final), "--root", str(Path(self.a.root)), "--out", str(out), "--workers", str(self.a.t6_workers)],
+                      "tests_T6_deck_pairs.log", env, 24)
+        rows = list(csv.DictReader(open(f, encoding="utf-8"))) if f.is_file() else []
+        s = bar_summary(rows)
+        dc = json.loads((self.r.out / "datum.json").read_text(encoding="utf-8")) if (self.r.out / "datum.json").is_file() else {}
+        s["budget"] = {"datum_scale_ppm": (dc.get("sd") or [None])[0], "thermal_systematic_ppm": dc.get("thermal_scale_ppm_at_-20C"),
+                       "statistical_ppm": s.get("station_jackknife_sd_ppm")}
+        if s.get("minus_survey_ppm") is not None:
+            parts = [x for x in (s["budget"]["datum_scale_ppm"], s["budget"]["statistical_ppm"]) if x]
+            tot = math.sqrt(sum(x * x for x in parts)) if parts else None
+            s["z"] = None if not tot else s["minus_survey_ppm"] / tot
+            s["z_note"] = "the bar's offset over the datum scale and the station jackknife in quadrature; the thermal systematic beside"
+        (self.out / "diff_bar.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+        self.mark("test6", "done", pairs=s.get("used"))
+
+    def run(self, which: str) -> None:
+        fn = {"jk": self.step_jk, "test1": self.step_test1, "test2": self.step_test2, "test4": self.step_test4,
+              "test3": self.step_test3, "test5": self.step_test5, "test6": self.step_test6}[which]
+        if self.done(which):
+            return
+        self.r.log(f"tests: {which}")
+        self.mark(which, "running")
+        try:
+            fn()
+        except Exception as e:                                   # noqa: BLE001 - one test never stops the run
+            self.mark(which, f"failed: {type(e).__name__}: {e}")
+            self.r.log(f"tests: {which} failed: {type(e).__name__}: {e}")
+
+    def report_lines(self) -> List[str]:
+        L = ["", "## Tests for paper 2", "",
+             f"Realistic sd: the grouped block jackknife ({self.a.jk_groups} groups) on `{self.blocks_file().name}`; a term is justified "
+             f"at |jk z| >= {Z_JUSTIFIED:g} and >= {self.a.edge_px:g} px at the frame's edge.", ""]
+        for key, f in (("test1", "model_form.csv"), ("test2", "temperature.csv"), ("test4", "priors.csv"),
+                       ("test4", "baseline_by_block.csv"), ("test3", "starts.csv"), ("test5", "nz34.csv")):
+            p = self.out / f
+            L.append(f"- {key}: `tests/{f}`" + ("" if p.is_file() else " (not made yet)"))
+        p = self.out / "diff_bar.json"
+        if p.is_file():
+            s = json.loads(p.read_text(encoding="utf-8"))
+            if s.get("mean_mm") is not None:
+                L.append(f"- test6, the differential bar: {s['mean_mm']:.3f} mm over {s['used']} pairs at {s['stations']} stations, "
+                         f"{s['minus_survey_mm']:+.3f} mm ({s['minus_survey_ppm']:+.0f} ppm) against 909.90 mm; station jackknife "
+                         f"{s.get('station_jackknife_sd_ppm') or float('nan'):.0f} ppm; z {s.get('z') if s.get('z') is not None else float('nan'):.2f}")
+            else:
+                L.append(f"- test6: {s.get('note')}")
+        L += ["", "Not run (no model term or data for them yet):"] + [f"- {x}" for x in NOT_RUN]
+        return L
+
+
+def _csv(path: Path, rows: Sequence[Dict[str, Any]], cols: Sequence[str]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(cols), extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: (f"{v:.6g}" if isinstance(v, float) else v) for k, v in r.items()})
+    return path
+
+
+def _rover_sites() -> Dict[str, int]:
+    try:
+        d = json.loads((Path(__file__).resolve().parents[2] / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
+        return {k: len(v.get("rover_sites") or []) for k, v in d["sites"].items()}
+    except (OSError, KeyError, ValueError):
+        return {}
+
+
+SUB_KEEP = ("root", "blocks_file", "hazcam_blocks_file", "navjoint", "deck_work", "deck_pkg", "deck_late", "mppp_home",
+            "mppp_env", "deck_python", "rpp_src", "label_index", "chain_exclude", "deck_iters", "deck_timeout_h",
+            "joint_timeout_h", "tol", "max_loops", "python")
+
+
+def _sub_argv(a, out: Path, start: Path) -> List[str]:
+    """pf3's arguments for a test-3 run: the same blocks and deck, ``start`` as L0 (no deck rig on it), the loop only."""
+    argv = ["--out", str(out), "--cmods-from", str(start), "--no-deck-start", "--no-wait", "--stop-after", "loop", "--tests", "none"]
+    for k in SUB_KEEP:
+        v = getattr(a, k, None)
+        if v is not None and v != "":
+            argv += [f"--{k.replace('_', '-')}", str(v)]
+    return argv

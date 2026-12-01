@@ -454,7 +454,7 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
             stored = json.loads(Path(levels_file).read_text(encoding="utf-8"))
         except ValueError:
             stored = {}
-    lv = stored.get(ENH3_KEY)                                     # 1.0.7: black level, gamma, white
+    lv = stored.get(ENH3_KEY) or stored.get("enhanced_channel_levels_v4")   # 1.0.7: black, white, gamma; 1.1.0 (v5): and the brightness curve
     params = stored.get("color_products_parameters_v2")
     tpd = max(float(texels_per_deg), 1e-3)
     raw = np.empty((H, W, 3), np.uint8)

@@ -72,6 +72,12 @@ DECK_FRAME = (r"D:\data\m2020\datadrive\01642\ids\rdr\ncam"
 DECK_FRAME_EARLY = (r"D:\data\m2020\datadrive\00448\ids\rdr\ncam"
                     r"\NRF_0448_0706724176_506RAD_N0250446NCAM03448_0A0195J02.IMG")
 
+# 1.1.0 (Christian, 1 Dec 2026: "in make_figures.bat fiducials add NRF_0032_0669789369_152RAD_N0031266NCAM02032_
+# 0A1195J04"): a third frame, of sol 32 (the figure's name ends in _sol0032).
+DECK_FRAME_SOL32 = (r"D:\data\m2020\datadrive\00032\ids\rdr\ncam"
+                    r"\NRF_0032_0669789369_152RAD_N0031266NCAM02032_0A1195J04.IMG")
+
+
 def finished_blocks(root: Path, group: str = "ecam_consensus"):
     """The block folders of a site group under ``root`` whose alignment finished (``colmap/run_done.json``)."""
     from rpp.waypoints.sites import load_site_table
@@ -201,6 +207,8 @@ def main(argv=None) -> int:
                          "(default RPP_DECK_FRAME or the sol-1642 frame under D:\\data\\m2020\\datadrive); - for none")
     ap.add_argument("--deck-frame-early", default=rpp_env.get("RPP_DECK_FRAME_EARLY", DECK_FRAME_EARLY),
                     help="0.97.2: a second deck frame for the same figure (_early; 0.98.21: sol 448, all nine targets); - for none")
+    ap.add_argument("--deck-frame-sol32", default=rpp_env.get("RPP_DECK_FRAME_SOL32", DECK_FRAME_SOL32),
+                    help="1.1.0: a third deck frame for the same figure (_sol0032); - for none")
     ap.add_argument("--deck-joint", default=os.environ.get("EOD_WORK", r"D:\rover_frame_eod"),
                     help="0.97.0: the deck_joint work folder (jr_<run>.json, eod_report.json) for the Navcam baseline "
                          "figure (default EOD_WORK or D:\\rover_frame_eod); without it the shipped DJ32 fit alone")
@@ -342,11 +350,11 @@ def main(argv=None) -> int:
                     print(f"mast head figures: no deck_joint_mast_model.json under {a.root} - the shipped {SHIPPED_MAST_CHAIN}")
         # ---- 0.97.0: the deck fiducials of one frame through the label model and through the law + chain
         from rpp_studies.calibration import fiducials as FD
-        for dframe, dname in ((a.deck_frame, ""), (a.deck_frame_early, "_early")):       # 12 Nov: + a frame of sols 0-100
+        for dframe, dname in ((a.deck_frame, ""), (a.deck_frame_early, "_early"), (a.deck_frame_sol32, "_sol0032")):       # 12 Nov: + a frame of sols 0-100
             if not (chain and dframe and dframe != "-"):
                 continue
             if not Path(dframe).is_file():
-                print(f"deck fiducial figure: {dframe} not found - skipped (--deck-frame{dname.replace('_', '-')})")
+                print(f"deck fiducial figure: {dframe} not found - skipped (--deck-frame{dname.replace('_', '-').replace('sol0032', 'sol32')})")
                 continue
             try:
                 dres = FD.deck_frame_models(dframe, chain, a.cmods)

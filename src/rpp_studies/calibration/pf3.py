@@ -59,7 +59,10 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-STEPS = ("wait", "seed", "loop", "errors", "zooms", "budget", "report")
+STEPS = ("wait", "seed", "loop", "errors", "tests", "zooms", "nztest", "budget", "bartest", "report")
+# 1.1.0 (Christian, 1 Dec 2026, 11:20: "include these recommendations so that the run produces the values needed for
+# the paper"): tests - the jackknife, tests 1, 2, 4 and 3 (rpp_studies.calibration.pf3_tests); nztest - test 5 after
+# the zooms; bartest - test 6, the differential bar, on the final models only
 LOOP_STEPS = ("deck", "report", "rig", "navcam", "hazcam", "merge", "compare")
 ZOOMS = (26, 34, 48, 63, 79, 100, 110)
 TOL_SIGMA = 0.2
@@ -658,6 +661,29 @@ def step_budget(r: Run) -> None:
                              + [";".join(f"{x:.6g}" for x in row["thermal_systematic"]) if row["thermal_systematic"] else ""]) + "\n")
 
 
+def _tests(r: Run):
+    from .pf3_tests import Tests
+    return Tests(r)
+
+
+def step_tests(r: Run) -> None:
+    if r.a.tests == "none":
+        return
+    t = _tests(r)
+    for k in ("jk", "test1", "test2", "test4", "test3"):
+        t.run(k)
+
+
+def step_nztest(r: Run) -> None:
+    if r.a.tests != "none":
+        _tests(r).run("test5")
+
+
+def step_bartest(r: Run) -> None:
+    if r.a.tests != "none":
+        _tests(r).run("test6")
+
+
 def step_report(r: Run) -> None:
     L = ["# pf3: the post-freeze-3 calibration chain", "", f"Made {now()} in `{r.out}`.", ""]
     for k, lp in sorted(r.status.get("loops", {}).items()):
@@ -683,6 +709,11 @@ def step_report(r: Run) -> None:
         L += ["", "## Mastcam-Z zooms", ""]
         for z, rec in sorted(zs.items(), key=lambda x: int(x[0])):
             L.append(f"- {z} mm: {rec.get('state')}, {rec.get('chosen')}" + (f" ({', '.join(rec['free']['terms'])} free)" if rec.get("free") else ""))
+    if r.a.tests != "none" and (r.out / "tests").is_dir():
+        try:
+            L += _tests(r).report_lines()
+        except Exception as e:                                   # noqa: BLE001
+            L += ["", f"(tests: {type(e).__name__}: {e})"]
     (r.out / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
@@ -722,15 +753,25 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--no-deck-start", action="store_true", help="seed: L0 is freeze-3 alone (not the 16 Nov deck rig on it)")
     ap.add_argument("--python", default=None)
-    ap.add_argument("--redo", nargs="*", default=[], choices=STEPS + LOOP_STEPS)
+    # 1.1.0: the tests for paper 2 (pf3_tests)
+    ap.add_argument("--tests", choices=("all", "none"), default="all", help="the six tests for paper 2 (default all)")
+    ap.add_argument("--tests-blocks-file", default=r"D:\rover_blocks\_transfer\pf3_tests_blocks.txt",
+                    help="the blocks of the tests' Navcam refits and the jackknife (12 by default; the giant list when missing)")
+    ap.add_argument("--jk-groups", type=int, default=6, help="the jackknife's groups of blocks (one refit each)")
+    ap.add_argument("--t3-start", nargs="*", default=[], metavar="NAME=DIR", help="test 3: more start folders (the perturbed L0 is always run)")
+    ap.add_argument("--no-t3-perturb", action="store_true", help="test 3: not the perturbed start")
+    ap.add_argument("--pds", default=r"D:\data\m2020", help="test 6: the PDS archive (the deck pairs)")
+    ap.add_argument("--t6-workers", type=int, default=4)
+    ap.add_argument("--stop-after", default=None, choices=STEPS, help="end after this step (test 3's runs: loop)")
+    ap.add_argument("--redo", nargs="*", default=[], choices=STEPS + LOOP_STEPS + ("jk", "test1", "test2", "test3", "test4", "test5", "test6"))
     ap.add_argument("--only", default=None, choices=STEPS)
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     return ap
 
 
-FUNCS = {"wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "zooms": step_zooms,
-         "budget": step_budget, "report": step_report}
+FUNCS = {"wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "tests": step_tests,
+         "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest, "report": step_report}
 
 
 def main(argv=None) -> int:
@@ -742,6 +783,8 @@ def main(argv=None) -> int:
         print(json.dumps(r.status, indent=1, default=str))
         return 0
     for s in STEPS:
+        if a.stop_after and STEPS.index(s) > STEPS.index(a.stop_after):      # 1.1.0: --stop-after
+            break
         if a.only and s != a.only:
             continue
         if r.done(s) and s != "loop":

@@ -590,6 +590,25 @@ def shared_value(path: Optional[PathLike], key: str, compute):
     return v, "computed"
 
 
+def drop_levels(path: Optional[PathLike], keys: Iterable[str]) -> bool:
+    """The values ``keys`` taken out of a station's levels file (they are found again by the next product that needs
+    them); True when one was there."""
+    import json as _json
+    f = Path(path) if path else None
+    if f is None or not f.is_file():
+        return False
+    try:
+        d = _json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    had = [k for k in keys if k in d]
+    if had:
+        for k in had:
+            del d[k]
+        f.write_text(_json.dumps(d, indent=1), encoding="utf-8")
+    return bool(had)
+
+
 def _terrain_band(x: np.ndarray, seen: Optional[np.ndarray] = None) -> np.ndarray:
     """The seen pixels (n, 3) of the terrain band of an equirectangular panorama, subsampled."""
     x = np.asarray(x)
@@ -649,7 +668,7 @@ def tone_enhanced2(x: np.ndarray, black: float, white: float) -> np.ndarray:
     return np.clip(255.0 * g, 0.0, 255.0)
 
 
-ENH3_KEY = "enhanced_channel_levels_v4"
+ENH3_KEY = "enhanced_channel_levels_v5"      # v5 (1.1.0): the v4 levels and the brightness curve of enhanced_levels4
 ENH3_GAMMA = 1.8                 # on the brightness: the shadows open (Olifants: the terrain's darkest 5 % from level 39 to about 80)
 ENH3_BALANCE = 0.35             # how far the channels' levels go toward each channel's own (1: the terrain's mean gray)
 ENH3_MID = 0.5                   # the gamma puts the terrain's median here (of the black-to-white span) ...
@@ -694,19 +713,97 @@ def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[f
     return [float(v) for v in black] + [float(v) for v in white] + [float(ENH3_GAMMA)]
 
 
-def tone_enhanced3(x: np.ndarray, *lv: float) -> np.ndarray:
-    """Linear values -> 0..255 with the levels of :func:`enhanced_levels3`: each channel (x - black) / (white - black),
-    clipped at black; the gamma; the terrain's brightest at ENH2_WHITE_OUT of the range and a shoulder above it; then
-    the colors x ENH3_SATURATION about their gray."""
+# 1.1.0 (Christian, 1 Dec 2026: "the enhanced color images are a little too dark. brighten them so that they about the
+# same total brightness as the standard images. Try a CDF histogram equ for the enhanced versions"): the brightness
+# curve of the enhanced views goes ENH4_EQ of the way from the gamma curve to the equalization of the terrain band's
+# brightness (its cumulative histogram), the equalization's slope kept within ENH4_SLOPE of the gamma curve's (a
+# contrast-limited equalization: no flat ground stretched into noise, no range crushed), and is then lifted (a power
+# on the curve, so nothing clips) until the terrain band is as bright on average as in the standard view.  One curve
+# a station (the levels file), for both eyes, the with-rover panorama and the model's skins.
+ENH4_EQ = 0.5
+ENH4_KNOTS = 33                  # the curve's knots, at top x (k / (K - 1)) ** 2 of the brightness (denser in the shadows)
+ENH4_SLOPE = (0.4, 2.5)
+ENH4_LIFT_MAX = 3.0              # the lift's power at most (1: none; the enhanced view is never made darker)
+ENH4_MATCH = 1.0                 # the terrain band's mean brightness as a share of the standard view's
+
+
+def _enh4_curve(lum: np.ndarray, top: float, c: np.ndarray, gamma: float) -> np.ndarray:
+    """The curve's value at brightness ``lum`` (knots ``c`` at top x (k / (K - 1)) ** 2; past the top the gamma goes on)."""
+    K = len(c)
+    r = np.clip(lum / np.float32(top), 0.0, None)
+    sq = np.sqrt(np.minimum(r, 1.0)) * np.float32(K - 1)
+    i = np.minimum(sq.astype(np.int32), K - 2)
+    f = sq - i
+    y = c[i] * (1.0 - f) + c[i + 1] * f
+    return np.where(r > 1.0, c[-1] * r ** np.float32(1.0 / gamma), y).astype(np.float32)
+
+
+def _tone_enhanced3_block(x: np.ndarray, lv: Sequence[float]) -> np.ndarray:
     black, white, gamma = np.asarray(lv[0:3], np.float32), np.asarray(lv[3:6], np.float32), float(lv[6])
     n = np.clip((np.asarray(x, np.float32) - black) / np.maximum(white - black, 1e-6), 0.0, None)
     W = np.float32(ENH2_WHITE_OUT)
     lum = np.maximum(n.mean(axis=-1, keepdims=True), 1e-6)       # the gamma on the brightness; the channels keep their ratios
-    g = n * (lum ** np.float32(1.0 / gamma - 1.0)) * W
+    if len(lv) > 8:                                              # 1.1.0: the station's brightness curve
+        g = n * (_enh4_curve(lum, float(lv[7]), np.asarray(lv[8:], np.float32), gamma) / lum) * W
+    else:
+        g = n * (lum ** np.float32(1.0 / gamma - 1.0)) * W
     g = np.where(g > W, W + (1.0 - W) * (1.0 - np.exp(-(g - W) / (1.0 - W))), g)
     gray = g.mean(axis=-1, keepdims=True)
     g = gray + (g - gray) * np.float32(ENH3_SATURATION)
     return np.clip(255.0 * g, 0.0, 255.0)
+
+
+def tone_enhanced3(x: np.ndarray, *lv: float) -> np.ndarray:
+    """Linear values -> 0..255 with the levels of :func:`enhanced_levels3` (7 values) or :func:`enhanced_levels4` (the
+    7, the curve's top and its knots): each channel (x - black) / (white - black), clipped at black; the gamma - or
+    the station's brightness curve - on the brightness; the terrain's brightest at ENH2_WHITE_OUT of the range and a
+    shoulder above it; then the colors x ENH3_SATURATION about their gray.  A large picture goes through in row
+    blocks (the same values; less memory)."""
+    x = np.asarray(x)
+    if x.ndim != 3 or x.shape[0] <= 2048:
+        return _tone_enhanced3_block(x, lv)
+    out = np.empty(x.shape, np.float32)
+    for r0 in range(0, x.shape[0], 1024):
+        out[r0:r0 + 1024] = _tone_enhanced3_block(x[r0:r0 + 1024], lv)
+    return out
+
+
+def enhanced_levels4(x: np.ndarray, seen: Optional[np.ndarray] = None, gain: float = 1.0) -> List[float]:
+    """The levels of :func:`enhanced_levels3` and the station's brightness curve (see ENH4_EQ): [black B, G, R, white
+    B, G, R, gamma, top, knot 0 .. knot K-1].  ``x``: a linear equirectangular panorama in 8-bit linear units;
+    ``gain``: the station's display gain (the standard view is tone_pipeline(x * gain))."""
+    lv = enhanced_levels3(x, seen)
+    t = _terrain_band(x, seen)
+    if len(t) < 100:
+        return lv
+    black, white, gamma = np.asarray(lv[0:3], np.float32), np.asarray(lv[3:6], np.float32), float(lv[6])
+    lum = np.sort(np.clip((t - black) / np.maximum(white - black, 1e-6), 0.0, None).mean(axis=1))
+    top = max(float(np.percentile(lum, ENH2_WHITE_PCT)), 1e-3)
+    K = ENH4_KNOTS
+    u = top * (np.arange(K, dtype=np.float64) / (K - 1)) ** 2
+    gam = u ** (1.0 / gamma)
+    eq = np.searchsorted(lum, u, side="right") / float(len(lum)) * gam[-1]
+    dg = np.diff(gam)
+    for _ in range(8):                                           # the slope limits, the end kept where the gamma's is
+        de = np.clip(np.diff(eq), ENH4_SLOPE[0] * dg, ENH4_SLOPE[1] * dg)
+        eq = np.concatenate([[0.0], np.cumsum(de)])
+        eq *= gam[-1] / max(eq[-1], 1e-9)
+    c = (1.0 - ENH4_EQ) * gam + ENH4_EQ * eq
+    sub = t[:: max(1, len(t) // 200000)]
+    target = ENH4_MATCH * float(tone_pipeline(sub * np.float32(gain)).mean())
+    mean = lambda q: float(_tone_enhanced3_block(sub, list(lv) + [top] + list(c[-1] * (c / c[-1]) ** (1.0 / q))).mean())   # noqa: E731
+    lo, hi = 1.0, ENH4_LIFT_MAX
+    if mean(lo) >= target:
+        q = 1.0
+    elif mean(hi) <= target:
+        q = hi
+    else:
+        for _ in range(30):
+            q = 0.5 * (lo + hi)
+            lo, hi = (q, hi) if mean(q) < target else (lo, q)
+        q = 0.5 * (lo + hi)
+    c = c[-1] * (c / c[-1]) ** (1.0 / q)
+    return list(lv) + [float(top)] + [float(v) for v in c]
 
 
 def tone_enhanced(x: np.ndarray, ref: float, lo: float, hi: float, med: float) -> np.ndarray:
@@ -834,7 +931,8 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         from .sky import paint_eye                                   # 1.0.7: the mesh that hung in the sky painted over
         a = paint_eye(out, np.ascontiguousarray(a[..., :3])).astype(np.float32) / k16   # 8-bit linear units, BGR
         if lv is None:
-            lv, _ = shared_value(levels_file, ENH3_KEY, lambda: enhanced_levels3(a))    # 1.0.7: each channel's black and white, gamma
+            from .sky import display_gain                            # 1.1.0: ... and the brightness curve (enhanced_levels4)
+            lv, _ = shared_value(levels_file, ENH3_KEY, lambda: enhanced_levels4(a, gain=display_gain(out)))
         if sky_w is not None:                                        # 0.97.13: the sky smoothed, in linear units
             a, weights[eye] = smooth_sky(a, sky_w)
         t = tone_enhanced3(a, *lv)
@@ -849,7 +947,11 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         sq = np.vstack([fn(eyes[top], top), fn(eyes[other], other)])
         files[tag] = str(out / f"{pre}{tag}_{STACK_NAME}.jpg")
         cv2.imwrite(files[tag], sq, [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])
-    return {"levels": {"black_bgr_8bit_linear_units": list(lv[0:3]), "white_bgr_8bit_linear_units": list(lv[3:6]), "gamma": lv[6]}, "files": files,
+    return {"levels": {"black_bgr_8bit_linear_units": list(lv[0:3]), "white_bgr_8bit_linear_units": list(lv[3:6]), "gamma": lv[6],
+                       "brightness_curve": ({"top": lv[7], "knots": list(lv[8:]), "knots_at": "top x (k / (K - 1)) ** 2"} if len(lv) > 8 else None)},
+            "files": files,
+            "rule_1p1p0": f"the brightness curve {ENH4_EQ} of the way from the gamma to the terrain band's equalization (slope within "
+                          f"{ENH4_SLOPE} of the gamma's), lifted until the band's mean brightness is {ENH4_MATCH} x the standard view's",
             "rule_1p0p7": f"black = {ENH2_BLACK_UNDER} x the terrain band's {ENH2_BLACK_PCT} % point (darkest channel), clipped; gamma "
                           f"{ENH3_GAMMA} on the brightness (the channels keep their ratios); the band's {ENH2_WHITE_PCT} % point at {ENH2_WHITE_OUT} "
                           f"of the range - each channel with its own black and white (the terrain balanced to gray); "

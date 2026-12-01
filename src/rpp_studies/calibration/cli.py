@@ -70,6 +70,15 @@ def add_parsers(sub) -> None:
     p.add_argument("--aniso-f", action="store_true",
                    help="separate fx and fy thermal slopes (default: one ppm/degC per eye, fy tied to fx)")
     p.add_argument("--no-diagnostics", action="store_true", help="skip the per-block diagnostic pass (no gate then)")
+    # 1.1.0 (pf3's tests for paper 2, Christian 1 Dec 2026)
+    p.add_argument("--early-offsets", action="store_true",
+                   help="navcam: fit the early-mission offsets again (held at 0 since 3 Nov) - pf3 test 1")
+    p.add_argument("--prior-scale", type=float, nargs=2, default=None, metavar=("POSITION", "ATTITUDE"),
+                   help="navcam / zcam / hazcam: multiply every position prior's and every attitude prior's sigma (0: that "
+                        "prior left out) - pf3 test 4")
+    p.add_argument("--rig-translation", choices=("held", "free"), default="held",
+                   help="navcam: the rig units' translation held at the start rig (the deck's baseline, default) or free "
+                        "in each unit (the scale from the waypoints alone; unit_rows' baseline_m) - pf3 test 4")
     p.add_argument("--iterations", type=int, default=None, metavar="N",
                    help="zcam / nz / navcam (0.95.3, Christian 31 Oct: \"allow more joint iterations for convergence\"): Ceres "
                         "iterations per pass of the adjustment and of its tests (default 100; the Z48 joint of 31 Oct "
@@ -275,6 +284,12 @@ def cmd_calib(a: argparse.Namespace) -> int:
     import datetime
     from . import tied as TJ
     from .fit import check_lines, check_navcam, promote_navcam
+    if getattr(a, "prior_scale", None):                          # 1.1.0: pf3 test 4
+        from rpp.sfm import reconstruction as _R
+        _R.PRIOR_SCALE.update(position=float(a.prior_scale[0]), attitude=float(a.prior_scale[1]))
+        log.info("calib: prior sigmas x %g (position), x %g (attitude)", *a.prior_scale)
+    if getattr(a, "rig_translation", "held") == "free":
+        TJ.RIG_REFINE["navcam"] = True
     if a.which == "zcam":
         return _calib_zcam(a)
     if a.which == "nz":
@@ -298,6 +313,7 @@ def cmd_calib(a: argparse.Namespace) -> int:
                       tie_f=bool(getattr(a, "tie_f_slope", False)) or None, zero=tuple(getattr(a, "zero", None) or ()),
                       form=getattr(a, "form", None) or TJ.NAVCAM_FORM,                                   # 0.99.11
                       drop_duplicates=bool(getattr(a, "drop_duplicates", False)),                         # 1.1.0
+                      **({"early_offsets": True} if getattr(a, "early_offsets", False) else {}),          # 1.1.0
                       **({"start_dir": a.start_dir} if getattr(a, "start_dir", None) else {}),            # 1.1.0
                       **({"iterations": int(a.iterations)} if getattr(a, "iterations", None) else {}))   # 2 Nov 2026
     cand = TJ.write_tied(res, out / "navcam_joint", note=a.note)

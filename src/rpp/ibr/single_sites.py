@@ -1845,7 +1845,7 @@ def _scape_prefix(folder: Path) -> Optional[str]:
     return f.name[:-len("_station_scape_terrain.npz")] if f else None
 
 
-DISPLAY_VERSION = 2
+DISPLAY_VERSION = 3              # 3 (1.1.0): the enhanced views' brightness curve (linear16.enhanced_levels4)
 ECAM_DISPLAY_GAIN = 0.95         # Christian, 24 Nov 2026: "In the next run, make the ecams 5% dimmer and leave the zcam
 #                                  images where they are" - a Navcam station's standard and original-color views (and
 #                                  its model's textures), on the linear values before the tone curve
@@ -1880,6 +1880,12 @@ def post_display(folder: Path, zcam: bool) -> bool:
         except Exception as e:                                   # noqa: BLE001 - the sky as rendered
             print(f"######## {folder.name}: no clean sky ({type(e).__name__}: {e})", flush=True)
             sk = None
+        # 1.1.0: the enhanced views' levels are found again here, on the panorama as it is shown (the sky painted) - the
+        # render finds them before the sky is painted, and a few bright pixels of sky in the terrain band set the
+        # white far too high (Sol2022: white 685 for a terrain whose own is 333; its enhanced view came out at mean
+        # level 91 against the standard view's 127)
+        from .linear16 import ENH3_KEY, drop_levels
+        drop_levels(folder / TONE_FILE, (ENH3_KEY,))
         for d in folders:
             retone(d, pre(d), top="left", levels_file=folder / TONE_FILE)
         (folder / SETTINGS_FILE).write_text(json.dumps({**want, "done": True, "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
