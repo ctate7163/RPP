@@ -2,16 +2,25 @@
  "trained_on": [
   "Sol0052",
   "Sol0078_Z34",
+  "Sol0181_Z34",
   "Sol0449",
   "Sol0474",
   "Sol0477",
+  "Sol0569_Z34",
   "Sol0686",
+  "Sol0784",
+  "Sol0789_Z34",
+  "Sol0797",
   "Sol0816",
   "Sol0965_Z34",
+  "Sol1155_Z48",
   "Sol1177",
   "Sol1308",
   "Sol1411",
+  "Sol1454",
+  "Sol1601",
   "Sol1965",
+  "Sol1968_Z34",
   "Sol2009"
  ],
  "params": {
@@ -25,95 +34,170 @@
  "leave_one_station_out": [
   {
    "held": "Sol0052",
-   "sky_right": 0.9976,
-   "terrain_right": 1.0,
-   "sky_cleaned_weight": 0.7251,
+   "sky_right": 0.9982,
+   "terrain_right": 0.9917,
+   "sky_cleaned_weight": 0.8982,
    "terrain_kept_weight": 1.0
   },
   {
    "held": "Sol0078_Z34",
-   "sky_right": 0.9951,
-   "terrain_right": 0.9749,
-   "sky_cleaned_weight": 0.7708,
-   "terrain_kept_weight": 0.9952
+   "sky_right": 0.9984,
+   "terrain_right": 0.9776,
+   "sky_cleaned_weight": 0.8829,
+   "terrain_kept_weight": 0.9953
+  },
+  {
+   "held": "Sol0181_Z34",
+   "sky_right": 0.9676,
+   "terrain_right": 1.0,
+   "sky_cleaned_weight": 0.8034,
+   "terrain_kept_weight": 0.9964
   },
   {
    "held": "Sol0449",
-   "sky_right": 0.929,
-   "terrain_right": 0.932,
-   "sky_cleaned_weight": 0.7738,
-   "terrain_kept_weight": 0.937
+   "sky_right": 0.9423,
+   "terrain_right": 0.971,
+   "sky_cleaned_weight": 0.7801,
+   "terrain_kept_weight": 0.9857
   },
   {
    "held": "Sol0474",
-   "sky_right": 1.0,
-   "terrain_right": 0.9686,
-   "sky_cleaned_weight": 0.27,
-   "terrain_kept_weight": 0.9997
-  },
-  {
-   "held": "Sol0477",
-   "sky_right": 0.9817,
-   "terrain_right": 0.9829,
-   "sky_cleaned_weight": 0.6728,
-   "terrain_kept_weight": 0.9967
-  },
-  {
-   "held": "Sol0686",
-   "sky_right": 0.9767,
-   "terrain_right": 0.9964,
-   "sky_cleaned_weight": 0.6923,
-   "terrain_kept_weight": 0.9839
-  },
-  {
-   "held": "Sol0816",
-   "sky_right": 0.9618,
-   "terrain_right": 0.9768,
-   "sky_cleaned_weight": 0.8115,
-   "terrain_kept_weight": 0.9837
-  },
-  {
-   "held": "Sol0965_Z34",
-   "sky_right": 0.9459,
-   "terrain_right": 0.9994,
-   "sky_cleaned_weight": 0.7336,
+   "sky_right": 0.9998,
+   "terrain_right": 0.981,
+   "sky_cleaned_weight": 0.7147,
    "terrain_kept_weight": 1.0
   },
   {
+   "held": "Sol0477",
+   "sky_right": 0.9939,
+   "terrain_right": 0.9854,
+   "sky_cleaned_weight": 0.676,
+   "terrain_kept_weight": 0.9965
+  },
+  {
+   "held": "Sol0569_Z34",
+   "sky_right": 0.9767,
+   "terrain_right": 0.9921,
+   "sky_cleaned_weight": 0.8223,
+   "terrain_kept_weight": 0.9942
+  },
+  {
+   "held": "Sol0686",
+   "sky_right": 0.9691,
+   "terrain_right": 0.9968,
+   "sky_cleaned_weight": 0.6915,
+   "terrain_kept_weight": 0.9839
+  },
+  {
+   "held": "Sol0784",
+   "sky_right": 0.9998,
+   "terrain_right": 0.9592,
+   "sky_cleaned_weight": 0.827,
+   "terrain_kept_weight": 0.9742
+  },
+  {
+   "held": "Sol0789_Z34",
+   "sky_right": 0.9243,
+   "terrain_right": 0.9995,
+   "sky_cleaned_weight": 0.8244,
+   "terrain_kept_weight": 0.9939
+  },
+  {
+   "held": "Sol0797",
+   "sky_right": 0.9994,
+   "terrain_right": 0.9947,
+   "sky_cleaned_weight": 0.8747,
+   "terrain_kept_weight": 0.9744
+  },
+  {
+   "held": "Sol0816",
+   "sky_right": 0.9825,
+   "terrain_right": 0.9999,
+   "sky_cleaned_weight": 0.8169,
+   "terrain_kept_weight": 0.9848
+  },
+  {
+   "held": "Sol0965_Z34",
+   "sky_right": 0.9707,
+   "terrain_right": 0.9995,
+   "sky_cleaned_weight": 0.7395,
+   "terrain_kept_weight": 1.0
+  },
+  {
+   "held": "Sol1155_Z48",
+   "sky_right": 0.9973,
+   "terrain_right": 1.0,
+   "sky_cleaned_weight": 0.8415,
+   "terrain_kept_weight": 0.9912
+  },
+  {
    "held": "Sol1177",
-   "sky_right": 0.9995,
-   "terrain_right": 0.9792,
-   "sky_cleaned_weight": 0.7671,
-   "terrain_kept_weight": 0.9921
+   "sky_right": 0.9992,
+   "terrain_right": 0.9939,
+   "sky_cleaned_weight": 0.7547,
+   "terrain_kept_weight": 0.9928
   },
   {
    "held": "Sol1308",
-   "sky_right": 0.9845,
-   "terrain_right": 0.9615,
-   "sky_cleaned_weight": 0.8171,
-   "terrain_kept_weight": 0.9908
+   "sky_right": 0.9995,
+   "terrain_right": 0.9609,
+   "sky_cleaned_weight": 0.8518,
+   "terrain_kept_weight": 0.982
   },
   {
    "held": "Sol1411",
+   "sky_right": 0.9988,
+   "terrain_right": 0.9806,
+   "sky_cleaned_weight": 0.8725,
+   "terrain_kept_weight": 0.9792
+  },
+  {
+   "held": "Sol1454",
    "sky_right": 1.0,
-   "terrain_right": 0.9636,
-   "sky_cleaned_weight": 0.8809,
-   "terrain_kept_weight": 0.9791
+   "terrain_right": 0.9948,
+   "sky_cleaned_weight": 0.8481,
+   "terrain_kept_weight": 0.9751
+  },
+  {
+   "held": "Sol1601",
+   "sky_right": 0.9985,
+   "terrain_right": 0.948,
+   "sky_cleaned_weight": 0.8427,
+   "terrain_kept_weight": 0.958
   },
   {
    "held": "Sol1965",
-   "sky_right": 0.9998,
-   "terrain_right": 0.9379,
-   "sky_cleaned_weight": 0.8254,
-   "terrain_kept_weight": 0.9983
+   "sky_right": 0.9997,
+   "terrain_right": 0.9559,
+   "sky_cleaned_weight": 0.822,
+   "terrain_kept_weight": 0.9978
+  },
+  {
+   "held": "Sol1968_Z34",
+   "sky_right": 0.9973,
+   "terrain_right": 0.998,
+   "sky_cleaned_weight": 0.8328,
+   "terrain_kept_weight": 0.9834
   },
   {
    "held": "Sol2009",
-   "sky_right": 0.9862,
-   "terrain_right": 0.9879,
-   "sky_cleaned_weight": 0.8263,
-   "terrain_kept_weight": 0.9969
+   "sky_right": 0.9911,
+   "terrain_right": 0.9932,
+   "sky_cleaned_weight": 0.8146,
+   "terrain_kept_weight": 0.9971
   }
  ],
- "made": "30 Nov 2026"
+ "summary": {
+  "sky_right": 0.9866,
+  "terrain_right": 0.9852,
+  "sky_cleaned_weight": 0.8106,
+  "terrain_kept_weight": 0.988
+ },
+ "skipped": [
+  "Sol1154",
+  "Sol1615",
+  "Sol1883"
+ ],
+ "made": "01 Dec 2026",
+ "labels": "D:\\masks\\sky_labels\\shells20/"
 }
