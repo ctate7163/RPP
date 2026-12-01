@@ -460,7 +460,7 @@ def plot_lmst_pooled(images: Dict[str, Dict[str, Any]], path: PathLike, aligned:
             except (TypeError, ValueError):
                 T = float("nan")
             pts[cam].append((h, T))
-    fig, (a, b) = plt.subplots(2, 1, figsize=(9.0, 6.6), sharex=True, gridspec_kw={"height_ratios": [1.0, 1.25], "hspace": 0.12})
+    fig, (a, b) = plt.subplots(2, 1, figsize=(9.0, 7.2), sharex=True, gridspec_kw={"height_ratios": [1.0, 1.0], "hspace": 0.14})   # 1.1.0 (Christian, 1 Dec 15:45): the two panels the same size
     counts = {}
     for cam, color in cams:
         v = np.array(pts[cam], float).reshape(-1, 2)
