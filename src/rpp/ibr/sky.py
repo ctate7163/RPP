@@ -502,7 +502,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 3                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG
+SKY_VERSION = 4                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -697,6 +697,11 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     lr = np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0)).mean(axis=2)
     bright = (lr > SKY_OFF) & ~surface & ~_under_edge(surface, -BRIGHT_BELOW_EDGE_DEG, 0.0)    # above the measured land's top
     bright = cv2.dilate(bright.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
+    # 1.1.0 (SKY_VERSION 4; Christian, 1 Dec 15:01, Rockytop Sol0461: "blurring on the terrain" along the ridge): the
+    # widening above reached 0.6-0.7 deg down into land the depth does not reach (the ridge's crest beyond 300 m, under a
+    # horizon haze brighter than the smooth sky) and painted the crest over with sky.  It reaches now only what is not
+    # darker than the smooth sky - the slab's own edge, never the land under it
+    bright &= lr > -SKY_OFF
     alpha = np.where(bright & ~surface & ~(kept & (lr < 0.0)), 1.0, alpha)      # (never into a kept hill darker than the sky)
     alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
     rec["bright_sky_deg2"] = round(float((bright & (alpha > 0.5)).sum()) / (aw / 360.0) ** 2, 1)

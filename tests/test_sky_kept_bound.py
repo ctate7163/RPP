@@ -38,4 +38,18 @@ def test_slab_smoothed_hill_kept_glow_cleaned(tmp_path):
     assert a[(A > 35) & (A < 55) & (E > 8) & (E < 15)].mean() > 0.9         # the slab's upper part: cleaned
     assert a[(A > 103) & (A < 117) & (E > 2.3) & (E < 3.2)].mean() < 0.2    # the hill: kept as rendered
     assert a[(A > 205) & (A < 225) & (E > 5) & (E < 11)].mean() > 0.9       # the glow: cleaned
-    assert r["record"]["version"] == sky.SKY_VERSION == 3
+    assert r["record"]["version"] == sky.SKY_VERSION == 4
+
+
+def test_bright_haze_does_not_eat_the_crest(tmp_path):
+    """SKY_VERSION 4 (Rockytop, 1 Dec): a horizon haze brighter than the smooth sky right down to a ridge whose crest
+    the depth does not reach - the crest (land between the measured surface and the skyline) stays as rendered."""
+    E, A = _station(tmp_path)
+    eye = cv2.imread(str(tmp_path / "S_ods_left_16.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
+    haze = (A > 250) & (A < 330) & (E >= 2.0) & (E < 6.0)
+    eye[haze] *= 1.3
+    cv2.imwrite(str(tmp_path / "S_ods_left_16.png"), np.clip(eye, 0, 65535).astype(np.uint16))
+    r = sky.station_sky(tmp_path, "S", force=True)
+    a = cv2.resize(r["alpha"], (2048, 1024), interpolation=cv2.INTER_NEAREST) / 255.0
+    assert a[(A > 260) & (A < 320) & (E > 1.0) & (E < 1.9)].max() < 0.05   # the crest: not painted over
+    assert a[(A > 260) & (A < 320) & (E > 3.0) & (E < 5.5)].mean() > 0.9   # the haze itself: cleaned

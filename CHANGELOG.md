@@ -141,6 +141,7 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
 - JOSS figure 4: the panorama with the rover first.
 
 ### Fixed
+- Sky cleanup (SKY_VERSION 4): the widening of the "brighter than the smooth sky" rule of 1 Dec reached 0.6-0.7 deg down into land the depth does not reach, and painted distant ridge crests over with blurred sky (Rockytop Sol0461). It now stops at land darker than the sky; the bright sky slabs stay cleaned. Every station gets its views again in the fast pass.
 - `make_figures.bat` no longer hangs on JOSS figure 3: a PLY header ended by `\r\n` (COLMAP on Windows) made
   `joss_figures.read_cloud` read Butler Landing's 13.7 M-point cloud line by line through its binary data.  One
   header reader for the package (`rpp.sfm.dense.read_ply_header`), capped at 64 kB.  Figure 3 itself
