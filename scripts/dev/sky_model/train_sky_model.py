@@ -34,6 +34,7 @@ for f_ in sorted(glob.glob(L.P + "*_paint.png")):
         print(lab_, "no panorama under", ROOT, "- left out", flush=True)
         continue
     y_ = L.read_carried(lab_)[0]
+    y_ = np.where((y_ == 1) | (y_ == 2), y_, 0).astype(np.uint8)       # red (9) is not a class: a third class broke the export (1 Dec)
     if (y_ == 1).sum() >= MIN_STROKE_PX and (y_ == 2).sum() >= MIN_STROKE_PX:
         GOOD.append(lab_); Y8[lab_] = y_
     else:
@@ -131,7 +132,12 @@ SM._MODEL.clear()
 mm = SM.load(npz)
 F, im = full(GOOD[0]); sub = F[::8, ::8]
 a = SM.sky_chance(mm, sub, names); b = model.predict_proba(sub.reshape(-1, sub.shape[-1]))[:, list(model.classes_).index(1)].reshape(sub.shape[:2])
-print("numpy vs sklearn: max |dp|", float(np.abs(a - b).max()))
+dp = float(np.abs(a - b).max())
+print("numpy vs sklearn: max |dp|", dp)
+if list(model.classes_) != [1, 2] or dp > 1e-3:
+    os.replace(npz, npz + ".BAD")
+    sys.exit(f"the exported trees do not reproduce the fitted model (classes {list(model.classes_)}, max |dp| {dp:.3g}) - "
+             f"the file is renamed {npz}.BAD; do not use it")
 for lab in RED:
     F, im = full(lab)
     import time; t = time.time(); p = SM.sky_chance(mm, F, names); dt = time.time() - t
