@@ -99,9 +99,10 @@
       "urls": [
         "https://huggingface.co/ctate7163/rpp-mask/resolve/main/rpp_mask_convnext_tiny_s4_v5.safetensors"
       ],
-      "released": false,
-      "note": "1.0: the registry default. The SHA-256 and size are written by the export (python -m rpp.mask.hub export ... --name rpp_mask_v5 --update-registry); the file must be on Hugging Face before 1.0.0 is tagged (docs/RELEASING.md). Freeze 3 ran on this checkpoint.",
-      "same_as_source": true
+      "released": true,
+      "same_as_source": true,
+      "sha256": "d32dd2cf76aa9e171f1c6da17042e50f64b11439da85ad6197f6223b684d1bb6",
+      "bytes": 124856764
     }
   }
 }
