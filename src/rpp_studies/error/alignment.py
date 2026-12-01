@@ -78,10 +78,13 @@ class Alignment:
         return st
 
 
-def find_error_input(path: PathLike) -> Path:
-    """``path`` = an error_input folder, the COLMAP project folder, or the WORK folder above it."""
+def find_error_input(path: PathLike, variant: str = "") -> Path:
+    """``path`` = an error_input folder, the COLMAP project folder, or the WORK folder above it.  ``variant``
+    (1.1.0): "navcam" for the Navcam-only export ``error_input_navcam`` (written beside ``error_input`` by a block
+    with Hazcams or Mastcam-Z; ``path`` may also name that folder itself)."""
     p = Path(path)
-    for cand in (p, p / "error_input", p / "colmap" / "error_input"):
+    sub = f"error_input_{variant}" if variant else "error_input"
+    for cand in (p, p / sub, p / "colmap" / sub):
         if (cand / "stations.csv").is_file() and (cand / "native").is_dir():
             return cand
     raise FileNotFoundError(f"no error_input (stations.csv + native/) at {p}, {p / 'error_input'} or "
@@ -99,14 +102,15 @@ def _family(instrument: str) -> str:
     return "Navcam" if s[:1] == "N" else "Mastcam-Z" if s[:1] == "Z" else s
 
 
-def load_alignment(path: PathLike, label: Optional[str] = None, min_track_length: int = 2) -> Alignment:
+def load_alignment(path: PathLike, label: Optional[str] = None, min_track_length: int = 2,
+                   variant: str = "") -> Alignment:
     """
     One alignment's ``error_input``.  ``min_track_length``: keep only
     tie points observed in at least this many images (3 drops the two-view
     points, about half of all points and mostly single stereo pairs); every
     analysis then works on the kept points and their observations only.
     """
-    root = find_error_input(path)
+    root = find_error_input(path, variant)
     model = read_colmap(str(root / "native"))
     n_all = len(model.points)
     if int(min_track_length) > 2:
@@ -134,7 +138,7 @@ def load_alignment(path: PathLike, label: Optional[str] = None, min_track_length
     if (root / "residuals.npz").is_file():
         z = np.load(root / "residuals.npz")
         res = {k: z[k] for k in z.files}
-    if label is None:                                    # <WORK>/colmap/error_input -> WORK name
+    if label is None:                                    # <WORK>/colmap/error_input[_navcam] -> WORK name
         label = root.parent.parent.name if root.parent.name == "colmap" else root.parent.name
     return Alignment(label, root, model, images, poses, summary, res, int(min_track_length), n_all)
 
@@ -191,8 +195,11 @@ def _observations(al: Alignment) -> Dict[str, np.ndarray]:
     r = al.residuals
     if r and "residual_native_px" in r and "point3D_id" in r:
         res, iid, pid = r["residual_native_px"], r["image_id"].astype(int), r["point3D_id"].astype(int)
-        if "point2D_idx" in r and np.mean([int(q) in m.points for q in pid[:2000]]) < 0.5:
-            # 0.14.5+: the native model numbers its points afresh; look them up by keypoint index
+        if "point2D_idx" in r:
+            # 0.14.5+: the native model numbers its points afresh; look them up by keypoint index.  1.1.0: always -
+            # the test it replaces (half of the first 2000 ids found in the native model) passed whenever the
+            # reconstruction's own ids happened to fall in 1..N (a block whose ids start low), and then every
+            # residual went to the wrong point
             pid = _native_point_ids(m, iid, r["point2D_idx"].astype(int))
     else:                                                # no residuals.npz: recompute from the model
         from .colmap import observation_residuals
@@ -391,10 +398,11 @@ def pair_survival(al: Alignment, n_points: int = 5000, seed: int = 0, margin_px:
         front = xc[:, 2] > 1e-6
         z = np.where(front, xc[:, 2], 1.0)
         # pinhole position inside a generous frame, so strong distortion cannot fold far points back in
-        one_f = cam.model in ("SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL")
-        f = float(cam.params[0])
+        one_f = cam.model in ("SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL", "SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE")
+        fx = float(cam.params[0])
+        fy = fx if one_f else float(cam.params[1])          # 1.1.0: fy for v (was fx for both axes)
         cx, cy = (float(cam.params[1]), float(cam.params[2])) if one_f else (float(cam.params[2]), float(cam.params[3]))
-        up, vp = f * xc[:, 0] / z + cx, f * xc[:, 1] / z + cy
+        up, vp = fx * xc[:, 0] / z + cx, fy * xc[:, 1] / z + cy
         near = front & (up > -0.5 * cam.width) & (up < 1.5 * cam.width) & (vp > -0.5 * cam.height) & \
             (vp < 1.5 * cam.height)
         uv = project_camera(cam.model, cam.params, np.where(near[:, None], xc, [[0, 0, 1.0]]))
@@ -462,7 +470,8 @@ def _select(pairs: Dict[str, Any], families: Optional[str] = None, cross: Option
     if cross is not None:
         sel &= pairs["cross"] == cross
     if dl_max_h is not None:
-        sel &= np.nan_to_num(pairs["dlmst_h"], nan=0.0) <= dl_max_h
+        # 1.1.0: a pair without LMST is left out of a dLMST cut (it used to pass as dLMST 0)
+        sel &= np.isfinite(pairs["dlmst_h"]) & (np.nan_to_num(pairs["dlmst_h"], nan=np.inf) <= dl_max_h)
     return sel
 
 

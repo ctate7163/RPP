@@ -1,9 +1,12 @@
 """
-rpp.error command line (the error model is under development; see rpp.error).
+rpp_studies.error command line (the error model is under development; see rpp_studies.error).
 
-    python -m rpp.error demo   [--out DIR]
-    python -m rpp.error sweep  --param eps --values 0.25,0.5,1,2
-    python -m rpp.error run    --waypoints traverse.geojson --sol 1500 [options]
+    python -m rpp_studies.error demo   [--out DIR]
+    python -m rpp_studies.error sweep  --param eps --values 0.25,0.5,1,2
+    python -m rpp_studies.error run    --waypoints traverse.geojson --sol 1500 [options]
+
+The measurements from a block's tie points (epsilon, the gate, rho, registration) are
+``python -m rpp_studies.error.batch`` (rpp_studies.error.batch).
 """
 
 from __future__ import annotations
@@ -176,7 +179,7 @@ def cmd_run(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python -m rpp.error", description=__doc__,
+    ap = argparse.ArgumentParser(prog="python -m rpp_studies.error", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 

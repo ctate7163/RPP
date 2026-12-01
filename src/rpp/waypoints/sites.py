@@ -577,7 +577,7 @@ def discover_scapes(root: PathLike, sites: Optional[Dict[str, Sequence[int]]] = 
 
 def print_scan(rows: List[Dict[str, Any]], sites: Optional[Dict[str, Sequence[int]]] = None) -> None:
     for w in check_sites(load_sites() if sites is None else sites):
-        log.info("sites:", w)
+        log.info("sites: %s", w)                         # 1.1.0: the warning itself (was an extra argument)
     used = [r for r in rows if r["ok"]]
     log.info(f"{len(used)} of {len(rows)} site folders used:")
     for r in rows:

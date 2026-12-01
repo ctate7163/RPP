@@ -8,8 +8,12 @@ decorrelation rho(theta), the view graph summary, the registration against the p
 ``rpp_studies.error.alignment.parameters``.  Then the gate pooled over all alignments and the angle-form comparison.
 
 Usage:
-  python scripts/error_analysis_batch.py OUT_DIR NAME=PATH [NAME=PATH ...] [--min-track 3] [--n-points 5000]
-         [--n-boot 50] [--form power] [--illumination dlmst] [--theta-max 30]
+  python -m rpp_studies.error.batch OUT_DIR NAME=PATH [NAME=PATH ...] [--min-track 3] [--n-points 5000]
+         [--n-boot 50] [--form power] [--illumination dlmst] [--theta-max 30] [--variant navcam]
+
+PATH is a WORK folder, its colmap folder or an error_input folder; ``--variant navcam`` reads the Navcam-only
+export (colmap/error_input_navcam) of a block that has one.  A block that fails is recorded under "failed" and the
+next one is run; the JSON is written after every block.
 """
 import argparse
 import gc
@@ -18,7 +22,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-
 
 
 def _j(o):
@@ -36,6 +39,7 @@ def main(argv=None):
     ap.add_argument("--illumination", default="dlmst")
     ap.add_argument("--theta-max", type=float, default=30.0)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--variant", default="", help="'navcam': the Navcam-only export error_input_navcam (1.1.0)")
     a = ap.parse_args(argv)
     from rpp_studies.error import alignment as EA
     from rpp_studies.error.viewgraph import graph_report
@@ -48,7 +52,7 @@ def main(argv=None):
         name, path = spec.split("=", 1)
         t = time.time()
         try:
-            al = EA.load_alignment(path, label=name, min_track_length=a.min_track)
+            al = EA.load_alignment(path, label=name, min_track_length=a.min_track, variant=a.variant)
         except FileNotFoundError as e:
             print(f"{name}: skipped ({e})", flush=True)
             continue
@@ -108,7 +112,6 @@ def _pooled(EA, a, res, pairs, out):
     res["model_defaults"] = EA.model_defaults()
     (out / "error_analysis_batch.json").write_text(json.dumps(res, indent=1, default=_j), encoding="utf-8")
     print("wrote", out / "error_analysis_batch.json")
-
 
 
 if __name__ == "__main__":

@@ -49,6 +49,17 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   Navcam station (`--rover-part-from`), but the page took the Navcam rover surface only when both stations had the same
   RPP version, so Sol1968_Z34 (1.0.8) showed its own gray rover once Sol1965 was made by 1.0.9.  The published entry
   now carries the Navcam station's rover surface and names it (`"rover_from"`); the page uses it whatever the versions.
+- **Tie-point error analysis, brushed off** (Christian, 30 Nov 2026: "brush off the tie point reconstruction error
+  analysis code"; `rpp_studies.error`):
+  - the residuals of `residuals.npz` are matched to the native model's points by keypoint index always; the test it
+    replaces passed whenever the reconstruction's point ids happened to fall in 1..N, and then every residual went
+    to the wrong point (epsilon, the intra/cross split, eps by range and angle all wrong for such a block);
+  - the visibility pre-check of the gate's pair sampling uses fy for the vertical (it used fx for both);
+  - a dLMST cut leaves out pairs without LMST (they passed as dLMST 0);
+  - `python -m rpp_studies.error.batch ... --variant navcam` reads a block's Navcam-only export
+    (`error_input_navcam`); the usage lines name the current modules (`rpp_studies.error`, not `rpp.error` /
+    `scripts/error_analysis_batch.py`).  Checked end to end on Tuxedo Park (0.95.4 export): eps 0.202 / 0.222 px.
+- `rpp.waypoints.sites.print_scan` logs its warnings (the message had no placeholder for them).
 - **The Navcam joint takes blocks of the old root** (`rpp calib navcam --blocks-file ... --drop-duplicates
   --start-dir ...`; Christian, 30 Nov 2026: "start from the ones in rover_blocks and apply the new camera model forms in
   a giant joint of f3 blocks plus the missing ones from the old blocks"): a block whose `sparse/` models have no images
