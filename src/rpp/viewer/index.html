@@ -819,6 +819,7 @@ async function showRover(rs, opt = {}) {
     wholeScene = !!rs.whole && made.some(m => m.userData.kind === 'horizon');     // the fifth mode: no panorama behind
     surfState = { file: rs.file, noHorizon: !!rs.noHorizon, drive: !!(rs.drive && rs.whole), shader: opt.normals ? 'n' : opt.distance ? 'd' : 'c', skin: opt.skin || null };
     if (wholeScene) for (const k in spheres) spheres[k].visible = false;   // the fifth mode: its shell holds the whole view
+    else if (rs.whole) loadBackdrop();                           // 1.1.0: a full 3D file without its shell - the panorama behind it
   } catch (e) {
     console.warn('rover surface', e);
     if (id === roverId) { for (const m of made) { m.geometry.dispose(); for (const o of m.userData.textures) o.dispose(); m.material.dispose(); } dropRover(); }
@@ -1592,6 +1593,39 @@ const analytics = (() => {
     },
   };
 })();
+// 1.1.0 (Christian, 30 Nov 2026, on Sol 1965 in Full 3D: "Marble mount looks like this with a black outer" ... "fix
+// both"): since 1.0.9 the full 3D file holds the terrain (20 m, fading out from 18 m) and the rover, without the shell
+// that carried the far land and the sky (shell.SHELL_IN_MODEL = False), and nothing was drawn behind it: black, with
+// the disc's edge as a round false horizon.  Now, when the loaded 3D file has no horizon part, the station's stereo
+// panorama - the terrain-only variant, in the view (color skin) chosen - is drawn behind it on the eye spheres, at
+// infinity and per eye as in the Stereo mode: the real sky and far hills, the terrain fading into them.  A file with
+// its shell (older stations) keeps the shell as the whole view.
+let backdropId = 0, backdropUrl = null;
+function backdropFile(p, view) {
+  const vs = variants(p);
+  const bv = vs.find(q => q.key === 'masked') || vs.find(q => MODE_OF[q.key] === 'stereo');
+  if (!bv) return null;
+  return bv.views[fileView(view)] || bv.views[view] || bv.views.standard || null;
+}
+async function loadBackdrop() {
+  const p = panos[cur.s];
+  if (!p) return;
+  const f = backdropFile(p, names[cur.w]);
+  if (!f) return;
+  const url = new URL(f, base).href;
+  for (const k in spheres) spheres[k].visible = true;
+  if (url === backdropUrl && texture) return;
+  const id = ++backdropId;
+  try {
+    const bmp = await decodePano(url);
+    if (id !== backdropId) { bmp.close(); return; }
+    const t = panoTexture(bmp);
+    if (texture) { texture.dispose(); if (texture.image && texture.image.close) texture.image.close(); }
+    texture = t; backdropUrl = url;
+    material.map = t; material.needsUpdate = true;
+    setGain(p, names[cur.w]);
+  } catch (e) { console.warn('backdrop', e); }
+}
 async function show() {
   const p = panos[cur.s];
   if (!p) return;
@@ -1626,7 +1660,7 @@ async function show() {
       if (hop) { await veilTo(1); if (id !== loadId) { bmp.close(); return; } }   // 1.0.7: the picture changes behind the veil
       const t = panoTexture(bmp);
       if (texture) { texture.dispose(); if (texture.image && texture.image.close) texture.image.close(); }
-      texture = t;
+      texture = t; backdropUrl = null; ++backdropId;               // 1.1.0: no backdrop load may land over it
       material.map = t; material.needsUpdate = true;
       setGain(p, names[cur.w]);
       size = `${bmp.width} x ${bmp.height}`;
@@ -1668,6 +1702,7 @@ async function show() {
       : showRover(color(names[cur.w]) || (nmView && vr.rover_surface) ? (vr.rover_surface && navcamRover(p, vr) || vr.rover_surface) : null, { normals: nmView });   // 1.0.6: a Mastcam-Z stereo view's rover from its Navcam station
     if (whole) {                                                 // 0.99.40: the 3D file is the picture: "loading" until it is in
       await surf; if (id !== loadId) return;
+      if (surfState && !wholeScene) loadBackdrop();               // 1.1.0: the panorama behind a file without its shell, in this view
       const put = await markReady; if (id !== loadId) return;
       put(); afterSwitch(p, vr);                                   // 1.0.6: the mark and discs with the surfaces, one frame
     } else if (hop) { try { await surf; } catch (e) { /* the rover's surface: shown without it */ } if (id !== loadId) return; }

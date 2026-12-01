@@ -35,6 +35,15 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   tagged but never released, so Zenodo did not archive it), and checks that the sources parse on Python 3.11.
 
 ### Changed
+- **Full 3D: the panorama behind a model without its shell.** Since 1.0.9 the full 3D file has no shell
+  (`shell.SHELL_IN_MODEL = False`), and the viewer drew nothing behind it: a black sky over the 20 m terrain disc,
+  whose edge read as a round horizon (Christian, 30 Nov: "Marble mount looks like this with a black outer").  The
+  viewer now puts the station's terrain-only stereo panorama, in the chosen view, on the eye spheres behind such a
+  model; the terrain fades into it.  Viewer only: the stations already made need nothing.
+- **The rover texture's own highlight roll-off** (`station_mesh.rover_rolloff`): the terrain's 8-bit conversion
+  clipped the sunlit deck to white (about 9 % of the texels); above the level 200 the rover's brightness now climbs
+  with its logarithm up to 8 times the terrain's white, hue kept.  The terrain, panoramas and shell are unchanged.
+  Made with each station's rover (the 1.1.0 run remakes every station).
 - `make_figures.bat` uses the promoted calibrations (the Navcam joint `navcal_tied_20261118_rigT`, the 22 Nov
   Mastcam-Z joints, the 18 Nov Hazcam fit on the PC today) instead of the newest folders (a test joint drew the
   30 Nov figures; freeze 3's own Navcam joint of 24 Nov is degenerate and was never promoted).

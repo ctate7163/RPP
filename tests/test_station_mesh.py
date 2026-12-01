@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -1480,3 +1481,30 @@ def test_wait_align_skips_stations_until_their_block_is_aligned_again(tmp_path):
     assert [r["label"] for r, _ in SS.waiting_for_align(runs, f)] == ["Sol0361"]     # aligned before: waits
     os.utime(done, (9000, 9000))
     assert SS.waiting_for_align(runs, f) == []                       # aligned since: made
+
+
+def test_rover_texture_rolls_off_its_highlights():
+    """1.1.0: the rover texture's own highlight roll-off (station_mesh.rover_rolloff) - the deck no longer clips."""
+    from rpp.ibr.linear16 import tone_levels
+    from rpp.ibr.station_mesh import rover_rolloff
+
+    def to8(rgb):
+        return np.clip(np.rint(tone_levels(np.clip(rgb, 0, None), 5.0, 160.0)), 0, 255).astype(np.uint8)
+    r = rover_rolloff(to8)
+    vals = [100.0, 240.0, 900.0, 2000.0, 5000.0]
+    x = np.array([[[v, 0.95 * v, 0.85 * v]] for v in vals], np.float32)
+    a, b = to8(x)[:, 0, 1].astype(int), r(x)[:, 0, 1].astype(int)
+    assert a[0] == b[0] and a[1] == b[1]                          # below the knee: as the terrain's conversion
+    assert a[2] >= 252 and a[3] >= 252 and b[2] < b[3] < b[4] < 254   # above it: spread out, not clipped
+    rgb = r(x)[:, 0].astype(float)
+    assert np.all(rgb[2:, 0] >= rgb[2:, 1]) and np.all(rgb[2:, 1] >= rgb[2:, 2])   # the hue's order kept
+    g = np.linspace(0, 9000, 2001, dtype=np.float32)
+    o = r(np.repeat(g[:, None], 3, 1).reshape(-1, 1, 3)).reshape(-1, 3)[:, 1].astype(int)
+    assert np.all(np.diff(o) >= 0)
+
+
+def test_full_3d_without_its_shell_has_the_panorama_behind_it():
+    """1.1.0: a full 3D file without a horizon part shows the station's panorama behind it (no black sky)."""
+    html = (Path(__file__).resolve().parents[1] / "src" / "rpp" / "viewer" / "index.html").read_text(encoding="utf-8")
+    assert "else if (rs.whole) loadBackdrop();" in html and "async function loadBackdrop()" in html
+    assert "if (surfState && !wholeScene) loadBackdrop();" in html

@@ -2412,6 +2412,56 @@ def model_current(folder: PathLike, kinds: Sequence[str]) -> bool:
     return True
 
 
+ROVER_KNEE_8BIT = 200      # 1.1.0: the rover texture's highlights roll off from where the terrain's conversion gives 200 ...
+ROVER_HEADROOM = 8.0       # ... and reach white only at this many times the white of the terrain's conversion
+
+
+def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER_HEADROOM):
+    """1.1.0 (Christian, 30 Nov 2026, Sol 1965: the washed-out white on the rover deck - "fix both"): the rover
+    texture's own highlight roll-off.  The 8-bit conversion of the panoramas (``to8``) is set for the terrain, so the
+    sunlit deck, much brighter than the ground, clipped: about 9 % of the rover texture had all three channels above
+    235.  This wraps ``to8``.  Per texel, its brightness Y (the channels' mean, in the 16-bit linear units ``to8``
+    takes) is shown as ``to8`` shows it up to K, the value ``to8`` turns into ``knee_8bit`` (200); above K the 8-bit
+    level climbs on with the LOGARITHM of Y, from ``knee_8bit`` to 254 at ``headroom`` x W (W: the value ``to8`` turns
+    into white), easing in - so the deck's highlights, up to 8 times the terrain's white, spread over the levels
+    200-254 instead of all landing on 253-255.  The texel's three channels are scaled together to the Y that ``to8``
+    turns into that level (its curve read back from a probe), so the hue stays.  The terrain, the panoramas and the
+    shell keep ``to8`` as it is.
+
+    ``to8`` is first called on the whole texture as before - so the station's shared levels and exposure, where not
+    set yet, come from the real texture and not from the probe - and only the texels above K are converted again."""
+
+    def tone(x):
+        x = np.asarray(x, np.float32)
+        out = to8(x)
+        probe = np.geomspace(1e-3, 1e7, 1200).astype(np.float32)
+        g = to8(np.repeat(probe[:, None], 3, axis=1).reshape(-1, 1, 3)).reshape(-1, 3)[:, 1].astype(float)
+        hit = np.flatnonzero(g >= 254)
+        kn = np.flatnonzero(g >= knee_8bit)
+        if not len(hit) or not len(kn):
+            return out
+        W, K = float(probe[hit[0]]), float(probe[kn[0]])
+        top = max(headroom * W, 1.01 * K)
+        Y = x.mean(axis=-1)
+        sel = Y > K
+        if not sel.any():
+            return out
+        y = Y[sel].astype(np.float64)
+        u = np.clip(np.log(y / K) / np.log(top / K), 0.0, 1.0)
+        a = 2.0
+        level = knee_8bit + (254.0 - knee_8bit) * (1.0 - np.exp(-a * u)) / (1.0 - np.exp(-a))
+        # the Y that to8 turns into that level: its curve read back, monotonic part only
+        gm = np.maximum.accumulate(g)
+        keep = np.concatenate([[True], np.diff(gm) > 0])
+        yn = np.interp(level, gm[keep], probe[keep].astype(np.float64))
+        xs = x[sel] * (yn / np.maximum(y, 1e-9)).astype(np.float32)[:, None]
+        out[sel] = to8(xs.reshape(-1, 1, 3)).reshape(-1, 3)
+        tone.record = {"white": W, "knee": K, "top": top, "texels_rolled_off": int(sel.sum())}
+        return out
+    tone.record = {}
+    return tone
+
+
 def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], station, to8, to16=None) -> Dict[str, Any]:
     """``<prefix>_<PART[kind]>.npz`` (V in the viewer's frame, F, uv), ``.jpg`` (the texture, 8-bit by ``to8``), ``.json``.
 
@@ -2432,7 +2482,7 @@ def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], 
         cv2.imwrite(str(out / (stem + TEXTURE16_SUFFIX)), np.ascontiguousarray(t16[..., ::-1]))
         files16 = [stem + TEXTURE16_SUFFIX]
         del t16
-    tex8 = to8(part["texture"])
+    tex8 = (rover_rolloff(to8) if kind == "rover" else to8)(part["texture"])   # 1.1.0: the rover's own highlights
     if white is not None:
         tex8[white] = 255
     ok, enc = cv2.imencode(".jpg", np.ascontiguousarray(tex8[..., ::-1]), [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
@@ -2489,11 +2539,16 @@ def retone_textures(folder: PathLike, tone8) -> List[str]:
     :func:`rpp.ibr.linear16.retone`).  The .glb files are put together again by the caller (:func:`assemble`)."""
     import cv2
     done = []
+    rover8 = None
     for f in sorted(set(Path(folder).glob("*station_mesh_*" + TEXTURE16_SUFFIX)) | set(Path(folder).glob("*station_scape_*" + TEXTURE16_SUFFIX))):
         a = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
         if a is None or a.dtype != np.uint16:
             continue
-        v = tone8(a[..., :3].astype(np.float32))                 # BGR in, BGR out
+        if PART["rover"] in f.name:                              # 1.1.0: the rover's own highlight roll-off
+            rover8 = rover8 or rover_rolloff(tone8)
+            v = rover8(a[..., :3].astype(np.float32))
+        else:
+            v = tone8(a[..., :3].astype(np.float32))             # BGR in, BGR out
         v[(a[..., :3] == 65535).all(axis=-1)] = 255              # 0.99.41: the white sky and unused texels stay white
         dst = f.with_name(f.name[:-len(TEXTURE16_SUFFIX)] + ".jpg")
         ok, enc = cv2.imencode(".jpg", np.ascontiguousarray(v), [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
