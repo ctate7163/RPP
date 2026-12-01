@@ -44,6 +44,13 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   clipped the sunlit deck to white (about 9 % of the texels); above the level 200 the rover's brightness now climbs
   with its logarithm up to 8 times the terrain's white, hue kept.  The terrain, panoramas and shell are unchanged.
   Made with each station's rover (the 1.1.0 run remakes every station).
+- **A Mastcam-Z station shows its Navcam station's rover** (`web.rover_source`; Christian, 30 Nov 2026: "give the
+  marble mountain mastcam-z station the ncam rover model and texture"): its full 3D rover was already copied from the
+  Navcam station (`--rover-part-from`), but the page took the Navcam rover surface only when both stations had the same
+  RPP version, so Sol1968_Z34 (1.0.8) showed its own gray rover once Sol1965 was made by 1.0.9.  The published entry
+  now carries the Navcam station's rover surface and names it (`"rover_from"`); the page uses it whatever the versions.
+- **The panorama behind a full 3D model without its shell now loads**: the backdrop loader read a list of views that
+  only `show()` had (a `ReferenceError` inside an async call, so the sky stayed black and nothing said why).
 - `make_figures.bat` uses the promoted calibrations (the Navcam joint `navcal_tied_20261118_rigT`, the 22 Nov
   Mastcam-Z joints, the 18 Nov Hazcam fit on the PC today) instead of the newest folders (a test joint drew the
   30 Nov figures; freeze 3's own Navcam joint of 24 Nov is degenerate and was never promoted).

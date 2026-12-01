@@ -1029,7 +1029,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.1.0.dev0';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '30 Nov 12:30';
+const RPV_PAGE = '30 Nov 19:20';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -1281,8 +1281,11 @@ function variants(p) { return p.variants || []; }
 // rover - so its rover projected from the pivot is the Navcam station's at the same place (same map position, same RPP):
 // the same model about the same pivot (Sol1965 and Sol1968_Z34: every vertex the same), the Navcam pixels sharp
 const rppOf = p => p.rpp || p.mppp;          // the version a station was made with
+// 1.1.0 (Christian, 30 Nov 2026: "give the marble mountain mastcam-z station the ncam rover model and texture"): a station
+// whose page entry names "rover_from" (rpp.ibr.web: its rover part was copied from that Navcam station) already
+// carries that station's rover surface as its own - whatever version each was made with - and is not matched here
     function navcamRover(p, vr) {
-  if (!p || !/_Z34$/.test(p.id || '') || !p.map) return null;
+  if (!p || !/_Z34$/.test(p.id || '') || !p.map || p.rover_from) return null;
   const q = panos.find(o => o !== p && !/_Z34$/.test(o.id || '') && o.map && Math.abs(o.map[0] - p.map[0]) < 0.05 &&
                             Math.abs(o.map[1] - p.map[1]) < 0.05 && rppOf(o) === rppOf(p));
   if (!q) return null;
@@ -1610,6 +1613,7 @@ function backdropFile(p, view) {
 async function loadBackdrop() {
   const p = panos[cur.s];
   if (!p) return;
+  const names = views(p, cur.v);                                 // 1.1.0.dev1: the station's own list (was undefined here)
   const f = backdropFile(p, names[cur.w]);
   if (!f) return;
   const url = new URL(f, base).href;

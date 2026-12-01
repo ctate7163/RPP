@@ -129,6 +129,33 @@ def rover_full(folder: Path, dst_dir: Path) -> Optional[str]:
     return None
 
 
+def rover_source(with_rover: Path, out_root: Path) -> Tuple[Path, Optional[str]]:
+    """1.1.0 (Christian, 30 Nov 2026: "give the marble mountain mastcam-z station the ncam rover model and texture"): the
+    folder whose rover surface a station's page entry carries, and the station it is from.  A Mastcam-Z version whose
+    full 3D rover was copied from its Navcam station (``--rover-part-from``: the rover part's record says
+    ``copied_from``) shows that station's rover surface too - the Navcam frames' colors on the same model about the
+    same pivot - in place of its own, which its panorama (no frames of the rover) leaves gray.  The page matched the
+    two by map position and equal RPP versions, so a Navcam station made again by a newer RPP (Sol1965 by 1.0.9,
+    Sol1968_Z34 still 1.0.8) left the Mastcam-Z one with its own gray rover.  (``with_rover``, None) otherwise."""
+    from .station_mesh import PART
+    with_rover = Path(with_rover)
+    recs = sorted(with_rover.glob(f"*_{PART['rover']}.json")) if with_rover.is_dir() else []
+    if len(recs) != 1:
+        return with_rover, None
+    try:
+        src = str(json.loads(recs[0].read_text(encoding="utf-8")).get("copied_from") or "")
+    except (OSError, ValueError):
+        return with_rover, None
+    parts = [x for x in re.split(r"[\\/]+", src) if x]
+    if len(parts) < 3 or parts[-2] != "with_rover":
+        return with_rover, None
+    nav = parts[-3]
+    cand = Path(out_root) / nav / "with_rover"
+    if nav == with_rover.parent.name or not any(cand.glob("*_" + "rover_surface.glb")):
+        return with_rover, None
+    return cand, nav
+
+
 def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     """0.98.2 (experimental): the rover's textured surface of a ``with_rover`` folder (``*_rover_surface.glb``,
     :mod:`rpp.ibr.rover_surface`) copied into ``web/panos`` - {"file", "triangles"} for the page, which shows it on
@@ -796,7 +823,10 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
                     var["ground_mark"] = gm
                 entry["variants"].append(var)
                 if key == "masked":                      # 0.98.2 (experimental): the rover as a surface on the terrain;
-                    rs = rover_surface(d / "with_rover", web, pano_dir)        # 0.98.5: a variant of its own, listed last
+                    rsrc, rfrom = rover_source(d / "with_rover", out_root)     # 1.1.0: a Mastcam-Z version's Navcam rover
+                    rs = rover_surface(rsrc, web, pano_dir)    # 0.98.5: a variant of its own, listed last
+                    if rs and rfrom:
+                        entry["rover_from"] = rfrom
                     if rs:
                         third = dict(var, key=ROVER_3D[0], label=ROVER_3D[1], rover_surface=rs)
                     # 0.99.38: the 3D modes carry the rover surface too - the page draws the rover from it (colored
