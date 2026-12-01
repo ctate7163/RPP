@@ -875,6 +875,21 @@ def test_refit_lines_only_for_the_zooms_with_real_models(monkeypatch):
     proj.settings["zcam_line_zooms"] = [34, 79]
     out = refit_focus_lines(rec, proj, model=model)
     assert "skipped" not in out["ZR079"] or "not on focus lines" not in out["ZR079"].get("skipped", "")
+    # 1.1.0: zcam_line_skip - a sequence's bins stay off the lines (every zoom, or the one named)
+    from rpp.sfm.zcam import _line_skipped
+    proj.settings["zcam_line_skip"] = ["ZCAM08114:63", "ZCAM00001"]
+    assert _line_skipped(proj, "ZCAM08114", 63) and not _line_skipped(proj, "ZCAM08114", 34)
+    assert _line_skipped(proj, "ZCAM00001", 110) and not _line_skipped(proj, "ZCAM00002", 63)
+    proj.cameras["ZR079_F00600"]["sequence"] = "ZCAM00001"
+    rec.cameras[cid].params = np.array([11000.0, 11000.0, 824.0, 600.0, -0.3, 0, 0, 0], float)
+    out = refit_focus_lines(rec, proj, model=model)
+    assert rec.cameras[cid].params[0] == 11000.0                            # kept off the 79 mm line: untouched
+
+
+def test_run_key_unchanged_without_line_skip():
+    from rpp.pipeline import Settings
+    assert "zcam_line_skip" not in Settings().key_dict()
+    assert Settings(zcam_line_skip=["ZCAM08114:63"]).key_dict()["zcam_line_skip"] == ["ZCAM08114:63"]
 
 
 def test_refit_lines_pin_the_regular_state_at_its_own_principal_point(monkeypatch):

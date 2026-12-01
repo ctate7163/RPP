@@ -204,6 +204,7 @@ class Settings:
     no_position_prior_at: List[str] = field(default_factory=list)   # stations (S###D####) whose position priors are left out (flagged localizations)
     prior_gauge_recentre: bool = True             # after each adjustment the block is moved onto its position priors (their mean residual)
     exclude_outliers: bool = True                 # drop frames that do not align with the majority, then re-adjust
+    zcam_line_skip: Any = ()                      # 1.1.0: sequences kept off the focus lines ("ZCAM08114" or "ZCAM08114:63"; rpp.sfm.zcam)
     outlier_thresholds: Dict[str, Any] = field(default_factory=dict)   # e.g. {"residual_factor": 3.0, "min_shift_m": 0.25}
     min_frame_observations: int = 20              # frames with fewer tie-point observations are held at their prior and excluded as outliers
     staged: bool = True                           # Navcam block first, then Mastcam-Z with the Navcam cameras and rig held
@@ -246,6 +247,8 @@ class Settings:
             d.pop("deck_in_ba", None)                # 4 Nov 2026: off, the keys stay what they were
         if d.get("zcam_bin_by") in (None, "focus"):
             d.pop("zcam_bin_by", None)               # 0.94.4: likewise
+        if not d.get("zcam_line_skip"):
+            d.pop("zcam_line_skip", None)            # 1.1.0: none, the keys stay what they were
         if not d.get("zcam_rig_epoch_span_sols"):
             d.pop("zcam_rig_epoch_span_sols", None)  # 0.97.0: a site within 100 sols keeps its key
         if not d.get("zcam_zooms_only"):
@@ -1401,6 +1404,8 @@ def align(work: PathLike, settings: Settings, stop_after: Optional[str] = None) 
     proj, info = build_project(work, images, s)
     if s.zcam_line_zooms is not None:                       # 0.95.0: the zooms whose bins go on focus lines
         proj.settings["zcam_line_zooms"] = sorted(int(z) for z in s.zcam_line_zooms)
+    if s.zcam_line_skip:                                    # 1.1.0
+        proj.settings["zcam_line_skip"] = [str(x) for x in s.zcam_line_skip]
         proj.save()
     (proj.root / RUN_SETTINGS).write_text(json.dumps({"mppp": __version__, "run_key": key, "settings": s.to_dict()},
                                                      indent=1), encoding="utf-8")

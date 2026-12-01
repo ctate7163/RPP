@@ -207,6 +207,15 @@ PIN_MAX_OFFSET_PX = 300.0    # a pp0 further than this from the bins' principal 
 LINE_ZOOMS = (34, 48, 63)    # 0.95.0: the zooms whose bins go on focus lines in the blocks (Settings.zcam_line_zooms)
 
 
+def _line_skipped(project: SfmProject, sequence: str, zoom: Optional[int]) -> bool:
+    """Is this sequence (at this zoom) named by the ``zcam_line_skip`` setting ("ZCAM08114" or "ZCAM08114:63")?"""
+    for e in project.settings.get("zcam_line_skip") or ():
+        sq, _, z = str(e).partition(":")
+        if sq == sequence and (not z or (zoom is not None and int(z) == int(zoom))):
+            return True
+    return False
+
+
 def line_form_for(project: SfmProject, group: str) -> Dict[str, str]:
     """{param: form} of a Mastcam-Z group (``zcam_line_form`` in the settings as {eye: {param: form}} for a study;
     default :data:`rpp.calib.ZCAM_LINE_FORM`), for the parameters of :func:`line_params_for`."""
@@ -281,6 +290,7 @@ def refit_param_lines(rec, project: SfmProject, model: Optional[Dict[str, Any]] 
     lz = project.settings.get("zcam_line_zooms")
     line_zooms = {int(z) for z in (lz if lz is not None else LINE_ZOOMS)}
     skipped_zooms: Dict[str, int] = {}
+    skipped_bins: List[str] = []
     for key, cid in db.items():
         c = project.cameras.get(key) or {}
         if not str(key).startswith("Z") or int(cid) not in rec.cameras or c.get("group") is None:
@@ -293,6 +303,13 @@ def refit_param_lines(rec, project: SfmProject, model: Optional[Dict[str, Any]] 
             zoom_ = None
         if zoom_ is not None and zoom_ not in line_zooms:
             skipped_zooms[str(c["group"])] = zoom_
+            continue
+        # 1.1.0 (Christian, 1 Dec 2026: the Seitah sol 121 zoom ladder): ``zcam_line_skip`` - sequences whose bins stay
+        # off the lines and keep their refined values, as "ZCAM08114" (every zoom) or "ZCAM08114:63" (one zoom).  A
+        # ladder's few frames per zoom get no sequence offset of their own, sit at one end of the focus range, and on
+        # the block's line came out at 2.5-3.3 px (ZR 63 mm, 30 Nov)
+        if c.get("sequence") and _line_skipped(project, str(c["sequence"]), zoom_):
+            skipped_bins.append(str(key))
             continue
         p = np.array(rec.cameras[int(cid)].params, float)
         groups.setdefault(c["group"], []).append({
@@ -307,6 +324,11 @@ def refit_param_lines(rec, project: SfmProject, model: Optional[Dict[str, Any]] 
     for g, z_ in sorted(skipped_zooms.items()):
         out[g] = {"skipped": f"{z_} mm is not on focus lines (zcam_line_zooms {sorted(line_zooms)}): its bins keep their "
                              f"refined values", "lines": {}, "bins": [], "outliers": []}
+    if skipped_bins:
+        import logging
+        logging.getLogger("rpp.sfm").info("Mastcam-Z focus lines: %d bins kept off the lines (zcam_line_skip %s): %s", len(skipped_bins),
+                                           list(project.settings.get("zcam_line_skip") or []), ", ".join(sorted(skipped_bins)[:12])
+                                           + (" ..." if len(skipped_bins) > 12 else ""))
     for g, rows in sorted(groups.items()):
         gm = (model.get("cameras") or {}).get(g) or {}
         params = line_params_for(project, g)
