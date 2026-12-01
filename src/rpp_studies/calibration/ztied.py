@@ -793,13 +793,18 @@ def start_model_from_blocks(scapes: Sequence[Any], zoom: int) -> Dict[str, Any]:
             "source": f"start model of {zoom} mm from {len(scapes)} blocks' refined focus bins (rpp_studies.calibration.ztied)"}
 
 
-def fixed_globals(sg: Dict[str, Any]) -> Dict[str, Dict[str, float]]:
+def fixed_globals(sg: Dict[str, Any], free: Sequence[str] = ()) -> Dict[str, Dict[str, float]]:
     """Set the zoom's fixed distortion terms (:data:`rpp.calib.forms.ZCAM_FIXED_TERMS`) in the start globals ``sg``
-    (changed in place); returns {eye group: {term: value}} of the terms to hold."""
+    (changed in place); returns {eye group: {term: value}} of the terms to hold.  ``free`` (1.1.0, pf3 - Christian, 1 Dec
+    2026: "free enough parameters so that the points at the edge of their fovs fit well"): terms fitted by the joint
+    although the zoom holds them (they start from the zoom's fixed value)."""
     from rpp.calib.forms import zcam_fixed_terms
     out: Dict[str, Dict[str, float]] = {}
+    fr = set(free or ())
     for eye, e in sg["eyes"].items():
         fx = {k: float(v) for k, v in zcam_fixed_terms(eye).items() if k in GLOBAL_TERMS}
+        for k in sorted(set(fx) & fr):                   # free: the start value set, not held
+            e["G"][GLOBAL_TERMS.index(k)] = fx.pop(k)
         for k, v in fx.items():
             e["G"][GLOBAL_TERMS.index(k)] = v
         if fx:
@@ -1961,8 +1966,13 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
                slope_tests: bool = False, rig_fit: str = ZJOINT_RIG_FIT,
                early_sol: Optional[int] = ZCAM_EARLY_SOL, aspect_hold: Optional[float] = None,
                pool: Optional[str] = DIAG_POOL, focus_below: bool = FOCUS_BELOW_FIT,
-               ratio_hold: Optional[float] = None, rig_T_bin_deg: float = 0.0) -> Dict[str, Any]:
-    """0.99.11: ``rig_T_bin_deg`` - the bar test (:func:`rig_T_pass`) in the diagnostics, one Mastcam-Z rig per block,
+               ratio_hold: Optional[float] = None, rig_T_bin_deg: float = 0.0,
+               free_terms: Sequence[str] = ()) -> Dict[str, Any]:
+    """1.1.0: ``free_terms`` - distortion terms the zoom holds (:data:`rpp.calib.forms.ZCAM_FIXED_TERMS`) fitted by
+    this joint (:func:`fixed_globals`); the candidate lists them per eye (``distortion.fitted``), and the blocks then hold
+    them at the model's value instead of the zoom's (:func:`rpp.calib.forms.apply_zcam_fixed_terms`).
+
+    0.99.11: ``rig_T_bin_deg`` - the bar test (:func:`rig_T_pass`) in the diagnostics, one Mastcam-Z rig per block,
     epoch and lens-temperature bin of that width (0: not run).
 
     0.97.0: ``ratio_hold`` - every eye's high / low focal ratio held at this value (1.0: one state for both - the
@@ -2042,7 +2052,9 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
         if verbose:
             log.info(f"Mastcam-Z joint: TEST - the high / low ratio of every eye held at {float(ratio_hold):.4f}"
                      + (" (one state for both)" if float(ratio_hold) == 1.0 else ""))
-    fixed = fixed_globals(sg)                       # 0.93: the zoom's fixed distortion terms, held
+    fixed = fixed_globals(sg, free=free_terms)      # 0.93: the zoom's fixed distortion terms, held (1.1.0: less the freed)
+    if verbose and free_terms:
+        log.info("Mastcam-Z joint: freed (the zoom holds them otherwise): " + ", ".join(sorted(free_terms)))
     hold = {e: sorted(v) for e, v in fixed.items()}
     if verbose and fixed:
         log.info("Mastcam-Z joint: held at fixed values " + "; ".join(
@@ -2052,6 +2064,7 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
                             verbose=verbose, hold=hold)
     res = globals_result(sg, g, ba, zunits)
     res["fixed_terms"] = fixed
+    res["freed_terms"] = sorted(set(free_terms or ()))
     if start_from_blocks:
         res["start_model"] = model
     res["split_cameras_left_out"] = list(sg.get("split_cameras_left_out") or [])
@@ -2948,6 +2961,10 @@ def candidate_model(res: Dict[str, Any], model: Dict[str, Any]) -> Dict[str, Any
         gm["distortion"] = {"names": ["k1", "k2", "p1", "p2"], "params": [tm["k1"], tm["k2"], tm["p1"], tm["p2"]],
                             "sd": [sdv(k) for k in ("k1", "k2", "p1", "p2")],
                             "note": "k1, k2, p1, p2 constant with focus (the Mastcam-Z joint; k3 = 0 held)"}
+        from rpp.calib.forms import zcam_fixed_terms as _zft      # 1.1.0: terms the zoom holds that this joint fitted
+        fitted_ = sorted(set(res.get("freed_terms") or ()) & set(_zft(eye)))
+        if fitted_:
+            gm["distortion"]["fitted"] = fitted_
         if eye.startswith("ZR"):
             gm["pp"] = dict(gm.get("pp") or {}, cx_px_per_count=0.0, cy_px_per_count=float(tm["b_cy"]),
                             note="ZR principal point: cx pinned at pp0, cy pinned with its focus slope (the joint)")

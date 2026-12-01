@@ -116,6 +116,10 @@ def add_parsers(sub) -> None:
                         "one state fits both\"): the high / low focal ratio of every eye held at RATIO - 1.0: one state "
                         "for both (the low-state bins on the high line); compare the report's residuals and sequence "
                         "offsets with the run where the ratio is free or held at the 34 mm value")
+    p.add_argument("--zcam-free", nargs="+", default=None, metavar="TERM", choices=("k1", "k2", "p1", "p2"),
+                   help="zcam (1.1.0, pf3 - Christian, 1 Dec 2026: \"free enough parameters so that the points at the edge of "
+                        "their fovs fit well\"): distortion terms the zoom holds (rpp.calib.forms.ZCAM_FIXED_TERMS) fitted "
+                        "by the joint; the candidate lists them (distortion.fitted) and blocks hold them at its values")
     p.add_argument("--zcam-pool", choices=("sequence", "block", "none"), default=None,
                    help="zcam (0.96): the diagnostic pass's pooled model, which the per-block aspect gate reads - one pool "
                         "per eye and sequence (default), per eye, block and backlash state, or none (the per-bin pass "
@@ -337,7 +341,8 @@ def _calib_zcam(a: argparse.Namespace) -> int:
                              else (None if a.zcam_pool == "none" else a.zcam_pool)),
                        focus_below=bool(getattr(a, "zcam_focus_below", False)) or Z.FOCUS_BELOW_FIT,
                        ratio_hold=getattr(a, "zcam_hold_ratio", None),
-                       rig_T_bin_deg=float(getattr(a, "zcam_rig_T_test", 0.0) or 0.0))
+                       rig_T_bin_deg=float(getattr(a, "zcam_rig_T_test", 0.0) or 0.0),
+                       free_terms=tuple(getattr(a, "zcam_free", None) or ()))
     from rpp.calib import models_fingerprint
     from rpp.pipeline import run_done
     res["models_fingerprint"] = models_fingerprint()

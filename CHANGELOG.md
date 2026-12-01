@@ -16,6 +16,16 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
 `claude/plan-1p1p0-2026-11-30-color-fidelity-depth-accuracy-audit-orbital-horizon-analytics.md`.)
 
 ### Added
+- pf3, the post-freeze-3 calibration chain (`python -m rpp_studies.calibration.pf3`; Christian, 1 Dec): the deck
+  joint and the block joints in a circle - the deck joint on the block joint's Navcam law (`joint_ba.py --nav-law`,
+  deck package), the deck's rig and baseline into the Navcam joint over every ecam block, the Hazcam fit, until every
+  carried parameter moves by < 0.2 sigma (at most 3 loops); then the deck joint's jackknifes and datum variants, the
+  survey datum in closed form (scale 109 ppm, rotation 40 / 29 / 9 mdeg for 0.15 / 0.15 / 0.30 mm per target, AFT1
+  twice), the Mastcam-Z joints 26-110 mm with held distortion terms freed where the edge of the field needs them, the
+  error budget (stat, datum, variant, loop; the survey's thermal scale beside it) and report.md. Nothing is promoted.
+  Write-up: `claude/pf3-chain-2026-12-01-...` in the project.
+- `calib zcam --zcam-free TERM...`: distortion terms the zoom holds fitted by the joint; the candidate lists them
+  (`distortion.fitted`) and blocks hold them at the model's value (`forms.apply_zcam_fixed_terms`).
 - **The orbital horizon** (`rpp.ibr.orbital_horizon`): the horizon a station should see, cast through the HiRISE
   DTM mosaic of Jezero (USGS, DOI 10.5066/P9REJ9JN) from the mast pivot placed by the waypoint - 7,200 rays, the
   step growing with range, Mars' curvature exact, every nested ridge kept with its range; a heading / tilt / height

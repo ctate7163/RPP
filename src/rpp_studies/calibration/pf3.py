@@ -1,0 +1,755 @@
+"""
+pf3, the post-freeze-3 calibration chain (1.1.0; Christian, 1 Dec 2026).
+
+    "the joint should run all the ecam blocks using the latest model form and parameters from the rover deck joint or
+    whichever is the best starting point. Constrain the ncam and hazcam camera, temp, rig, mast and rover parameters.
+    After that, run all the zooms in order including 79 and 100. Make sure to free enough parameters so that the points
+    at the edge of their fovs fit well."  (08:47)
+    "The joints should be separate, and that preferred as long as they give the similar solutions when we run them in
+    a circular manor where the deck joint results feed the block joints and vice versal. Study how we should string
+    these joints together to best contruct a set a solutions tracable to the six ficudal locations with their mm
+    uncertainties ... and trace the solutions and their propagated errors all the way to the hazcam and z34/63/110
+    parameters with realistic uncertainties."  (09:01)
+    Answers (09:20): the survey sigmas are 1-sigma and independent; the survey's thermal state is a reported
+    systematic; the loop puts the block joint's Navcam law into the deck joint (no station realignment); converged
+    below 0.2 sigma, at most 3 loops.
+
+The write-up is ``claude/pf3-chain-2026-12-01-...`` in the project.  The chain, loop k = 1, 2, 3:
+
+  deck    the deck joint (joint_ba.py of the deck package, its ALL options) on the Navcam law L(k-1) (--nav-law):
+          the Navcam baseline at the survey's scale, the station rigs, the mast chain, the Hazcam mounts and rigs
+  report  eod_report.py and all_report.py of that joint: the rig law (all_rig.json), the mast and Hazcam numbers
+  rig     deck_rig.py: the deck's rig law and baseline as the start rig S(k) (the rest of L(k-1) copied)
+  navcam  calib navcam over every ecam block (--blocks-file), from S(k): the Navcam intrinsics, thermal law and rig
+          rotation law (the baseline held at the deck's)
+  hazcam  calib hazcam over the blocks with Hazcams, the Navcam held at the new law: the Hazcam intrinsics
+  merge   L(k) = S(k) + the Navcam candidate + the Hazcam candidate
+  compare every carried parameter of L(k) against L(k-1) and of the deck joint against the one before, in units of its
+          realistic sd; converged when all are below 0.2 (--tol)
+
+then once:
+
+  errors  the deck joint on the final law again: five station jackknifes and two datum variants (AFT1 free; the
+          front cluster TDF1-3 alone as the datum); the survey datum propagated in closed form (:func:`datum_cov`)
+  zooms   the Mastcam-Z joints, 26 34 48 63 79 100 110 mm, the Navcam and Hazcam held at the final law: each zoom
+          with its held distortion terms, then - where the joint's own test of freeing them is significant and moves
+          the curve by >= --edge-px - again with them free (--zcam-free); nothing is promoted
+  budget  every parameter: value, the statistical sd (the larger of the formal and the jackknife), the datum sd, the
+          datum-variant spread, the loop residual, the total; the survey's thermal scale beside it
+  report  report.md
+
+Resumable: ``pf3_status.json`` in ``--out`` records every step; a step done is not run again (``--redo STEP``).
+
+    python -m rpp_studies.calibration.pf3 --root D:\\rover_blocks_f3 --out D:\\rover_blocks_f3\\camera_analysis\\pf3
+    python -m rpp_studies.calibration.pf3 ... --status
+    python -m rpp_studies.calibration.pf3 ... --dry-run          the commands, nothing run
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+STEPS = ("wait", "seed", "loop", "errors", "zooms", "budget", "report")
+LOOP_STEPS = ("deck", "report", "rig", "navcam", "hazcam", "merge", "compare")
+ZOOMS = (26, 34, 48, 63, 79, 100, 110)
+TOL_SIGMA = 0.2
+MAX_LOOPS = 3
+EDGE_PX = 0.1                         # a freed distortion part is adopted when it moves the curve by this much or more
+SURVEY_SIGMA_MM = (0.15, 0.15, 0.30)  # per target, RNAV x, y, z; 1-sigma, independent (Christian, 1 Dec)
+TARGET_SIGMA_SCALE = {"AFT1": 2.0}    # the top back target (Christian: "the top back fiducal has a larger uncertainty")
+SHAPE_SD_MM = 0.05                    # the images' own precision of a target position (the deck joint's deck points)
+ALUMINUM_PPM_PER_C = 23.6             # the survey's thermal scale: a room-temperature survey of an aluminum deck
+SURVEY_T_C = 20.0                     # ... assumed (not known): reported as a systematic beside the budget
+REF_T_C = -20.0                       # the Navcam law's and the deck joint's reference temperature
+MD = 180e3 / np.pi                    # mdeg per rad
+
+# the deck joint's ALL options (eod_pc.base_args of 17 Nov), the data in the deck work folder
+DECK_ARGS = ["--free-sep", "--navrig", "station", "--rigrot", "full", "--chain", "both", "--tdf4-free", "--fhaz-shared",
+             "--rhaz-shared", "--chain-pos-tilt", "--survey-sigma-mm", "0.15,0.15,0.3", "--target-sigma-scale", "AFT1=2",
+             "--chain-angle-scale", "el", "--chain-qT", "--chain-angles", "resolver", "--nav-pp-T", "off"]
+DECK_VARIANTS = {"noAFT1": ["--free-targets", "AFT1"], "frontdatum": ["--free-targets", "AFT1,RPFA1,RPFA2"]}
+
+
+# =========================================================================================== the survey datum
+def similarity_design(P_mm: np.ndarray, c0: np.ndarray) -> np.ndarray:
+    """(3n, 7): d(target positions)/d(scale ppm, rotation mrad x y z, translation mm x y z) of a small similarity
+    about ``c0`` - dP = s 1e-6 (P - c0) + w 1e-3 x (P - c0) + t."""
+    D = np.asarray(P_mm, float) - c0
+    A = np.zeros((3 * len(D), 7))
+    for i, d in enumerate(D):
+        A[3 * i:3 * i + 3, 0] = d * 1e-6
+        A[3 * i:3 * i + 3, 1:4] = -_skew(d) * 1e-3
+        A[3 * i:3 * i + 3, 4:7] = np.eye(3)
+    return A
+
+
+def _skew(v) -> np.ndarray:
+    x, y, z = v
+    return np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]], float)
+
+
+def survey_sigmas(names: Sequence[str], sigma_mm=SURVEY_SIGMA_MM, scale=None) -> np.ndarray:
+    """(n, 3) 1-sigma of each target's surveyed position (mm, RNAV axes)."""
+    sc = TARGET_SIGMA_SCALE if scale is None else scale
+    return np.array([np.asarray(sigma_mm, float) * float(sc.get(n, 1.0)) for n in names])
+
+
+def datum_cov(P_mm: np.ndarray, sig_mm: np.ndarray, shape_sd_mm: float = SHAPE_SD_MM) -> Dict[str, Any]:
+    """The survey datum's covariance, in closed form: the targets' image-determined shape is fitted to the survey by a
+    weighted 7-parameter similarity (weights 1 / (survey sd^2 + shape sd^2)), so a survey error dP moves every
+    rover-frame quantity by the similarity x = (A' W A)^-1 A' W dP.  Its covariance is G Cov(dP) G' with G that
+    estimator - survey errors only (the images' own noise is in the joints' jackknifes).  Returns {"c0_mm", "cov"
+    (7 x 7: scale ppm, rotation mrad x y z, translation mm x y z), "sd", "names"}."""
+    P = np.asarray(P_mm, float)
+    s2 = np.asarray(sig_mm, float) ** 2
+    w = 1.0 / (s2 + shape_sd_mm ** 2)
+    c0 = (P * w).sum(0) / w.sum(0)
+    A = similarity_design(P, c0)
+    W = np.diag(w.ravel())
+    N = A.T @ W @ A
+    G = np.linalg.solve(N, A.T @ W)
+    C = G @ np.diag(s2.ravel()) @ G.T
+    return {"c0_mm": c0.tolist(), "cov": C.tolist(), "sd": np.sqrt(np.diag(C)).tolist(),
+            "names": ["scale_ppm", "rot_x_mrad", "rot_y_mrad", "rot_z_mrad", "t_x_mm", "t_y_mm", "t_z_mm"]}
+
+
+def datum_monte_carlo(P_mm: np.ndarray, sig_mm: np.ndarray, n: int = 4000, seed: int = 1,
+                      shape_sd_mm: float = SHAPE_SD_MM) -> np.ndarray:
+    """The same by drawing survey errors (the check of :func:`datum_cov`): (n, 7) similarities."""
+    P = np.asarray(P_mm, float)
+    s2 = np.asarray(sig_mm, float) ** 2
+    w = 1.0 / (s2 + shape_sd_mm ** 2)
+    c0 = (P * w).sum(0) / w.sum(0)
+    A = similarity_design(P, c0)
+    W = np.diag(w.ravel())
+    G = np.linalg.solve(A.T @ W @ A, A.T @ W)
+    rng = np.random.default_rng(seed)
+    dP = rng.standard_normal((n, P.size)) * np.sqrt(s2.ravel())
+    return dP @ G.T
+
+
+def propagate(kind: str, value, dcov: Dict[str, Any]) -> Optional[np.ndarray]:
+    """The datum sd of one quantity: ``kind`` "length" (mm; scale only), "position" (RNAV mm, 3), "rotation" (mdeg, 3;
+    the rotation part), or "free" (no datum part - intrinsics, rates in the camera frame)."""
+    C = np.asarray(dcov["cov"], float)
+    v = np.atleast_1d(np.asarray(value, float))
+    if kind == "length":
+        return np.abs(v) * 1e-6 * np.sqrt(C[0, 0])
+    if kind == "position":
+        d = v - np.asarray(dcov["c0_mm"], float)
+        J = np.hstack([d[:, None] * 1e-6, -_skew(d) * 1e-3, np.eye(3)])
+        return np.sqrt(np.diag(J @ C @ J.T))
+    if kind == "rotation":
+        return np.sqrt(np.diag(C[1:4, 1:4])) * 1e-3 * MD
+    return None
+
+
+def thermal_scale_ppm(T_deck_C: float = REF_T_C, T_survey_C: float = SURVEY_T_C,
+                      alpha_ppm_per_C: float = ALUMINUM_PPM_PER_C) -> float:
+    """The survey's thermal scale (ppm) at deck temperature ``T_deck_C``: the deck shorter than surveyed when colder.
+    A systematic, reported beside the budget (Christian, 1 Dec: "Report it as a systematic"), not in it."""
+    return alpha_ppm_per_C * (T_deck_C - T_survey_C)
+
+
+# =========================================================================================== the parameters
+# (name, kind, path into eod_report.json) - the deck joint's carried quantities
+DECK_PARAMS = [
+    ("mast.W_mdeg", "rotation", ("mast", "W_mdeg")), ("mast.P_xy_mm", "position_xy", ("mast", "P_xy_mm")),
+    ("mast.h_x_z_mm", "length_xz", ("mast", "h_mm")), ("mast.c_L_x_z_mm", "length_xz", ("mast", "c_L_mm")),
+    ("mast.c_R_x_z_mm", "length_xz", ("mast", "c_R_mm")), ("mast.y_L_mm", "length", ("mast", "y_L_mm")),
+    ("mast.y_R_mm", "length", ("mast", "y_R_mm")), ("mast.G_pos_mdeg", "rotation", ("mast", "G_pos_mdeg")),
+    ("mast.Q_L_mdeg", "free", ("mast", "Q_L_mdeg (NL in the head frame)")),
+    ("mast.Q_R_mdeg", "free", ("mast", "Q_R_mdeg (NR in the head frame)")),
+    ("mast.angle_scale_el_ppm", "free", ("mast", "angle_scale_ppm")),
+    ("fhaz.C_FL_mm", "position", ("fhaz", "C_FL_mm")), ("fhaz.R_FL_mdeg", "rotation", ("fhaz", "R_FL_rotvec_mdeg")),
+    ("fhaz.baseline_mm", "length", ("fhaz", "baseline_mm")), ("fhaz.rig_mdeg", "free", ("fhaz", "rig_rotvec_mdeg")),
+    ("rhaz.C_RL_mm", "position", ("rhaz", "C_RL_mm")), ("rhaz.R_RL_mdeg", "rotation", ("rhaz", "R_RL_rotvec_mdeg")),
+    ("rhaz.baseline_mm", "length", ("rhaz", "baseline_mm")), ("rhaz.rig_mdeg", "free", ("rhaz", "rig_rotvec_mdeg")),
+]
+
+
+def deck_params(rep: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """{name: {"kind", "value" (list), "sd" (jackknife, list or None)}} of an eod_report.json, plus the Navcam baseline."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for name, kind, path in DECK_PARAMS:
+        v = rep
+        for k in path:
+            v = (v or {}).get(k) if isinstance(v, dict) else None
+        if not isinstance(v, dict) or v.get("value") is None:
+            continue
+        if name == "mast.angle_scale_el_ppm" and isinstance(v["value"], dict):     # {"az": 0 (held), "el": ...}
+            val = np.array([float(v["value"].get("el") or 0.0)])
+            jk = np.atleast_1d(np.asarray(v.get("jk_sd") if v.get("jk_sd") is not None else [np.nan, np.nan], float))
+            sd = jk[-1:] if np.isfinite(jk[-1]) else None
+        else:
+            val = np.atleast_1d(np.asarray(v["value"], float))
+            jk = v.get("jk_sd") if v.get("jk_sd") is not None else v.get("jk_se")
+            sd = None if jk is None else np.atleast_1d(np.asarray(jk, float))
+        if kind == "length_xz":                       # h_y, c_y are one quantity with the eyes' y (see y_L, y_R)
+            val, sd = val[[0, 2]], (None if sd is None else sd[[0, 2]])
+        out[name] = {"kind": kind, "value": val.tolist(), "sd": None if sd is None else sd.tolist()}
+    b = rep.get("baseline_minus_20C_mm")
+    if isinstance(b, dict) and b.get("value") is not None:              # {"value", "jk_se"}: the deck joint at -20 C
+        s_ = b.get("jk_se") if b.get("jk_se") is not None else b.get("jk_sd")
+        out["navcam.baseline_mm"] = {"kind": "length", "value": [float(b["value"])],
+                                     "sd": None if s_ is None else [float(np.atleast_1d(s_)[0])]}
+    elif isinstance(b, (int, float)):
+        out["navcam.baseline_mm"] = {"kind": "length", "value": [float(b)], "sd": None}
+    return out
+
+
+def camera_params(f: Path, prefix: str) -> Dict[str, Dict[str, Any]]:
+    """{name: {"kind": "free", "value", "sd"}} of a Navcam / Hazcam camera file: the intrinsics at T0 and the thermal
+    terms (intrinsics have no datum part: the survey sets lengths and the rover frame, not the cameras)."""
+    d = json.loads(Path(f).read_text(encoding="utf-8"))
+    names = d.get("param_names") or []
+    sd = d.get("sd") or {}
+    out = {}
+    for n, v in zip(names, d.get("params") or []):
+        out[f"{prefix}.{n}"] = {"kind": "free", "value": [float(v)], "sd": [float(sd[n])] if n in sd and sd[n] else None}
+    th = d.get("thermal") or {}
+    for k, v in th.items():
+        if k.endswith("_per_degC") and isinstance(v, (int, float)):
+            s = th.get(f"sd_{k}") or th.get("sd_" + k.replace("_per_degC", "_per_degC"))
+            out[f"{prefix}.T.{k}"] = {"kind": "free", "value": [float(v)], "sd": [float(s)] if isinstance(s, (int, float)) else None}
+    return out
+
+
+def rig_params(f: Path, prefix: str) -> Dict[str, Dict[str, Any]]:
+    """The rig's rotation (mdeg; no datum part: a camera-to-camera rotation), baseline (mm; length) and drift rates."""
+    d = json.loads(Path(f).read_text(encoding="utf-8"))
+    out: Dict[str, Dict[str, Any]] = {}
+    if d.get("rotvec_rad") is not None:
+        out[f"{prefix}.rotvec_mdeg"] = {"kind": "free", "value": (np.asarray(d["rotvec_rad"], float) * MD).tolist(),
+                                        "sd": d.get("sd_mdeg") if isinstance(d.get("sd_mdeg"), list) else None}
+    if d.get("baseline_m") is not None:
+        out[f"{prefix}.baseline_mm"] = {"kind": "length", "value": [float(d["baseline_m"]) * 1e3], "sd": None}
+    for k, v in (d.get("drift") or {}).items():
+        if k.endswith("_per_sol") and isinstance(v, (int, float)):
+            out[f"{prefix}.drift.{k}"] = {"kind": "free", "value": [float(v) * 1e3], "sd": None}   # mdeg / 1000 sol
+    for k, v in ((d.get("thermal") or {}) if isinstance(d.get("thermal"), dict) else {}).items():
+        if isinstance(v, (int, float)) and k not in ("T0_degC",):
+            out[f"{prefix}.thermal.{k}"] = {"kind": "free", "value": [float(v)], "sd": None}
+    return out
+
+
+def law_params(folder: Path) -> Dict[str, Dict[str, Any]]:
+    """Every carried parameter of a model folder's Navcam and Hazcam files."""
+    d = Path(folder)
+    out: Dict[str, Dict[str, Any]] = {}
+    for e in ("L", "R"):
+        f = d / f"M2020_N{e}_fisheye_tangential.json"
+        if f.is_file():
+            out.update(camera_params(f, f"N{e}"))
+    for e in ("FL", "FR", "RL", "RR"):
+        f = d / f"M2020_{e}.json"
+        if f.is_file():
+            out.update(camera_params(f, e))
+    for fam in ("N", "F", "R"):
+        f = d / f"M2020_{fam}_rig.json"
+        if f.is_file():
+            out.update(rig_params(f, f"{fam}_rig"))
+    return out
+
+
+def compare(new: Dict[str, Dict[str, Any]], old: Dict[str, Dict[str, Any]],
+            sd_of: Optional[Dict[str, Sequence[float]]] = None, tol: float = TOL_SIGMA) -> Dict[str, Any]:
+    """Every parameter of ``new`` against ``old`` in units of its realistic sd (``sd_of`` - the budget's, else the
+    parameter's own; a parameter without any sd is listed, not judged).  {"rows", "worst", "converged"}."""
+    rows, worst = [], 0.0
+    for k, n in sorted(new.items()):
+        o = old.get(k)
+        if o is None:
+            continue
+        a, b = np.asarray(n["value"], float), np.asarray(o["value"], float)
+        if a.shape != b.shape:
+            continue
+        sd = (sd_of or {}).get(k) or n.get("sd") or o.get("sd")
+        z = None
+        if sd is not None:
+            s = np.asarray(sd, float)
+            ok = np.isfinite(s) & (s > 0)
+            if ok.any():
+                z = float(np.max(np.abs((a - b)[ok]) / s[ok]))
+                worst = max(worst, z)
+        rows.append({"name": k, "new": a.tolist(), "old": b.tolist(), "change": (a - b).tolist(), "sd": None if sd is None else list(sd),
+                     "z": z, "ok": z is None or z < tol})
+    judged = [r for r in rows if r["z"] is not None]
+    return {"rows": rows, "worst_z": worst, "judged": len(judged), "unjudged": len(rows) - len(judged),
+            "converged": bool(judged) and all(r["ok"] for r in judged), "tol": tol}
+
+
+def budget(final: Dict[str, Dict[str, Any]], dcov: Dict[str, Any], variants: Dict[str, Dict[str, Dict[str, Any]]],
+           previous: Optional[Dict[str, Dict[str, Any]]] = None, T_deck_C: float = REF_T_C) -> List[Dict[str, Any]]:
+    """Per parameter: value; stat (the larger of its formal sd and the jackknife - one ``sd``); datum (:func:`propagate`);
+    variant (the largest change of a datum variant); loop (the change against the loop before); total =
+    sqrt(stat^2 + datum^2 + variant^2 + loop^2); and the survey's thermal shift beside it (lengths and positions)."""
+    therm = thermal_scale_ppm(T_deck_C)
+    rows = []
+    for k, p in sorted(final.items()):
+        v = np.asarray(p["value"], float)
+        kind = p["kind"]
+        stat = np.zeros_like(v) if p.get("sd") is None else np.asarray(p["sd"], float)
+        if kind == "position_xy":
+            d3 = propagate("position", [v[0], v[1], 0.0], dcov)
+            datum = None if d3 is None else d3[:2]
+        elif kind == "length_xz":
+            datum = propagate("length", v, dcov)
+        else:
+            datum = propagate(kind, v, dcov)
+        datum = np.zeros_like(v) if datum is None else np.asarray(datum, float)
+        var = np.zeros_like(v)
+        for vr in variants.values():
+            q = vr.get(k)
+            if q is not None and np.shape(q["value"]) == v.shape:
+                var = np.maximum(var, np.abs(np.asarray(q["value"], float) - v))
+        loop = np.zeros_like(v)
+        if previous and previous.get(k) is not None and np.shape(previous[k]["value"]) == v.shape:
+            loop = np.abs(v - np.asarray(previous[k]["value"], float))
+        total = np.sqrt(stat ** 2 + datum ** 2 + var ** 2 + loop ** 2)
+        thermal = (np.abs(v) * therm * 1e-6) if kind in ("length", "length_xz") else None
+        rows.append({"name": k, "kind": kind, "value": v.tolist(), "stat": stat.tolist(), "datum": datum.tolist(),
+                     "variant": var.tolist(), "loop": loop.tolist(), "total": total.tolist(),
+                     "thermal_systematic": None if thermal is None else thermal.tolist(),
+                     "stat_source": "jackknife or formal sd (the larger)" if p.get("sd") is not None else "none"})
+    return rows
+
+
+# =========================================================================================== distortion freedom
+def terms_to_free(zres: Dict[str, Any], edge_px: float = EDGE_PX) -> List[str]:
+    """The held distortion terms a zoom's joint should fit: the parts of its own "... free (vs the fixed values)" tests
+    that are significant AND move the distortion curve by ``edge_px`` or more (a million observations make a tiny
+    effect "significant"; the curve change is what the edge of the field sees)."""
+    tests = ((zres.get("distortion") or {}).get("tests") or [])
+    out: List[str] = []
+    parts = [t for t in tests if "free (vs the fixed" in str(t.get("test", ""))]
+    singles = [t for t in parts if "," not in str(t["test"]).split(" free")[0] or str(t["test"]).startswith("p1, p2 free")]
+    use = singles or parts
+    for t in use:
+        if t.get("significant") and float(t.get("max_curve_change_px") or 0.0) >= edge_px:
+            out += [x.strip() for x in str(t["test"]).split(" free")[0].split(",")]
+    return sorted(set(out) & {"k1", "k2", "p1", "p2"})
+
+
+# =========================================================================================== the run
+class Run:
+    def __init__(self, a: argparse.Namespace):
+        self.a = a
+        self.out = Path(a.out)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.status_file = self.out / "pf3_status.json"
+        self.status = json.loads(self.status_file.read_text(encoding="utf-8")) if self.status_file.is_file() else {
+            "created": now(), "steps": {}, "loops": {}, "args": {k: str(v) for k, v in vars(a).items()}}
+        self.python = a.python or sys.executable
+
+    def save(self) -> None:
+        self.status["updated"] = now()
+        tmp = self.status_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.status, indent=1, default=str), encoding="utf-8")
+        os.replace(tmp, self.status_file)
+
+    def log(self, msg: str) -> None:
+        line = f"{now()} {msg}"
+        print(line, flush=True)
+        with open(self.out / "pf3_log.txt", "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    def done(self, step: str, k: Optional[int] = None) -> bool:
+        st = self.status["loops"].get(str(k), {}).get(step) if k is not None else self.status["steps"].get(step)
+        return bool(st and st.get("state") == "done") and step not in (self.a.redo or [])
+
+    def mark(self, step: str, state: str, k: Optional[int] = None, **extra) -> None:
+        rec = dict(state=state, at=now(), **extra)
+        if k is None:
+            self.status["steps"][step] = rec
+        else:
+            self.status["loops"].setdefault(str(k), {})[step] = rec
+        self.save()
+
+    def sh(self, cmd: Sequence[str], log_name: str, env: Optional[Dict[str, str]] = None, timeout_h: float = 48.0) -> int:
+        self.log("$ " + " ".join(f'"{c}"' if " " in str(c) else str(c) for c in cmd))
+        if self.a.dry_run:
+            return 0
+        (self.out / "logs").mkdir(exist_ok=True)
+        e = dict(os.environ, **(env or {}))
+        with open(self.out / "logs" / log_name, "a", encoding="utf-8") as f:
+            f.write(f"\n==== {now()} {' '.join(map(str, cmd))}\n")
+            f.flush()
+            p = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, env=e, timeout=timeout_h * 3600)
+        self.log(f"  exit {p.returncode} ({log_name})")
+        return p.returncode
+
+    # ---- the deck package, in its own environment (MPPP_eod, mppp_env.bat)
+    def deck_cmd(self, script: str, args: Sequence[str], law: Optional[Path]) -> Tuple[List[str], Dict[str, str]]:
+        a = self.a
+        env = {"EOD_WORK": str(a.deck_work), "MPPP_HOME": str(a.mppp_home), "A1_SET": str(Path(a.deck_work) / "setEOD.json"),
+               "PYTHONPATH": str(Path(a.mppp_home) / "src"), "MPPP_THREADS": "1"}
+        if law is not None:
+            env["NAVJOINT"] = str(law)
+        py = a.deck_python or "python"
+        if os.name == "nt" and a.mppp_env:
+            body = " && ".join([f'call "{a.mppp_env}"'] + [f'set "{k}={v}"' for k, v in env.items()]
+                               + [subprocess.list2cmdline([py, script] + list(args))])
+            return ["cmd", "/c", body], {}
+        return [py, script] + list(args), env
+
+    def deck_joint(self, name: str, folder: Path, law: Path, extra: Sequence[str] = ()) -> Optional[Path]:
+        a = self.a
+        folder.mkdir(parents=True, exist_ok=True)
+        out = folder / f"jr_{name}.json"
+        if out.is_file() and "deck" not in (a.redo or []):
+            return out
+        w = Path(a.deck_work)
+        args = DECK_ARGS + ["--data", str(w / "joint_dataEOD.pkl"), "--deckfeat", str(w / "deckfeatEOD.pkl"),
+                            "--deckfeat-drop", str(w / "deckfeatALL_drop.json"), "--vf", str(Path(a.deck_pkg) / "vf_selected5.json"),
+                            "--vf-station", str(w / "vfst.jsonl"), "--label-index", str(a.label_index),
+                            "--chain-exclude", a.chain_exclude, "--iters", str(a.deck_iters),
+                            "--nav-law", str(law), "--rpp-src", str(a.rpp_src), "--out", str(out)] + list(extra)
+        cmd, env = self.deck_cmd(str(Path(a.deck_pkg) / "joint_ba.py"), args, law)
+        rc = self.sh(cmd, f"deck_{name}.log", env, timeout_h=a.deck_timeout_h)
+        return out if (rc == 0 and (out.is_file() or a.dry_run)) else None
+
+    def deck_reports(self, folder: Path, name: str, law: Path) -> bool:
+        a = self.a
+        cmd, env = self.deck_cmd(str(Path(a.deck_pkg) / "eod_report.py"), [str(folder), name], law)
+        rc1 = self.sh(cmd, f"eod_report_{folder.name}.log", env, timeout_h=2)
+        cmd, env = self.deck_cmd(str(Path(a.deck_late) / "all_report.py"), [str(folder / f"jr_{name}.json"), str(folder / "all_rig")], law)
+        rc2 = self.sh(cmd, f"all_report_{folder.name}.log", env, timeout_h=2)
+        return rc1 == 0 and rc2 == 0
+
+    def rpp(self, args: Sequence[str], log_name: str, cmods: Optional[Path], timeout_h: float = 48.0) -> int:
+        env = {"RPP_CMODS": str(cmods)} if cmods else {}
+        return self.sh([self.python, "-m"] + list(args), log_name, env, timeout_h)
+
+
+def now() -> str:
+    return datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _copy_models(src: Path, dst: Path) -> None:
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in Path(src).glob("M2020_*.json"):
+        shutil.copy2(f, dst / f.name)
+
+
+def _find_candidate(folder: Path, names: Iterable[str]) -> Dict[str, Path]:
+    out = {}
+    for n in names:
+        hits = sorted(Path(folder).rglob(n))
+        if hits:
+            out[n] = hits[0]
+    return out
+
+
+NAV_FILES = ("M2020_NL_fisheye_tangential.json", "M2020_NR_fisheye_tangential.json", "M2020_N_rig.json")
+HAZ_FILES = ("M2020_FL.json", "M2020_FR.json", "M2020_RL.json", "M2020_RR.json", "M2020_F_rig.json", "M2020_R_rig.json")
+
+
+def step_wait(r: Run) -> None:
+    """Until no block of the root is being aligned (its mppp_status.json "alive")."""
+    from rpp.ondisk import STATUS_FILE
+    from rpp.runner import read_status
+    t0 = time.time()
+    while True:
+        alive = [d.name for d in Path(r.a.root).glob("mars2020_sol_*") if (read_status(d / STATUS_FILE) or {}).get("alive")]
+        if not alive or r.a.dry_run or r.a.no_wait:
+            break
+        if time.time() - t0 > r.a.wait_h * 3600:
+            r.log(f"wait: still aligning after {r.a.wait_h} h ({', '.join(alive)}) - going on")
+            break
+        r.log(f"wait: {len(alive)} block(s) aligning ({', '.join(alive[:4])}) - looking again in 10 min")
+        time.sleep(600)
+
+
+def step_seed(r: Run) -> None:
+    """L0: the start models - the freeze-3 models (the newest promoted law and form) with the 16 Nov deck joint's
+    rig law and baseline on top (deck_rig.py), the best starting point found (pf3 write-up, section 3)."""
+    L0 = r.out / "L0"
+    _copy_models(Path(r.a.cmods_from), L0)
+    rig = Path(r.a.deck_work) / "all_rig.json"
+    if rig.is_file() and not r.a.no_deck_start:
+        r.rpp(["rpp_studies.calibration.deck_rig", "--all-rig", str(rig), "--navjoint", str(Path(r.a.navjoint) / "M2020_N_rig.json"),
+               "--base", str(L0 / "M2020_N_rig.json"), "--current", str(L0 / "M2020_N_rig.json"), "--label", "ALL (16 Nov)",
+               "--out", str(r.out / "L0_deck_rig"), "--promote", "--force"], "seed_deck_rig.log", None, 1)
+        f = r.out / "L0_deck_rig" / "M2020_N_rig.json"
+        if f.is_file():
+            shutil.copy2(f, L0 / "M2020_N_rig.json")
+            r.log("seed: L0 = freeze-3 models + the 16 Nov deck joint's rig")
+    rep0 = Path(r.a.deck_work) / "eod_report.json"
+    if rep0.is_file():
+        shutil.copy2(rep0, r.out / "D0_eod_report.json")
+
+
+def run_loop(r: Run, k: int) -> bool:
+    """One pass of the circle; True when converged."""
+    a = r.a
+    L_prev = r.out / f"L{k - 1}"
+    D = r.out / f"D{k}"
+    S = r.out / f"S{k}"
+    N = r.out / f"N{k}"
+    H = r.out / f"H{k}"
+    L = r.out / f"L{k}"
+    if not r.done("deck", k):
+        jr = r.deck_joint("PF3", D, L_prev)
+        r.mark("deck", "done" if jr else "failed", k)
+        if not jr:
+            return False
+    if not r.done("report", k):
+        r.mark("report", "done" if r.deck_reports(D, "PF3", L_prev) else "failed", k)
+    if not r.done("rig", k):
+        _copy_models(L_prev, S)
+        rc = r.rpp(["rpp_studies.calibration.deck_rig", "--all-rig", str(D / "all_rig.json"),
+                    "--navjoint", str(Path(a.navjoint) / "M2020_N_rig.json"), "--base", str(L_prev / "M2020_N_rig.json"),
+                    "--current", str(L_prev / "M2020_N_rig.json"), "--label", f"pf3 loop {k}", "--out", str(D / "rig"),
+                    "--promote", "--force"],                 # written into the pf3 folder; its check stays in check.json
+                   f"rig_{k}.log", None, 1)
+        f = D / "rig" / "M2020_N_rig.json"
+        if f.is_file():
+            shutil.copy2(f, S / "M2020_N_rig.json")
+        r.mark("rig", "done" if (rc == 0 or a.dry_run) else "failed", k)
+    if not r.done("navcam", k):
+        rc = r.rpp(["rpp_studies.calibration", "calib", "navcam", "--root", str(a.root), "--blocks-file", str(a.blocks_file),
+                    "--drop-duplicates", "--start-dir", str(S), "--form", "rig_T", "--no-promote", "--wait-h", "0",
+                    "--out", str(N)], f"navcam_{k}.log", S, a.joint_timeout_h)
+        r.mark("navcam", "done" if rc == 0 else "failed", k)
+    M = r.out / f"M{k}"                                  # S(k) with the new Navcam: the Hazcam fit's Navcam
+    if not r.done("hazcam", k):
+        _copy_models(S, M)
+        for n, f in _find_candidate(N, NAV_FILES).items():
+            shutil.copy2(f, M / n)
+        rc = r.rpp(["rpp_studies.calibration", "calib", "hazcam", "--root", str(a.root), "--blocks-file", str(a.hazcam_blocks_file),
+                    "--hazcam-method", "joint", "--no-promote", "--wait-h", "0", "--out", str(H)], f"hazcam_{k}.log", M, 12)
+        r.mark("hazcam", "done" if rc == 0 else "failed", k)
+    if not r.done("merge", k):
+        _copy_models(M if M.is_dir() else S, L)
+        for n, f in _find_candidate(H, HAZ_FILES).items():
+            shutil.copy2(f, L / n)
+        r.mark("merge", "done", k)
+    if a.dry_run:
+        return k >= MAX_LOOPS
+    c_law = compare(law_params(L), law_params(L_prev), tol=a.tol)
+    rep_k = D / "eod_report.json"
+    rep_p = (r.out / f"D{k - 1}" / "eod_report.json") if k > 1 else (r.out / "D0_eod_report.json")
+    c_deck = {"rows": [], "converged": True, "worst_z": 0.0}
+    if rep_k.is_file() and rep_p.is_file():
+        new, old = deck_params(_read(rep_k)), deck_params(_read(rep_p))
+        sd0 = {n: p["sd"] for n, p in deck_params(_read(r.out / "D0_eod_report.json")).items()} if (r.out / "D0_eod_report.json").is_file() else {}
+        c_deck = compare(new, old, sd_of=sd0, tol=a.tol)
+    (r.out / f"compare_{k}.json").write_text(json.dumps({"law": c_law, "deck": c_deck}, indent=1, default=float), encoding="utf-8")
+    conv = c_law["converged"] and c_deck["converged"]
+    r.mark("compare", "done", k, converged=conv, law_worst_z=c_law["worst_z"], deck_worst_z=c_deck["worst_z"])
+    r.log(f"loop {k}: law worst {c_law['worst_z']:.2f} sd, deck worst {c_deck['worst_z']:.2f} sd -> "
+          + ("converged" if conv else "not converged"))
+    return conv
+
+
+def step_loop(r: Run) -> None:
+    k_final = None
+    for k in range(1, r.a.max_loops + 1):
+        if run_loop(r, k):
+            k_final = k
+            break
+        k_final = k
+    r.status["final_loop"] = k_final
+    r.save()
+    fin = r.out / "final"
+    _copy_models(r.out / f"L{k_final}", fin)
+    for f in Path(r.a.cmods_from).glob("M2020_ZCAM*_focus_model.json"):    # the Mastcam-Z models: freeze-3's, refitted below
+        if not (fin / f.name).is_file():
+            shutil.copy2(f, fin / f.name)
+
+
+def step_errors(r: Run) -> None:
+    """The deck joint's jackknifes and datum variants on the final law, and the survey datum."""
+    k = int(r.status.get("final_loop") or 1)
+    law = r.out / "final"
+    D = r.out / f"D{k}"
+    for g in range(5):
+        r.deck_joint(f"PF3_st{g}", D, law, ["--st-group-out", str(g)])
+    r.deck_reports(D, "PF3", law)                       # eod_report: the jackknife sd from PF3_st*
+    for name, extra in DECK_VARIANTS.items():
+        V = r.out / f"D{k}_{name}"
+        if r.deck_joint("PF3", V, law, extra):
+            cmd, env = r.deck_cmd(str(Path(r.a.deck_pkg) / "eod_report.py"), [str(V), "PF3"], law)
+            r.sh(cmd, f"eod_report_{V.name}.log", env, 2)
+    from .fiducials import survey_nav_m
+    names = ["AFT1", "RPFA1", "RPFA2", "TDF1", "TDF2", "TDF3"]
+    sv = survey_nav_m(names)
+    P = np.array([sv[n] for n in names], float) * 1e3
+    sig = survey_sigmas(names)
+    dc = datum_cov(P, sig)
+    mc = datum_monte_carlo(P, sig)
+    dc["monte_carlo_sd"] = mc.std(0).tolist()
+    dc["targets"] = {n: {"rnav_mm": P[i].tolist(), "sigma_mm": sig[i].tolist()} for i, n in enumerate(names)}
+    dc["thermal_scale_ppm_at_-20C"] = thermal_scale_ppm(REF_T_C)
+    (r.out / "datum.json").write_text(json.dumps(dc, indent=1), encoding="utf-8")
+    r.log(f"datum: scale sd {dc['sd'][0]:.1f} ppm, rotation sd {np.round(dc['sd'][1:4], 4).tolist()} mrad, "
+          f"translation sd {np.round(dc['sd'][4:7], 3).tolist()} mm (Monte Carlo scale {dc['monte_carlo_sd'][0]:.1f} ppm)")
+
+
+def step_zooms(r: Run) -> None:
+    """The Mastcam-Z joints in order, the engineering cameras held at the final law."""
+    a = r.a
+    fin = r.out / "final"
+    zst = r.status.setdefault("zooms", {})
+    for z in a.zooms:
+        key = str(z)
+        if (zst.get(key) or {}).get("state") == "done" and "zooms" not in (a.redo or []):
+            continue
+        A = r.out / f"Z{z:03d}_held"
+        rc = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(a.root), "--no-promote",
+                    "--wait-h", "0", "--out", str(A)], f"zcam{z}_held.log", fin, a.joint_timeout_h)
+        rec = {"held": {"exit": rc, "folder": str(A)}}
+        free: List[str] = []
+        if rc == 0 and (A / "zcam_joint.json").is_file():
+            free = terms_to_free(_read(A / "zcam_joint.json"), a.edge_px)
+        if free:
+            B = r.out / f"Z{z:03d}_free"
+            rc2 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(a.root), "--no-promote",
+                         "--wait-h", "0", "--zcam-free"] + free + ["--out", str(B)], f"zcam{z}_free.log", fin, a.joint_timeout_h)
+            rec["free"] = {"exit": rc2, "folder": str(B), "terms": free}
+        rec["chosen"] = "free" if free and rec.get("free", {}).get("exit") == 0 else "held"
+        rec["state"] = "done" if rc == 0 else "failed"
+        zst[key] = rec
+        r.save()
+        r.log(f"zoom {z} mm: {rec['state']}, {rec['chosen']}" + (f" ({', '.join(free)} free)" if free else ""))
+
+
+def step_budget(r: Run) -> None:
+    k = int(r.status.get("final_loop") or 1)
+    dc = _read(r.out / "datum.json")
+    D = r.out / f"D{k}"
+    final = dict(deck_params(_read(D / "eod_report.json")) if (D / "eod_report.json").is_file() else {})
+    final.update(law_params(r.out / "final"))
+    prev = {}
+    if (r.out / f"L{k - 1}").is_dir():
+        prev.update(law_params(r.out / f"L{k - 1}"))
+    pd = (r.out / f"D{k - 1}" / "eod_report.json") if k > 1 else (r.out / "D0_eod_report.json")
+    if pd.is_file():
+        prev.update(deck_params(_read(pd)))
+    variants = {n: deck_params(_read(r.out / f"D{k}_{n}" / "eod_report.json"))
+                for n in DECK_VARIANTS if (r.out / f"D{k}_{n}" / "eod_report.json").is_file()}
+    rows = budget(final, dc, variants, prev)
+    (r.out / "budget.json").write_text(json.dumps(rows, indent=1, default=float), encoding="utf-8")
+    with open(r.out / "budget.csv", "w", encoding="utf-8") as f:
+        f.write("name,kind,value,stat,datum,variant,loop,total,thermal_systematic\n")
+        for row in rows:
+            f.write(",".join([row["name"], row["kind"]] + [";".join(f"{x:.6g}" for x in (row[c] or []))
+                                                            for c in ("value", "stat", "datum", "variant", "loop", "total")]
+                             + [";".join(f"{x:.6g}" for x in row["thermal_systematic"]) if row["thermal_systematic"] else ""]) + "\n")
+
+
+def step_report(r: Run) -> None:
+    L = ["# pf3: the post-freeze-3 calibration chain", "", f"Made {now()} in `{r.out}`.", ""]
+    for k, lp in sorted(r.status.get("loops", {}).items()):
+        c = lp.get("compare") or {}
+        L.append(f"- loop {k}: law worst change {c.get('law_worst_z', float('nan')):.2f} sd, deck worst "
+                 f"{c.get('deck_worst_z', float('nan')):.2f} sd, {'converged' if c.get('converged') else 'not converged'}")
+    if (r.out / "datum.json").is_file():
+        dc = _read(r.out / "datum.json")
+        L += ["", "## The survey datum", "",
+              f"Scale sd {dc['sd'][0]:.1f} ppm; rotation sd {', '.join(f'{x * MD * 1e-3:.2f}' for x in dc['sd'][1:4])} mdeg; "
+              f"translation sd {', '.join(f'{x:.3f}' for x in dc['sd'][4:7])} mm (about the targets' weighted centroid).",
+              f"Thermal systematic (aluminum surveyed at {SURVEY_T_C:g} C, deck at {REF_T_C:g} C): {dc.get('thermal_scale_ppm_at_-20C', 0):+.0f} ppm "
+              "of every length - not in the totals."]
+    if (r.out / "budget.json").is_file():
+        L += ["", "## Budget (1-sigma)", "", "| parameter | value | stat | datum | variant | loop | total | thermal |",
+              "|---|---|---|---|---|---|---|---|"]
+        for row in _read(r.out / "budget.json"):
+            fm = lambda x: ", ".join(f"{v:.4g}" for v in x) if x else "-"   # noqa: E731
+            L.append(f"| {row['name']} | {fm(row['value'])} | {fm(row['stat'])} | {fm(row['datum'])} | {fm(row['variant'])} | "
+                     f"{fm(row['loop'])} | {fm(row['total'])} | {fm(row['thermal_systematic'])} |")
+    zs = r.status.get("zooms") or {}
+    if zs:
+        L += ["", "## Mastcam-Z zooms", ""]
+        for z, rec in sorted(zs.items(), key=lambda x: int(x[0])):
+            L.append(f"- {z} mm: {rec.get('state')}, {rec.get('chosen')}" + (f" ({', '.join(rec['free']['terms'])} free)" if rec.get("free") else ""))
+    (r.out / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def _read(f: Path) -> Dict[str, Any]:
+    return json.loads(Path(f).read_text(encoding="utf-8"))
+
+
+def parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="python -m rpp_studies.calibration.pf3", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", default=r"D:\rover_blocks_f3", help="the blocks root")
+    ap.add_argument("--out", default=r"D:\rover_blocks_f3\camera_analysis\pf3")
+    ap.add_argument("--cmods-from", default=r"D:\rover_blocks_f3\cmods_freeze3", help="the start models (freeze-3)")
+    ap.add_argument("--blocks-file", default=r"D:\rover_blocks\_transfer\navcam_giant_joint_blocks.txt",
+                    help="the ecam blocks of the Navcam joint (NAME=WORK lines)")
+    ap.add_argument("--hazcam-blocks-file", default=r"D:\rover_blocks\_transfer\pf3_hazcam_blocks.txt",
+                    help="the blocks with Hazcam frames (the saved Navcam copies of the old blocks have none)")
+    ap.add_argument("--navjoint", default=r"D:\rover_blocks\camera_analysis\navcal_tied_20261103\navcam_joint",
+                    help="the deck joint's reference rig (the 3 Nov Navcam joint)")
+    ap.add_argument("--deck-work", default=r"D:\rover_frame_eod_early", help="the deck joint's work folder (its data)")
+    ap.add_argument("--deck-pkg", default=r"D:\code\RPP\Claude outputs\deck_joint_2026-11-08")
+    ap.add_argument("--deck-late", default=r"D:\code\RPP\Claude outputs\deck_joint_late_2026-11-13", help="all_report.py's folder")
+    ap.add_argument("--mppp-home", default=r"D:\code\MPPP_eod")
+    ap.add_argument("--mppp-env", default=r"D:\code\MPPP\scripts\windows\mppp_env.bat")
+    ap.add_argument("--deck-python", default=None, help="the deck package's python (default: python after mppp_env.bat)")
+    ap.add_argument("--rpp-src", default=None, help="this RPP's src folder (the deck joint evaluates the law with it)")
+    ap.add_argument("--label-index", default=r"D:\rover_blocks\camera_analysis\rover_frame_labels.json")
+    ap.add_argument("--chain-exclude", default="S067D0000")
+    ap.add_argument("--deck-iters", type=int, default=60)
+    ap.add_argument("--deck-timeout-h", type=float, default=12.0)
+    ap.add_argument("--joint-timeout-h", type=float, default=48.0)
+    ap.add_argument("--zooms", type=int, nargs="+", default=list(ZOOMS))
+    ap.add_argument("--edge-px", type=float, default=EDGE_PX)
+    ap.add_argument("--tol", type=float, default=TOL_SIGMA)
+    ap.add_argument("--max-loops", type=int, default=MAX_LOOPS)
+    ap.add_argument("--wait-h", type=float, default=36.0)
+    ap.add_argument("--no-wait", action="store_true")
+    ap.add_argument("--no-deck-start", action="store_true", help="seed: L0 is freeze-3 alone (not the 16 Nov deck rig on it)")
+    ap.add_argument("--python", default=None)
+    ap.add_argument("--redo", nargs="*", default=[], choices=STEPS + LOOP_STEPS)
+    ap.add_argument("--only", default=None, choices=STEPS)
+    ap.add_argument("--status", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    return ap
+
+
+FUNCS = {"wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "zooms": step_zooms,
+         "budget": step_budget, "report": step_report}
+
+
+def main(argv=None) -> int:
+    a = parser().parse_args(argv)
+    if a.rpp_src is None:
+        a.rpp_src = str(Path(__file__).resolve().parents[2])
+    r = Run(a)
+    if a.status:
+        print(json.dumps(r.status, indent=1, default=str))
+        return 0
+    for s in STEPS:
+        if a.only and s != a.only:
+            continue
+        if r.done(s) and s != "loop":
+            continue
+        r.log(f"step {s}")
+        r.mark(s, "running")
+        try:
+            FUNCS[s](r)
+            r.mark(s, "done")
+        except Exception as e:                       # noqa: BLE001 - logged; the run goes on where it can
+            r.mark(s, f"failed: {type(e).__name__}: {e}")
+            r.log(f"step {s} failed: {type(e).__name__}: {e}")
+            if s in ("seed", "loop"):
+                return 1
+    r.log("pf3: " + str(r.out / "report.md"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

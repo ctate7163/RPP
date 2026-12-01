@@ -1,0 +1,108 @@
+"""pf3, the post-freeze-3 calibration chain (1.1.0; Christian, 1 Dec 2026): the survey datum in closed form, the
+parameters of the deck joint and the laws, the loop comparison, the budget, the distortion freedom, the dry run."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from rpp_studies.calibration import pf3
+
+HERE = Path(__file__).parent
+NAMES = ["AFT1", "RPFA1", "RPFA2", "TDF1", "TDF2", "TDF3"]
+
+
+def _survey():
+    from rpp_studies.calibration.fiducials import survey_nav_m
+    sv = survey_nav_m(NAMES)
+    return np.array([sv[n] for n in NAMES]) * 1e3
+
+
+def test_datum_closed_form_matches_monte_carlo():
+    P = _survey()
+    sig = pf3.survey_sigmas(NAMES)
+    assert sig[0, 2] == pytest.approx(0.6) and sig[1, 2] == pytest.approx(0.3)      # AFT1 twice the others
+    dc = pf3.datum_cov(P, sig)
+    mc = pf3.datum_monte_carlo(P, sig, n=20000)
+    assert np.allclose(mc.std(0), dc["sd"], rtol=0.05)
+    assert 50 < dc["sd"][0] < 2000                    # a scale of some hundred ppm from 0.15-0.6 mm over about a metre
+
+
+def test_a_pure_scale_of_the_survey_is_recovered():
+    P = _survey()
+    sig = pf3.survey_sigmas(NAMES)
+    w = 1 / (sig ** 2 + pf3.SHAPE_SD_MM ** 2)
+    c0 = (P * w).sum(0) / w.sum(0)
+    A = pf3.similarity_design(P, c0)
+    x_true = np.array([300.0, 0.1, -0.2, 0.05, 0.3, -0.1, 0.2])
+    dP = A @ x_true
+    W = np.diag(w.ravel())
+    x = np.linalg.solve(A.T @ W @ A, A.T @ W @ dP)
+    assert np.allclose(x, x_true, atol=1e-8)
+
+
+def test_propagation_kinds():
+    P = _survey()
+    dc = pf3.datum_cov(P, pf3.survey_sigmas(NAMES))
+    s_len = pf3.propagate("length", 423.53, dc)[0]
+    assert s_len == pytest.approx(423.53e-6 * dc["sd"][0])
+    pos = pf3.propagate("position", dc["c0_mm"], dc)                    # at the centroid: the translation alone
+    assert np.allclose(pos, dc["sd"][4:7])
+    far = pf3.propagate("position", np.array(dc["c0_mm"]) + [1000.0, 0, 0], dc)
+    assert far[1] > pos[1] and far[2] > pos[2]                          # a lever arm adds the rotation
+    assert pf3.propagate("free", [1.0], dc) is None
+    assert pf3.thermal_scale_ppm(-20.0) == pytest.approx(-944.0)
+
+
+def test_deck_params_of_the_16_nov_report():
+    rep = json.loads((HERE / "data" / "eod_report_ALL_20261116.json").read_text())
+    p = pf3.deck_params(rep)
+    assert p["navcam.baseline_mm"]["value"][0] == pytest.approx(423.534, abs=1e-3)
+    assert p["navcam.baseline_mm"]["sd"][0] == pytest.approx(0.013, abs=1e-3)
+    assert p["fhaz.baseline_mm"]["value"][0] == pytest.approx(249.11, abs=1e-2)
+    assert p["mast.angle_scale_el_ppm"]["value"][0] == pytest.approx(312.24, abs=0.01)
+    assert len(p["mast.h_x_z_mm"]["value"]) == 2 and p["fhaz.C_FL_mm"]["kind"] == "position"
+
+
+def test_compare_and_budget():
+    rep = json.loads((HERE / "data" / "eod_report_ALL_20261116.json").read_text())
+    a = pf3.deck_params(rep)
+    b = json.loads(json.dumps(a))
+    b["navcam.baseline_mm"]["value"][0] += 0.5 * a["navcam.baseline_mm"]["sd"][0]
+    c = pf3.compare(b, a)
+    assert not c["converged"] and c["worst_z"] == pytest.approx(0.5, abs=1e-6)
+    assert pf3.compare(a, a)["converged"]
+    dc = pf3.datum_cov(_survey(), pf3.survey_sigmas(NAMES))
+    rows = {r["name"]: r for r in pf3.budget(a, dc, {"noAFT1": b}, previous=a)}
+    r = rows["navcam.baseline_mm"]
+    assert r["datum"][0] > 0 and r["variant"][0] == pytest.approx(0.5 * a["navcam.baseline_mm"]["sd"][0])
+    assert r["total"][0] >= max(r["stat"][0], r["datum"][0]) and r["thermal_systematic"][0] < 0
+    assert rows["mast.Q_L_mdeg"]["datum"] == [0.0, 0.0, 0.0]                       # a head-frame rotation: no datum part
+
+
+def test_law_params_of_the_packaged_models():
+    from rpp.paths import package_cmods_dir
+    p = pf3.law_params(package_cmods_dir())
+    assert "NL.fx" in p and "N_rig.baseline_mm" in p and p["NL.fx"]["sd"]
+
+
+def test_terms_to_free():
+    z = {"distortion": {"tests": [
+        {"test": "k2, p1, p2 free (vs the fixed values)", "significant": True, "max_curve_change_px": 0.8},
+        {"test": "k2 free (vs the fixed value)", "significant": True, "max_curve_change_px": 0.6},
+        {"test": "p1, p2 free (vs the fixed values)", "significant": True, "max_curve_change_px": 0.05},
+        {"test": "k1 free (vs the fixed value)", "significant": False, "max_curve_change_px": 0.3}]}}
+    assert pf3.terms_to_free(z) == ["k2"]
+    assert pf3.terms_to_free(z, edge_px=0.01) == ["k2", "p1", "p2"]
+    assert pf3.terms_to_free({"distortion": {"tests": [{"test": "k2 = 0 (both eyes)", "significant": True}]}}) == []
+
+
+def test_dry_run_builds_the_chain(tmp_path, capsys):
+    from rpp.paths import package_cmods_dir
+    rc = pf3.main(["--root", str(tmp_path / "root"), "--out", str(tmp_path / "pf3"), "--cmods-from", str(package_cmods_dir()),
+                   "--deck-work", str(tmp_path / "eod"), "--dry-run", "--no-wait", "--max-loops", "1", "--zooms", "34"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "--nav-law" in out and "calib navcam" in out.replace('"', "") or "navcam" in out
+    st = json.loads((tmp_path / "pf3" / "pf3_status.json").read_text())
+    assert st["loops"]["1"]["deck"]["state"] == "done" and st["steps"]["zooms"]["state"] == "done"

@@ -180,22 +180,53 @@ def zcam_fixed_terms(group: str) -> Dict[str, float]:
     return dict((ZCAM_FIXED_TERMS.get(zoom) or {}).get(g[:2]) or {})
 
 
-def apply_zcam_fixed_terms(cam: Dict[str, Any], group: str) -> Dict[str, Any]:
+_FITTED_CACHE: Dict[Any, Dict[str, Any]] = {}
+
+
+def zcam_fitted_terms(group: str) -> Tuple[str, ...]:
+    """1.1.0 (pf3): the terms of :func:`zcam_fixed_terms` that the zoom's model in use fitted (its eye's
+    ``distortion.fitted``, written by a Mastcam-Z joint run with them free) - () when none or no model."""
+    g = str(group)
+    if not g.startswith("Z") or len(g) < 5 or not g[2:5].isdigit():
+        return ()
+    try:
+        from . import models as _models
+        f = _models.zcam_file(int(g[2:5]))
+        key = (str(f), f.stat().st_mtime_ns if f.is_file() else None)
+        if key not in _FITTED_CACHE:
+            _FITTED_CACHE[key] = _models.load_zcam(int(g[2:5])) or {}
+        m = _FITTED_CACHE[key]
+    except Exception:                                    # noqa: BLE001 - no model: the zoom's fixed values
+        return ()
+    cams = m.get("cameras") or {}
+    e = cams.get(g[:5]) or {}
+    return tuple(sorted(set((e.get("distortion") or {}).get("fitted") or ()) & set(zcam_fixed_terms(g))))
+
+
+def apply_zcam_fixed_terms(cam: Dict[str, Any], group: str, fitted: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """Set a Mastcam-Z ``project.cameras`` dict's fixed terms (:func:`zcam_fixed_terms`) to their values and add them
-    to its ``fixed_params`` (changed in place and returned)."""
+    to its ``fixed_params`` (changed in place and returned).  1.1.0 (pf3): the terms the zoom's model in use fitted
+    (``fitted``, default :func:`zcam_fitted_terms`) stay held but at the camera's own value - the model's - not the
+    zoom's fixed one."""
     fx = zcam_fixed_terms(group)
     if not fx:
         return cam
+    keep = set(zcam_fitted_terms(group) if fitted is None else fitted)
     names = list(PARAM_NAMES.get(str(cam.get("model")), FULL_OPENCV_PARAMS))
     p = list(map(float, cam["params"]))
     for n, v in fx.items():
+        if n in keep:
+            continue
         if n in names and names.index(n) < len(p):
             p[names.index(n)] = float(v)
     fixed = set(cam.get("fixed_params") or []) | set(fx)
     cam["params"] = p
     cam["fixed_params"] = [n for n in names if n in fixed]
     cam["free_params"] = [n for n in (cam.get("free_params") or []) if n not in fx]
-    cam["fixed_terms"] = fx
+    cam["fixed_terms"] = {n: (p[names.index(n)] if n in keep and n in names and names.index(n) < len(p) else v)
+                          for n, v in fx.items()}
+    if keep:
+        cam["fixed_terms_from_model"] = sorted(keep)
     return cam
 
 
