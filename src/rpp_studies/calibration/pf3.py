@@ -529,8 +529,12 @@ def step_preflight(r: Run) -> None:
     if a.dry_run:
         return
     line = f'{a.deck_python or "python"} -c "import numpy, scipy; print(\'deck python ok\')"'
-    # ... and the deck joint's own script loads (its imports, through the environment its steps get): --help
-    dcmd, denv = r.deck_cmd(str(Path(a.deck_pkg) / "joint_ba.py"), ["--help"], None)
+    # ... and the deck joint's own script loads (its imports, through the environment its steps get) as far as its
+    # argument parser, with --help.  (15:32: plain --help crashed in argparse on a help text with a bare "%" - the
+    # script itself had loaded; the help is printed here without argparse's %-expansion)
+    code = ("import sys, runpy, argparse; argparse.HelpFormatter._expand_help = lambda self, act: act.help or ''; "
+            f"sys.argv = ['joint_ba.py', '--help']; runpy.run_path(r'{Path(a.deck_pkg) / 'joint_ba.py'}', run_name='__main__')")
+    dcmd, denv = r.deck_cmd("-c", [code], None)
     if r.sh(dcmd, "preflight.log", denv, 0.1) != 0:
         raise StepFailed("preflight: the deck joint's script does not start (logs/preflight.log)")
     if os.name == "nt" and a.mppp_env:
