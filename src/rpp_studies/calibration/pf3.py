@@ -354,6 +354,16 @@ class Run:
         self.status = json.loads(self.status_file.read_text(encoding="utf-8")) if self.status_file.is_file() else {
             "created": now(), "steps": {}, "loops": {}, "args": {k: str(v) for k, v in vars(a).items()}}
         self.python = a.python or sys.executable
+        # 1.1.0 (1 Dec 15:26, the preflight's first catch): D:\code\MPPP was renamed (0.99: RPP), so the default
+        # mppp_env.bat is gone.  The deck package's own tree's, then RPP's environment script (both make "python" the
+        # Python with numpy and scipy; the steps set PYTHONPATH to the deck package's src themselves)
+        if os.name == "nt" and a.mppp_env and not Path(a.mppp_env).is_file():
+            for c in (Path(a.mppp_home) / "scripts" / "windows" / "mppp_env.bat",
+                      Path(a.rpp_src or ".").parent / "scripts" / "windows" / "rpp_env.bat",
+                      Path(r"D:\code\RPP\scripts\windows\rpp_env.bat")):
+                if c.is_file():
+                    a.mppp_env = str(c)
+                    break
 
     def save(self) -> None:
         self.status["updated"] = now()
@@ -519,6 +529,10 @@ def step_preflight(r: Run) -> None:
     if a.dry_run:
         return
     line = f'{a.deck_python or "python"} -c "import numpy, scipy; print(\'deck python ok\')"'
+    # ... and the deck joint's own script loads (its imports, through the environment its steps get): --help
+    dcmd, denv = r.deck_cmd(str(Path(a.deck_pkg) / "joint_ba.py"), ["--help"], None)
+    if r.sh(dcmd, "preflight.log", denv, 0.1) != 0:
+        raise StepFailed("preflight: the deck joint's script does not start (logs/preflight.log)")
     if os.name == "nt" and a.mppp_env:
         cmd, env = ["cmd", "/c", str(r.batch_file("preflight", [f'call "{a.mppp_env}"', line]))], {}
     else:
@@ -527,7 +541,7 @@ def step_preflight(r: Run) -> None:
         raise StepFailed("preflight: the deck package's Python does not run (logs/preflight.log)")
     if r.rpp(["rpp_studies.calibration", "--help"], "preflight.log", None, 0.1) != 0:
         raise StepFailed("preflight: RPP's calibration does not run (logs/preflight.log)")
-    r.log(f"preflight: inputs there, both Pythons run, {len(blocks)} block folders watched by the wait")
+    r.log(f"preflight: inputs there, both Pythons run, the deck joint starts ({a.mppp_env}), {len(blocks)} block folders watched by the wait")
 
 
 def step_wait(r: Run) -> None:

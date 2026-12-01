@@ -156,11 +156,27 @@ def test_deck_commands_go_through_a_batch_file(tmp_path, monkeypatch):
     """The Windows deck command: cmd /c <file>.cmd, whose lines hold the quoted paths (no quotes nested in one argument)."""
     import os as _os, types
     monkeypatch.setattr(pf3, "os", types.SimpleNamespace(name="nt", getpid=_os.getpid, environ=_os.environ))
+    env_bat = tmp_path / "env dir" / "mppp_env.bat"
+    env_bat.parent.mkdir()
+    env_bat.write_text("@echo off\n")
     a = pf3.parser().parse_args(["--root", str(tmp_path), "--out", str(tmp_path / "pf3"), "--deck-work", str(tmp_path / "eod"),
-                                 "--mppp-env", r"D:\code\MPPP\scripts\windows\mppp_env.bat"])
+                                 "--mppp-env", str(env_bat)])
     r = pf3.Run(a)
     cmd, env = r.deck_cmd(r"D:\pkg dir\joint_ba.py", ["--out", r"D:\x y\jr.json"], None)
     assert cmd[:2] == ["cmd", "/c"] and cmd[2].endswith(".cmd") and env == {} and len(cmd) == 3
     body = Path(cmd[2]).read_text(encoding="utf-8")
-    assert 'call "D:\\code\\MPPP\\scripts\\windows\\mppp_env.bat"' in body and '\\"' not in body
+    assert f'call "{env_bat}"' in body and '\\"' not in body
     assert '"D:\\pkg dir\\joint_ba.py"' in body and "exit /b %errorlevel%" in body
+
+
+def test_a_missing_deck_environment_falls_back(tmp_path, monkeypatch):
+    """1 Dec 15:26: D:\\code\\MPPP is gone (renamed RPP); the deck tree's mppp_env.bat (or RPP's rpp_env.bat) is used."""
+    import os as _os, types
+    monkeypatch.setattr(pf3, "os", types.SimpleNamespace(name="nt", getpid=_os.getpid, environ=_os.environ))
+    home = tmp_path / "MPPP_eod"
+    (home / "scripts" / "windows").mkdir(parents=True)
+    (home / "scripts" / "windows" / "mppp_env.bat").write_text("@echo off\n")
+    a = pf3.parser().parse_args(["--root", str(tmp_path), "--out", str(tmp_path / "pf3"), "--mppp-home", str(home),
+                                 "--mppp-env", str(tmp_path / "gone" / "mppp_env.bat")])
+    pf3.Run(a)
+    assert a.mppp_env == str(home / "scripts" / "windows" / "mppp_env.bat")
