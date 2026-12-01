@@ -40,6 +40,8 @@ KEPT = [
     r"was MPPP stereo viewer", r"MPPP \(Mars Photogrammetry Preprocessing Pipeline\)",
     r"MPPP are read as they are", r"the rename from MPPP",          # 1.0: the README, the docs' home page, WINDOWS.md
     r"MPPP, Mars Photogrammetry Preprocessing Pipeline", r"made by MPPP", r"pypi\.org/project/mppp/",
+    # 1.1.0: the deck joint's own package (D:\code\MPPP_eod), run in its own environment by pf3
+    r"(?i)mppp_eod", r"\bmppp_(?:home|env)\b", r"--mppp-(?:home|env)",
     # Christian's own words
     r"other MPPP users", r"the MPPP directory", r"I will stop MPPP", r"the standard mppp pipeline",
     r"the MPPP/scripts/windows/ folder", r"the mppp metashape and nerfstudio commands",
@@ -151,7 +153,8 @@ def test_sync_code_and_freeze_stay_on_main():
     t = (ROOT / "scripts" / "windows" / "freeze.bat").read_text(encoding="utf-8")
     assert "rev-parse --abbrev-ref HEAD" in t and '"!FREEZE_BRANCH!"=="HEAD"' in t
     assert 'if exist "%RPP_MAIN%\\src\\rpp\\__init__.py" set "FREEZE_DEFAULT_CODE=D:\\code\\RPP_freeze"' in t
-    assert '"%RPP_TRANSFER%\\rpp_v*.bundle"' in (ROOT / "scripts" / "windows" / "sync_code.bat").read_text()
+    t_ = (ROOT / "scripts" / "windows" / "sync_code.bat").read_text()
+    assert "-like 'rpp_v*.bundle'" in t_ and "-like 'ods_rpp_v*.bundle'" in t_      # 1.1.0: both kinds of bundle
 
 
 # --- the data on disk -----------------------------------------------------------------------------------------------

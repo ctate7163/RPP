@@ -45,7 +45,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-ROVER_FIT_VERSION = 1
+ROVER_FIT_VERSION = 2            # 2 (1.1.0): the stowed arm moved onto its own points (fit_arm)
 ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rpp.ibr.ods.ROVER_ONE_FRAME_POWER)
 LABEL_DECK_JSON = "rover_deck_label.json"
 FIT_JSON = "rover_fit.json"
@@ -65,6 +65,14 @@ PRIOR_DEG, PRIOR_M = 0.3, 0.010           # the placement correction's priors (1
 HUBER_M = 0.003
 ACCEPT_MAX_DEG, ACCEPT_MAX_M = 1.0, 0.03  # a larger correction is not taken (recorded, label placement kept)
 WHEEL_PRIOR_M = 0.03
+# 1.1.0 (Christian, 1 Dec 2026: "The rover arm also look a little out of place. could it move forward a little? study a
+# better placement for the rover robotic arm and how to tweak and improve it for each station. The cross hash pattern
+# on the drill head also looks miss aligned"): the stowed arm is one rigid group fitted to the VFs of many stations; at
+# each station it is moved (a translation and a small turn about its own centroid) onto that station's triangulated
+# points of the arm - the stow repeats to a few millimeters and a fraction of a degree, the turret less well
+ARM_PRIOR_M, ARM_PRIOR_DEG = 0.02, 1.0
+ARM_MAX_M, ARM_MAX_DEG = 0.04, 3.0
+ARM_MIN_POINTS = 30
 WHEEL_MIN_POINTS = 12
 WHEEL_MAX_M = 0.06
 VF_SHARE = 2.0                  # the fiducials' total weight against the body points
@@ -393,6 +401,53 @@ def fit_wheels(points: List[Dict[str, Any]], pose: Dict[str, Any], prior_m: floa
     return out
 
 
+def fit_arm(points: List[Dict[str, Any]], pose: Dict[str, Any]) -> Dict[str, Any]:
+    """1.1.0: the stowed arm's rigid move (RMECH: a translation, m, and a rotation vector, rad, about the arm's vertex
+    centroid) onto its triangulated points - point-to-plane, Huber, priors ARM_PRIOR_M / ARM_PRIOR_DEG, at most
+    ARM_MAX_M / ARM_MAX_DEG, and only when it cuts the median residual.  {} when not made; else {"move": [6 numbers],
+    "n", "before_mm", "after_mm", "move_mm", "turn_deg"}."""
+    from . import rover_model
+    from .rover_deck import MECH_IN_RNAV_M
+    import open3d as o3d
+    V0, F0, P0, meta = rover_model.load_with_parts(None)
+    ag = rover_model.arm_group(F0, P0, meta)
+    if not points or not len(ag):
+        return {}
+    R, t = pose_matrix(pose)
+    Ym = (np.array([p["Y"] for p in points]) - t) @ R - MECH_IN_RNAV_M          # RMECH
+    Fa = F0[ag]
+    c = V0[np.unique(Fa)].mean(axis=0)
+    r = _scene(V0, Fa).compute_closest_points(o3d.core.Tensor(Ym.astype(np.float32)))
+    q, tid = r["points"].numpy().astype(float), r["primitive_ids"].numpy().astype(np.int64)
+    sel = np.linalg.norm(Ym - q, axis=1) < 0.04
+    if sel.sum() < ARM_MIN_POINTS:
+        return {}
+    nn = _normals(V0, Fa)[0][tid[sel]]
+    Y, q = Ym[sel], q[sel]
+    res = ((Y - q) * nn).sum(1)
+    J = np.c_[nn, np.cross(q - c, nn)]                    # d res / d (t, w): n . t + ((q - c) x n) . w
+    pri = np.r_[np.full(3, 1.0 / ARM_PRIOR_M), np.full(3, 1.0 / np.radians(ARM_PRIOR_DEG))]
+    x = np.zeros(6)
+    w = np.ones(len(res))
+    for _ in range(4):                                    # Huber, again on the residuals of the move
+        e = res - J @ x
+        w = np.where(np.abs(e) < HUBER_M, 1.0, HUBER_M / np.maximum(np.abs(e), 1e-12))
+        w[np.abs(e) > 0.025] = 0.0
+        sw = np.sqrt(w) / 0.002
+        x = np.linalg.lstsq(np.vstack([J * sw[:, None], np.diag(pri)]), np.r_[res * sw, np.zeros(6)], rcond=None)[0]
+    k = w > 0
+    if k.sum() < ARM_MIN_POINTS:
+        return {}
+    move_m, turn_deg = float(np.linalg.norm(x[:3])), float(np.degrees(np.linalg.norm(x[3:])))
+    after = res - J @ x
+    if move_m > ARM_MAX_M or turn_deg > ARM_MAX_DEG or np.median(np.abs(after[k])) > np.median(np.abs(res[k])) - 0.0005:
+        return {}
+    return {"move": [round(float(v), 5) for v in x], "n": int(k.sum()),
+            "before_mm": round(float(1000 * np.median(np.abs(res[k]))), 2), "after_mm": round(float(1000 * np.median(np.abs(after[k]))), 2),
+            "move_mm": round(1000 * move_m, 1), "turn_deg": round(turn_deg, 2),
+            "forward_mm": round(1000 * float(x[0]), 1)}
+
+
 def vf_find(frames: Sequence[Frame], pose: Dict[str, Any], scene) -> Dict[str, Any]:
     """The vicarious fiducials and surveyed targets (RNAV, ``VF_FILE``) where ``pose`` puts them, triangulated from
     the frames.  {"names", "Y" (block, the points found), "Q" (block, the fiducials at ``pose``), "N" (block, the
@@ -692,6 +747,15 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     rec["wheels"] = moves
     if moves:
         pose["moves"] = {k: v_["move_m"] for k, v_ in moves.items()}
+    # 5. (1.1.0) the stowed arm at the new placement
+    try:
+        arm = fit_arm([p for p in pts if p["part"] == pidx["arm"]], pose)
+    except Exception as e:                                        # noqa: BLE001 - the arm where the model has it
+        arm = {"error": f"{type(e).__name__}: {e}"}
+    rec["arm"] = arm
+    if arm.get("move"):
+        from .rover_model import ARM_GROUP
+        pose["moves"] = dict(pose.get("moves") or {}, **{ARM_GROUP: arm["move"]})
     pose["fit"] = {"by": "rpp.ibr.rover_fit", "version": ROVER_FIT_VERSION, "stamp": rec["stamp"],
                    "placement_taken": bool(rec["placement"].get("taken")), "targets_taken": bool((rec.get("targets") or {}).get("taken"))}
     rec["result"] = ("placed on the surveyed targets" if (rec.get("targets") or {}).get("taken")

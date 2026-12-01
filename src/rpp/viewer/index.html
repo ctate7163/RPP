@@ -511,18 +511,22 @@ const MESH_FRAG = `
 // in the normal-map view the 3D surfaces are drawn with their own normals - each triangle's, in the surface's frame
 // (x east, y up, z south), in the colors of the panoramas' normal map: RGB = (1 + [east, north, up]) / 2 - so the
 // shading moves with the eye like the surface does.  The sky dome of the fifth mode is black, as the panorama's sky.
+// 1.1.0 (Christian, 1 Dec 2026: "The normal map shows black lined triangles. remove those. The normal map should be for
+// the whole full-3d mesh including the sky"): the mesh's own vertex normals (computeVertexNormals, area-weighted over the
+// triangles at a vertex), interpolated - the screen-space normal (dFdx x dFdy) was wrong along every triangle edge and
+// zero (black) on sliver triangles; and no black beyond 100 m: the far land and the sky part show their normals too.
+// A vertex whose normal is zero (only degenerate triangles about it) falls back to the screen-space one.
 const NORMAL_VERT = `
-  varying vec3 vP; varying float vR;
-  void main() { vP = position; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+  varying vec3 vP; varying vec3 vN; varying float vR;
+  void main() { vP = position; vN = normal; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const NORMAL_FRAG = `
   precision highp float;
-  varying vec3 vP; varying float vR;
+  varying vec3 vP; varying vec3 vN; varying float vR;
   uniform vec2 fade;
   void main() {
-    vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
-    // 1.0 (Christian, 20 Nov 2026: "the full-3d normal map should not show anything beyond 100 m"): beyond 100 m from
-    // the mast axis (the far shell: rings of hills and sky, whose normals say nothing of the ground) black, as the sky
-    vec3 c = vR > 100.0 ? vec3(0.0) : 0.5 * (1.0 + vec3(n.x, -n.z, n.y));
+    vec3 n = length(vN) > 1e-6 ? normalize(vN) : normalize(cross(dFdx(vP), dFdy(vP)) + vec3(0.0, 1e-9, 0.0));
+    if (!gl_FrontFacing && dot(n, vP) > 0.0) n = -n;          // a surface seen from its back: its side toward the eye
+    vec3 c = 0.5 * (1.0 + vec3(n.x, -n.z, n.y));
     gl_FragColor = vec4(c, fade.y > fade.x ? 1.0 - smoothstep(fade.x, fade.y, vR) : 1.0);
   }`;
 // 0.99.41 (Christian, 19 Nov 2026: "The different color skins for the terrain should be visible in both modes ... the
@@ -866,6 +870,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
             uniforms: { map: { value: nt }, fade: { value: fade }, gain: { value: new THREE.Vector3(1, 1, 1) } },
             transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
         } else {
+          if (!opt.distance) g.computeVertexNormals();               // 1.1.0: the vertex normals of the normal map
           mat = new THREE.ShaderMaterial({ vertexShader: opt.distance ? DIST_VERT : NORMAL_VERT, fragmentShader: opt.distance ? DIST_FRAG : NORMAL_FRAG, side: THREE.DoubleSide,
             uniforms: { fade: { value: fade } }, transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
         }
@@ -1056,7 +1061,9 @@ let ctlPhone = null, ctlHeadsetOut = null;  // 1.0.1: a phone's, and a headset's
 // 1.1.0 (Christian, 30 Nov 2026: "move the rpv sky directions North ... down so that they are a little above the
 // horizon"): centered 4 deg up (24 before) - the words are 3.4 m tall at 40 m (+-2.4 deg), so their foot is about 1.6 deg
 // above the horizon; drawn without the depth test, so a hill in front does not hide them
-const SKY_WORDS_EL_DEG = 4;
+// 1.1.0 (Christian, 1 Dec 2026: "move the north and other markers up to 10 degrees above the horizon"): the words'
+// center at 10 deg - their foot about 7.6 deg, their top about 12.4 deg above the horizon
+const SKY_WORDS_EL_DEG = 10;
 const skyWords = new THREE.Group();
 skyWords.visible = false;
 world.add(skyWords);
@@ -1386,7 +1393,11 @@ function modeLabel() {
   const m = mode === 'drive' ? 'full' : mode;
   return ((TERRAIN_MODES.find(x => x[0] === m) || [])[1] || '') + (mode === 'drive' ? ', driving the rover (simulation)' : roverShown() ? ' + rover' : '');
 }
-const hashOf = (p, vr) => `#${p.id}/${vr.key}/${viewLabel(viewName())}${mode !== 'stereo' && !roverShown() ? '/no-rover' : ''}`;
+// 1.1.0 (Christian, 1 Dec 2026: "in the url, replace scape3d with full3d"): links say full3d; the stations' data keep
+// the key scape3d, and a link with scape3d still opens
+const URL_KEY = {scape3d: 'full3d'};
+const KEY_OF_URL = {full3d: 'scape3d'};
+const hashOf = (p, vr) => `#${p.id}/${URL_KEY[vr.key] || vr.key}/${viewLabel(viewName())}${mode !== 'stereo' && !roverShown() ? '/no-rover' : ''}`;
 
 // 1.0.9 (Christian, 30 Nov 2026: "For each of the drop down boxes put a title in bold in the first entry when
 // expanded"): each list in an optgroup - its label is the list's bold, unselectable first line in every browser and
@@ -1571,6 +1582,8 @@ const analytics = (() => {
     if (cfg.provider === 'umami' && cfg.website_id) {
       s.src = cfg.script || 'https://cloud.umami.is/script.js'; s.dataset.websiteId = cfg.website_id;
       s.dataset.doNotTrack = 'true'; s.dataset.excludeHash = 'true';     // the hash (station, view) is sent as events instead
+      s.dataset.excludeSearch = 'true';                                    // 1.1.0: and no query string (?index=, ?device=)
+      if (cfg.domains) s.dataset.domains = cfg.domains;                    // 1.1.0: counts only on these hosts
     } else if (cfg.provider === 'goatcounter' && cfg.endpoint) {
       s.src = cfg.script || 'https://gc.zgo.at/count.js'; s.dataset.goatcounter = cfg.endpoint;
       s.dataset.goatcounterSettings = JSON.stringify({ no_events: true });
@@ -1835,7 +1848,8 @@ $('roverBtn').onclick = roverToggle;
 $('driveBtn').onclick = driveToggle;
 
 function fromHash(first) {
-  const [sid, vkey, wkey, rk] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const [sid, vkey0, wkey, rk] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const vkey = KEY_OF_URL[vkey0] || vkey0;
   let s = panos.findIndex(p => p.id === sid);
   if (s < 0 && sid) {                                              // 1.0: a link of 0.99 (Sol0052_S003D2046) to Sol0052
     const short = sid.replace(/^(Sol\d{4})_S\d{3}D\d{4}/, '$1');

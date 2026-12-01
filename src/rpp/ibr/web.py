@@ -945,6 +945,14 @@ def install_analytics(web_dir: PathLike, source: Optional[PathLike] = None) -> O
     is checked: an unknown provider or a missing key is refused (the page would load nothing anyway)."""
     src = source or rpp_env.get("RPP_ANALYTICS")
     web = Path(web_dir)
+    if src and str(src).strip().lower() in ("none", "off", "-"):     # 1.1.0: no analytics in this site
+        f = web / ANALYTICS_FILE
+        if f.is_file():
+            f.unlink()
+        return None
+    if not src:                     # 1.1.0 (1 Dec): the package's file - Umami for ctate7163.github.io only
+        pkg = Path(__file__).resolve().parents[1] / "viewer" / ANALYTICS_FILE
+        src = pkg if pkg.is_file() else None
     if not src:
         f = web / ANALYTICS_FILE
         return f if f.is_file() else None

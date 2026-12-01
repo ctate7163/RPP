@@ -5,8 +5,13 @@ REM don't keep happening").  One way to bring code onto this PC, nothing else:
 REM
 REM   sync_code.bat                    0.98.19 (Christian, 16 Nov 2026: "so that I can just run sync_code.bat
 REM                                    without needing to install specific bundles"): the newest bundle Claude
-REM                                    delivered - the latest rpp_v*.bundle in RPP_TRANSFER (default
-REM                                    D:\rover_blocks\_transfer); every bundle holds the whole history since a314fa6
+REM                                    delivered - the latest rpp_v*.bundle or (1.1.0) ods_rpp_v*.bundle in
+REM                                    RPP_TRANSFER (default D:\rover_blocks\_transfer)
+REM   1.1.0 (Christian, 1 Dec 2026: "I'd like to run sync_code.bat whenever I want to update rpv"): an
+REM   ods_rpp_v1p10_<date>.bundle carries the branch v1p10; main takes it (merged when it cannot fast-forward, as
+REM   push_v1p10_main.cmd does), and so does the worktree D:\code\RPP_v1p10 (make_figures_v1p10.cmd, pf3_v1p10.cmd,
+REM   cut_dtm_v1p10.cmd run there) when it exists.  The RPV station run (D:\code\RPP_post10) takes the newest bundle
+REM   itself, after the station under way - nothing to do for it here; it is only told what it will take.
 REM   sync_code.bat BUNDLE [BRANCH]    this tree's main fast-forwarded to BRANCH of a git bundle Claude delivered
 REM                                    (D:\rover_blocks\_transfer\rpp_<...>.bundle; default rpp for an rpp_v*.bundle,
 REM                                    else main)
@@ -67,10 +72,12 @@ if /i "%~1"=="--github" (
   REM 0.99.5: an rpp_v*.bundle carries the branch rpp (main of an RPP tree follows it), an mppp_v*.bundle main
   for %%B in ("!BUNDLE!") do set "BNAME=%%~nxB"
   if "!BRANCH!"=="" if /i "!BNAME:~0,5!"=="rpp_v" set "BRANCH=rpp"
+  REM 1.1.0: ods_rpp_v1p10_20261201n.bundle carries v1p10
+  if "!BRANCH!"=="" if /i "!BNAME:~0,9!"=="ods_rpp_v" for /f "tokens=3 delims=_" %%t in ("!BNAME!") do set "BRANCH=%%t"
   if "!BRANCH!"=="" set "BRANCH=main"
   if not exist "!BUNDLE!" ( echo !BUNDLE! not found & goto :unstash_fail )
   git bundle verify "!BUNDLE!" >nul || ( echo the bundle does not fit this repository ^(a commit it builds on is missing here^) & goto :unstash_fail )
-  git fetch -q "!BUNDLE!" !BRANCH!:refs/remotes/bundle/!BRANCH! || ( echo fetch failed & goto :unstash_fail )
+  git fetch -q "!BUNDLE!" +!BRANCH!:refs/remotes/bundle/!BRANCH! || ( echo fetch failed & goto :unstash_fail )
   git merge -q --ff-only refs/remotes/bundle/!BRANCH! 2>nul || (
     echo main has commits the bundle does not ^(the viewer's publish commits^): merging
     git merge -q --no-edit refs/remotes/bundle/!BRANCH! || ( git merge --abort & echo the merge has conflicts - nothing changed; send Claude: git log --oneline -5 and git status & goto :unstash_fail )
@@ -78,6 +85,16 @@ if /i "%~1"=="--github" (
 )
 if defined STASHED ( git stash pop -q || echo WARNING: stash pop had conflicts - resolve them )
 for /f %%h in ('git rev-parse --short HEAD') do set "HEAD1=%%h"
+REM 1.1.0: the branch's own worktree (D:\code\RPP_v1p10 for v1p10) follows the bundle too
+if defined BRANCH if /i not "!BRANCH!"=="main" if /i not "!BRANCH!"=="rpp" (
+  set "WT=%REPO%_!BRANCH!"
+  if exist "!WT!\.git" (
+    git -C "!WT!" merge -q --ff-only refs/remotes/bundle/!BRANCH! && (
+      for /f %%h in ('git -C "!WT!" rev-parse --short HEAD') do echo !WT!: %%h ^(branch !BRANCH!^)
+    ) || echo WARNING: !WT! could not fast-forward to the bundle - send Claude: git -C !WT! status
+  )
+  echo RPV station run: it takes !BNAME! itself after the station under way ^(or at its next start^)
+)
 for /f "delims=" %%v in ('python -c "import rpp; print(rpp.__version__)"') do set "VER=%%v"
 echo %REPO%: %HEAD0% -^> %HEAD1%  (rpp %VER%)
 set "FAILED="
@@ -101,5 +118,6 @@ if defined STASHED git stash pop -q
 exit /b 1
 :newest_bundle
 set "BUNDLE="
-for /f "delims=" %%b in ('dir /b /a-d /o-d "%RPP_TRANSFER%\rpp_v*.bundle" 2^>nul') do if not defined BUNDLE set "BUNDLE=%RPP_TRANSFER%\%%b"
+REM 1.1.0: the newest of rpp_v*.bundle and ods_rpp_v*.bundle
+for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "Get-ChildItem -LiteralPath '%RPP_TRANSFER%' -File | Where-Object { $_.Name -like 'rpp_v*.bundle' -or $_.Name -like 'ods_rpp_v*.bundle' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName"`) do if not defined BUNDLE set "BUNDLE=%%b"
 exit /b 0

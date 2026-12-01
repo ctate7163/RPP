@@ -242,12 +242,33 @@ def wheel_groups(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, An
     return out
 
 
+ARM_GROUP = "ARM"                # 1.1.0: the stowed arm's per-station move (rpp.ibr.rover_fit.fit_arm)
+
+
+def arm_group(F: np.ndarray, P: np.ndarray, meta: Dict[str, Any]) -> np.ndarray:
+    """1.1.0: the faces of the part "arm" (the stowed arm with its turret - not "arm_base", which is on the deck)."""
+    return np.flatnonzero(P == meta["parts"].index("arm")) if "arm" in meta["parts"] else np.zeros(0, np.int64)
+
+
+def rigid_move(Vg: np.ndarray, mv: Sequence[float], center: np.ndarray) -> np.ndarray:
+    """The points ``Vg`` turned by the rotation vector mv[3:6] about ``center``, then moved by mv[0:3] (m)."""
+    from scipy.spatial.transform import Rotation
+    mv = np.asarray(mv, float)
+    return (Vg - center) @ Rotation.from_rotvec(mv[3:6]).as_matrix().T + center + mv[:3]
+
+
 def apply_moves(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any], moves: Dict[str, Sequence[float]]) -> np.ndarray:
-    """``V`` with each wheel group's vertices translated by its move (RMECH m; rpp.ibr.rover_fit)."""
+    """``V`` with each wheel group's vertices translated by its move (RMECH m; rpp.ibr.rover_fit) - and (1.1.0) the
+    arm's ("ARM": six numbers, a move and a rotation vector about the arm's own vertex centroid)."""
     V = np.array(V, float, copy=True)
-    groups = wheel_groups(V, F, P, meta)
+    groups = wheel_groups(V, F, P, meta) if any(k != ARM_GROUP for k in (moves or {})) else {}
     for k, mv in (moves or {}).items():
-        if k in groups:
+        if k == ARM_GROUP:
+            ag = arm_group(F, P, meta)
+            if len(ag) and len(mv) == 6:
+                vi = np.unique(F[ag])
+                V[vi] = rigid_move(V[vi], mv, V[vi].mean(axis=0))
+        elif k in groups:
             vi = np.unique(F[groups[k]])
             V[vi] += np.asarray(mv, float)
     return V

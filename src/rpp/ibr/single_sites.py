@@ -1374,7 +1374,17 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 7                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again) of the post steps (post_model): a station finished under another number is finished again
+POST_VERSION = 8                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again; 8: the sky rule of 1 Dec, the shell from the station's own terrain radius)
+# 1.1.0 (Christian, 1 Dec 2026: "rerun these in two passes: the first does fast processing to improve the looks of the
+# 3d assets currently hosted and a second systematically reprocesses each from the block alignments at high quality"):
+# --fast with --finish-made is the first - the post steps alone on what each station has (its panoramas, its terrain
+# part): no remake of any kind (moved block, old RPP, pivot rule) and no full 3D model made again; post.json says
+# "fast".  The second is the normal --finish-made --remake-older pass: every station whose panoramas an older RPP made
+# is made again whole from its block.  A later fix to a post step (a POST_VERSION or SKY_VERSION of newer code) reaches
+# every station again by the fast pass - the run file starts each round with it - and the remade ones keep their
+# remake (--remake-older goes by the RPP of the panoramas, not by the post steps).
+FAST_PASS = {"on": False}
+# (POST_VERSION: the number of the post steps (post_model): a station finished under another number is finished again)
 POST_FILE = "post.json"
 
 
@@ -1655,6 +1665,8 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     # 1.0.8 (Christian, 26 Nov 2026: "Rerender overlook mountain when the process gets to it"): the stations named in
     # ``remake`` are made again by a normal run (``remaker``: mesh, maps, panorama, model - the dense cloud stays) when
     # the pass reaches them, once for this code (REMADE_FILE in the station's folder), then finished like the others
+    if FAST_PASS["on"]:                                          # 1.1.0: the fast pass - post steps alone
+        remaker, remake_older, remake = None, None, ()
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
     if remaker is not None:                                      # 1.0.9: a station whose block frame moved - made again whole
@@ -1678,11 +1690,12 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
             if why and r["label"] not in todo_remake:
                 _PASS_LOG.warning("finishing pass: %s - %s: made again by a normal run (--remake-older %s)", r["label"], why, remake_older)
                 todo_remake.add(r["label"])
-    todo_render = {r["label"] for r in runs if r["label"] not in todo_remake and made_since(r, version) and pivot_stale(r)}
+    todo_render = set() if FAST_PASS["on"] else \
+        {r["label"] for r in runs if r["label"] not in todo_remake and made_since(r, version) and pivot_stale(r)}
     for lab in sorted(todo_render):
         _PASS_LOG.warning("finishing pass: %s - rendered from a pivot of an older rule: its panoramas and model again", lab)
     todo = [r for r in runs if r["label"] in todo_remake or r["label"] in todo_render
-            or (made_since(r, version) and (not post_current(r) or model_wanted(r)))]
+            or (made_since(r, version) and (not post_current(r) or (model_wanted(r) and not FAST_PASS["on"])))]
     # 1.0.9: a finished station without the KTX2 copies of its 3D files (rpp.ibr.ktx2) is finished again for them -
     # after every station that needs more, so the run's own work comes first
     # ... and so is one whose rover surface is still colored from the panorama (1.0.9: from the frames)
@@ -1768,7 +1781,7 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
             continue
         t0 = time.time()
         try:
-            render = bool(pivot_stale(r))                # 1.0.9: the panoramas from the pivot of today's rule first
+            render = bool(pivot_stale(r)) and not FAST_PASS["on"]   # 1.0.9: the panoramas from the pivot of today's rule first
             if render:
                 say(f"finishing pass: {r['label']} - its panoramas and model are rendered again (the pivot's rule)")
                 rcodes = model_again(r, list(r.get("variants") or []), out_root=out_root, runner=model_runner, whole=True)
@@ -1778,7 +1791,7 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
                     bad += 1
                     continue
             stamps = _ods_stamps(r)
-            want = model_wanted(r)
+            want = [] if FAST_PASS["on"] else model_wanted(r)
             say(f"finishing pass: {r['label']} - " + (f"the full 3D model again ({', '.join(want)}), then " if want else "") + "the post steps")
             mcodes = model_again(r, want, out_root=out_root, runner=model_runner) if want else {}
             model_min = round((time.time() - t0) / 60, 1)
@@ -1789,6 +1802,8 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
             if ok or not upload:
                 rec = {"post": POST_VERSION, "ods": stamps, "rpp": _rpp_version(), "uploaded": bool(ok and upload),   # 1.0.8: a pass without the upload is not the last
                        "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "message": str(msg)[:300]}
+                if FAST_PASS["on"]:
+                    rec["fast"] = True                   # 1.1.0: the first pass - the model and panoramas as they were
                 if want:
                     rec.update(model={"variants": list(want), "exit": mcodes, "minutes": model_min},
                                model_code=model_code())
@@ -2081,6 +2096,10 @@ def add_parser(sub) -> None:
                         "or newer finished gets what is made from finished products (the full 3D model's shell from the "
                         "panorama, the model's check), is published and uploaded, one station at a time; a station done "
                         "this way is left alone the next time (post.json in its folder)")
+    p.add_argument("--fast", action="store_true",
+                   help="1.1.0, with --finish-made: the first pass of a two-pass rerun - the post steps alone (display "
+                        "views, clean sky, shell, the full 3D model put together, check, publish, upload) on what each "
+                        "station has; nothing remade, no model made again (--remake and --remake-older are ignored)")
     p.add_argument("--remake", nargs="*", metavar="LABEL", default=None,
                    help="1.0.8, with --finish-made: these stations are made again by a normal run (mesh, maps, panorama, "
                         "model) when the pass reaches them, once for this code, then finished")
@@ -2441,6 +2460,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         return msg
 
     if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
+        FAST_PASS["on"] = bool(getattr(a, "fast", False))
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
                               stop_file=getattr(a, "stop_file", None), out_root=out_root,
                               remake=list(getattr(a, "remake", None) or []), done_file=getattr(a, "done_file", None),

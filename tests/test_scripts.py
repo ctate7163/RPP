@@ -536,7 +536,11 @@ def test_sync_code_runs_from_a_copy_the_merge_cannot_touch():
     assert "git stash pop" in commands and "git push" not in commands.split("echo next:")[0]   # no push by the script
     # 0.98.19 (Christian, 16 Nov 2026): with no argument, the newest bundle of RPP_TRANSFER (0.99.0: rpp_v*.bundle,
     # not rpp_start_*)
-    assert 'if "%~1"=="" call :newest_bundle' in t and ':newest_bundle' in t and '/o-d "%RPP_TRANSFER%\\rpp_v*.bundle"' in t
+    assert 'if "%~1"=="" call :newest_bundle' in t and ':newest_bundle' in t and "-like 'rpp_v*.bundle'" in t
+    # 1.1.0 (Christian, 1 Dec 2026: "I'd like to run sync_code.bat whenever I want to update rpv"): the ods_rpp_v1p10
+    # bundles too - their branch from the name - and the branch's worktree D:\code\RPP_v1p10 follows
+    assert "-like 'ods_rpp_v*.bundle'" in t and 'for /f "tokens=3 delims=_" %%t in ("!BNAME!") do set "BRANCH=%%t"' in t
+    assert 'set "WT=%REPO%_!BRANCH!"' in t and 'git -C "!WT!" merge -q --ff-only refs/remotes/bundle/!BRANCH!' in t
     assert t.index('call :newest_bundle') < t.index('git bundle verify')
     assert "--ff-only" in t and 'MKL_THREADING_LAYER=SEQUENTIAL' in t and "-m pytest" in t
     # 0.98.25 (16 Nov: "fast-forward failed - main has commits the bundle does not"): the viewer's publish commits

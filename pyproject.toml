@@ -60,7 +60,7 @@ include = ["rpp", "rpp.*"]      # the wheel is the pipeline; the studies (src/rp
 
 [tool.setuptools.package-data]
 rpp = ["data/*.json", "data/*.csv", "data/*.txt", "data/*.wasm", "data/*.npz", "data/cmods/*.json", "data/cmods/*.md", "data/rover/*.npz", "data/rover/*.md", "data/rover/*.json",
-       "viewer/*.html", "viewer/*.md", "viewer/vendor/*"]
+       "viewer/*.html", "viewer/*.md", "viewer/*.json", "viewer/vendor/*"]
 
 [project.scripts]
 rpp = "rpp.cli:main"

@@ -856,6 +856,36 @@ def _made_from(d: Path, p: str, dep: Path, eye: Path, on_disc: bool) -> list:
     return [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in fs]
 
 
+def shell_from_m(d: Path, p: str) -> float:
+    """1.1.0 (Christian, 1 Dec 2026: the fast pass over the hosted stations, whose terrain parts are not made again): the
+    shell starts as far inside the station's OWN terrain part as FROM_M is inside station_mesh.RADIUS_M - 15 m at a
+    terrain of 20 m (1.0.8 - 1.0.9 parts; 17 m then), 35 m at one of 40 m (1.1.0) - the terrain and the shell always overlap."""
+    try:
+        from . import station_mesh as SM
+        r = float(json.loads((d / f"{p}station_scape_terrain.json").read_text(encoding="utf-8")).get("radius_m"))
+        if r > 0:
+            return max(5.0, r - (SM.RADIUS_M - FROM_M))
+    except (OSError, ValueError, TypeError, ImportError):
+        pass
+    return FROM_M
+
+
+SHELL_MIN_TRIANGLES = 80_000     # 1.1.0: the shell's share is never less (a terrain part over its own share: the model goes over)
+
+
+def shell_share(d: Path, p: str) -> Optional[int]:
+    """1.1.0: the shell's share of the model's MODEL_TRIANGLES (700,000 for the land and the sky together) - what the
+    station's OWN terrain part leaves (an older terrain part of the fast pass may hold more or fewer than 550,000),
+    at least SHELL_MIN_TRIANGLES; None (the default share) without the terrain part."""
+    try:
+        from . import station_mesh as SM
+        with np.load(d / f"{p}station_scape_terrain.npz") as z:
+            n = int(len(z["F"]))
+        return max(SHELL_MIN_TRIANGLES, int(SM.MODEL_TRIANGLES) - n)
+    except (OSError, KeyError, ValueError, ImportError):
+        return None
+
+
 def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = None, force: bool = False) -> Optional[Dict[str, Any]]:
     """``<prefix>_station_scape_shell.npz`` (V, F, uv, layer) / ``.jpg`` / ``.json`` in the terrain-only ``folder`` from
     its panorama's center depth and left eye, and the skins ``..._shell_<tag>.jpg`` from the color products that are
@@ -901,7 +931,8 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
         except Exception as e:                                   # noqa: BLE001 - the shell's own picture, as in 1.0.8
             log.warning("shell: %s - no plan for the terrain's disc (%s: %s) - its own picture", d.name, type(e).__name__, e)
     fine_to = None if plan is None else float(np.degrees(plan["table"].max())) - 90.0 + 0.25
-    sh = build_shell_within(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to, far_m=far_field_m(d) if FAR_AS_PANORAMA else None)
+    sh = build_shell_within(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to, far_m=far_field_m(d) if FAR_AS_PANORAMA else None,
+                            from_m=shell_from_m(d, p), max_triangles=shell_share(d, p))
     sh["record"]["off_terrain"] = off or None
     sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "hanging_deg2", "floating_deg2")} if clean else None
     rng_clean = rng

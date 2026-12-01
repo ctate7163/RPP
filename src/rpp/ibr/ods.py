@@ -221,6 +221,8 @@ class SourceImage:
         self._low: Optional[np.ndarray] = None
         self._dist: Optional[np.ndarray] = None
         self.gain = 1.0
+        self.gain_r2 = 0.0                                # 1.1.0: log gain per r^2 (r: the distance from the frame's center
+        #                                                   over half its diagonal) - a fill frame's falloff (estimate_fill_color)
         self.extra_mask: Optional[np.ndarray] = None      # True = may not be used (the mast-head hardware, rover shown)
         self.rover_mask_file: Optional[Path] = None       # 0.97.0, rover shown: the rover mask kept for the surface check
         self.fill_only = False                            # 0.97.7: colors only what no regular source sees (a Hazcam frame)
@@ -236,6 +238,19 @@ class SourceImage:
         self._sat: Optional[np.ndarray] = None
         self.W = max(1, int(round(camera.width * scale)))
         self.H = max(1, int(round(camera.height * scale)))
+
+    def r2(self, uv: np.ndarray) -> np.ndarray:
+        """1.1.0: r^2 of the pixels ``uv`` (at scale): their distance from the frame's center over half its diagonal."""
+        uv = np.asarray(uv, np.float32)
+        return (((uv[:, 0] - 0.5 * self.W) ** 2 + (uv[:, 1] - 0.5 * self.H) ** 2) / (0.25 * (self.W ** 2 + self.H ** 2))).astype(np.float32)
+
+    def gain_at(self, uv: np.ndarray):
+        """The gain at the pixels ``uv``: ``gain`` (a number or three), times exp(gain_r2 r^2) where the frame has a
+        falloff term (1.1.0; (n, 1) or (n, 3) then)."""
+        b = float(getattr(self, "gain_r2", 0.0) or 0.0)
+        if not b:
+            return self.gain
+        return np.asarray(self.gain, np.float32) * np.exp(b * self.r2(uv))[:, None]
 
     def project(self, X: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(pixels at scale (n, 2), depth z (n,), inside (n,)) of the world points ``X``."""
@@ -1065,6 +1080,39 @@ FILL_MATCH_POINTS = 200_000       # terrain points tried
 FILL_MATCH_WITHIN_M = 12.0        # ... on the mesh within this distance of a fill camera
 
 
+FILL_FALLOFF = True              # 1.1.0 (Christian, 1 Dec 2026, Marble Mountain: "a dark ring around it possibly from a context
+#                                  or fhaz image. That image should probably get an adjusted gain"): a fill frame's gain
+#                                  grows from its center to its edge as exp(b r^2) where its points say so (fill_falloff)
+FILL_FALLOFF_MAX = 0.8           # |b| at most (x2.2 at the corners)
+FILL_FALLOFF_MIN_SPREAD = 0.05   # the points' r^2 must spread this much (sd) to say anything about b
+FILL_FALLOFF_MIN_GAIN = 0.1      # ... and b is used only when it cuts the scatter of log r by this share
+
+
+def fill_falloff(lr: np.ndarray, r2: np.ndarray) -> Optional[Dict[str, float]]:
+    """1.1.0: the falloff b of log r = a + b r^2 over a fill camera's points (``lr``: log of regular / fill, the channels'
+    mean; ``r2``: the points' r^2 in the fill frame), fitted robustly (Huber-weighted least squares, three rounds), or
+    None when the points do not spread over the frame, the fit does not cut the scatter by FILL_FALLOFF_MIN_GAIN, or
+    nothing is finite."""
+    ok = np.isfinite(lr) & np.isfinite(r2)
+    lr, r2 = np.asarray(lr, float)[ok], np.asarray(r2, float)[ok]
+    if len(lr) < FILL_MATCH_MIN_SAMPLES or float(np.std(r2)) < FILL_FALLOFF_MIN_SPREAD:
+        return None
+    mad = lambda e: 1.4826 * float(np.median(np.abs(e - np.median(e))))   # noqa: E731
+    before = mad(lr)
+    A = np.c_[np.ones_like(r2), r2]
+    w = np.ones_like(lr)
+    for _ in range(3):
+        coef = np.linalg.lstsq(A * w[:, None], lr * w, rcond=None)[0]
+        e = lr - A @ coef
+        sc = max(mad(e), 1e-6)
+        w = np.sqrt(np.minimum(1.0, 1.345 * sc / np.maximum(np.abs(e), 1e-12)))
+    b = float(np.clip(coef[1], -FILL_FALLOFF_MAX, FILL_FALLOFF_MAX))
+    after = mad(lr - b * r2)
+    if not (after < (1.0 - FILL_FALLOFF_MIN_GAIN) * before):
+        return None
+    return {"b": b, "scatter_before": before, "scatter_after": after}
+
+
 def _fill_key(src) -> str:
     """The color-match group of a fill source: its camera (``FL``), or - a context frame, whose light is its own -
     the frame itself."""
@@ -1148,11 +1196,13 @@ def estimate_fill_color(scene: Scene, sources: Sequence[SourceImage], pivot: Seq
 
     reg = [(k, _sclk(s_.name), seen(s_)) for k, s_ in enumerate(sources) if not fill[k]]
     logs: Dict[str, list] = {}
+    r2s: Dict[str, list] = {}
     frames: Dict[str, set] = {}
     for kf, sf in enumerate(sources):
         if not fill[kf]:
             continue
         cf, _ = seen(sf)
+        r2f = sf.r2(np.nan_to_num(sf.project(X)[0], nan=0.0))         # 1.1.0: where in the frame each point is
         tf = _sclk(sf.name)
         best = np.full((len(X), 3), np.nan, np.float32)
         best_share = np.zeros(len(X), np.float32)
@@ -1166,6 +1216,7 @@ def estimate_fill_color(scene: Scene, sources: Sequence[SourceImage], pivot: Seq
         if both.any():
             cam = _fill_key(sf)
             logs.setdefault(cam, []).append(np.log(best[both] / cf[both]))
+            r2s.setdefault(cam, []).append(r2f[both])
             frames.setdefault(cam, set()).add(sf.name)
         sf.release()
     for s_ in sources:
@@ -1175,6 +1226,11 @@ def estimate_fill_color(scene: Scene, sources: Sequence[SourceImage], pivot: Seq
         v_ = np.vstack(parts)
         rec: Dict[str, Any] = {"samples": int(len(v_)), "frames": sorted(frames[cam])}
         if len(v_) >= FILL_MATCH_MIN_SAMPLES:
+            b_r2 = fill_falloff(v_.mean(axis=1), np.concatenate(r2s[cam])) if FILL_FALLOFF else None
+            if b_r2 is not None:                     # 1.1.0: the falloff first, then the factor at the frame's center
+                rec.update(falloff_r2=round(b_r2["b"], 4), falloff_scatter_before=round(b_r2["scatter_before"], 4),
+                           falloff_scatter_after=round(b_r2["scatter_after"], 4))
+                v_ = v_ - b_r2["b"] * np.concatenate(r2s[cam])[:, None]
             med = np.median(v_, axis=0)
             f = np.clip(np.exp(med), *FILL_MATCH_RANGE)
             f = f * (float(np.clip(f[1], *FILL_MATCH_BRIGHTNESS)) / max(float(f[1]), 1e-9))
@@ -1185,6 +1241,7 @@ def estimate_fill_color(scene: Scene, sources: Sequence[SourceImage], pivot: Seq
                 for s_ in sources:
                     if getattr(s_, "fill_only", False) and _fill_key(s_) == cam:
                         s_.gain = f.astype(np.float32)
+                        s_.gain_r2 = float(b_r2["b"]) if b_r2 is not None else 0.0
         else:
             rec["note"] = f"fewer than {FILL_MATCH_MIN_SAMPLES} shared points: no factor, the frames as processed"
         out["cameras"][cam] = rec
@@ -1409,7 +1466,7 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
             if sat is not None:                              # a saturated pixel: another frame, where there is one
                 keep = (1.0 - SAT_DOWNWEIGHT * np.clip(sat, 0.0, 1.0)).astype(np.float32)
                 w_lo, w_hi = w_lo * keep, w_hi * keep
-            g = src.gain
+            g = src.gain_at(c["uv"][sel, slot])             # 1.1.0: with a fill frame's falloff
             low_acc[sel] += (g * lo) * w_lo[:, None]
             hi_acc[sel] += (g * (full - lo)) * w_hi[:, None]
             w_low_sum[sel] += w_lo

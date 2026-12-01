@@ -29,6 +29,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from rpp import env as rpp_env
+
 PathLike = Union[str, os.PathLike]
 SEQUENCE, SOL = "ZCAM08114", 121
 LADDER_ZOOMS = (48, 79, 100)          # the zooms whose next joints hold the ladder's ratios (Christian, 1 Dec 2026)
@@ -134,12 +136,12 @@ def ladder_ratios(gaps: Dict[str, Dict[str, Any]], zooms: Sequence[int] = LADDER
 def newest_ladder(root: Optional[PathLike] = None) -> Optional[Path]:
     """``RPP_ZCAM_LADDER`` (a ladder.json), else the newest ``camera_analysis/zoom_ladder_seitah_*/ladder.json`` under
     ``root`` (default RPP_FREEZE_ROOT, then D:\\rover_blocks_f3)."""
-    e = os.environ.get("RPP_ZCAM_LADDER")
+    e = rpp_env.get("RPP_ZCAM_LADDER")
     if e and e.strip().lower() in ("none", "off", "-"):         # the joints' own rules, no ladder (the tests)
         return None
     if e and Path(e).is_file():
         return Path(e)
-    roots = [root] if root else [os.environ.get("RPP_FREEZE_ROOT"), r"D:\rover_blocks_f3"]
+    roots = [root] if root else [rpp_env.get("RPP_FREEZE_ROOT"), r"D:\rover_blocks_f3"]
     hits = []
     for r in roots:
         if r and Path(r).is_dir():

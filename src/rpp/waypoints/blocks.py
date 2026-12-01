@@ -119,7 +119,7 @@ def site_waypoint_stats(site: Dict[str, Any], W: np.ndarray, radius_m: float = N
 
 # --- official blocks -------------------------------------------------------------------------------------------------
 
-ZCAM_360_SAME_PLACE_M = 5.0     # 1.1.0: two Mastcam-Z 360s taken from rover positions this close are one 360 of the block
+ZCAM_360_SAME_PLACE_M = 1.0     # 1.1.0: two Mastcam-Z 360s taken from rover positions this close are one 360 of the block (Christian, 1 Dec: 1 m)
 
 
 def zcam_360s(panos: Sequence[Sequence[Any]], recs: Sequence[Dict[str, Any]], ce: float, cn: float, half_size_m: float,

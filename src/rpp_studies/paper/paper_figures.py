@@ -238,7 +238,7 @@ def main(argv=None) -> int:
     lad_done = False
     try:
         from rpp_studies.calibration import zoom_ladder as ZL
-        fr = Path(os.environ.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3")
+        fr = Path(rpp_env.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3")
         blk = fr / "mars2020_sol_0113_seitah_overlook_zcam"
         sp = blk / "colmap" / "sparse" / "cahv_ba" / "images.bin"
         if sp.is_file():

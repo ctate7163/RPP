@@ -502,10 +502,12 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 2                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole)
+SKY_VERSION = 3                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
+KEPT_MAX_ABOVE_DEG = 3.0         # 1.1.0: ... and no higher than this above the land's edge in its column (see station_sky)
+BRIGHT_BELOW_EDGE_DEG = 0.5      # 1.1.0: sky brighter than the smooth sky is cleaned down to this far below the measured land's top
 
 
 SKY_DARK_OUT = 0.25              # 1.0.8: a sky cell this much (log) darker than its row's median is left out of the model
@@ -613,6 +615,23 @@ def _model_at(model: np.ndarray, shape: Tuple[int, int], rows: slice = slice(Non
                      cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
+def _under_edge(edge: np.ndarray, above_deg: float, az_reach_deg: float = 1.0) -> np.ndarray:
+    """1.1.0: the pixels of an equirectangular grid (row 0 at the zenith) no more than ``above_deg`` above the top of
+    the land's edge in their column - the edge's part joined to the bottom row, its top taken as the highest over
+    +-``az_reach_deg`` of azimuth.  A column without the edge: none."""
+    import cv2
+    ah, aw = edge.shape
+    seed = np.zeros_like(edge)
+    seed[-1] = edge[-1]
+    land = _joined(edge, seed)
+    rows = np.arange(ah)[:, None]
+    top = np.where(land.any(axis=0), np.argmax(land, axis=0), ah).astype(np.float32)        # first land row from the top
+    k = max(1, int(round(az_reach_deg * aw / 360.0)))
+    pad = np.concatenate([top[-k:], top, top[:k]])
+    top = -cv2.dilate(-pad[None], np.ones((1, 2 * k + 1), np.uint8), borderType=cv2.BORDER_REPLICATE)[0, k:-k]   # the highest (least row)
+    return rows >= (top[None] - above_deg * ah / 180.0)
+
+
 def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[Dict[str, Any]]:
     """1.0.7 (Christian, 24 Nov 2026: each station gets "cleaning the sky without removing distant hill, Mt, and
     valleys"): the station's clean sky, found once from its terrain-only left 16-bit eye and kept in
@@ -655,6 +674,13 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
         thing &= cv2.resize(imaged.astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA) > 0.5
     edge = w < SKY_EDGE_WEIGHT
     kept = _joined(thing | edge, edge) & thing                   # joined to the skyline side: land, and its haze
+    # 1.1.0 (Christian, 1 Dec 2026: Marble Mountain, Hippo Pools, Van Zyl - gray slabs and arcs in the sky over the
+    # ridges): a frame's own sky that is a few percent off the smooth sky and touches the ridge was "joined to the
+    # skyline side" and kept as a hill - 3,725 deg2 at Sol1968_Z34, up to 25 deg above a land top of 5 deg.  The land's
+    # edge in each column (the weight under SKY_EDGE_WEIGHT, joined to the ground; the sky model's land top is in that
+    # weight) bounds it now: what is kept reaches at most KEPT_MAX_ABOVE_DEG above it (the far hills the sky model
+    # found are under the edge already)
+    kept &= _under_edge(edge, KEPT_MAX_ABOVE_DEG)
     k = max(3, int(round(0.7 * aw / 360.0)) | 1)
     kept = cv2.dilate(kept.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
     surface = np.zeros((ah, aw), bool)
@@ -664,7 +690,16 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
         surface = cv2.resize((np.isfinite(r) & (r > 0)).astype(np.uint8), (aw, ah), interpolation=cv2.INTER_AREA) > 0
         surface = cv2.dilate(surface.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     alpha = w * (~kept) * (~surface)
+    # 1.1.0 (1 Dec 2026, Sol1968_Z34 az 290-350: a frame's overexposed sky over the ridge that the sky model took for
+    # land, so the weight itself was low there): far land under the hazy horizon sky is darker than the sky, never
+    # brighter - a pixel BRIGHTER than the smooth sky by SKY_OFF (the channels' mean), on no measured surface and above
+    # the measured surface's top in its column less BRIGHT_BELOW_EDGE_DEG, is sky whatever the weight says
+    lr = np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0)).mean(axis=2)
+    bright = (lr > SKY_OFF) & ~surface & ~_under_edge(surface, -BRIGHT_BELOW_EDGE_DEG, 0.0)    # above the measured land's top
+    bright = cv2.dilate(bright.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
+    alpha = np.where(bright & ~surface & ~(kept & (lr < 0.0)), 1.0, alpha)      # (never into a kept hill darker than the sky)
     alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
+    rec["bright_sky_deg2"] = round(float((bright & (alpha > 0.5)).sum()) / (aw / 360.0) ** 2, 1)
     px_deg2 = (aw / 360.0) ** 2
     cleaned = alpha > 0.5
     rec.update(version=SKY_VERSION, made_from=stamp, kept_deg2=round(float((kept & (w > 0.02)).sum()) / px_deg2, 2),
@@ -672,7 +707,8 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
                change_log_median=round(float(np.median(dev[cleaned])), 4) if cleaned.any() else 0.0,
                change_log_p99=round(float(np.percentile(dev[cleaned], 99)), 4) if cleaned.any() else 0.0,
                rule=f"alpha = the render's sky weight; 0 on a surface, and 0 where the picture is {SKY_OFF} (log) off the smooth sky "
-                    f"and joined to the skyline side (weight under {SKY_EDGE_WEIGHT}): distant hills, mountains and valleys stay as rendered")
+                    f"and joined to the skyline side (weight under {SKY_EDGE_WEIGHT}) within {KEPT_MAX_ABOVE_DEG} deg above the land's "
+                    f"edge in its column: distant hills, mountains and valleys stay as rendered")
     a8 = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
     np.savez_compressed(out, model=model, alpha=a8, record=json.dumps(rec))
     log.info("sky: %s - %.0f deg2 smoothed (median change %.3f log), %.1f deg2 of land in the sky zone kept as rendered; axis %d deg",
