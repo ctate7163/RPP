@@ -400,7 +400,9 @@ def test_the_shell_on_the_disc(tmp_path, monkeypatch):
     th_deg = el + 90
     assert np.median(np.abs(c[hi, 0] - th_deg[hi] / 180 * 255)) < 6
     # the file and the page: one texture, no shell entry, the disc's skins
-    nos = shell.assemble_scape(tmp_path)                         # 1.0.9: by default the file has no shell
+    assert shell.SHELL_IN_MODEL                                  # 1.1.0: by default the file has its shell again
+    monkeypatch.setattr(shell, "SHELL_IN_MODEL", False)
+    nos = shell.assemble_scape(tmp_path)                         # 1.0.9's default: no shell
     assert nos["shell"] is None and list(nos["parts"]) == ["terrain"]
     monkeypatch.setattr(shell, "SHELL_IN_MODEL", True)
     g = shell.assemble_scape(tmp_path)
@@ -410,6 +412,7 @@ def test_the_shell_on_the_disc(tmp_path, monkeypatch):
     (w / "panos").mkdir(parents=True)
     e = web.station_scape(tmp_path, w)
     assert "shell" not in e and e["file"].endswith("S_station_scape.glb")
+    assert "normal" not in (e.get("skins") or {})                # 1.1.0: the terrain-coordinate normal map does not fit the disc
 
 
 def test_the_disc_mapping_round_trip():

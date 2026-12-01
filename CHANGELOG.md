@@ -35,6 +35,15 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   tagged but never released, so Zenodo did not archive it), and checks that the sources parse on Python 3.11.
 
 ### Changed
+- The full 3D model has its horizon again (Christian, 1 Dec: "show the full full-3d mesh and horizon by default so that
+  you don't need to load an extra texture"): the shell on the terrain's disc, one picture, so the page loads no
+  panorama behind it (shell.SHELL_IN_MODEL; POST_VERSION 7 finishes the stations already made again). The model
+  checks of the seven 1.1.0 stations put the shell 0.47-1.11 levels off the panorama (limit 4), no piece wrong. The
+  baked normal map is left off such a model (it is laid out on the terrain part's own coordinates); the viewer draws
+  its normals from the triangles.
+- The measured terrain goes out to 40 m and fades into the horizon from 36 to 40 m (Christian, 1 Dec: "fade to the
+  panarama at twice the distances"; 20 m and 18-20 m before), the shell from 35 m (17 m), 900,000 triangles (500,000)
+  so the near ground keeps its detail. A new model code: every station's model is made again.
 - Alignment health warn limits set from the 28 freeze-3 and 30 Nov - 1 Dec blocks, so a good block passes
   (Christian, 1 Dec: "adjust the thresholds to prevent false alarms"). Warn limits: excluded images 0.10 (0.05),
   outlier images 0.08 (0.04), cross-station points 0.008 (0.02), p05 observations per image 100 (200), edge/centre

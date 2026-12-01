@@ -137,7 +137,7 @@ def test_render_station_part_web_entry_and_plan(tmp_path, monkeypatch):
     sm = web.station_mesh(out, tmp_path, pano)
     assert sm["file"] == "panos/Sol0091_S003D0010_station_mesh.glb" and sm["move_limit_m"] == 1.0 and (pano / "Sol0091_S003D0010_station_mesh.glb").is_file()
     # 0.99.39 (Christian, 19 Nov 2026: "the 3d terrain should go out to 20 m instead of 10 m"): the file's own fade
-    assert SM.RADIUS_M == 20.0 and SM.FADE_M == (18.0, 20.0) and SM.SHELL_FROM_M == 17.0 and sm["fade_m"] == [18.0, 20.0]
+    assert SM.RADIUS_M == 40.0 and SM.FADE_M == (36.0, 40.0) and SM.SHELL_FROM_M == 35.0 and sm["fade_m"] == [36.0, 40.0]   # 1.1.0 (20 m, 18-20, 17 before)
     import json as _json
     rec_ = _json.loads((out / "Sol0091_S003D0010_station_mesh.json").read_text())
     rec_.pop("fade_m")
@@ -207,7 +207,7 @@ def test_fifth_mode_surface_to_the_horizon_one_texture(tmp_path):
     assert np.linalg.norm(first - C, axis=1).min() > 0.99 * SM.DOME_M and np.linalg.norm(last - C, axis=1).max() < 20   # the far rings first
     tp = SM.terrain_part(sc, src, st, size=1024, target=8000, full=True)
     rr = tp["record"]
-    assert rr["full"] and rr["horizon_frac"] == 0.97 and rr["shell"]["triangles"] == len(tp["shell"]["F"]) and rr["fade_m"] == [18.0, 20.0]
+    assert rr["full"] and rr["horizon_frac"] == 0.97 and rr["shell"]["triangles"] == len(tp["shell"]["F"]) and rr["fade_m"] == [36.0, 40.0]
     rpx = 1024 / 2 - SM.GUTTER_PX - 2
     rho = np.hypot(tp["shell"]["uv"][:, 0] - 0.5, tp["shell"]["uv"][:, 1] - 0.5) * 1024
     assert rho.max() <= rpx + 1e-3 and (rho > 0.97 * rpx + 1).any()                          # the sky beyond the 97 % circle
@@ -236,7 +236,7 @@ def test_fifth_mode_surface_to_the_horizon_one_texture(tmp_path):
     assert [m["name"] for m in doc["meshes"]] == ["terrain", "horizon", "rover"] and len(doc["images"]) == 2
     tex = [doc["materials"][m["primitives"][0]["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"] for m in doc["meshes"]]
     assert tex[0] == tex[1] != tex[2]                                 # terrain and horizon on one texture, the rover on its own
-    assert doc["asset"]["extras"]["station_scape"]["fade_m"] == [18.0, 20.0]   # 0.99.39 (8-10 m before)
+    assert doc["asset"]["extras"]["station_scape"]["fade_m"] == [36.0, 40.0]   # 1.1.0 (18-20 m from 0.99.39, 8-10 m before)
     pano = tmp_path / "panos"
     pano.mkdir()
     sc5 = web.station_scape(tmp_path / "st", tmp_path, pano)

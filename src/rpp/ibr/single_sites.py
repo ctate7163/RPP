@@ -1374,7 +1374,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 6                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page) of the post steps (post_model): a station finished under another number is finished again
+POST_VERSION = 7                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again) of the post steps (post_model): a station finished under another number is finished again
 POST_FILE = "post.json"
 
 

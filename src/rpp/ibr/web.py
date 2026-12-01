@@ -253,7 +253,9 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
         out["parts"] = [k for k in out["parts"] if k != "shell"]
     from .normal_bake import NORMAL_VIEW_KEY                     # 1.1.0: the measured surface's normal map (the normal view)
     nf = skin_files(folder).get(NORMAL_VIEW_KEY)
-    if nf is not None and NORMAL_VIEW_KEY not in skins:
+    # ... laid out on the terrain part's own coordinates: a model on the disc (one texture) has other ones there, and the
+    # viewer draws that model's normals from its triangles
+    if nf is not None and NORMAL_VIEW_KEY not in skins and not rec.get("one_texture"):
         dst_s = (Path(pano_dir) if pano_dir else web / "panos") / nf.name
         if not (dst_s.is_file() and dst_s.stat().st_mtime >= nf.stat().st_mtime):
             shutil.copy2(nf, dst_s)

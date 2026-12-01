@@ -58,7 +58,7 @@ PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
 EL_STEP_DEG = 0.25
 SKY_RINGS = 8                   # rings from the fine band's top to the zenith
-FROM_M = 17.0                   # the shell starts this far from the mast axis (station_mesh.SHELL_FROM_M)
+FROM_M = 35.0                   # the shell starts this far from the mast axis (station_mesh.SHELL_FROM_M; 17 m until 1.1.0)
 DOME_M = 3000.0                 # the sky's distance (station_mesh.DOME_M)
 STEP_RATIO = 1.5                # a quad whose corners' depths differ by more than this factor ...
 STEP_MIN_M = 1.0                # ... and this many meters ...
@@ -989,8 +989,12 @@ def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.
 
 
 # 1.0.9 (Christian, 30 Nov 2026: "by default, render the full-3d model without the shell"): the full 3D file holds the
-# terrain and the rover; the shell is still made (its files beside the model, for the check and for later) but left out
-SHELL_IN_MODEL = False
+# terrain and the rover; the shell is still made (its files beside the model, for the check and for later) but left out.
+# 1.1.0 (Christian, 1 Dec 2026: "show the full full-3d mesh and horizon by default so that you don't need to load an
+# extra texture"): the shell is in the model again, on the terrain's disc (one picture, :data:`DISC_SUFFIX`) - the page
+# draws no panorama behind it.  The model checks of the seven 1.1.0 stations put the shell 0.47-1.11 levels off the
+# panorama (limit 4), no piece wrong
+SHELL_IN_MODEL = True
 
 
 def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:

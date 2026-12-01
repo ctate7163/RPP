@@ -54,15 +54,19 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-RADIUS_M = 20.0                 # the terrain within this horizontal distance of the mast axis (0.99.39, Christian, 19 Nov
-#                                 2026: "the 3d terrain should go out to 20 m instead of 10 m"; 10 m before)
+RADIUS_M = 40.0                 # the terrain within this horizontal distance of the mast axis (0.99.39, Christian, 19 Nov
+#                                 2026: "the 3d terrain should go out to 20 m instead of 10 m"; 10 m before.  1.1.0,
+#                                 Christian, 1 Dec 2026: "The full-3d should fade to the panarama at twice the distances
+#                                 than it does" - 40 m, with near detail kept: TARGET_TRIANGLES)
 CENTER_ABOVE_M = 0.0            # the terrain texture's projection center above the pivot.  1.0.1 (Christian, 21 Nov 2026:
 #                                 "dark strips on the terrain ... from the ods pivot being rendered from a position
 #                                 higher than the ncam views"; "use the same projection on the ods and full-3d
 #                                 texture"): the pivot itself, the panorama's center (0.5 m above it until 1.0) - from
 #                                 there the disc holds what the mast cameras saw, and no sliver of unseen ground
 #                                 behind each rock, colored from other frames, outlines it
-TARGET_TRIANGLES = 500_000      # the simplified terrain ("medium poly"; 300,000 within 10 m until 0.99.39)
+TARGET_TRIANGLES = 900_000      # the simplified terrain ("medium poly"; 300,000 within 10 m until 0.99.39; 500,000 within
+#                                 20 m until 1.1.0 - the one sheet's cells grow with range^0.6, so 40 m holds ~1.85 x the
+#                                 cells of 20 m: 900,000 keeps the near ground's detail)
 TEXTURE_PX = 8192               # the terrain texture's side
 ROVER_TEXTURE_PX = 8192         # the rover texture's side as it is made and kept (1.0.1, Christian, 21 Nov 2026: "A 8k rover
 #                                 texture is useful, but we probably want to serve 4k in vr"; 4096 until 1.0)
@@ -132,10 +136,10 @@ SKY_WHITE = True                # 0.99.41 (Christian, 19 Nov 2026: "the sky stil
 #                                 uses are white
 POLE_WHITE_EL_DEG = 60.0        # 0.99.52: the fifth mode's texture is sky white above this elevation (no hill rises so high)
 SHELL_NEAR_TOL_M = 0.25         # 1.0.5: the scene this much nearer than the drawn terrain along a ray is not the terrain
-SHELL_FROM_M = 17.0             # the shell starts this far from the mast axis (the near mesh fades out over FADE_M; 7 m
-#                                 until 0.99.39)
-FADE_M = (18.0, 20.0)           # the near terrain's opacity: 1 at the first, 0 at the second (horizontal m from the axis;
-#                                 8-10 m until 0.99.39)
+SHELL_FROM_M = 35.0             # the shell starts this far from the mast axis (the near mesh fades out over FADE_M; 7 m
+#                                 until 0.99.39, 17 m until 1.1.0)
+FADE_M = (36.0, 40.0)           # the near terrain's opacity: 1 at the first, 0 at the second (horizontal m from the axis;
+#                                 8-10 m until 0.99.39, 18-20 m until 1.1.0)
 SHELL_AZ_STEP_DEG = 0.5
 SHELL_STEP_DEG = 0.25           # the shell's rings below the skyline
 SHELL_SKY_RINGS = 8             # ... and above it, to the zenith
