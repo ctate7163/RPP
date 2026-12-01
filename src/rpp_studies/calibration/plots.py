@@ -736,14 +736,19 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
     rows_z = [r_ for r_ in (top, bot) if r_]
     ncol = max(len(r_) for r_ in rows_z)
     fig, axes = plt.subplots(len(rows_z), ncol, figsize=(4.6 * ncol, 4.4 * len(rows_z)), sharey=True, squeeze=False)
-    panels = []
+    # 1.1.0 (Christian, 1 Dec 15:10: "move 79, 100, 110 to the right and put the legend in the lower left subplot
+    # region"): a short row is right-aligned; the symbol legend goes in the first free panel of the last row
+    panels, free = [], []
     for i, zs in enumerate(rows_z):
+        off = ncol - len(zs) if i > 0 else 0
         for j in range(ncol):
-            if j < len(zs):
-                panels.append((axes[i][j], zs[j]))
+            if off <= j < off + len(zs):
+                panels.append((axes[i][j], zs[j - off]))
             else:
                 axes[i][j].set_visible(False)
-        axes[i][0].set_ylabel("f relative to the eye's high-state level (%)")
+                free.append((i, j))
+        first = axes[i][off] if i > 0 else axes[i][0]
+        first.set_ylabel("f relative to the eye's high-state level (%)")
     for ax, z in panels:
         gap_handles = []
         ax.axhline(0.0, color="0.35", ls="--", lw=1)
@@ -782,10 +787,19 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
          plt.Line2D([], [], marker="v", ls="", color="0.3", label="low state (zoom stepped up)"),
          plt.Line2D([], [], color=col["ZL"], label="ZL"), plt.Line2D([], [], color=col["ZR"], label="ZR"),
          plt.Line2D([], [], color="0.35", ls="--", label="high level"), plt.Line2D([], [], color="0.35", ls=":", label="low level (per eye)")]
-    fig.legend(handles=h, fontsize=9, loc="lower center", ncol=6, frameon=False)
+    last = [ij for ij in free if ij[0] == len(rows_z) - 1]
+    if last:                                                 # the lower-left panel's place holds the legend
+        lax = axes[last[0][0]][last[0][1]]
+        lax.set_visible(True)
+        lax.axis("off")
+        lax.legend(handles=h, fontsize=11, loc="center", ncol=1, frameon=False)
+        rect = (0, 0, 1, 0.97)
+    else:
+        fig.legend(handles=h, fontsize=9, loc="lower center", ncol=6, frameon=False)
+        rect = (0, 0.05, 1, 0.97)
     fig.suptitle(title or "Mastcam-Z zoom ladder: high and low backlash states at each zoom (symbol size: tie-point observations)",
                  fontsize=10)
-    fig.tight_layout(rect=(0, 0.05, 1, 0.97))
+    fig.tight_layout(rect=rect)
     fig.savefig(out_png, dpi=dpi)
     plt.close(fig)
     return gaps

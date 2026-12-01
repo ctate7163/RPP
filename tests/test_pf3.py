@@ -125,3 +125,42 @@ def test_figures_take_the_newest_promotion_record_and_a_navcam_joint(tmp_path, m
     assert C.cmods_folder() == new
     assert C.promoted_sources(on_disk=False)["navcam"].endswith("navcal_tied_20261118_rigT")
     assert "navcam" not in C.promoted_sources(old, on_disk=False)
+
+
+def test_a_missing_input_stops_the_real_run_at_preflight(tmp_path):
+    """1.1.0 (1 Dec): the first run on data failed every deck step in a second and went on; now the preflight stops it."""
+    from rpp.paths import package_cmods_dir
+    rc = pf3.main(["--root", str(tmp_path / "root"), "--out", str(tmp_path / "pf3"), "--cmods-from", str(package_cmods_dir()),
+                   "--deck-work", str(tmp_path / "eod"), "--no-wait", "--max-loops", "1", "--zooms", "34"])
+    assert rc == 1
+    st = json.loads((tmp_path / "pf3" / "pf3_status.json").read_text())
+    assert st["steps"]["preflight"]["state"].startswith("failed") and "seed" not in st["steps"]
+    assert "not there" in (tmp_path / "pf3" / "pf3_log.txt").read_text()
+
+
+def test_a_failed_deck_joint_ends_the_chain(tmp_path, monkeypatch):
+    """A failed loop step raises: no "final" models from an empty loop, no tests on them."""
+    from rpp.paths import package_cmods_dir
+    monkeypatch.setattr(pf3, "step_preflight", lambda r: None)
+    monkeypatch.setitem(pf3.FUNCS, "preflight", lambda r: None)
+    monkeypatch.setattr(pf3.Run, "deck_joint", lambda self, *a, **k: None)
+    rc = pf3.main(["--root", str(tmp_path / "root"), "--out", str(tmp_path / "pf3"), "--cmods-from", str(package_cmods_dir()),
+                   "--deck-work", str(tmp_path / "eod"), "--no-wait", "--max-loops", "2", "--zooms", "34", "--no-deck-start"])
+    assert rc == 1
+    st = json.loads((tmp_path / "pf3" / "pf3_status.json").read_text())
+    assert st["steps"]["loop"]["state"].startswith("failed") and "errors" not in st["steps"] and "tests" not in st["steps"]
+    assert st["loops"]["1"]["deck"]["state"] == "failed" and "2" not in st["loops"]
+
+
+def test_deck_commands_go_through_a_batch_file(tmp_path, monkeypatch):
+    """The Windows deck command: cmd /c <file>.cmd, whose lines hold the quoted paths (no quotes nested in one argument)."""
+    import os as _os, types
+    monkeypatch.setattr(pf3, "os", types.SimpleNamespace(name="nt", getpid=_os.getpid, environ=_os.environ))
+    a = pf3.parser().parse_args(["--root", str(tmp_path), "--out", str(tmp_path / "pf3"), "--deck-work", str(tmp_path / "eod"),
+                                 "--mppp-env", r"D:\code\MPPP\scripts\windows\mppp_env.bat"])
+    r = pf3.Run(a)
+    cmd, env = r.deck_cmd(r"D:\pkg dir\joint_ba.py", ["--out", r"D:\x y\jr.json"], None)
+    assert cmd[:2] == ["cmd", "/c"] and cmd[2].endswith(".cmd") and env == {} and len(cmd) == 3
+    body = Path(cmd[2]).read_text(encoding="utf-8")
+    assert 'call "D:\\code\\MPPP\\scripts\\windows\\mppp_env.bat"' in body and '\\"' not in body
+    assert '"D:\\pkg dir\\joint_ba.py"' in body and "exit /b %errorlevel%" in body

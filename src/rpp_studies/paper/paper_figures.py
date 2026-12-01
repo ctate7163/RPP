@@ -354,6 +354,19 @@ def main(argv=None) -> int:
             if not (chain and dframe and dframe != "-"):
                 continue
             if not Path(dframe).is_file():
+                # 1.1.0 (Christian, 1 Dec 15:10: "Why is NRF_0032_... not a deck fiducials figure?"): the sol 32 frame is
+                # in no block, so it was never downloaded and the figure was skipped - the frame is fetched from the PDS
+                # into its archive folder first
+                parts = Path(dframe).parts
+                if "datadrive" in parts:
+                    try:
+                        from rpp.pds import fetch_products
+                        got = fetch_products([Path(dframe).name], Path(*parts[:parts.index("datadrive")]))
+                        print(f"deck fiducial figure: {Path(dframe).name} from the PDS - "
+                              + ("ok" if Path(dframe).is_file() else f"failed {got.get('failed')}"))
+                    except Exception as e:                             # noqa: BLE001
+                        print(f"deck fiducial figure: the PDS download of {Path(dframe).name} failed ({type(e).__name__}: {e})")
+            if not Path(dframe).is_file():
                 print(f"deck fiducial figure: {dframe} not found - skipped (--deck-frame{dname.replace('_', '-').replace('sol0032', 'sol32')})")
                 continue
             try:

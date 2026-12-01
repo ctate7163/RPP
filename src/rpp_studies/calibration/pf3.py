@@ -59,7 +59,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-STEPS = ("wait", "seed", "loop", "errors", "tests", "zooms", "nztest", "budget", "bartest", "report")
+STEPS = ("preflight", "wait", "seed", "loop", "errors", "tests", "zooms", "nztest", "budget", "bartest", "report")
 # 1.1.0 (Christian, 1 Dec 2026, 11:20: "include these recommendations so that the run produces the values needed for
 # the paper"): tests - the jackknife, tests 1, 2, 4 and 3 (rpp_studies.calibration.pf3_tests); nztest - test 5 after
 # the zooms; bartest - test 6, the differential bar, on the final models only
@@ -401,10 +401,19 @@ class Run:
             env["NAVJOINT"] = str(law)
         py = a.deck_python or "python"
         if os.name == "nt" and a.mppp_env:
-            body = " && ".join([f'call "{a.mppp_env}"'] + [f'set "{k}={v}"' for k, v in env.items()]
-                               + [subprocess.list2cmdline([py, script] + list(args))])
-            return ["cmd", "/c", body], {}
+            # 1.1.0 (1 Dec 15:04, the first run on data): one "cmd /c" string with the quoted paths inside reached cmd
+            # as \"D:\...\mppp_env.bat\" (Python's list quoting) - "is not recognized", every deck step exit 1 in
+            # under a second.  The lines go into a batch file now, and cmd runs that file
+            return ["cmd", "/c", str(self.batch_file(script, [f'call "{a.mppp_env}"'] + [f'set "{k}={v}"' for k, v in env.items()]
+                                                     + [subprocess.list2cmdline([py, script] + list(args))]))], {}
         return [py, script] + list(args), env
+
+    def batch_file(self, script: str, lines: Sequence[str]) -> Path:
+        (self.out / "logs").mkdir(parents=True, exist_ok=True)
+        self._nbat = getattr(self, "_nbat", 0) + 1
+        f = self.out / "logs" / f"run_{Path(script).stem}_{os.getpid()}_{self._nbat}.cmd"
+        f.write_text("@echo off\r\n" + "\r\n".join(lines) + "\r\nexit /b %errorlevel%\r\n", encoding="utf-8")
+        return f
 
     def deck_joint(self, name: str, folder: Path, law: Path, extra: Sequence[str] = ()) -> Optional[Path]:
         a = self.a
@@ -458,13 +467,78 @@ NAV_FILES = ("M2020_NL_fisheye_tangential.json", "M2020_NR_fisheye_tangential.js
 HAZ_FILES = ("M2020_FL.json", "M2020_FR.json", "M2020_RL.json", "M2020_RR.json", "M2020_F_rig.json", "M2020_R_rig.json")
 
 
+class StepFailed(RuntimeError):
+    """A step whose failure ends the chain."""
+
+
+def _need_models(folder: Path, what: str) -> None:
+    missing = [n for n in NAV_FILES + HAZ_FILES if not (Path(folder) / n).is_file()]
+    if missing:
+        raise StepFailed(f"{what}: {Path(folder)} lacks {', '.join(missing)}")
+
+
+def _block_dirs(r: Run) -> List[Path]:
+    """Every block the chain reads: the root's, and those the block lists name (Rockytop is in D:\\rover_blocks)."""
+    out = {d.resolve() for d in Path(r.a.root).glob("mars2020_sol_*") if d.is_dir()}
+    for lf in (r.a.blocks_file, r.a.hazcam_blocks_file, getattr(r.a, "tests_blocks_file", None)):
+        if lf and Path(lf).is_file():
+            for line in Path(lf).read_text(encoding="utf-8").splitlines():
+                v = line.split("#")[0].strip()
+                v = v.split("=", 1)[1].strip() if "=" in v else v
+                if v and Path(v).is_dir():
+                    out.add(Path(v).resolve())
+    return sorted(out)
+
+
+def step_preflight(r: Run) -> None:
+    """1.1.0 (after the 1 Dec run, whose dry run passed and whose every deck step failed in a second): what every step
+    needs is there, and each environment runs a line of Python - the deck package's through the same batch file its
+    steps use, RPP's with the same Python."""
+    a = r.a
+    need = {"deck work": [Path(a.deck_work) / n for n in ("joint_dataEOD.pkl", "deckfeatEOD.pkl", "deckfeatALL_drop.json", "vfst.jsonl", "all_rig.json")],
+            "deck package": [Path(a.deck_pkg) / "joint_ba.py", Path(a.deck_pkg) / "eod_report.py", Path(a.deck_pkg) / "vf_selected5.json",
+                             Path(a.deck_late) / "all_report.py"],
+            "Navcam joint": [Path(a.navjoint) / "M2020_N_rig.json"], "labels": [Path(a.label_index)],
+            "block lists": [Path(f) for f in (a.blocks_file, a.hazcam_blocks_file, getattr(a, "tests_blocks_file", None)) if f],
+            "start models": [Path(a.cmods_from) / n for n in NAV_FILES + HAZ_FILES]}
+    if os.name == "nt" and a.mppp_env:
+        need["deck environment"] = [Path(a.mppp_env)]
+    missing = [f"{k}: {f}" for k, fs in need.items() for f in fs if not f.is_file()]
+    blocks = _block_dirs(r)
+    for lf in (a.blocks_file, a.hazcam_blocks_file):
+        for line in (Path(lf).read_text(encoding="utf-8").splitlines() if lf and Path(lf).is_file() else []):
+            v = line.split("#")[0].strip()
+            v = v.split("=", 1)[1].strip() if "=" in v else v
+            if v and not Path(v).is_dir():
+                missing.append(f"block: {v}")
+    if missing and a.dry_run:                            # the dry run lists them and goes on
+        r.log("preflight (dry run) - a real run would stop here, not there: " + "; ".join(missing))
+        return
+    if missing:
+        raise StepFailed("preflight - not there: " + "; ".join(missing))
+    if a.dry_run:
+        return
+    line = f'{a.deck_python or "python"} -c "import numpy, scipy; print(\'deck python ok\')"'
+    if os.name == "nt" and a.mppp_env:
+        cmd, env = ["cmd", "/c", str(r.batch_file("preflight", [f'call "{a.mppp_env}"', line]))], {}
+    else:
+        cmd, env = [a.deck_python or "python", "-c", "import numpy, scipy; print('deck python ok')"], {}
+    if r.sh(cmd, "preflight.log", env, 0.1) != 0:
+        raise StepFailed("preflight: the deck package's Python does not run (logs/preflight.log)")
+    if r.rpp(["rpp_studies.calibration", "--help"], "preflight.log", None, 0.1) != 0:
+        raise StepFailed("preflight: RPP's calibration does not run (logs/preflight.log)")
+    r.log(f"preflight: inputs there, both Pythons run, {len(blocks)} block folders watched by the wait")
+
+
 def step_wait(r: Run) -> None:
-    """Until no block of the root is being aligned (its mppp_status.json "alive")."""
+    """Until no block the chain reads is being aligned (its mppp_status.json "alive") - the root's and those the block
+    lists name (1.1.0: Rockytop, in D:\\rover_blocks, was not watched)."""
     from rpp.ondisk import STATUS_FILE
     from rpp.runner import read_status
     t0 = time.time()
+    dirs = _block_dirs(r)
     while True:
-        alive = [d.name for d in Path(r.a.root).glob("mars2020_sol_*") if (read_status(d / STATUS_FILE) or {}).get("alive")]
+        alive = [d.name for d in dirs if (read_status(d / STATUS_FILE) or {}).get("alive")]
         if not alive or r.a.dry_run or r.a.no_wait:
             break
         if time.time() - t0 > r.a.wait_h * 3600:
@@ -505,8 +579,8 @@ def run_loop(r: Run, k: int) -> bool:
     if not r.done("deck", k):
         jr = r.deck_joint("PF3", D, L_prev)
         r.mark("deck", "done" if jr else "failed", k)
-        if not jr:
-            return False
+        if not jr:                                       # 1.1.0: a failed loop step ends the chain (it went on, 1 Dec)
+            raise StepFailed(f"loop {k}: the deck joint failed (logs/deck_PF3.log)")
     if not r.done("report", k):
         r.mark("report", "done" if r.deck_reports(D, "PF3", L_prev) else "failed", k)
     if not r.done("rig", k):
@@ -520,11 +594,15 @@ def run_loop(r: Run, k: int) -> bool:
         if f.is_file():
             shutil.copy2(f, S / "M2020_N_rig.json")
         r.mark("rig", "done" if (rc == 0 or a.dry_run) else "failed", k)
+        if rc != 0 and not a.dry_run:
+            raise StepFailed(f"loop {k}: the rig step failed (logs/rig_{k}.log)")
     if not r.done("navcam", k):
         rc = r.rpp(["rpp_studies.calibration", "calib", "navcam", "--root", str(a.root), "--blocks-file", str(a.blocks_file),
                     "--drop-duplicates", "--start-dir", str(S), "--form", "rig_T", "--no-promote", "--wait-h", "0",
                     "--out", str(N)], f"navcam_{k}.log", S, a.joint_timeout_h)
         r.mark("navcam", "done" if rc == 0 else "failed", k)
+        if rc != 0 and not a.dry_run:
+            raise StepFailed(f"loop {k}: the Navcam joint failed (logs/navcam_{k}.log)")
     M = r.out / f"M{k}"                                  # S(k) with the new Navcam: the Hazcam fit's Navcam
     if not r.done("hazcam", k):
         _copy_models(S, M)
@@ -533,6 +611,8 @@ def run_loop(r: Run, k: int) -> bool:
         rc = r.rpp(["rpp_studies.calibration", "calib", "hazcam", "--root", str(a.root), "--blocks-file", str(a.hazcam_blocks_file),
                     "--hazcam-method", "joint", "--no-promote", "--wait-h", "0", "--out", str(H)], f"hazcam_{k}.log", M, 12)
         r.mark("hazcam", "done" if rc == 0 else "failed", k)
+        if rc != 0 and not a.dry_run:
+            raise StepFailed(f"loop {k}: the Hazcam joint failed (logs/hazcam_{k}.log)")
     if not r.done("merge", k):
         _copy_models(M if M.is_dir() else S, L)
         for n, f in _find_candidate(H, HAZ_FILES).items():
@@ -567,6 +647,8 @@ def step_loop(r: Run) -> None:
     r.save()
     fin = r.out / "final"
     _copy_models(r.out / f"L{k_final}", fin)
+    if not r.a.dry_run:
+        _need_models(fin, "the loop's final models")
     for f in Path(r.a.cmods_from).glob("M2020_ZCAM*_focus_model.json"):    # the Mastcam-Z models: freeze-3's, refitted below
         if not (fin / f.name).is_file():
             shutil.copy2(f, fin / f.name)
@@ -577,6 +659,8 @@ def step_errors(r: Run) -> None:
     k = int(r.status.get("final_loop") or 1)
     law = r.out / "final"
     D = r.out / f"D{k}"
+    if not r.a.dry_run:
+        _need_models(law, "the errors step")
     for g in range(5):
         r.deck_joint(f"PF3_st{g}", D, law, ["--st-group-out", str(g)])
     r.deck_reports(D, "PF3", law)                       # eod_report: the jackknife sd from PF3_st*
@@ -669,6 +753,8 @@ def _tests(r: Run):
 def step_tests(r: Run) -> None:
     if r.a.tests == "none":
         return
+    if not r.a.dry_run:
+        _need_models(r.out / "final", "the tests")
     t = _tests(r)
     for k in ("jk", "test1", "test2", "test4", "test3"):
         t.run(k)
@@ -771,7 +857,7 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
-FUNCS = {"wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "tests": step_tests,
+FUNCS = {"preflight": step_preflight, "wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "tests": step_tests,
          "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest, "report": step_report}
 
 
@@ -798,7 +884,8 @@ def main(argv=None) -> int:
         except Exception as e:                       # noqa: BLE001 - logged; the run goes on where it can
             r.mark(s, f"failed: {type(e).__name__}: {e}")
             r.log(f"step {s} failed: {type(e).__name__}: {e}")
-            if s in ("seed", "loop"):
+            if s in ("preflight", "seed", "loop") or isinstance(e, StepFailed):
+                r.log("pf3 stopped - fix what the line above says, then run it again (it goes on where it was)")
                 return 1
     r.log("pf3: " + str(r.out / "report.md"))
     return 0
