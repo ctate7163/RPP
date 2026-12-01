@@ -75,7 +75,7 @@ DECK_FRAME_EARLY = (r"D:\data\m2020\datadrive\00448\ids\rdr\ncam"
 # 1.1.0 (Christian, 1 Dec 2026: "in make_figures.bat fiducials add NRF_0032_0669789369_152RAD_N0031266NCAM02032_
 # 0A1195J04"): a third frame, of sol 32 (the figure's name ends in _sol0032).
 DECK_FRAME_SOL32 = (r"D:\data\m2020\datadrive\00032\ids\rdr\ncam"
-                    r"\NRF_0032_0669789369_152RAD_N0031266NCAM02032_0A1195J04.IMG")
+                    r"\NRF_0032_0669789369_152RAD_N0031266NCAM02032_0A1195J02.IMG")   # J02: the right eye's version on disk (J04 is the left eye's)
 
 
 def finished_blocks(root: Path, group: str = "ecam_consensus"):
@@ -251,7 +251,8 @@ def main(argv=None) -> int:
         sp = blk / "colmap" / "sparse" / "cahv_ba" / "images.bin"
         if sp.is_file():
             lf = ZL.newest_ladder(fr)
-            if lf is None or lf.stat().st_mtime < sp.stat().st_mtime:
+            if lf is None or lf.stat().st_mtime < sp.stat().st_mtime or \
+                    json.loads(lf.read_text(encoding="utf-8")).get("figure_version") != ZL.LADDER_FIGURE_VERSION:
                 rec_l = ZL.make(blk, dpi=a.dpi)
                 lf = ZL.newest_ladder(fr)
             else:
@@ -366,6 +367,11 @@ def main(argv=None) -> int:
                               + ("ok" if Path(dframe).is_file() else f"failed {got.get('failed')}"))
                     except Exception as e:                             # noqa: BLE001
                         print(f"deck fiducial figure: the PDS download of {Path(dframe).name} failed ({type(e).__name__}: {e})")
+            if not Path(dframe).is_file():                 # 1 Dec 15:42: the sol 32 right frame on disk is ..._0A1195J02
+                same = sorted(Path(dframe).parent.glob(Path(dframe).name[:-7] + "J0?.IMG")) if Path(dframe).parent.is_dir() else []
+                if same:
+                    print(f"deck fiducial figure: {Path(dframe).name} not on disk - its version {same[-1].name} instead")
+                    dframe = str(same[-1])
             if not Path(dframe).is_file():
                 print(f"deck fiducial figure: {dframe} not found - skipped (--deck-frame{dname.replace('_', '-').replace('sol0032', 'sol32')})")
                 continue

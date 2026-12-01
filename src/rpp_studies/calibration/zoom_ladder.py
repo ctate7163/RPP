@@ -149,6 +149,9 @@ def newest_ladder(root: Optional[PathLike] = None) -> Optional[Path]:
     return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
 
 
+LADDER_FIGURE_VERSION = 2          # 1.1.0 (1 Dec 15:10): 79-110 mm right-aligned, the legend lower left; a ladder of another version is drawn again
+
+
 def make(work: PathLike, out: Optional[PathLike] = None, dpi: int = 200) -> Dict[str, Any]:
     from .plots import plot_zoom_ladder, zoom_ladder_gaps
     w = Path(work)
@@ -170,7 +173,7 @@ def make(work: PathLike, out: Optional[PathLike] = None, dpi: int = 200) -> Dict
            "method": "each frame's rotation and focal scale fitted to the block's held points and centers",
            "frames": len(rows), "gaps": gaps, "ratios": ladder_ratios(gaps),
            "ratios_note": "high / low focal ratio per eye; the next 48, 79 and 100 mm Mastcam-Z joints hold their eyes here",
-           "figure": png.name}
+           "figure": png.name, "figure_version": LADDER_FIGURE_VERSION}
     (out / "ladder.json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
     return rec
 

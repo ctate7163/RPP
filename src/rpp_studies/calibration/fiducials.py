@@ -1317,6 +1317,9 @@ def load_vf_points(path: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
         return None
 
 
+SHOWN_NAME = {"label": "label model", "constrained": "this model"}   # 1.1.0 (Christian, 1 Dec 15:42): the figure's names
+
+
 def deck_frame_models(path: PathLike, chain: Union[PathLike, Dict[str, Any]], cmods: Optional[PathLike] = None,
                       ) -> Dict[str, Any]:
     """
@@ -1356,7 +1359,10 @@ def deck_frame_models(path: PathLike, chain: Union[PathLike, Dict[str, Any]], cm
                       "constrained": proj((R @ (P[k] - C))[None])[0].tolist(), "rigid": k in RIGID,
                       "kind": "bar" if k in BAR else "unsurveyed" if k in UNSURVEYED else "rigid"}
     out = {"stem": fr["stem"], "eye": fr["eye"], "sol": fr["sol"], "T": fr["T"], "scale": s, "az": az, "el": el,
-           "targets": targets, "rms_px": {}, "mean_px": {}, "chain": m.get("name"), "camera": name}
+           "targets": targets, "rms_px": {}, "mean_px": {}, "chain": m.get("name"), "camera": name,
+           # 1.1.0 (Christian, 1 Dec 15:42: "Is it using the latest law values?"): which models made "this model"
+           "models": str(cmods) if cmods else "the camera models in use (RPP_CMODS)",
+           "chain_file": Path(chain).name if not isinstance(chain, dict) else m.get("name")}
     rigid = [t for t in targets.values() if t["rigid"]]
     for key in ("label", "constrained"):
         d = np.array([np.subtract(t[key], t["measured"]) for t in rigid], float).reshape(-1, 2)
@@ -1482,21 +1488,23 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
             px, py = T[k][key]
             a.plot([x, px], [y, py], "-", lw=1.0, color=MC[key])
             a.plot([px], [py], mk, ms=8, mfc="none", mec=MC[key], mew=1.6)
-            txt.append(f"{key} ({px - x:+.1f}, {py - y:+.1f})")
+            txt.append(f"{SHOWN_NAME[key]} ({px - x:+.1f}, {py - y:+.1f})")
         a.set_title(f"{k}{'' if T[k]['rigid'] else '*'}   Δ(x, y) px\n" + "\n".join(txt), fontsize=7.5, pad=3, loc="left")
         a.set_xticks([]); a.set_yticks([])
     from matplotlib.lines import Line2D
     r = res["rms_px"]
     hnd = [Line2D([], [], marker="+", ls="", ms=11, mew=1.4, color=MC["measured"], label="measured center"),
            Line2D([], [], marker="o", ls="", ms=8, mfc="none", mec=MC["label"], mew=1.6,
-                  label=f"label CAHVORE (rms {r['label']:.1f} px, {res['scatter_px']['label']:.1f} px about its mean)"),
+                  label=f"label model: the product's CAHVORE (rms {r['label']:.1f} px, {res['scatter_px']['label']:.1f} px about its mean)"),
            Line2D([], [], marker="D", ls="", ms=8, mfc="none", mec=MC["constrained"], mew=1.6,
-                  label=f"constrained: Navcam law + mast chain (rms {r['constrained']:.1f} px, "
-                        f"{res['scatter_px']['constrained']:.1f} px about its mean)")]
+                  label=f"this model: Navcam law + mast chain (rms {r['constrained']:.1f} px, "
+                        f"{res['scatter_px']['constrained']:.1f} px about its mean"
+                        + (f"; mean offset {res['mean_px']['constrained'][0]:+.1f}, {res['mean_px']['constrained'][1]:+.1f} px"
+                           if (res.get("mean_px") or {}).get("constrained") else "") + ")")]
     if vfp:
         n = {q: sum(v["quality"] == q for v in vfp.values()) for q in VF_COLORS}
         hnd += [Line2D([], [], marker="^", ls="", ms=9, mfc="none", mec=VF_COLORS["good"], mew=1.5,
-                       label=f"vicarious fiducial, constrained model ({n['good']} in view)")]
+                       label=f"vicarious fiducial, this model ({n['good']} in view)")]
         if n["weak"]:
             hnd.append(Line2D([], [], marker="^", ls="", ms=9, mfc="none", mec=VF_COLORS["weak"], mew=1.5,
                               label=f"weak vicarious fiducial ({n['weak']} in view: archive rms > 0.9 px, jackknife > 0.15 mm or rarely found)"))
@@ -1509,10 +1517,11 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
     leg = ax.legend(handles=hnd, loc="lower left", fontsize=9, framealpha=0.75, facecolor="black", edgecolor="none")
     for t in leg.get_texts():
         t.set_color("white")
-    ax.text(0.995, 0.988, f"insets ±{h} px, full resolution; rms over the six surveyed rigid targets; "
+    ax.text(0.995, 0.988, (f"this model: {res.get('models', '?')}, mast chain {res.get('chain_file', '?')}\n" if res.get("models") else "")
+            + f"insets ±{h} px, full resolution; rms over the six surveyed rigid targets; "
             "\n* not in the rms (TDF4 unsurveyed, LDIFF/RDIFF on the moving differential bar)"
             + (f"\nvicarious fiducials: positions from the 14 Nov deck joint (101 stations;"
-               "\nthe new ones from 51 archive frames) drawn where the constrained model puts them"
+               "\nthe new ones from 51 archive frames) drawn where this model puts them"
                "\n - not measured in this frame, not checked for hiding by the mast or arm" if vfp else ""),
             transform=ax.transAxes, ha="right", va="top", fontsize=7, color="white",
             bbox=dict(fc="black", ec="none", alpha=0.55, pad=1.5))
