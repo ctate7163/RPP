@@ -64,9 +64,10 @@ CENTER_ABOVE_M = 0.0            # the terrain texture's projection center above 
 #                                 texture"): the pivot itself, the panorama's center (0.5 m above it until 1.0) - from
 #                                 there the disc holds what the mast cameras saw, and no sliver of unseen ground
 #                                 behind each rock, colored from other frames, outlines it
-TARGET_TRIANGLES = 900_000      # the simplified terrain ("medium poly"; 300,000 within 10 m until 0.99.39; 500,000 within
-#                                 20 m until 1.1.0 - the one sheet's cells grow with range^0.6, so 40 m holds ~1.85 x the
-#                                 cells of 20 m: 900,000 keeps the near ground's detail)
+TARGET_TRIANGLES = 700_000      # the simplified terrain ("medium poly"; 300,000 within 10 m until 0.99.39; 500,000 within
+#                                 20 m until 1.1.0).  1.1.0 (Christian, 1 Dec 2026: "the terrain limit should be 700k
+#                                 trianlges"): within 40 m (the one sheet's cells grow with range^0.6, so 40 m holds
+#                                 ~1.85 x the cells of 20 m - about 380,000 of them within 20 m)
 TEXTURE_PX = 8192               # the terrain texture's side
 ROVER_TEXTURE_PX = 8192         # the rover texture's side as it is made and kept (1.0.1, Christian, 21 Nov 2026: "A 8k rover
 #                                 texture is useful, but we probably want to serve 4k in vr"; 4096 until 1.0)
