@@ -447,3 +447,21 @@ def test_the_shell_stands_at_the_far_field(tmp_path):
     sh = shell.build_shell(r, far_m=shell.far_field_m(tmp_path))
     rad = np.linalg.norm(sh["V"], axis=1)
     assert rad.max() < 400 and np.isclose(np.percentile(rad, 99), 300, rtol=0.05)
+
+
+def test_the_shell_keeps_within_its_share_of_the_model():
+    """1.1.0 (Christian, 1 Dec 2026: "700k trianlges for the whole terrain from near to the horizon and sky mesh"): the
+    near terrain gets MODEL_TRIANGLES less the shell's share; a shell over its share takes a coarser azimuth step."""
+    from rpp.ibr import shell, station_mesh as SM
+    assert SM.TARGET_TRIANGLES + SM.SHELL_TRIANGLES == SM.MODEL_TRIANGLES == 700_000
+    H, W = 360, 720
+    el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    rng = np.full((H, W), np.inf, np.float32)
+    below = el < 0
+    rng[below] = (2.0 / np.sin(np.radians(-el[below])))[:, None]          # flat ground 2 m below the pivot
+    rng[(el >= 0) & (el < 6)] = 500.0                                       # a far ridge
+    full = shell.build_shell_within(rng, max_triangles=10 ** 9)
+    assert full["record"]["az_step_deg"] == shell.AZ_STEP_DEG
+    cap = len(full["F"]) // 2
+    small = shell.build_shell_within(rng, max_triangles=cap)
+    assert len(small["F"]) <= cap and small["record"]["az_step_deg"] >= 1.0 and 360.0 % small["record"]["az_step_deg"] < 1e-9

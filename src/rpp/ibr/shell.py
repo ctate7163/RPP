@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 7               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc
+SHELL_VERSION = 8               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc; 8 (1.1.0): from 35 m, within its share of the model's triangles
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
@@ -341,6 +341,36 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
            "lowest_el_deg": round(float(el_all[used].min()), 2), "seconds": round(time.time() - t0, 1)}
     return {"V": Vall[used].astype(np.float32), "F": remap[F].astype(np.uint32), "el": el_all[used], "az": az_all[used],
             "layer": layer[used], "record": rec}
+
+
+# 1.1.0: the azimuth steps (each divides 360) the shell may take to stay within its share of the model's triangles
+AZ_STEPS_DEG = (0.5, 0.6, 0.75, 0.8, 0.9, 1.0, 1.2, 1.25, 1.5, 2.0)
+
+
+def build_shell_within(rng: np.ndarray, azimuth0_deg: float = 0.0, max_triangles: Optional[int] = None, **kw) -> Dict[str, Any]:
+    """:func:`build_shell` within ``max_triangles`` (default :data:`rpp.ibr.station_mesh.SHELL_TRIANGLES`, the
+    shell's share of the full 3D model's MODEL_TRIANGLES): at :data:`AZ_STEP_DEG`, else at the finest step of
+    :data:`AZ_STEPS_DEG` whose shell fits (the count goes nearly as 1 / step).  The record says which ("az_step_deg",
+    "max_triangles")."""
+    from . import station_mesh as SM
+    cap = int(SM.SHELL_TRIANGLES if max_triangles is None else max_triangles)
+    step = float(kw.pop("az_step_deg", AZ_STEP_DEG))
+    sh = build_shell(rng, azimuth0_deg, az_step_deg=step, **kw)
+    tried = [step]
+    while cap > 0 and len(sh["F"]) > cap:
+        want = step * len(sh["F"]) / cap
+        nxt = [a for a in AZ_STEPS_DEG if a > step + 1e-9 and a >= want - 1e-9] or [a for a in AZ_STEPS_DEG if a > step + 1e-9]
+        if not nxt:
+            log.warning("shell: %d triangles at %.2f deg, over its share of %d - the coarsest step", len(sh["F"]), step, cap)
+            break
+        step = min(nxt)
+        sh = build_shell(rng, azimuth0_deg, az_step_deg=step, **kw)
+        tried.append(step)
+    sh["record"].update(az_step_deg=step, max_triangles=cap, az_steps_tried=tried)
+    if len(tried) > 1:
+        log.info("shell: %d triangles at an azimuth step of %.2f deg (its share %d; %s tried)", len(sh["F"]), step, cap,
+                 ", ".join(f"{a:g}" for a in tried))
+    return sh
 
 
 # ------------------------------------------------------------------------------------------------- the texture
@@ -871,7 +901,7 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
         except Exception as e:                                   # noqa: BLE001 - the shell's own picture, as in 1.0.8
             log.warning("shell: %s - no plan for the terrain's disc (%s: %s) - its own picture", d.name, type(e).__name__, e)
     fine_to = None if plan is None else float(np.degrees(plan["table"].max())) - 90.0 + 0.25
-    sh = build_shell(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to, far_m=far_field_m(d) if FAR_AS_PANORAMA else None)
+    sh = build_shell_within(rng, azimuth0_deg, covered=covered, fine_to_deg=fine_to, far_m=far_field_m(d) if FAR_AS_PANORAMA else None)
     sh["record"]["off_terrain"] = off or None
     sh["record"]["sky_side"] = {k: clean.get(k) for k in ("painted_deg2", "hanging_deg2", "floating_deg2")} if clean else None
     rng_clean = rng
@@ -1083,6 +1113,12 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
            "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
     rec["terrain_triangles_in_the_sky_left_out"] = dropped
     rec["one_texture"] = bool(on_disc)
+    # 1.1.0: the land and sky together (the near terrain and the shell) against the model's limit
+    rec["land_sky_triangles"] = int(sum(len(q[2]) for q in parts if q[0] in ("terrain", "horizon")))
+    rec["model_triangles_limit"] = int(SM.MODEL_TRIANGLES)
+    if rec["land_sky_triangles"] > SM.MODEL_TRIANGLES:
+        log.warning("shell: %s - the terrain and the shell hold %d triangles, over the model's %d", glb.name,
+                    rec["land_sky_triangles"], SM.MODEL_TRIANGLES)
     glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
     log.info("shell: %s - %s, %d triangles, %.1f MB", glb.name, " + ".join(p[0] for p in parts), rec["triangles"], rec["bytes"] / 1e6)
     return rec
