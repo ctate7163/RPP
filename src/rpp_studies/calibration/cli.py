@@ -41,6 +41,12 @@ def add_parsers(sub) -> None:
                    help="nz: also the finished Navcam-only blocks of this group (e.g. ecam_consensus), "
                         "3000 points each, so the combined Navcam law is held by every Navcam block")
     p.add_argument("--blocks", nargs="*", default=None, metavar="NAME=WORK", help="blocks given explicitly instead")
+    p.add_argument("--blocks-file", default=None, metavar="FILE",
+                   help="1.1.0: blocks given in a file, one NAME=WORK a line (# comments); added to --blocks")
+    p.add_argument("--drop-duplicates", action="store_true",
+                   help="1.1.0: an image already in an earlier block is left out of the later ones (blocks that overlap)")
+    p.add_argument("--start-dir", default=None, metavar="DIR",
+                   help="1.1.0: the camera models the Navcam joint starts from (default the models in use)")
     p.add_argument("--sites-file", default=None, metavar="FILE")
     p.add_argument("--out", default=None, metavar="DIR", help="the study folder (default <root>/camera_analysis/navcal_tied_<date>)")
     p.add_argument("--points", type=int, default=None, help="Navcam points per block (default 8000; navcam: "
@@ -154,6 +160,9 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
     """{name: WORK} of the finished Navcam-only blocks of the group under the scapes root (run_done.json there)."""
     from rpp.pipeline import run_done
     from rpp.waypoints.sites import load_site_table, work_folder
+    if getattr(a, "blocks_file", None):
+        lines = [ln.split("#", 1)[0].strip() for ln in Path(a.blocks_file).read_text(encoding="utf-8").splitlines()]
+        a.blocks = list(a.blocks or []) + [ln for ln in lines if ln]
     if a.blocks:
         out = {}
         for b in a.blocks:
@@ -161,6 +170,8 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
             if not work:
                 raise SystemExit(f"--blocks takes NAME=WORK, got {b!r}")
             out[name] = Path(work)
+        # 1.1.0: blocks given by hand are waited for too while their alignment runs (an alignment run on the PC)
+        _wait_for_running(list(out.items()), float(getattr(a, "wait_h", 0) or 0))
         return out
     root = Path(a.root or rpp_env.get("RPP_SCAPES") or "")
     if not str(root):
@@ -282,6 +293,8 @@ def cmd_calib(a: argparse.Namespace) -> int:
                       knot_sol=a.knot, diagnostics=not a.no_diagnostics, iso_f=not a.aniso_f,
                       tie_f=bool(getattr(a, "tie_f_slope", False)) or None, zero=tuple(getattr(a, "zero", None) or ()),
                       form=getattr(a, "form", None) or TJ.NAVCAM_FORM,                                   # 0.99.11
+                      drop_duplicates=bool(getattr(a, "drop_duplicates", False)),                         # 1.1.0
+                      **({"start_dir": a.start_dir} if getattr(a, "start_dir", None) else {}),            # 1.1.0
                       **({"iterations": int(a.iterations)} if getattr(a, "iterations", None) else {}))   # 2 Nov 2026
     cand = TJ.write_tied(res, out / "navcam_joint", note=a.note)
     rep = check_navcam(cand)

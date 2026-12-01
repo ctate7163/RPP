@@ -1123,7 +1123,7 @@ def fit_tied(scapes_cfg: Dict[str, PathLike], start_dir: Optional[PathLike] = No
              covariance: bool = True, passes: int = 2, diagnostics: bool = True, exclude: Sequence[str] = (),
              verbose: bool = True, iso_f: bool = ISO_F, early_z_min: float = EARLY_Z_MIN,
              tie_f: Optional[bool] = None, early_offsets: Optional[bool] = None,
-             zero: Sequence[str] = (), form: str = NAVCAM_FORM) -> Dict[str, Any]:
+             zero: Sequence[str] = (), form: str = NAVCAM_FORM, drop_duplicates: bool = False) -> Dict[str, Any]:
     """The one-adjustment Navcam joint over the blocks ``{name: WORK folder}`` (module docstring), then the
     diagnostic pass.  ``zero``: global terms set to 0 and held (:func:`zero_terms`; 3 Nov 2026).  Returns the global terms with their sd (:func:`globals_result`), the residual statistics, the
     units of the joint and of the diagnostic pass (:func:`unit_rows`) - what :func:`write_tied` writes."""
@@ -1142,7 +1142,11 @@ def fit_tied(scapes_cfg: Dict[str, PathLike], start_dir: Optional[PathLike] = No
                                params=np.asarray(st["cameras"][k]["params"], float)) for k in ("NL", "NR")}
     t = time.time()
     rec0, proj0, idx = J.merge_scapes((J.load_scape(n, scapes_cfg[n]) for n in scapes_cfg), cams, (st["R"], st["t"]),
-                                      points_per_scape=points, seed=0, exclude=exclude)
+                                      points_per_scape=points, seed=0, exclude=exclude,
+                                      drop_duplicates=drop_duplicates)        # 1.1.0
+    if verbose and idx.get("dropped"):
+        log.info("tied joint: images already in an earlier block left out: "
+                 + ", ".join(f"{k} {v}" for k, v in idx["dropped"].items()))
     rec, proj, units = tied_reconstruction(rec0, proj0, idx, st, bin_deg=bin_deg, early_sol=early_sol, max_span=max_span)
     no_early = not (EARLY_OFFSETS if early_offsets is None else early_offsets)
     if no_early:
@@ -1182,7 +1186,7 @@ def fit_tied(scapes_cfg: Dict[str, PathLike], start_dir: Optional[PathLike] = No
                          "held": list(EARLY_ALL) if no_early else list(early_held), "first_fit": res_first,
                          "all_held_at_zero": bool(no_early)}
     res.update({"navcam_form": form, "blocks": list(scapes_cfg), "points_per_block": idx.get("points_per_block") or points, "bin_deg": bin_deg, "max_span_sols": max_span,
-                "start_dir": st["folder"], "final_cost": float(ba["final_cost"]), "iterations": ba["iterations"],
+                "start_dir": st["folder"], "dropped_duplicates": idx.get("dropped") or {}, "final_cost": float(ba["final_cost"]), "iterations": ba["iterations"],
                 "brief": ba["brief"], "seconds": time.time() - t, "residuals": stats,
                 "images": {s: len(v) for s, v in idx["images"].items()}, "hold": list(hold),
                 "units": unit_rows(rec, proj, idx, units, st, g)})

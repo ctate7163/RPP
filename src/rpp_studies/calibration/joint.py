@@ -34,6 +34,23 @@ class Scape:
     project: Any                                    # rpp.sfm.project.SfmProject
     rec: Any                                        # pycolmap.Reconstruction
     temps: Dict[str, Dict[str, Any]] = field(default_factory=dict)      # image name -> {"T", "T_NL", "T_NR"}
+    pair_eyes: bool = False         # 1.1.0: the model has one frame per image (a saved copy): NL/NR paired by exposure
+    full_width: float = 0.0         # 1.1.0: a saved copy's keypoints (each camera at its own resolution) -> this width
+
+    def eye_of(self, image_id: int, key_of: Dict[int, str]) -> str:
+        """The Navcam eye of an image: its camera's key, or (a saved copy, whose cameras are numbered anew and
+        include the rig-epoch and binned-frame copies) its product name's NLF / NRF."""
+        im = self.rec.images[image_id]
+        if self.pair_eyes:
+            return {"NL": "NL", "NR": "NR"}.get(im.name[:2], "")
+        return key_of.get(int(im.camera_id), "")
+
+    def kp_scale(self, image_id: int) -> float:
+        """Keypoints to the full frame: a saved copy is at the alignment's resolution, per camera (2560, or 1280 for
+        a binned product, or 5120); a block's own model is already at the full frame."""
+        if not self.full_width:
+            return 1.0
+        return self.full_width / float(self.rec.cameras[self.rec.images[image_id].camera_id].width)
 
     def image_T(self) -> Dict[int, float]:
         return {int(iid): float(self.temps[im.name]["T"]) for iid, im in self.rec.images.items()
@@ -75,6 +92,21 @@ def load_scape(name: str, root: PathLike, samples: Optional[Dict[str, Dict[str, 
     if (root / "colmap").is_dir():
         root = root / "colmap"
     project = SfmProject.load(root)
+    saved = saved_navcam_model(root, model)
+    if saved is not None:
+        # 1.1.0 (Christian, 30 Nov 2026: "start from the ones in rover_blocks and apply the new camera model forms in a
+        # giant joint"): the blocks of the old root keep no images.bin / points3D.bin in sparse/, but their Navcam
+        # solution is saved as text for the error analysis (error_input_navcam/native: one camera per eye, no thermal
+        # bins, one frame per image) - loaded as the block, its stereo pairs found again by exposure in merge_scapes
+        strip_thermal_bins(project)
+        rec = pycolmap.Reconstruction(str(saved))
+        log.info("joint: %s - its Navcam model from the saved copy %s (%d images, %d points)", name, saved,
+                 rec.num_reg_images(), rec.num_points3D())
+        align_project_to_model(project, rec)
+        # the copy is at the alignment's resolution (each camera its own), the joint's cameras at the full frame
+        full = float((project.cameras.get("NL") or {}).get("width") or 5120)
+        return Scape(name, root, project, rec, image_temperatures(project, samples=samples), pair_eyes=True,
+                     full_width=full)
     if single and any(c.get("thermal_bin") for c in project.cameras.values()) and (root / "sparse" / f"{model}_single").is_dir():
         strip_thermal_bins(project)
         model = f"{model}_single"
@@ -82,6 +114,66 @@ def load_scape(name: str, root: PathLike, samples: Optional[Dict[str, Dict[str, 
     align_project_to_model(project, rec)
     temps = image_temperatures(project, samples=samples)
     return Scape(name, root, project, rec, temps)
+
+
+def _model_complete(d: Path) -> bool:
+    return any((d / f"images.{x}").is_file() for x in ("bin", "txt")) and \
+        any((d / f"points3D.{x}").is_file() for x in ("bin", "txt"))
+
+
+def saved_navcam_model(colmap_dir: PathLike, model: str = "cahv_ba") -> Optional[Path]:
+    """1.1.0: the saved Navcam solution (``error_input_navcam/native``) of a block whose ``sparse/<model>`` (and its
+    ``_single`` / ``_navcam`` copies) has no images or points left - the blocks of D:\\rover_blocks; None when the
+    model is complete or nothing is saved."""
+    d = Path(colmap_dir)
+    if any(_model_complete(d / "sparse" / m) for m in (model, f"{model}_single", f"{model}_navcam")):
+        return None
+    saved = d / "error_input_navcam" / "native"
+    return saved if _model_complete(saved) else None
+
+
+def _eye(sc, image_id: int, key_of: Dict[int, str]) -> str:
+    """:meth:`Scape.eye_of` for any block record (a test's stand-in has no saved-copy fields)."""
+    if getattr(sc, "pair_eyes", False):
+        return sc.eye_of(image_id, key_of)
+    return key_of.get(int(sc.rec.images[image_id].camera_id), "")
+
+
+def _kp_scale(sc, image_id: int) -> float:
+    return sc.kp_scale(image_id) if getattr(sc, "full_width", 0.0) else 1.0
+
+
+_EXPOSURE = __import__("re").compile(r"^N[LR]F_(\d{4}_\d{10}_\d{3})")
+
+
+def frame_groups(sc: "Scape", key_of: Dict[int, str], reg: set, by_name: Dict[str, Any]) -> List[List[int]]:
+    """The Navcam image ids of each frame of a block, a frame being a stereo exposure (NL + NR), else one eye.  A
+    block of one frame per image (``pair_eyes``: a saved copy) has its NL and NR images of one exposure
+    (``NLF_<sol>_<sclk>_<ms>`` = ``NRF_...``) put together again."""
+    rec = sc.rec
+    navcam = lambda i: i in reg and rec.images[i].name in by_name and _eye(sc, i, key_of) in ("NL", "NR")
+    if not getattr(sc, "pair_eyes", False):
+        out = []
+        for fid, fr in rec.frames.items():
+            if fr.has_pose:
+                ims = [d.id for d in fr.data_ids if navcam(d.id)]
+                if ims:
+                    out.append(ims)
+        return out
+    groups: Dict[str, List[int]] = {}
+    for i in sorted(reg):
+        if not navcam(i):
+            continue
+        m = _EXPOSURE.match(rec.images[i].name)
+        groups.setdefault(m.group(1) if m else f"#{i}", []).append(i)
+    out = []
+    for ims in groups.values():
+        eyes = [_eye(sc, i, key_of) for i in ims]
+        if len(ims) == 2 and sorted(eyes) == ["NL", "NR"]:
+            out.append(ims)
+        else:
+            out.extend([i] for i in ims)            # an eye alone, or more than one image of an eye: kept apart
+    return out
 
 
 # ================================================================ rig geometry
@@ -201,8 +293,12 @@ def progress(done: int, total: int, t0: float, label: str = "") -> str:
 
 def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndarray],
                  points_per_scape: Any = 25000, seed: int = 0, exclude: Sequence[str] = (),
-                 include_zcam: bool = False, zcam_points_per_scape: Optional[int] = 8000) -> Tuple[Any, Any, Dict[str, Any]]:
-    """
+                 include_zcam: bool = False, zcam_points_per_scape: Optional[int] = 8000,
+                 drop_duplicates: bool = False) -> Tuple[Any, Any, Dict[str, Any]]:
+    """``drop_duplicates`` (1.1.0, the joint over blocks of two roots that overlap): an image already taken from an
+    earlier block is left out of the later ones (its observations there dropped), not entered again as
+    ``<name>@<block>`` - the same observations counted twice make the covariance too small.
+
     One reconstruction holding every block: camera 1 = NL, camera 2 = NR (``cameras``: {"NL", "NR"} ->
     pycolmap.Camera, shared by all blocks), rig 1 = the stereo pair (``rig`` = (R, t) of NR from NL), rig 2 / 3 =
     NR / NL alone; each block's frames, images, poses and (subsampled) points with fresh ids.  The merged project
@@ -263,15 +359,17 @@ def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndar
         reg = set(rec.reg_image_ids())
         img_map: Dict[int, int] = {}
         idx["images"][sc.name], idx["frames"][sc.name] = [], []
-        for fid, fr in rec.frames.items():
-            if not fr.has_pose:
-                continue
-            # Navcam images only - a Navcam + Mastcam-Z block also has Mastcam-Z frames
-            ims = [d.id for d in fr.data_ids if d.id in reg and rec.images[d.id].name in by_name
-                   and key_of.get(int(rec.images[d.id].camera_id)) in ("NL", "NR")]
-            if not ims:
-                continue
-            eyes = sorted({key_of.get(int(rec.images[i].camera_id), "") for i in ims})
+        # Navcam images only - a Navcam + Mastcam-Z block also has Mastcam-Z frames; 1.1.0: frame_groups
+        for ims in frame_groups(sc, key_of, reg, by_name):
+            if drop_duplicates:
+                dup = [i for i in ims if rec.images[i].name in seen_names]
+                if dup:
+                    idx["dropped"] = idx.get("dropped", {})
+                    idx["dropped"][sc.name] = idx["dropped"].get(sc.name, 0) + len(dup)
+                    ims = [i for i in ims if i not in dup]
+                    if not ims:
+                        continue
+            eyes = sorted({_eye(sc, i, key_of) for i in ims})
             rid = 1 if eyes == ["NL", "NR"] else (2 if eyes == ["NR"] else 3)
             nf = pycolmap.Frame(frame_id=next_frame, rig_id=rid)
             pending = []
@@ -284,10 +382,10 @@ def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndar
                     if im.name in idx["temps"]:
                         idx["temps"][name] = idx["temps"][im.name]
                 seen_names.add(name)
-                cid = 1 if key_of.get(int(im.camera_id)) == "NL" else 2
+                cid = 1 if _eye(sc, i, key_of) == "NL" else 2
                 img_map[i] = next_img
                 nf.add_data_id(pycolmap.data_t(sensor_id=sensor(cid), id=next_img))
-                kps = np.array([q.xy for q in im.points2D], float).reshape(-1, 2)
+                kps = np.array([q.xy for q in im.points2D], float).reshape(-1, 2) * _kp_scale(sc, i)
                 ni = pycolmap.Image(name=name, keypoints=kps, camera_id=cid, image_id=next_img)
                 ni.frame_id = next_frame
                 pending.append(ni)
@@ -300,7 +398,7 @@ def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndar
                 idx["scape_of_image"][next_img] = sc.name
                 idx["images"][sc.name].append(next_img)
                 next_img += 1
-            ref = [i for i in ims if key_of.get(int(rec.images[i].camera_id)) == ("NL" if rid in (1, 3) else "NR")][0]
+            ref = [i for i in ims if _eye(sc, i, key_of) == ("NL" if rid in (1, 3) else "NR")][0]
             nf.rig_from_world = rec.images[ref].cam_from_world()
             new.add_frame(nf)
             for ni in pending:
