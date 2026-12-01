@@ -49,6 +49,9 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   Navcam station (`--rover-part-from`), but the page took the Navcam rover surface only when both stations had the same
   RPP version, so Sol1968_Z34 (1.0.8) showed its own gray rover once Sol1965 was made by 1.0.9.  The published entry
   now carries the Navcam station's rover surface and names it (`"rover_from"`); the page uses it whatever the versions.
+- **Back returns to the station before** (Christian, 30 Nov 2026: "the back arrow on the rpv browser take me to the
+  last visited site not out of the site"): a change of station is a new entry in the browser's history (`pushState`);
+  a change of mode, color or rover stays in the same entry, and a station reached by Back or Forward writes none.
 - **The panorama behind a full 3D model without its shell now loads**: the backdrop loader read a list of views that
   only `show()` had (a `ReferenceError` inside an async call, so the sky stayed black and nothing said why).
 - `make_figures.bat` uses the promoted calibrations (the Navcam joint `navcal_tied_20261118_rigT`, the 22 Nov

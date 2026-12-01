@@ -1029,7 +1029,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.1.0.dev0';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '30 Nov 19:20';
+const RPV_PAGE = '30 Nov 20:20';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -1630,6 +1630,7 @@ async function loadBackdrop() {
     setGain(p, names[cur.w]);
   } catch (e) { console.warn('backdrop', e); }
 }
+let histStation = null, histTraverse = false;                   // 1.1.0: the station of the history entry shown
 async function show() {
   const p = panos[cur.s];
   if (!p) return;
@@ -1642,7 +1643,13 @@ async function show() {
   updateNav();
   const vr = variants(p)[cur.v], file = vr && (vr.views[fileView(names[cur.w])] || vr.views[names[cur.w]]);
   if (!file) { msg('no image for this choice'); return; }
-  history.replaceState(null, '', hashOf(p, vr));
+  // 1.1.0 (Christian, 30 Nov 2026: "the back arrow on the rpv browser take me to the last visited site not out of the
+  // site"): a change of station is a new entry in the browser's history, so Back returns to the station before it (and
+  // out of the page only from the first one); a change of mode, color or rover stays in the same entry.  A station
+  // reached by Back, Forward or an edited address (hashchange) writes no new entry.
+  if (histStation !== null && histStation !== p.id && !histTraverse) history.pushState(null, '', hashOf(p, vr));
+  else history.replaceState(null, '', hashOf(p, vr));
+  histStation = p.id; histTraverse = false;
   // 1.0.6, 23 Nov 22:54 (Christian: "don't update the center every time the skin changes, but do recenter after every
   // change of site"): the 3D surfaces are set again at the eyes' center only when the station or its terrain mode
   // changes (afterSwitch) - since 0.99.41 every change of view did it
@@ -1851,7 +1858,7 @@ $('station').onchange = e => { const wn = 'standard'; cur.s = +e.target.value; p
 $('variant').onchange = e => { want = e.target.value; pick(panos[cur.s] || {}, want, viewName()); show(); blurAfter(e); };   // 0.99.40: a terrain mode
 $('view').onchange = e => { cur.w = +e.target.value; show(); blurAfter(e); };
 $('eye').onchange = e => { setEye(e.target.value); blurAfter(e); };
-window.addEventListener('hashchange', () => { fromHash(); show(); });
+window.addEventListener('hashchange', () => { histTraverse = true; fromHash(); show(); });   // 1.1.0: Back / Forward
 const lookKeys = new Set();                     // 0.98.19: W A S D held - look up, left, down, right
 window.addEventListener('keyup', e => { lookKeys.delete(e.key.toLowerCase()); driveKeys.delete(e.key); });
 window.addEventListener('blur', () => { lookKeys.clear(); driveKeys.clear(); });
