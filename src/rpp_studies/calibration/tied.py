@@ -96,6 +96,45 @@ POINTS_PER_BLOCK = 8000          # Christian, 20 Oct: 8000 for the pipeline pass
 # by its stations (``calib navcam`` default; --points N: a fixed number again), at least POINTS_MIN_PER_BLOCK
 POINTS_PER_STATION = 750
 POINTS_MIN_PER_BLOCK = 2000
+RIG_EPOCH_MIN_FRAMES = 30            # 1.1.0: the sol trend's rigs (22 Nov joint: 33 rigs of >= 8 frames for the units' 67)
+
+
+def rig_epoch_rows(rigs: Sequence[Dict[str, Any]], min_frames: int = 8, group_frames: Optional[int] = None) -> List[Dict[str, Any]]:
+    """The diagnostic rig units joined for the sol trend (see RIG_EPOCH_MIN_FRAMES); rows like rig_residuals.json's
+    "blocks" with "units" (the units joined); groups under ``min_frames`` frames are left out."""
+    from rpp.waypoints.sites import site_label
+    gf = RIG_EPOCH_MIN_FRAMES if group_frames is None else int(group_frames)
+    by: Dict[tuple, List[Dict[str, Any]]] = {}
+    for r in rigs:
+        if r.get("scape") and r.get("frames"):
+            by.setdefault((r["scape"], r.get("epoch"), bool(r.get("early"))), []).append(r)
+    out = []
+    for (scape, _ep, _early), us in sorted(by.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
+        groups, cur = [], []
+        for u in sorted(us, key=lambda u: float(u["T"])):
+            cur.append(u)
+            if sum(x["frames"] for x in cur) >= gf:
+                groups.append(cur); cur = []
+        if cur:
+            if groups:
+                groups[-1] += cur
+            else:
+                groups.append(cur)
+        lab = site_label(scape)
+        for gq in groups:
+            w = np.array([x["frames"] for x in gq], float)
+            if w.sum() < min_frames:
+                continue
+            sols = [s_ for x in gq for s_ in (x.get("sols") or [x["sol"], x["sol"]])]
+            row = {"block": f"{lab} [sols {int(min(sols))}-{int(max(sols))}]", "site": lab, "units": len(gq), "images": int(2 * w.sum()),
+                   "T_median_degC": float(np.average([x["T"] for x in gq], weights=w)),
+                   "sol_median": float(np.average([x["sol"] for x in gq], weights=w))}
+            for ang in ("yaw", "pitch", "roll"):
+                row[f"{ang}_mdeg"] = float(np.average([x[f"d{ang}_mdeg"] for x in gq], weights=w))
+            out.append(row)
+    return out
+
+
 MAX_SPAN_SOLS = 50.0                 # rig epochs of the joint: at most 50 sols (doubled 20 Oct; was 25)
 KNOTS_TESTED = tuple(float(k) for k in np.linspace(200.0, 400.0, 25))   # the pitch transitions after the BA (20 Oct)
 EARLY_SOL = 380.0
@@ -1784,6 +1823,23 @@ def figure_inputs(res: Dict[str, Any], min_images: int = 8, bin_min_images: Opti
         fits[ang] = {"mean_mdeg": float(np.mean(y)) if len(y) else None, "sd_mdeg": float(np.std(y)) if len(y) > 1 else None,
                      "vs_T": vt, "vs_sol": vs}
     rr = {"blocks": rows, "fits": fits, "source": "tied joint diagnostic pass (globals held, epochs free)"}
+    # 1.1.0 (Christian, 1 Dec 2026: "The ncam rig bins look too narrow. Let's broaden them so that there are ~50% rigs
+    # in the sol trend and beat down some of the noise"): the sol trend's rigs - within a block's rig epoch the
+    # diagnostic rig units (one per temperature bin) joined, in order of temperature, into groups of at least
+    # RIG_EPOCH_MIN_FRAMES frames (every unit counts, also those under ``min_images``); a group's angles are its
+    # units' frame-weighted means.  The temperature panel keeps the units ("blocks").
+    ep_rows = rig_epoch_rows(d.get("rigs") or [], min_images)
+    if ep_rows:
+        efits = {}
+        for ang in ("yaw", "pitch", "roll"):
+            y = np.array([r[f"{ang}_mdeg"] for r in ep_rows], float)
+            vs = ols(np.array([r["sol_median"] for r in ep_rows], float) / 1000.0, y)
+            if vs.get("slope") is None:
+                vs.update({"slope": 0.0, "se": float("nan"), "z": float("nan")})
+            efits[ang] = {"vs_sol": vs}
+        rr["epochs"] = ep_rows
+        rr["epoch_fits"] = efits
+        rr["epoch_min_frames"] = RIG_EPOCH_MIN_FRAMES
     bins = []
     bin_min_images = min(min_images, FIG_BIN_MIN_IMAGES) if bin_min_images is None else bin_min_images
     for c in d.get("cameras") or []:

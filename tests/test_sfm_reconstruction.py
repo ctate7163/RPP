@@ -344,6 +344,9 @@ def test_find_outlier_frames_flags_a_frame_that_left_its_station(tmp_path):
     assert [f["frame_id"] for f in found] == [bad]
     assert any("shift" in s for s in found[0]["reasons"]) and found[0]["family"] == "N"
     assert set(found[0]["images"]) == names
+    # 1.1.0: a frame named by outlier_thresholds "keep" stays in (another pattern does not keep it)
+    assert find_outlier_frames(rec, proj, keep=[sorted(names)[0][:10] + "*"]) == []
+    assert [f["frame_id"] for f in find_outlier_frames(rec, proj, keep=["no_such_*"])] == [bad]
     # a tilt common to a whole station (a rover attitude error) is not an outlier; one frame's is
     from scipy.spatial.transform import Rotation
     for r in proj.images:

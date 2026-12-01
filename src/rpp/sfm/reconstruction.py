@@ -2134,6 +2134,17 @@ def find_outlier_frames(rec, project: SfmProject, **thresholds) -> List[Dict[str
                 f["reasons"].append(f"shift {d:.2f} m from its station's median")
             if f["family"] == "N" and a > max(th["min_attitude_deg"], th["attitude_mad_factor"] * amad):
                 f["reasons"].append(f"attitude {a:.2f} deg from its station's median")
+    # 1.1.0 (Christian, 1 Dec 2026: "rerun seitah overlook zcam making sure those frames are not eliminated late in the
+    # alignment process"): outlier_thresholds {"keep": [name patterns]} - a frame with tie points whose image matches
+    # stays in whatever the tests say (its reasons are logged); a frame without tie points still goes
+    keep = [str(k) for k in (th.get("keep") or ())]
+    if keep:
+        import fnmatch
+        for f in frames.values():
+            if f["reasons"] and f["observations"] and any(fnmatch.fnmatch(n, k) for n in f["images"] for k in keep):
+                logger.warning("kept (outlier_thresholds keep): %s - %s", f["images"][0], "; ".join(f["reasons"]))
+                f["kept_despite"] = list(f["reasons"])
+                f["reasons"] = []
     out = []
     for f in frames.values():
         if f["reasons"]:
@@ -2224,6 +2235,12 @@ def find_mistied_bins(rec, project: SfmProject, focal_pct: float = ZCAM_MISTIE_F
                    f"bin of {n_fr} frame{'s' if n_fr != 1 else ''} (<= {int(small_frames)})")
         else:
             continue
+        keep = [str(k) for k in ((project.settings.get("outlier_thresholds") or {}).get("keep") or ())]
+        if keep:                                          # 1.1.0: a kept frame's bin is not a mis-tie either
+            import fnmatch
+            if any(fnmatch.fnmatch(n, k) for n in names for k in keep):
+                logger.warning("kept (outlier_thresholds keep): bin %s - %s", key, why)
+                continue
         out.append({"camera": key, "frame_ids": sorted(set(fids)), "images": sorted(names), "focal_change_pct": dev,
                     "shift_m": med, "kind": "mistie", "frames": n_fr, "reasons": [why]})
     return out

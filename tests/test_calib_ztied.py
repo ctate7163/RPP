@@ -1305,3 +1305,48 @@ def test_zcam03022_excluded_everywhere():
     import rpp
     txt = (Path(rpp.__file__).parent / "data" / "exclude_images.txt").read_text(encoding="utf-8")
     assert any(l.split("#")[0].strip() == "seq:ZCAM03022" for l in txt.splitlines())
+
+
+def test_zcam_joint_weighted_sequence_gauge_and_slope_floor(tmp_path, monkeypatch):
+    """1.1.0: (a) with the weighted gauge the observation-weighted mean of an eye's free sequence offsets is 0 (the
+    line through the data) - offsets +12 / 0 / 0 px: the prior gauge leaves a mean of about +4 px on the line's side,
+    the weighted one moves it into the line; (b) at a zoom of SLOPE_FLOOR_ZOOMS a negative focus slope is held at 0."""
+    from rpp.calib import forms
+    from rpp_studies.calibration import ztied as Z
+    monkeypatch.setitem(forms.ZCAM_FIXED_TERMS, 34, {})
+    monkeypatch.setattr(Z, "MIN_BIN_OBSERVATIONS", 100)
+    rng = np.random.default_rng(23)
+    truth = _truth_model()
+    so = {"ZCAM00001": 12.0, "ZCAM00002": 0.0, "ZCAM00003": 0.0}
+    a, cams, rigT = _block(tmp_path, "blk_a", 0.0, truth, rng, 500, seq_offsets=so)
+    b, _, _ = _block(tmp_path, "blk_b", 0.0, truth, rng, 900, seq_offsets=so)
+    st = _navcam_law(cams, rigT)
+
+    def fit(**kw):
+        return Z.fit_zjoint({}, model=copy.deepcopy(truth), scapes=[copy.deepcopy(a), copy.deepcopy(b)], st=st, nav_points=None,
+                            z_points=None, iterations=60, passes=2, verbose=False, k_tests=False, diagnostics=False, **kw)
+    res = fit(seq_gauge="weighted")
+    assert res["sequence_gauge"] == "weighted"
+    for eye in ("ZL034", "ZR034"):
+        rows = [r for r in res["sequence_offsets"] if r["eye"] == eye and not r["held"]]
+        w = np.array([r["observations"] for r in rows], float)
+        o = np.array([r["offset_px"] for r in rows])
+        assert abs(float((w * o).sum() / w.sum())) < 0.05                       # the gauge
+        assert max(o) - min(o) == pytest.approx(12.0, abs=1.0)                  # the offsets' differences are the data's
+        ln = truth["cameras"][eye]["lines"]["backlash"]
+        assert res["eyes"][eye]["terms"]["a_fx_backlash"] == pytest.approx(ln["fx"]["a"] + 4.0, abs=1.0)   # the line took the mean
+    assert res["slope_floor"]["held_at_0"] == {}                                 # 34 mm is not floored
+    # (b) a law with a negative slope at a floored zoom: held at 0
+    monkeypatch.setattr(Z, "SLOPE_FLOOR_ZOOMS", (34,))
+    neg = copy.deepcopy(truth)
+    for st_ in ("backlash", "regular"):
+        for k in ("fx", "fy"):
+            if st_ in neg["cameras"]["ZL034"]["lines"]:
+                neg["cameras"]["ZL034"]["lines"][st_][k]["b"] = -0.01
+    a2, cams2, rigT2 = _block(tmp_path, "blk_c", 0.0, neg, rng, 500, seq_offsets={})
+    b2, _, _ = _block(tmp_path, "blk_d", 0.0, neg, rng, 900, seq_offsets={})
+    r2 = Z.fit_zjoint({}, model=copy.deepcopy(neg), scapes=[a2, b2], st=_navcam_law(cams2, rigT2), nav_points=None, z_points=None,
+                      iterations=60, passes=1, verbose=False, k_tests=False, diagnostics=False)
+    assert set(r2["slope_floor"]["held_at_0"]) == {"ZL034"} and r2["slope_floor"]["held_at_0"]["ZL034"] < 0
+    assert r2["eyes"]["ZL034"]["terms"]["b"] == 0.0 and r2["eyes"]["ZR034"]["terms"]["b"] > 0
+    assert "b" in r2["eyes"]["ZL034"]["held"]

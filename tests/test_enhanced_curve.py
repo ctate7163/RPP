@@ -64,3 +64,20 @@ def test_drop_levels(tmp_path):
     assert L.ENH3_KEY not in d and d["radiometry_key"] == "k" and "color_products_parameters_v2" in d
     assert L.drop_levels(f, (L.ENH3_KEY,)) is False
     assert L.drop_levels(tmp_path / "none.json", (L.ENH3_KEY,)) is False
+
+
+def test_lmst_pooled_figure(tmp_path):
+    """1.1.0: the pooled LMST figure - cameras by family and zoom, only the registered images where a list is given."""
+    from rpp_studies.sites import figures as F
+    def rec(name, h, T, **kw):
+        return dict({"source_product": name + ".IMG", "LMST": f"Sol-00100M{int(h):02d}:30:00.000", "camera_temperature_degC": T}, **kw)
+    ims = {"a_zcam": {n: rec(n, h, T, **kw) for n, h, T, kw in (
+        ("NLF_0100_1_N0010000NCAM00100_x", 12, -20.0, {}), ("NRF_0100_2_N0010000NCAM00100_x", 13, -18.0, {}),
+        ("FLF_0100_3_N0010000FHAZ00100_x", 9, -30.0, {}), ("RLF_0100_4_N0010000RHAZ00100_x", 9, -30.0, {}),
+        ("ZL0_0100_5_N0010000ZCAM08114_034085A03", 14, -5.0, {"zcam_optics_temperature_degC": 2.0}),
+        ("ZL0_0100_6_N0010000ZCAM08114_110085A03", 14, -5.0, {}))}}
+    n = F.plot_lmst_pooled(ims, tmp_path / "p.png", dpi=50)
+    assert n == {"Navcam": 2, "front Hazcam": 1, "Mastcam-Z 34 mm": 1} and (tmp_path / "p.png").is_file()
+    n2 = F.plot_lmst_pooled(ims, tmp_path / "q.png", aligned={"a_zcam": {"NLF_0100_1_N0010000NCAM00100_x"}}, dpi=50)
+    assert n2 == {"Navcam": 1, "front Hazcam": 0, "Mastcam-Z 34 mm": 0}
+    assert F.aligned_names(tmp_path) is None

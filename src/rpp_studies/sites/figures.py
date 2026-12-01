@@ -400,6 +400,101 @@ def plot_lmst_histograms(images: Dict[str, Dict[str, Any]], rows: Sequence[Dict[
     return len(allN), len(allZ)
 
 
+LMST_FHAZ_C = "#2e9e5b"    # 1.1.0: the front Hazcam (green; Navcam blue, Mastcam-Z 34 orange)
+
+
+def _zoom_mm(r) -> Optional[int]:
+    m = re.search(r"ZCAM\d{5}_(\d{3})", str(r.get("source_product", "")))
+    return int(m[1]) if m else None
+
+
+def aligned_names(block: PathLike) -> Optional[set]:
+    """The stems of the images registered in a block's latest alignment (colmap/sparse/cahv_ba), None when unreadable."""
+    d = Path(block) / "colmap" / "sparse" / "cahv_ba"
+    if not d.is_dir():
+        return None
+    try:
+        import pycolmap
+        rec = pycolmap.Reconstruction(str(d))
+        return {Path(rec.images[i].name).stem for i in rec.reg_image_ids()}
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def plot_lmst_pooled(images: Dict[str, Dict[str, Any]], path: PathLike, aligned: Optional[Dict[str, Optional[set]]] = None,
+                     window: Optional[Sequence[float]] = None, dpi: int = 200) -> Dict[str, int]:
+    """1.1.0 (Christian, 1 Dec 2026: "make another lmst histogram plot with all the ncam, fcam, zcam 34 images pooled
+    for aligned every zcam block. Put the temp measurements on a second subplot below the lmst with different colors
+    for each camera that match the histograms: blue for ncam, green for fhaz, orange for zcam 34"): A the LMST
+    histograms of the Navcam, front Hazcam and Mastcam-Z 34 mm images pooled over ``images`` ({site: {stem: manifest
+    record}}, the Mastcam-Z blocks), each camera to unit area; B every image's temperature against its LMST in the
+    same colors (the camera temperature; Mastcam-Z: the optics temperature where the label has it).  ``aligned``
+    {site: registered stems or None}: only the images registered in the block's alignment (None: all of the site's).
+    Returns the images drawn per camera."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    cams = (("Navcam", LMST_NAV_C), ("front Hazcam", LMST_FHAZ_C), ("Mastcam-Z 34 mm", LMST_ZC_C))
+    pts: Dict[str, List[Tuple[float, float]]] = {k: [] for k, _ in cams}
+    n_all = n_filtered = 0
+    for site, recs in images.items():
+        reg = (aligned or {}).get(site)
+        n_all += 1
+        n_filtered += reg is not None
+        for stem, r in recs.items():
+            if reg is not None and stem not in reg:
+                continue
+            fam = _family(r)
+            cam = "Navcam" if fam == "N" else "front Hazcam" if fam == "F" else "Mastcam-Z 34 mm" if (fam == "Z" and _zoom_mm(r) == 34) else None
+            if cam is None:
+                continue
+            h = lmst_hours(r.get("LMST"))
+            if not np.isfinite(h):
+                continue
+            T = r.get("zcam_optics_temperature_degC") if fam == "Z" else None
+            T = r.get("camera_temperature_degC") if T is None else T
+            try:
+                T = float(T)
+            except (TypeError, ValueError):
+                T = float("nan")
+            pts[cam].append((h, T))
+    fig, (a, b) = plt.subplots(2, 1, figsize=(9.0, 6.6), sharex=True, gridspec_kw={"height_ratios": [1.0, 1.25], "hspace": 0.12})
+    counts = {}
+    for cam, color in cams:
+        v = np.array(pts[cam], float).reshape(-1, 2)
+        counts[cam] = int(len(v))
+        if not len(v):
+            continue
+        a.hist(v[:, 0], bins=LMST_BINS, density=True, color=color, alpha=LMST_FILL_ALPHA)
+        a.hist(v[:, 0], bins=LMST_BINS, density=True, histtype="step", color=color, lw=1.3)
+        ok = np.isfinite(v[:, 1])
+        b.scatter(v[ok, 0], v[ok, 1], s=5, color=color, alpha=0.45, edgecolor="none")
+    for ax in (a, b):
+        ax.axvline(12, color="0.35", lw=0.9, ls="--")
+        for w in (window or ()):
+            ax.axvline(w, color="0.55", lw=0.8, ls=":")
+        ax.set_xlim(*LMST_XLIM)
+        ax.grid(alpha=0.25)
+    a.set_yticks([])
+    a.set_ylabel("images (each camera to unit area)", fontsize=9)
+    a.set_title(f"A. Time of day of the images, {n_all} Mastcam-Z blocks pooled"
+                + (f" (registered images of the {n_filtered} aligned blocks)" if n_filtered else ""), loc="left", fontsize=10)
+    b.set_title("B. Temperature of each image (Navcam and Hazcam: camera; Mastcam-Z: optics where recorded)", loc="left", fontsize=10)
+    b.set_ylabel("temperature [°C]", fontsize=9)
+    b.set_xlabel("local mean solar time of the image [h]", fontsize=9)
+    b.set_xticks(range(int(LMST_XLIM[0]), int(LMST_XLIM[1]) + 1))
+    handles = [Patch(facecolor=c, alpha=LMST_FILL_ALPHA, edgecolor=c, lw=1.3, label=f"{k} ({counts[k]:,})") for k, c in cams]
+    handles.append(Line2D([], [], color="0.35", lw=0.9, ls="--", label="local noon"))
+    a.legend(handles=handles, fontsize=8.5, frameon=False, loc="upper left")
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.08)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=dpi)
+    plt.close(fig)
+    return counts
+
+
 def write_lmst_table(rows: Sequence[Dict[str, Any]], path: PathLike) -> Path:
     """``<name>_by_site.csv`` of the LMST figure."""
     import csv

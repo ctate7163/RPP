@@ -402,6 +402,28 @@ def main(argv=None) -> int:
             B.plot_lmst_histograms(images, rows, out / f"lmst_histogram_{tag}.png", tuple(window) if window else None,
                                    dpi=a.dpi)
             B.write_lmst_table(rows, out / f"lmst_histogram_{tag}_by_site.csv")
+    # ---- 1.1.0: Navcam, front Hazcam and Mastcam-Z 34 mm pooled over every aligned Mastcam-Z block, with temperatures
+    try:
+        zroot = Path(a.root) if a.root else Path("")
+        zfold = sorted(d for d in zroot.iterdir() if d.is_dir() and d.name.endswith("_zcam")
+                       and (d / "colmap" / "run_done.json").is_file()) if (a.root and zroot.is_dir()) else []
+        if zfold:
+            zimages = {}
+            for d in zfold:
+                m = B.newest_manifest(d / "processed")
+                if not m:
+                    continue
+                recs = json.loads(m.read_text(encoding="utf-8")).get("images", [])
+                recs = recs if isinstance(recs, list) else list(recs.values())
+                zimages[d.name] = {Path(str(r.get("source_product", ""))).stem: r for r in recs}
+            reg = {k: B.aligned_names(zroot / k) for k in zimages}
+            from rpp.config import default_config as _dc
+            window = (_dc().get("selection") or {}).get("lmst_window_h")
+            n = B.plot_lmst_pooled(zimages, out / f"lmst_histogram_pooled_zcam_blocks_{tag}.png", aligned=reg,
+                                   window=tuple(window) if window else None, dpi=a.dpi)
+            print(f"LMST pooled over {len(zimages)} Mastcam-Z blocks: {n}")
+    except Exception as e:                                                 # noqa: BLE001
+        print(f"pooled LMST figure: skipped ({type(e).__name__}: {e})")
     # ---- Mastcam-Z: the calibration folder's model and block lines
     if a.zcam:
         zd = Path(a.zcam)

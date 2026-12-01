@@ -84,13 +84,21 @@ def plot_rig_trends(rig_residuals: Dict[str, Any], consensus: Dict[str, Any], dr
     yaw_T = rr["fits"]["yaw"]["vs_T"]
     knee_fits: Dict[str, Dict[str, float]] = {}
     plot_rig_trends.last_knee_fits = knee_fits
+    # 1.1.0: the sol panels draw the broadened rigs when the study wrote them (rig_residuals.json "epochs": a block
+    # epoch's temperature-bin units joined to >= "epoch_min_frames" frames); panel D keeps the units
+    B_units, sol_units, T_units, names_units = B, sol, T, names
+    EP = rr.get("epochs") or None
+    if EP:
+        B = EP; names = [b["block"] for b in B]
+        sol = np.array([b["sol_median"] for b in B], float); T = np.array([b["T_median_degC"] for b in B], float)
     for ang, ax in panels.items():
         tot = np.array([b[f"{ang}_mdeg"] for b in B]) + drift_offset_rel(drift, ang, sol, sol_ref)
+        what = f"rig epoch >= {rr.get('epoch_min_frames')} frames ({len(B)} from {len(B_units)} bin rigs)" if EP else "block rig epoch"
         if ang == "yaw":
             tot = tot - yaw_T["slope"] * (T - T0)
-            lab = f"block rig epoch, {yaw_T['slope']:+.3f} ± {yaw_T['se']:.3f} mdeg/°C removed (to {T0:.0f} °C)"
+            lab = f"{what}, {yaw_T['slope']:+.3f} ± {yaw_T['se']:.3f} mdeg/°C removed (to {T0:.0f} °C)"
         else:
-            lab = "block rig epoch (rig rotation free, cameras held)"
+            lab = f"{what}; rig free, cameras held" if EP else f"{what} (rig rotation free, cameras held)"
         ax.plot(sol, tot, "o", color="C0", label=lab)
         ax.plot(ss, drift_offset_rel(drift, ang, ss, sol_ref), "-", color="C3", label=model_label)
         hf = None
@@ -107,7 +115,7 @@ def plot_rig_trends(rig_residuals: Dict[str, Any], consensus: Dict[str, Any], dr
         annotate(ax, sol, tot, names)
         r = tot - drift_offset_rel(drift, ang, sol, sol_ref)
         rate = 1000 * (drift.get(f"{ang}_mdeg_per_sol") or 0.0)
-        f = rr["fits"][ang]["vs_sol"]
+        f = ((rr.get("epoch_fits") or {}).get(ang) or rr["fits"][ang])["vs_sol"] if EP else rr["fits"][ang]["vs_sol"]
         extra = (f"; {1000 * drift[f'{ang}_early_mdeg_per_sol']:+.1f} before sol {drift['knot_sol']:.0f}"
                  if drift.get(f"{ang}_early_mdeg_per_sol") is not None else "")     # 4 Nov: any angle with a knee
         ax.set_title(f"{ang}: drift {rate:+.2f} mdeg/1000 sol{extra}; residual trend {f['slope']:+.2f} ± {f['se']:.2f} (z {f['z']:+.1f})\n"
@@ -126,12 +134,27 @@ def plot_rig_trends(rig_residuals: Dict[str, Any], consensus: Dict[str, Any], dr
         a.set_xlim(0, 2050)
         a.secondary_yaxis("right", functions=(lambda m: m / IFOV_MDEG, lambda p: p * IFOV_MDEG)).set_ylabel("Navcam IFOV equivalent (px)", fontsize=8)
     ax = axs[1][1]
+    B, sol, T, names = B_units, sol_units, T_units, names_units          # panel D: the temperature-bin rigs
+    # 1.1.0 (Christian, 1 Dec 2026: "we deprecated cx versus temp movement and put that in rig rotation. Show that in
+    # the rig trends subplot D"): in the rig_T form the principal points do not move with temperature (pp slopes 0)
+    # and the rig's yaw does (K_yaw, mdeg/degC) - drawn here as the stereo pointing it is, K_yaw / IFOV px/degC
+    K_yaw = float(((cons.get("thermal") or {}).get("rig_mdeg_per_degC") or {}).get("yaw") or 0.0)
+    rig_T_form = bool(K_yaw) and abs(CX_T) < 1e-9
+    PP_T = CX_T
+    CX_T = CX_T + K_yaw / IFOV_MDEG
     yaw_px = np.array([b["yaw_mdeg"] for b in B]) / IFOV_MDEG
     cx_blk = CX0 + CX_T * (T - T0) + yaw_px
     corr = CX_T + yaw_T["slope"] / IFOV_MDEG
     tt = np.linspace(np.nanmin(T) - 2, np.nanmax(T) + 2, 2)
-    ax.plot(T, cx_blk, "o", color="C3", label="epoch stereo pointing as NR cx − NL cx (model + rig-yaw residual)")
-    ax.plot(tt, CX0 + CX_T * (tt - T0), "--", color="0.4", label=f"{model_label}: {CX_T:+.4f} px/°C (NR {ppl['NR'][0]:+.4f}, NL {ppl['NL'][0]:+.4f})")
+    ax.plot(T, cx_blk, "o", color="C3", label=("temperature-bin rig as NR cx − NL cx (yaw law + residual)"
+                                               if rig_T_form else "epoch stereo pointing as NR cx − NL cx (model + rig-yaw residual)"))
+    if rig_T_form:
+        ax.plot(tt, CX0 + PP_T * (tt - T0), ":", color="C0", lw=1.4,
+                label=f"principal points: {PP_T:+.4f} px/°C (cx vs T is no model term now)")
+        ax.plot(tt, CX0 + CX_T * (tt - T0), "--", color="0.4",
+                label=f"{model_label}, rig yaw: {K_yaw:+.3f} mdeg/°C = {CX_T:+.4f} px/°C")
+    else:
+        ax.plot(tt, CX0 + CX_T * (tt - T0), "--", color="0.4", label=f"{model_label}: {CX_T:+.4f} px/°C (NR {ppl['NR'][0]:+.4f}, NL {ppl['NL'][0]:+.4f})")
     if cx_inuse_px_per_degC is not None:
         ax.plot(tt, CX0 + cx_inuse_px_per_degC * (tt - T0), ":", color="0.6", label=f"in use for these blocks: {cx_inuse_px_per_degC:+.4f} px/°C")
     ax.fill_between(tt, CX0 + (corr - yaw_T["se"] / IFOV_MDEG) * (tt - T0), CX0 + (corr + yaw_T["se"] / IFOV_MDEG) * (tt - T0), color="C3", alpha=0.12, lw=0)
@@ -139,15 +162,17 @@ def plot_rig_trends(rig_residuals: Dict[str, Any], consensus: Dict[str, Any], dr
     annotate(ax, T, cx_blk, names)
     ax.axvline(T0, color="0.4", ls="--", lw=0.8)
     ax.set_xlabel("epoch median Navcam temperature (°C)", fontsize=8); ax.set_ylabel("NR cx − NL cx (px)", fontsize=8)
-    ax.set_title(f"stereo cx against temperature: yaw residual vs T {yaw_T['slope']:+.2f} ± {yaw_T['se']:.2f} mdeg/°C (z {yaw_T['z']:+.1f})\n"
-                 f"(scatter about the line {np.std(cx_blk - (CX0 + corr * (T - T0)), ddof=2):.3f} px)", fontsize=9)
+    ax.set_title((f"stereo pointing vs temperature is the rig's yaw ({K_yaw:+.2f} mdeg/°C); residual "
+                  f"{yaw_T['slope']:+.2f} ± {yaw_T['se']:.2f} (z {yaw_T['z']:+.1f})\n" if rig_T_form else
+                  f"stereo cx against temperature: yaw residual vs T {yaw_T['slope']:+.2f} ± {yaw_T['se']:.2f} mdeg/°C (z {yaw_T['z']:+.1f})\n")
+                 + f"(scatter about the line {np.std(cx_blk - (CX0 + corr * (T - T0)), ddof=2):.3f} px)", fontsize=9)
     ax.grid(alpha=0.3); ax.legend(fontsize=7, loc="lower left")
     if cx_ylim is not None:
         _out_of_axis_note(ax, cx_blk, *cx_ylim)
     ax.secondary_yaxis("right", functions=(lambda p: (p - CX0) * IFOV_MDEG, lambda m: CX0 + m / IFOV_MDEG)).set_ylabel(f"yaw equivalent about cx at {T0:.0f} °C (mdeg)", fontsize=8)
     panel_letters(axs)
     nb = len({b.get("site") or b["block"] for b in B})
-    fig.suptitle(f"Navcam rig trends{(' ' + label) if label else ''} ({nb} blocks, {len(B)} rig epochs; drift referred to sol {sol_ref:.0f}; "
+    fig.suptitle(f"Navcam rig trends{(' ' + label) if label else ''} ({nb} blocks, {len(EP) if EP else len(B)} rig epochs; drift referred to sol {sol_ref:.0f}; "
                  f"right axes in Navcam IFOV, 0.33 mrad = {IFOV_MDEG} mdeg)", fontsize=10)
     fig.tight_layout(rect=(0, 0, 1, 0.97)); fig.savefig(path, dpi=dpi)
     plt.close(fig)
@@ -704,8 +729,23 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
     zooms = sorted({r["zoom"] for r in rows})
     t0 = min(r["clock"] for r in rows)
     col = {"ZL": "#1f5fbf", "ZR": "#c8502a"}
-    fig, axes = plt.subplots(1, len(zooms), figsize=(4.3 * len(zooms), 4.2), sharey=True, squeeze=False)
-    for ax, z in zip(axes[0], zooms):
+    # 1.1.0 (Christian, 1 Dec 2026: "put the z79-110 on a second row of subplots. Make the 'g=x.x%' text larger and
+    # prevent it from overlapping the markers and lines"): the zooms under 79 mm on the first row, 79 mm and longer
+    # on the second; the gaps in each panel's legend, in a band kept free above the high level
+    top, bot = [z for z in zooms if z < 79], [z for z in zooms if z >= 79]
+    rows_z = [r_ for r_ in (top, bot) if r_]
+    ncol = max(len(r_) for r_ in rows_z)
+    fig, axes = plt.subplots(len(rows_z), ncol, figsize=(4.6 * ncol, 4.4 * len(rows_z)), sharey=True, squeeze=False)
+    panels = []
+    for i, zs in enumerate(rows_z):
+        for j in range(ncol):
+            if j < len(zs):
+                panels.append((axes[i][j], zs[j]))
+            else:
+                axes[i][j].set_visible(False)
+        axes[i][0].set_ylabel("f relative to the eye's high-state level (%)")
+    for ax, z in panels:
+        gap_handles = []
         ax.axhline(0.0, color="0.35", ls="--", lw=1)
         for eye in ("ZL", "ZR"):
             g = gaps.get(f"{eye}{z:03d}") or {}
@@ -727,21 +767,25 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
                 lo = 100.0 * (g["low"] / ref - 1.0)
                 ax.axhline(lo, color=col[eye], ls=":", lw=1.2)
                 lab = (f"{eye}: g = {g['gap_pct']:.2f} %" if g.get("gap_pct") is not None
-                       else f"{eye}: no high-state frame (placed by the other eye's gap)")
-                ax.text(0.02 if eye == "ZL" else 0.98, lo, lab, color=col[eye], fontsize=7.5, va="bottom" if eye == "ZR" else "top",
-                        ha="left" if eye == "ZL" else "right", transform=ax.get_yaxis_transform())
+                       else f"{eye}: no high-state frame\n(placed by the other eye's gap)")
+                gap_handles.append(plt.Line2D([], [], color=col[eye], ls=":", lw=1.6, label=lab))
+        if gap_handles:
+            ax.legend(handles=gap_handles, loc="upper center", ncol=len(gap_handles), fontsize=12, frameon=False,
+                      handlelength=1.4, columnspacing=1.2, borderaxespad=0.25, labelcolor="linecolor")
         ax.set_title(f"{z} mm")
         ax.set_xlabel("minutes into the sequence")
         ax.grid(alpha=0.3)
-    axes[0][0].set_ylabel("f relative to the eye's high-state level (%)")
+        ax.tick_params(labelleft=True)
+    lo_y, hi_y = axes[0][0].get_ylim()                       # the band for the gaps: above every marker and line
+    axes[0][0].set_ylim(lo_y, max(hi_y, 0.0) + 0.16 * (max(hi_y, 0.0) - lo_y))
     h = [plt.Line2D([], [], marker="^", ls="", color="0.3", label="high state (zoom stepped down)"),
          plt.Line2D([], [], marker="v", ls="", color="0.3", label="low state (zoom stepped up)"),
          plt.Line2D([], [], color=col["ZL"], label="ZL"), plt.Line2D([], [], color=col["ZR"], label="ZR"),
          plt.Line2D([], [], color="0.35", ls="--", label="high level"), plt.Line2D([], [], color="0.35", ls=":", label="low level (per eye)")]
-    fig.legend(handles=h, fontsize=8, loc="lower center", ncol=6, frameon=False)
+    fig.legend(handles=h, fontsize=9, loc="lower center", ncol=6, frameon=False)
     fig.suptitle(title or "Mastcam-Z zoom ladder: high and low backlash states at each zoom (symbol size: tie-point observations)",
                  fontsize=10)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.tight_layout(rect=(0, 0.05, 1, 0.97))
     fig.savefig(out_png, dpi=dpi)
     plt.close(fig)
     return gaps

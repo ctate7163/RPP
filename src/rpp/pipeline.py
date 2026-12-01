@@ -1182,6 +1182,7 @@ def reconstruct_project(proj, settings: Settings) -> Tuple[Any, Dict[str, Any]]:
              net["span_m"], net["navcam_images"], net["verdict"], s.navcam_intrinsics)
     temps = image_temperatures(proj, pds_dir=s.pds_dir if s.thermal_bins_deg else None, verbose=bool(s.thermal_bins_deg))
     proj.settings["no_position_prior_at"] = list(s.no_position_prior_at or [])
+    proj.settings["outlier_thresholds"] = dict(s.outlier_thresholds or {})     # 1.1.0: "keep" is read by the mis-tie test too
     proj.settings["prior_gauge_recentre"] = bool(s.prior_gauge_recentre)
     if s.no_position_prior_at:
         log.info("waypoint position priors left out (flagged): %s", ", ".join(s.no_position_prior_at))

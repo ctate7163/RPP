@@ -74,6 +74,7 @@ ZCAM_VARIANTS = (
     ("aspect1", ("--zcam-aspect", "1.0"), 2, "square pixels (fy / fx = 1)"),
     ("no_early_step", ("--zcam-early-sol", "0"), 2, "no right-eye early step before sol 150"),
     ("eye_slopes", ("--eye-slope-tests",), 0, "one focus slope for both eyes (the joint's own eye-slope tests)"),
+    ("seq_gauge_weighted", ("--zcam-seq-gauge", "weighted"), 0, "each state's line through its observation-weighted data (ztied.SEQ_GAUGE)"),
 )
 PRIOR_VARIANTS = (
     ("pos_x0.25", ("--prior-scale", "0.25", "1")), ("pos_x4", ("--prior-scale", "4", "1")),

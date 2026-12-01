@@ -119,6 +119,10 @@ def test_tied_figure_inputs_feed_the_refined_figures(tmp_path):
     rig = json.loads((out / "M2020_N_rig.json").read_text())
     inuse = {e: load_camera("N", e[1]) for e in ("NL", "NR")}
     cons = json.loads((out / "consensus.json").read_text())
+    # 1.1.0: the sol trend's broadened rigs - never more than the units, every unit of 8 frames or more in one
+    ep = fi["rig_residuals"].get("epochs")
+    assert ep and len(ep) <= len(fi["rig_residuals"]["blocks"]) and all(e["units"] >= 1 for e in ep)
+    assert set(fi["rig_residuals"]["epoch_fits"]) == {"yaw", "pitch", "roll"}
     C.plot_rig_trends(fi["rig_residuals"], cons, rig["drift"], tmp_path / "rig.png", cx_inuse_px_per_degC=-0.05)
     C.plot_intrinsics_vs_temperature(cons, inuse, fi["bins"], fi["rig_residuals"], tmp_path / "intr.png")
     assert (tmp_path / "rig.png").stat().st_size > 1000 and (tmp_path / "intr.png").stat().st_size > 1000

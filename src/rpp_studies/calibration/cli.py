@@ -120,6 +120,9 @@ def add_parsers(sub) -> None:
                         "block, epoch and lens-temperature bin of DEG (default 4 degC), the rotation against the lens "
                         "temperature within and between the blocks, beside the Navcam rig's rates (report.md, "
                         "zcam_joint.json diagnostics.rig_T_test)")
+    p.add_argument("--zcam-seq-gauge", choices=("prior", "weighted"), default=None,
+                   help="zcam (1.1.0): the sequence offsets' gauge - prior (default: the line is the sequences' unweighted "
+                        "mean) or weighted (each state's line through its observation-weighted data; ztied.SEQ_GAUGE)")
     p.add_argument("--zcam-hold-ratio", type=float, default=None, metavar="RATIO",
                    help="zcam (0.97.0, Christian 12 Nov: \"The 79 mm high and low gap might not be separable, so test if "
                         "one state fits both\"): the high / low focal ratio of every eye held at RATIO - 1.0: one state "
@@ -357,6 +360,7 @@ def _calib_zcam(a: argparse.Namespace) -> int:
                              else (None if a.zcam_pool == "none" else a.zcam_pool)),
                        focus_below=bool(getattr(a, "zcam_focus_below", False)) or Z.FOCUS_BELOW_FIT,
                        ratio_hold=getattr(a, "zcam_hold_ratio", None),
+                       seq_gauge=getattr(a, "zcam_seq_gauge", None),
                        rig_T_bin_deg=float(getattr(a, "zcam_rig_T_test", 0.0) or 0.0),
                        free_terms=tuple(getattr(a, "zcam_free", None) or ()))
     from rpp.calib import models_fingerprint
