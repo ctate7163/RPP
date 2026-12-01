@@ -373,7 +373,7 @@ def test_hazcam_rig_change_judged_at_its_own_limit():
     Marble Mountain's rear rig 0.304 deg (23 Oct) no longer fails the block, also in a report from before."""
     from rpp.sfm.health import DEFAULT_THRESHOLDS
     from rpp_studies.calibration.screening import rejudge
-    assert DEFAULT_THRESHOLDS["hazcam_rig_rotation_change_deg"][:2] == (0.06, 0.5)
+    assert DEFAULT_THRESHOLDS["hazcam_rig_rotation_change_deg"][:2] == (0.12, 0.5)   # warn 0.12 in 1.1.0
     rep = {"checks": [{"check": "rig_rotation_change_deg", "value": 0.304, "status": "fail",
                        "note": "R: baseline 0.93353 -> 0.93353 m"}]}
     assert rejudge(rep)[0] == "warn"

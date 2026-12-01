@@ -56,12 +56,14 @@ PathLike = Union[str, Path]
 MIN_CAMERA_OBSERVATIONS = 30      # 0.95.3: a camera with fewer tie-point observations is listed, not judged
 DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     "registered_fraction": (0.98, 0.90, "below"),
-    "excluded_fraction": (0.05, 0.33, "above"),        # fail 0.33 (Christian, 24 Oct 2026; 0.30 from 22 Oct, 0.20 before)
+    # 1.1.0 (Christian, 1 Dec 2026: "adjust the thresholds to prevent false alarms"): warn limits set from the twelve
+    # blocks of 30 Nov - 1 Dec, so a good block passes; the fail limits stay unless noted
+    "excluded_fraction": (0.10, 0.33, "above"),        # warn 0.10 in 1.1.0 (0.05 before; 0.05-0.09 on good blocks); fail 0.33 (Christian, 24 Oct 2026)
     "unconstrained_fraction": (0.25, 0.60, "above"),
     "mistied_frames": (0, 1e9, "above"),                    # 0.95.0: any far-field mis-tie warns, none fails
     "held_frame_fraction": (0.02, 0.10, "above"),
-    "obs_per_image_p05": (200, 50, "below"),
-    "cross_station_fraction": (0.02, 0.005, "below"),
+    "obs_per_image_p05": (100, 50, "below"),              # warn 100 in 1.1.0 (200 before; 124-171 on good blocks)
+    "cross_station_fraction": (0.008, 0.005, "below"),    # warn 0.008 in 1.1.0 (0.02 before; 0.009-0.019 on good 3-station blocks)
     "tied_block_fraction": (0.8, 0.5, "below"),
     "residual_median_px": (0.5, 1.0, "above"),
     "residual_p95_px": (2.0, 4.0, "above"),
@@ -70,33 +72,43 @@ DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     # eyes quarter-resolution and half masked, held at their start below 500 observations), tell about a Hazcam
     # model, not the block - warned, failed only far out
     "hazcam_residual_eye_ratio": (2.0, 10.0, "above"),
-    "outlier_image_fraction": (0.04, 0.20, "above"),       # doubled in v0p14.2 (user request)
-    "edge_to_centre_residual": (1.5, 2.5, "above"),
+    "outlier_image_fraction": (0.08, 0.20, "above"),       # warn 0.08 in 1.1.0 (0.04 before; doubled in v0p14.2, user request)
+    "edge_to_centre_residual": (2.0, 2.5, "above"),        # warn 2.0 in 1.1.0 (1.5 before; 1.0-1.87 on good blocks)
     "focal_change_pct": (0.5, 2.0, "above"),
     "principal_point_change_px": (20.0, 60.0, "above"),
     "ray_displacement_max_px": (20.0, 60.0, "above"),      # doubled in v0p14.2
+    # 1.1.0: a Mastcam-Z focus-bin camera (judged from its focus-line start) - the bins move 0.2-1.05 % in f on good
+    # blocks; its principal point and ray limits stay the Navcam's (Taylorfjellet ZR048 +90 px was a real fault)
+    "zcam_focal_change_pct": (1.5, 2.0, "above"),
+    # 1.1.0: a Hazcam eye, started at its label CAHV fit (the Hazcam law is not promoted) - the rear eyes move
+    # 0.5-0.8 % in f and 21-26 px at the edges on good blocks; warned later, failed as before
+    "hazcam_focal_change_pct": (1.0, 2.0, "above"),
+    "hazcam_principal_point_change_px": (40.0, 60.0, "above"),
+    "hazcam_ray_displacement_max_px": (40.0, 60.0, "above"),
     "rig_rotation_change_deg": (0.06, 0.3, "above"),       # fail 0.3 deg (Christian, 22 Oct 2026; 0.2 since v0p14.2)
     # 0.93.6: a Hazcam rig from its start - the label CAHV rig until the Hazcam law is promoted; the rear rig moved
     # 0.27-0.30 deg in all six blocks of 22-23 Oct (Marble Mountain 0.304 failed the block): the Hazcam fit's limit
-    "hazcam_rig_rotation_change_deg": (0.06, 0.5, "above"),
+    "hazcam_rig_rotation_change_deg": (0.12, 0.5, "above"),   # warn 0.12 in 1.1.0 (0.06 before; the rear rig 0.068-0.088 at Falbreen, Groloy)
     "rig_cahv_spread_deg": (0.02, 0.1, "above"),
     "station_shift_median_m": (2.0, 6.0, "above"),          # doubled in v0p20 (user request)
     # attitude_change_p95_deg (block rotation + per-frame scatter) is reported without a verdict; the
     # two parts are judged separately: block_rotation_deg and attitude_residual_p95_deg (label pointing
     # knowledge is ~0.1-0.35 deg per frame; the p95 over nine sites was 0.23-0.69 deg)
-    "attitude_residual_p95_deg": (0.75, 2.0, "above"),
+    "attitude_residual_p95_deg": (1.5, 2.0, "above"),      # warn 1.5 in 1.1.0 (0.75 before; 0.18-1.24 on good blocks); fail 2.0 kept (Bell Island Large 2.82)
     "within_station_shift_spread_m": (0.1, 0.4, "above"),   # doubled in v0p20 (user request)
     # 0.97.0 (Christian, 12 Nov 2026: "the arm-workspace station flag should not fail a block"): a station the rover
     # stayed at over several sols (an arm workspace: Taylorfjellet S079D0732, sols 1635-1640, 0.65 m) is judged apart
     # and can only warn - its frames carry several waypoint solutions and the rover settles as the arm works
     "workspace_station_shift_spread_m": (0.1, None, "above"),
     # v0p20; 0.94.5 (Christian, 27 Oct): fail relaxed 0.25 -> 0.15 (Chal Rocks ZL063 0.205)
-    "corner_triangulated_ratio": (0.5, 0.15, "below"),
+    "corner_triangulated_ratio": (0.25, 0.15, "below"),    # warn 0.25 in 1.1.0 (0.5 before; 0.28-0.47 on good blocks)
     # the scale error of the station layout is judged as the displacement it makes at the stations
     # (|s - 1| x rms station distance from the centroid x sqrt(n)): 2 % over an 8 m block is 0.2 m, within the
     # waypoint accuracy; prior_scale_error_pct is reported without a verdict
-    "prior_scale_error_m": (0.5, 1.5, "above"),
-    "block_rotation_deg": (0.3, 1.0, "above"),              # the whole block turned away from the ENU frame
+    "prior_scale_error_m": (0.75, 1.5, "above"),           # warn 0.75 in 1.1.0 (0.5 before; 0.46-0.57 on good blocks)
+    # the whole block turned away from the ENU frame (the label heading); 1.1.0: 0.5 / 2.5 (0.3 / 1.0 before) - Butler
+    # Landing 1.81 deg in azimuth, the landing site's early heading knowledge, not the block; 0.05-0.44 elsewhere
+    "block_rotation_deg": (0.5, 2.5, "above"),
     # tie points far beyond the ground their rays point at (false matches that are epipolar-consistent):
     # 0-4 % on nine good blocks, 24 % at Three Forks South with COLMAP guided matching
     "beyond_ground_fraction": (0.05, 0.15, "above"),
@@ -105,6 +117,21 @@ DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     "navcam_aspect_change_pct": (0.06, 0.15, "above"),
 }
 _RANK = {"pass": 0, "info": 0, "warn": 1, "fail": 2}
+ZCAM_MODEL_CHECKS = ("focal_change_pct", "principal_point_change_px", "ray_displacement_max_px")
+
+
+def camera_model_key(name: str, camera: str) -> str:
+    """The threshold key of a camera-model check (1.1.0): a Mastcam-Z camera (its name starts "Z", e.g.
+    ZL034_F00630_...) is judged on the ``zcam_`` limit where there is one (focal length), a Hazcam eye (FL, FR, RL, RR) on the ``hazcam_`` ones, the
+    Navcam on the check's own."""
+    if name not in ZCAM_MODEL_CHECKS:
+        return name
+    cam = str(camera)
+    if cam[:1] == "Z":
+        return f"zcam_{name}" if f"zcam_{name}" in DEFAULT_THRESHOLDS else name
+    if re.match(r"^(FL|FR|RL|RR)(\b|_|$)", cam):
+        return f"hazcam_{name}"
+    return name
 
 
 def _status(name: str, value: Optional[float], thr: Dict[str, tuple]) -> str:
@@ -584,11 +611,12 @@ def assess_alignment(project: SfmProject, rec, thresholds: Optional[Dict[str, tu
     thr = dict(DEFAULT_THRESHOLDS, **(thresholds or {}))
     checks: List[Dict[str, Any]] = []
 
-    def check(section: str, name: str, value, note: str = "", unit: str = "") -> None:
+    def check(section: str, name: str, value, note: str = "", unit: str = "", key: Optional[str] = None) -> None:
         v = None if value is None else float(value)
+        k = key or name      # 1.1.0: the thresholds of another key (a Mastcam-Z bin camera's own limits)
         checks.append({"section": section, "check": name, "value": v, "unit": unit,
-                       "status": _status(name, v, thr), "warn": thr.get(name, (None,))[0],
-                       "fail": thr.get(name, (None, None))[1], "note": note})
+                       "status": _status(k, v, thr), "warn": thr.get(k, (None,))[0],
+                       "fail": thr.get(k, (None, None))[1], "note": note})
 
     by_iid = {r["image_id"]: r for r in project.images if "image_id" in r}
     reg = set(int(i) for i in rec.reg_image_ids())
@@ -743,7 +771,8 @@ def assess_alignment(project: SfmProject, rec, thresholds: Optional[Dict[str, tu
             continue
         held = " (held at the model: too few images of its zoom at the site)" if c0.get("held_at_model") else ""   # 0.95.0
         for k in ("focal_change_pct", "principal_point_change_px", "ray_displacement_max_px"):
-            check("camera model", k, ch[k], instr + held, "%" if k.endswith("pct") else "full-res px")
+            check("camera model", k, ch[k], instr + held, "%" if k.endswith("pct") else "full-res px",
+                  key=camera_model_key(k, instr))
 
     if unjudged:
         check("camera model", "unconstrained_cameras", len(unjudged),

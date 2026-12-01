@@ -159,6 +159,9 @@ def rejudge(report: Dict[str, Any], thresholds: Optional[Dict[str, tuple]] = Non
             name = "hazcam_rig_rotation_change_deg"   # 0.93.6: a Hazcam rig (reports before 0.93.6)
         if name == "residual_eye_ratio" and any(f"{e}: " in str(c.get("note", "")) for e in ("FL", "RL")):
             name = "hazcam_residual_eye_ratio"        # 0.94.4: a Hazcam pair (reports before 0.94.4)
+        if c.get("section") == "camera model":
+            from rpp.sfm.health import camera_model_key
+            name = camera_model_key(name, c.get("note", ""))   # 1.1.0: a Mastcam-Z bin on its own limits
         if name == "corner_triangulated_ratio" and report.get("coverage_by_radius"):
             cams = report["coverage_by_radius"].get("cameras") or {}
             skip = set(zcam_uncalibrated_groups(cams))

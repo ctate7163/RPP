@@ -35,6 +35,15 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   tagged but never released, so Zenodo did not archive it), and checks that the sources parse on Python 3.11.
 
 ### Changed
+- Alignment health warn limits set from the 28 freeze-3 and 30 Nov - 1 Dec blocks, so a good block passes
+  (Christian, 1 Dec: "adjust the thresholds to prevent false alarms"). Warn limits: excluded images 0.10 (0.05),
+  outlier images 0.08 (0.04), cross-station points 0.008 (0.02), p05 observations per image 100 (200), edge/centre
+  residual 2.0 (1.5), corner coverage 0.25 (0.5), pointing scatter p95 1.5 deg (0.75), station-layout scale 0.75 m
+  (0.5), rear Hazcam rig 0.12 deg (0.06), block heading 0.5 deg (0.3). New per-camera limits: a Mastcam-Z focus bin's
+  focal change 1.5 % (0.5), a Hazcam eye's focal change 1.0 % and principal point / ray 40 px (20). Fail limits are
+  unchanged except the block heading, 2.5 deg (1.0): Butler Landing's 1.81 deg is the landing site's heading
+  knowledge. Re-judged: 15 of 21 warning blocks pass, Butler Landing warns, Bell Island Large still fails (2.82 deg
+  pointing scatter); Taylorfjellet's +90 px ZR048 principal point would still fail.
 - **Full 3D: the panorama behind a model without its shell.** Since 1.0.9 the full 3D file has no shell
   (`shell.SHELL_IN_MODEL = False`), and the viewer drew nothing behind it: a black sky over the 20 m terrain disc,
   whose edge read as a round horizon (Christian, 30 Nov: "Marble mount looks like this with a black outer").  The
