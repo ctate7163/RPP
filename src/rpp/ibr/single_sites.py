@@ -1851,6 +1851,38 @@ ECAM_DISPLAY_GAIN = 0.95         # Christian, 24 Nov 2026: "In the next run, mak
 #                                  its model's textures), on the linear values before the tone curve
 
 
+ENH_MEAN_RATIO_OK = (0.85, 1.2)   # 1.1.0: the enhanced views' mean level against the standard view's (Sol2022 before the 1 Dec fix: 0.72)
+
+
+def display_check(folder: Path, prefix: str) -> Dict[str, Any]:
+    """1.1.0 (after the dark enhanced views of 1 Dec): the mean level of each enhanced 8-bit view against the standard
+    view's, on the terrain half below the horizon of the top (left) eye; a ratio outside ENH_MEAN_RATIO_OK is
+    reported.  Never fails."""
+    out: Dict[str, Any] = {}
+    try:
+        import cv2
+        def mean_of(f: Path) -> Optional[float]:
+            a = cv2.imread(str(f), cv2.IMREAD_REDUCED_GRAYSCALE_8) if f.is_file() else None
+            if a is None:
+                return None
+            h = a.shape[0] // 2                          # the top eye; its lower half is below the horizon
+            return float(a[h // 2:h].mean())
+        std = mean_of(folder / f"{prefix}_360_3DTD.jpg")
+        if std:
+            out["standard_mean"] = round(std, 1)
+            for k in ("enh", "enhtone", "enhlocal"):
+                v = mean_of(folder / f"{prefix}_{k}_360_3DTD.jpg")
+                if v is not None:
+                    out[f"{k}_ratio"] = round(v / std, 3)
+            bad = {k: v for k, v in out.items() if k.endswith("_ratio") and not ENH_MEAN_RATIO_OK[0] <= v <= ENH_MEAN_RATIO_OK[1]}
+            out["flag"] = bool(bad)
+            if bad:
+                print(f"######## {folder.name}: enhanced views off the standard view's level: {bad}", flush=True)
+    except Exception as e:                                       # noqa: BLE001
+        out["error"] = f"{type(e).__name__}: {e}"
+    return out
+
+
 def post_display(folder: Path, zcam: bool) -> bool:
     """1.0.7: a finished station's 8-bit views and textures made again from its 16-bit panoramas (no rendering:
     :func:`rpp.ibr.linear16.retone`, every variant) with the station's display settings - written first to
@@ -1888,8 +1920,10 @@ def post_display(folder: Path, zcam: bool) -> bool:
         drop_levels(folder / TONE_FILE, (ENH3_KEY,))
         for d in folders:
             retone(d, pre(d), top="left", levels_file=folder / TONE_FILE)
+        check = display_check(folder, pre(folder))           # 1.1.0: the enhanced views against the standard one
         (folder / SETTINGS_FILE).write_text(json.dumps({**want, "done": True, "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                                         "sky_side": (m or {}).get("record"), "clean_sky": (sk or {}).get("record"),
+                                                        "check": check,
                                                         "what": "gain: on the linear values of the standard and original-color views and the "
                                                                 "model's textures; paint: the mesh that hung in the sky painted over in every view"},
                                                        indent=1), encoding="utf-8")

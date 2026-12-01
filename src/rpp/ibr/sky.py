@@ -507,6 +507,8 @@ SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
 KEPT_MAX_ABOVE_DEG = 3.0         # 1.1.0: ... and no higher than this above the land's edge in its column (see station_sky)
+LAND_PAINTED_WARN_DEG2 = 5.0      # 1.1.0: above this the self-check warns (Rockytop under the 1 Dec rule: 71; fixed: 0.5)
+LAND_DARKER_LOG = 0.15             # 1.1.0: the self-check's "clearly darker than the sky" (log)
 BRIGHT_BELOW_EDGE_DEG = 0.5      # 1.1.0: sky brighter than the smooth sky is cleaned down to this far below the measured land's top
 
 
@@ -705,6 +707,10 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     alpha = np.where(bright & ~surface & ~(kept & (lr < 0.0)), 1.0, alpha)      # (never into a kept hill darker than the sky)
     alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
     rec["bright_sky_deg2"] = round(float((bright & (alpha > 0.5)).sum()) / (aw / 360.0) ** 2, 1)
+    # 1.1.0 (after Rockytop's ridge crest, 1 Dec): a self-check - what the cleaning paints over that is clearly darker
+    # than the smooth sky (land, by its color) under the top of the dark land joined to the ground in its column; ~0 when it is right
+    dark = lr < -LAND_DARKER_LOG                             # the land by its color, joined to the ground
+    rec["land_painted_deg2"] = round(float(((alpha > 0.5) & _under_edge(dark, 0.0, 0.0)).sum()) / (aw / 360.0) ** 2, 2)
     px_deg2 = (aw / 360.0) ** 2
     cleaned = alpha > 0.5
     rec.update(version=SKY_VERSION, made_from=stamp, kept_deg2=round(float((kept & (w > 0.02)).sum()) / px_deg2, 2),
@@ -714,6 +720,9 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
                rule=f"alpha = the render's sky weight; 0 on a surface, and 0 where the picture is {SKY_OFF} (log) off the smooth sky "
                     f"and joined to the skyline side (weight under {SKY_EDGE_WEIGHT}) within {KEPT_MAX_ABOVE_DEG} deg above the land's "
                     f"edge in its column: distant hills, mountains and valleys stay as rendered")
+    if rec["land_painted_deg2"] > LAND_PAINTED_WARN_DEG2:
+        log.warning("sky: %s - the cleaning paints %.1f deg2 of land over (more than %.0f): check its views",
+                    d.name, rec["land_painted_deg2"], LAND_PAINTED_WARN_DEG2)
     a8 = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
     np.savez_compressed(out, model=model, alpha=a8, record=json.dumps(rec))
     log.info("sky: %s - %.0f deg2 smoothed (median change %.3f log), %.1f deg2 of land in the sky zone kept as rendered; axis %d deg",

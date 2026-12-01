@@ -53,3 +53,4 @@ def test_bright_haze_does_not_eat_the_crest(tmp_path):
     a = cv2.resize(r["alpha"], (2048, 1024), interpolation=cv2.INTER_NEAREST) / 255.0
     assert a[(A > 260) & (A < 320) & (E > 1.0) & (E < 1.9)].max() < 0.05   # the crest: not painted over
     assert a[(A > 260) & (A < 320) & (E > 3.0) & (E < 5.5)].mean() > 0.9   # the haze itself: cleaned
+    assert r["record"]["land_painted_deg2"] < sky.LAND_PAINTED_WARN_DEG2  # the self-check agrees
