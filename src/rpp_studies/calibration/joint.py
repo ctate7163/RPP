@@ -461,6 +461,12 @@ def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndar
                     idx["frames"][sc.name].append(next_frame)
                     next_img += 1
                     next_frame += 1
+        if not idx["images"][sc.name] and not idx.get("zimages", {}).get(sc.name):
+            # 1.1.0: every image of the block already taken from an earlier one (drop_duplicates) - it adds nothing
+            log.warning("joint: %s - all its Navcam images are in earlier blocks: left out", sc.name)
+            for k in ("images", "frames", "zimages"):
+                idx.get(k, {}).pop(sc.name, None)
+            continue
         for fid in idx["frames"][sc.name]:
             new.register_frame(fid)
         if isinstance(points_per_scape, dict) and "per_station" in points_per_scape:

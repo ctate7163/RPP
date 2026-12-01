@@ -49,6 +49,13 @@ and 3d depth accuracy is the top priority for this build."  The plan: project do
   Navcam station (`--rover-part-from`), but the page took the Navcam rover surface only when both stations had the same
   RPP version, so Sol1968_Z34 (1.0.8) showed its own gray rover once Sol1965 was made by 1.0.9.  The published entry
   now carries the Navcam station's rover surface and names it (`"rover_from"`); the page uses it whatever the versions.
+- **The Navcam joint takes blocks of the old root** (`rpp calib navcam --blocks-file ... --drop-duplicates
+  --start-dir ...`; Christian, 30 Nov 2026: "start from the ones in rover_blocks and apply the new camera model forms in
+  a giant joint of f3 blocks plus the missing ones from the old blocks"): a block whose `sparse/` models have no images
+  or points left is read from its saved Navcam copy (`error_input_navcam/native`), its NL / NR images paired again by
+  exposure, the eye taken from the product name and the keypoints scaled from each camera's resolution to the full
+  frame; images already taken from an earlier block can be left out; blocks given by hand are waited for while they
+  align.  Checked on Tuxedo Park and Knob Mountain (old root): 0.126 px median, as their own runs.
 - **Back returns to the station before** (Christian, 30 Nov 2026: "the back arrow on the rpv browser take me to the
   last visited site not out of the site"): a change of station is a new entry in the browser's history (`pushState`);
   a change of mode, color or rover stays in the same entry, and a station reached by Back or Forward writes none.
