@@ -660,8 +660,8 @@ still those of 0.99; 1.0.0 will carry the models of the third freeze run.
   color each time (Christian, 20 Nov 2026).
 - The freeze run needs RPP 1.0 (`rpp_studies.calibration.freeze.REQUIRED_VERSION`).
 - Documentation: a new README, home page, installation page and roadmap; new pages
-  [What is validated and what is experimental](https://ctate7163.github.io/rpp/status/) and
-  [RPV: the Rover Photogrammetry Viewer](https://ctate7163.github.io/rpp/viewer/); the navigation is grouped.
+  [What is validated and what is experimental](https://ctate7163.github.io/RPP/status/) and
+  [RPV: the Rover Photogrammetry Viewer](https://ctate7163.github.io/RPP/viewer/); the navigation is grouped.
 - `CITATION.cff` carries the abstract, the keywords and the author's ORCID, and is the only source of the Zenodo
   record's metadata.
 - The tests run on Linux and Windows in GitHub Actions.

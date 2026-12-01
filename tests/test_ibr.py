@@ -3278,7 +3278,7 @@ def test_o_looks_along_the_rover_x_and_y_b_home_buttons(tmp_path):
 
 
 def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
-    """0.98.29 (Christian, 16 Nov 2026: "I renamed the github repo. change https://ctate7163.github.io/rpp/ods/ to
+    """0.98.29 (Christian, 16 Nov 2026: "I renamed the github repo. change https://ctate7163.github.io/RPP/ods/ to
     https://ctate7163.github.io/RPV/"): --upload publishes into RPP_VIEWER_DIR or the RPV checkout beside this one;
     the pipeline's own docs/ods page sends visitors on GitHub to the RPV site with the station link; the code link
     names the renamed repository."""

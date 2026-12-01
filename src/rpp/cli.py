@@ -33,7 +33,7 @@ rpp: Mars rover PDS images to aligned, true-scale 3D.
 
 "rpp COMMAND --help" lists a command's options.  -v / -q set the logging level and --log FILE copies the log to a
 file.  process, align and run also write <WORK>/runs/<time>/log.txt and <WORK>/mppp_status.json.  Exit codes: 0 ok,
-1 failed, 2 bad arguments, 3 a run is already going on.  Documentation: https://ctate7163.github.io/rpp/
+1 failed, 2 bad arguments, 3 a run is already going on.  Documentation: https://ctate7163.github.io/RPP/
 """
 from __future__ import annotations
 

@@ -18,7 +18,7 @@ In a headset (open the link in the headset's browser and press *Enter VR*): trig
 station, thumbstick to turn, `A` for the next view, `B` to switch between the stereo panorama and the full 3D
 terrain, `X` for information, `Y` for home.
 
-The welcome view lists all controls. The user guide is at <https://ctate7163.github.io/rpp/viewer/>.
+The welcome view lists all controls. The user guide is at <https://ctate7163.github.io/RPP/viewer/>.
 
 ## What is in this repository
 
@@ -37,7 +37,7 @@ publishes them here. To change the viewer, or to make your own stations, see
 
 RPV is experimental. The stereo panoramas are the most tested view; the 3D terrains are newer. The colors named
 "enhanced" are display transforms, not calibrated color. See
-[what is validated and what is experimental](https://ctate7163.github.io/rpp/status/).
+[what is validated and what is experimental](https://ctate7163.github.io/RPP/status/).
 
 ## Credits
 

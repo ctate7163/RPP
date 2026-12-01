@@ -132,7 +132,7 @@ Stereo 360 degree panoramas and 3D station models of Mars 2020 Perseverance rove
 Photogrammetry Pipeline (RPP, https://github.com/ctate7163/rpp) by Christian Tate (Malin Space Science Systems).
 They are shown by the Rover Photogrammetry Viewer: {PAGE_ORIGIN}/rpv/
 
-The products are experimental: see https://ctate7163.github.io/rpp/status/ for what is validated.
+The products are experimental: see https://ctate7163.github.io/RPP/status/ for what is validated.
 
 **Image credit:** NASA/JPL-Caltech/MSSS (Navcam); NASA/JPL-Caltech/MSSS/ASU (Mastcam-Z).
 

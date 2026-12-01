@@ -883,7 +883,7 @@ current mask cnn model and save them as the alpha channel. no need to download t
   rover photogrammetry viewer (RPV)"); the page and the tab stay "Mars rover panorama viewer (RPV)".
 - The credit reads "Created by Christian Tate at MSSS" (11:12: 'remove the "for research purposes" phrase'), on the welcome
   view, the page and the dataset card.
-- GitHub addresses of the pipeline are lower case, `ctate7163/rpp` and https://ctate7163.github.io/rpp/ (11:11: "I'd like
+- GitHub addresses of the pipeline are lower case, `ctate7163/rpp` and https://ctate7163.github.io/RPP/ (11:11: "I'd like
   to rename RPP to rpp to match the rpv"); the XMP namespace URIs stay as they are (identifiers, not links).
   `_transfer\github_lowercase\rename_github_lowercase.bat` renames both repositories and makes the user site
   `ctate7163.github.io` forward `/RPV/...`, `/RPP/ods/` and `/RPP/...` to the lower-case sites.
