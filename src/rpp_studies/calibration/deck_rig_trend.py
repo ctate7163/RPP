@@ -37,9 +37,10 @@ ANGLES = ("pitch", "yaw", "roll")
 
 
 def _pair_job(args):
-    fL, fR, cams, rig, extra = args
+    fL, fR, cams, rig, extra = args[:5]
+    pupil = args[5] if len(args) > 5 else None
     try:
-        return F.check_pds_pair(fL, fR, cams=cams, rig=rig, extra_rigid=extra)
+        return F.check_pds_pair(fL, fR, cams=cams, rig=rig, extra_rigid=extra, pupil=pupil)
     except Exception as exc:                      # noqa: BLE001 - one pair never stops the others
         return {"block": "pds", "pair": fL["sclk_key"], "sol": fL["sol"], "error": str(exc)}, [], []
 
@@ -186,6 +187,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max-rms", type=float, default=1.0, help="pairs whose rotation fit is above this rms (px) are not used")
     ap.add_argument("--step-sol", type=float, default=475.0, help="the sol of the step model (default 475)")
     ap.add_argument("--tdf4", action="store_true", help="use TDF4 (fitted, not surveyed) as a rigid target too")
+    ap.add_argument("--nav-e0-mm", type=float, default=None,
+                    help="1.1.0: both eyes seen from an entrance pupil moving by e0 (mm; CAHVORE E, e1 = e2 = 0) - the bar and "
+                         "the rig rotation with the deck joint's fitted e0 (default: the camera files' entrance_pupil, else none)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if not a.pds or not Path(a.pds).is_dir():
@@ -213,7 +217,8 @@ def main(argv=None) -> int:
     pairs_in = F.pds_pairs(frames, extra_rigid=extra)
     print(f"{len(pairs_in)} stereo pairs with >= 3 rigid targets predicted in each eye ({(time.time() - t0) / 60:.1f} min)",
           flush=True)
-    jobs = [(fL, fR, cams, rig, extra) for fL, fR in pairs_in]
+    pupil = None if a.nav_e0_mm is None else {e: [1e-3 * float(a.nav_e0_mm), 0.0, 0.0] for e in ("L", "R")}
+    jobs = [(fL, fR, cams, rig, extra, pupil) for fL, fR in pairs_in]
     rows, dets, rays = [], [], []
     if a.workers > 1 and len(jobs) > 4:
         from concurrent.futures import ProcessPoolExecutor
@@ -247,7 +252,7 @@ def main(argv=None) -> int:
     summary: Dict[str, Any] = {"pds": str(scan_root), "frames": len(frames), "pairs_found": len(pairs_in),
                                "pairs_solved": len(solved), "pairs_used": len(used),
                                "errors": len([r for r in rows if r.get("error")]),
-                               "rig_file": str(rig_path or rig.get("file")), "trend": trend,
+                               "rig_file": str(rig_path or rig.get("file")), "trend": trend, "nav_e0_mm": a.nav_e0_mm,
                                "minutes": round((time.time() - t0) / 60, 1)}
     summary["unsurveyed_rays"] = {}
     for k in F.UNSURVEYED:

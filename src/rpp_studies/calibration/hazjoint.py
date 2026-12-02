@@ -133,12 +133,52 @@ def collect(blocks: Dict[str, PathLike], model: str = "cahv_ba", max_obs: int = 
             images.append({"block": name, "eye": r["instrument"], "name": im.name, "T": float(r["camera_temperature_degC"]),
                            "sol": float(r.get("sol") or 0.0), "scale": float(r.get("downsample_scale") or 1.0),
                            "R": np.asarray(T.rotation.matrix(), float), "t": np.asarray(T.translation, float),
-                           "X": X, "xy": xy, "model": rec.cameras[im.camera_id].model,
+                           "X": X, "xy": xy, "E_label": _label_E(r), "model": rec.cameras[im.camera_id].model,
                            "width": rec.cameras[im.camera_id].width, "height": rec.cameras[im.camera_id].height})
         if len(images) > n0:
             used_blocks.append(name)
     start = {e: np.median(np.asarray(v, float), axis=0) for e, v in starts.items() if v}
     return {"images": images, "start": start, "blocks": used_blocks}
+
+
+def _label_E(rec: Dict[str, Any]) -> Optional[List[float]]:
+    """The label model's entrance-pupil terms (CAHVORE E = e0, e1, e2, m) of an image record, or None."""
+    E = (rec.get("camera_model_label") or {}).get("MODEL_COMPONENT_7")
+    try:
+        return [float(v) for v in E][:3] if E is not None and len(E) >= 3 else None
+    except (TypeError, ValueError):
+        return None
+
+
+# ====================================================================================== the entrance pupil
+# 1.1.0 (Christian, 2 Dec 2026: "Rear Hazcam fitted with the label E against E = 0").  CAHVORE's moving entrance pupil:
+# the ray at field angle theta crosses the optical axis s(theta) = (theta / sin theta - 1) (e0 + e1 theta^2 + e2 theta^4)
+# ahead of the center (from zeta sin theta - lambda cos theta = (theta - sin theta) E(theta); about e0 theta^2 / 6).  A
+# central model with the point moved back along the axis by s is the same projection, so the COLMAP cameras keep their
+# form: the camera-frame point (x, y, z) is projected as (x, y, z - s(theta)), tan theta = hypot(x, y) / (z - s).
+def pupil_shift(theta, E: Sequence[float]) -> np.ndarray:
+    """s(theta) (the units of E) of the entrance pupil along the optical axis; 0 on the axis."""
+    th = np.asarray(theta, float)
+    e0, e1, e2 = (list(E) + [0.0, 0.0])[:3]
+    t2 = th * th
+    with np.errstate(divide="ignore", invalid="ignore"):
+        g = np.where(np.abs(th) > 1e-4, th / np.sin(th) - 1.0, t2 / 6.0 + 7.0 * t2 * t2 / 360.0)
+    return g * (e0 + t2 * (e1 + t2 * e2))
+
+
+def apply_pupil(Xc: np.ndarray, E: Optional[Sequence[float]], iterations: int = 6) -> np.ndarray:
+    """Camera-frame points as a central camera sees them when the entrance pupil moves by ``E`` (None or zeros: the
+    points themselves).  theta is the ray's angle at the moved pupil (a fixed point, a few steps)."""
+    if E is None or not np.any(np.asarray(E, float)):
+        return Xc
+    Xc = np.asarray(Xc, float)
+    lam = np.hypot(Xc[:, 0], Xc[:, 1])
+    s = np.zeros(len(Xc))
+    for _ in range(iterations):
+        s = pupil_shift(np.arctan2(lam, Xc[:, 2] - s), E)
+    out = Xc.copy()
+    out[:, 2] = Xc[:, 2] - s
+    return out
 
 
 # ====================================================================================== the law
@@ -260,7 +300,7 @@ def _exp(w: np.ndarray) -> np.ndarray:
 def _project(im: Dict[str, Any], p: np.ndarray, Xc: np.ndarray) -> np.ndarray:
     import pycolmap
     cam = pycolmap.Camera(model=im["model"], width=im["width"], height=im["height"], params=p)
-    uv = cam.img_from_cam(Xc)
+    uv = cam.img_from_cam(apply_pupil(Xc, im.get("E")))
     return np.asarray(uv, float).reshape(-1, 2)
 
 
@@ -460,14 +500,19 @@ def _early_eyes(images: List[Dict[str, Any]], eyes: Sequence[str]) -> List[str]:
 
 def run_joint(data: Dict[str, Any], slope_mode: str = SLOPE_MODE, slope_ppm: float = 20.0,
               early: Optional[bool] = None,
-              iterations: int = ITERATIONS, verbose: bool = True) -> Dict[str, Any]:
+              iterations: int = ITERATIONS, verbose: bool = True,
+              pupil: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """The joint on collected data (:func:`collect`): the law, its covariance and statistics; the early offsets
-    kept only where significant (then the law fitted again with the others at 0)."""
+    kept only where significant (then the law fitted again with the others at 0).  ``pupil``: {eye: factor} - those
+    eyes' images projected with their label's entrance-pupil terms times the factor (:func:`apply_pupil`; default
+    none: central cameras, E = 0)."""
     images0 = data["images"]
     eyes = [e for e in EYES if sum(im["eye"] == e for im in images0) >= MIN_EYE_IMAGES and e in data["start"]]
     images = [dict(im) for im in images0 if im["eye"] in eyes]
     for im in images:
         im["R"], im["t"] = im["R"].copy(), im["t"].copy()
+        f_ = float((pupil or {}).get(im["eye"], 0.0))
+        im["E"] = (f_ * np.asarray(im["E_label"], float)) if (f_ and im.get("E_label") is not None) else None
     ee = _early_eyes(images, eyes) if (EARLY_OFFSETS if early is None else early) else []
     law = Law(eyes, data["start"], slope_ppm, slope_mode, early_eyes=ee)
 
@@ -703,4 +748,86 @@ def fit_hazcam_joint(blocks: Dict[str, PathLike], model: str = "cahv_ba", slope_
                       "bins": {"deg": BIN_DEG, "min_images": BIN_MIN_IMAGES, "max_deg": BIN_MAX_DEG, "n": len(rows)}}}
 
 
-__all__ = ["collect", "run_joint", "fit_hazcam_joint", "temperature_bins", "Law"]
+# ====================================================================================== the pupil test
+PUPIL_FACTORS = (0.0, 0.5, 1.0)
+
+
+def pupil_test(blocks: Dict[str, PathLike], eyes: Sequence[str] = ("RL", "RR"), factors: Sequence[float] = PUPIL_FACTORS,
+               model: str = "cahv_ba", slope_mode: str = SLOPE_MODE, verbose: bool = False) -> Dict[str, Any]:
+    """1.1.0 (pf3's final tests): the Hazcam joint with the label's entrance-pupil terms on ``eyes`` at each of
+    ``factors`` times their label values (0: E = 0, the form in use; 1: the label E).  The same images, held points and
+    free terms in every run, so the runs compare by their robust cost: dchi2 = (cost - cost at 0) / sigma0^2 at 0
+    (negative: the label E fits better).  Per eye the median residual, the focal length and k1 at T0, and the pupil
+    shift at 45 and 68 degrees off axis.  The held points come from alignments made with E = 0 - a pull toward 0."""
+    data = collect(blocks, model)
+    rows: List[Dict[str, Any]] = []
+    base = None
+    for f_ in factors:
+        j = run_joint(data, slope_mode=slope_mode, verbose=verbose, pupil={e: float(f_) for e in eyes})
+        law, st = j["law"], j["stats"]
+        cost = 0.0
+        per: Dict[str, List[float]] = {}
+        for im in j["images"]:
+            s_ = image_system(im, law)
+            cost += float(np.sum(huber_cost(s_["r"])))
+            per.setdefault(im["eye"], []).append(float(im.get("residual_px") or np.nan))
+        if base is None:
+            base = {"cost": cost, "sigma0": st["sigma0"]}
+        row: Dict[str, Any] = {"factor": float(f_), "cost": cost, "sigma0": st["sigma0"], "rms_px": st["rms_px"],
+                               "median_px": st["median_px"], "observations": st["observations"], "images": len(j["images"]),
+                               "dchi2_vs_0": (cost - base["cost"]) / max(base["sigma0"] ** 2, 1e-12), "eyes": {}}
+        for e in j["eyes"]:
+            p = law.params(e, T0, False)
+            El = [im["E_label"] for im in j["images"] if im["eye"] == e and im.get("E_label") is not None]
+            Em = (np.median(np.asarray(El, float), axis=0) if El else np.zeros(3))
+            row["eyes"][e] = {"images": len(per.get(e, [])), "median_px": float(np.nanmedian(per[e])) if per.get(e) else None,
+                              "fx": float(p[0]), "fy": float(p[1]), "k1": float(p[4]),
+                              "E_label_m": [float(v) for v in Em], "factor": float(f_) if e in eyes else 0.0,
+                              "pupil_shift_mm_45deg": float(1e3 * pupil_shift(np.radians(45.0), Em)) * (float(f_) if e in eyes else 0.0),
+                              "pupil_shift_mm_68deg": float(1e3 * pupil_shift(np.radians(68.0), Em)) * (float(f_) if e in eyes else 0.0)}
+        rows.append(row)
+        log.info(f"hazcam pupil test: E x {f_:g} on {', '.join(eyes)}: cost {cost:.1f}, rms {st['rms_px']:.3f} px")
+    best = min(rows, key=lambda r_: r_["cost"])
+    return {"eyes": list(eyes), "factors": [float(f_) for f_ in factors], "rows": rows, "best_factor": best["factor"],
+            "blocks": data["blocks"],
+            "note": "dchi2 < 0: the label E fits better than E = 0; the held points were aligned with E = 0"}
+
+
+def huber_cost(r: np.ndarray) -> np.ndarray:
+    """Huber's rho of normalized residuals (the cost the solve's weights minimize)."""
+    a = np.abs(r)
+    return np.where(a <= HUBER, a * a, 2.0 * HUBER * a - HUBER * HUBER)
+
+
+def main(argv=None) -> int:
+    """``python -m rpp_studies.calibration.hazjoint --pupil-test --blocks-file F --out DIR``"""
+    import argparse
+    ap = argparse.ArgumentParser(description="The Hazcam joint's entrance-pupil test (pf3's final tests)")
+    ap.add_argument("--pupil-test", action="store_true")
+    ap.add_argument("--blocks-file", required=True, help="NAME=WORK lines")
+    ap.add_argument("--eyes", nargs="+", default=["RL", "RR"])
+    ap.add_argument("--factors", nargs="+", type=float, default=list(PUPIL_FACTORS))
+    ap.add_argument("--variant", default="")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    from rpp.sfm.workdir import project_dir
+    blocks = {}
+    for ln in Path(a.blocks_file).read_text(encoding="utf-8").splitlines():
+        ln = ln.split("#", 1)[0].strip()
+        if "=" in ln:
+            n_, w_ = ln.split("=", 1)
+            blocks[n_.strip()] = project_dir(w_.strip(), a.variant or None)
+    res = pupil_test(blocks, eyes=a.eyes, factors=a.factors)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "hazcam_pupil.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
+    print(f"hazcam pupil test: best factor {res['best_factor']:g} -> {out / 'hazcam_pupil.json'}")
+    return 0
+
+
+__all__ = ["collect", "run_joint", "fit_hazcam_joint", "temperature_bins", "Law", "pupil_shift", "apply_pupil", "pupil_test"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

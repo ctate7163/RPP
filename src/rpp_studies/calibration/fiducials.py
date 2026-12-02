@@ -179,9 +179,14 @@ def detect_target(gray: np.ndarray, x: float, y: float, scale: float = 1.0,
 class Projector:
     """A block camera: camera-frame points -> full-resolution pixels (corner origin)."""
 
-    def __init__(self, model: str, params: Sequence[float], width: int = 5120, height: int = 3840):
+    def __init__(self, model: str, params: Sequence[float], width: int = 5120, height: int = 3840,
+                 E: Optional[Sequence[float]] = None):
         self.model, self.params = str(model), [float(v) for v in params]
         self.width, self.height = int(width), int(height)
+        # 1.1.0 (Christian, 2 Dec 2026: "For the deck fiducial checks, offset the ray by the pupil E motion"): the
+        # entrance-pupil terms (e0, e1, e2; m) - the points are seen from the moved pupil (hazjoint.apply_pupil).
+        # None or zeros: a central camera, as before
+        self.E = None if E is None or not np.any(np.asarray(E, float)) else [float(v) for v in E]
         self._pc = None
         if self.model != "THIN_PRISM_FISHEYE":
             import pycolmap
@@ -194,6 +199,12 @@ class Projector:
 
     def __call__(self, Xc: np.ndarray) -> np.ndarray:
         Xc = np.atleast_2d(np.asarray(Xc, float))
+        if self.E is not None:
+            from .hazjoint import apply_pupil
+            ok_ = Xc[:, 2] > 0
+            Xp = apply_pupil(Xc, self.E)
+            Xp[~ok_] = Xc[~ok_]
+            Xc = Xp
         if self._pc is None:
             from rpp.calib.labelfit import project_thin_prism_fisheye
             return project_thin_prism_fisheye(self.params, Xc)
@@ -858,8 +869,11 @@ def _detect_all(g: np.ndarray, pred: Dict[str, Sequence[float]], s: float) -> Di
 def check_pds_pair(fL: Dict[str, Any], fR: Dict[str, Any], cams: Optional[Dict[str, Dict[str, Any]]] = None,
                    rig: Optional[Dict[str, Any]] = None, rig_ref: Optional[np.ndarray] = None,
                    read: Optional[Callable[[str], np.ndarray]] = None,
-                   extra_rigid: Sequence[str] = ()) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
+                   extra_rigid: Sequence[str] = (),
+                   pupil: Optional[Dict[str, Sequence[float]]] = None) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
+    ``pupil``: {"L", "R"} entrance-pupil terms (e0, e1, e2; m) of the eyes (default: the camera file's
+    ``entrance_pupil.E_m``, else a central camera).
     One PDS stereo pair (:func:`pds_pairs`) measured on the deck with the cameras in use at each eye's temperature
     and sol (``cams``: {"L", "R"} model files, default the promoted ones) and the rig in use at the sol (``rig``,
     default the promoted rig file; its drift applied).  The rig's own rotation (``rig_block_*``, here the law) and
@@ -895,7 +909,10 @@ def check_pds_pair(fL: Dict[str, Any], fR: Dict[str, Any], cams: Optional[Dict[s
         s = f["scale"]
         found = _detect_all(g, f["pred"], s)
         model, params, _ = camera_at(cams[e], f["T"], sol)
-        proj[e] = Projector(model, params)
+        E_ = (pupil or {}).get(e)
+        if E_ is None:
+            E_ = (cams[e].get("entrance_pupil") or {}).get("E_m") if isinstance(cams[e], dict) else None
+        proj[e] = Projector(model, params, E=E_)
         label[e] = label_pose(f["cm"])
         det[e] = {k: native_to_full([d["x"], d["y"]], s) for k, d in found.items()}
         pred[e] = {k: np.asarray(v, float) for k, v in f["pred"].items()}
@@ -958,6 +975,241 @@ def check_pds_pair(fL: Dict[str, Any], fR: Dict[str, Any], cams: Optional[Dict[s
                          "fit_y_full": fy, "cost": d["cost"], "sd": d["sd"], "corner_dev": d["corner_dev"],
                          "method": d.get("method"), "pass": 2 if d.get("refined") else 1})
     return row, dets, rays
+
+
+# ------------------------------------------------------------------------------------------------ the label models
+# 1.1.0 (Christian, 2 Dec 2026: "The differential bar test with label models, since the headline depends on it.  Check
+# that reduced-resolution label models include the half-pixel terms").  The label models of a stereo pair are both in
+# ROVER_NAV_FRAME, so a target seen in both eyes is intersected with them alone: no fit, no rig file, no law.
+def label_triangulate(cmL: Dict[str, Any], cmR: Dict[str, Any], uvL, uvR, X0, iterations: int = 12
+                      ) -> Tuple[Optional[np.ndarray], float]:
+    """The RNAV point (m) whose label projections (native px, center origin) are nearest ``uvL`` and ``uvR``:
+    Gauss-Newton on the four residuals from ``X0``.  -> (X or None, rms native px).  The models' own E terms count
+    (:meth:`rpp.cmod.CameraModel.project`)."""
+    from rpp.cmod import CameraModel
+    mods = [CameraModel.from_label(c, width=c.get("width"), height=c.get("height")) for c in (cmL, cmR)]
+    obs = np.concatenate([np.asarray(uvL, float), np.asarray(uvR, float)])
+
+    def res(X):
+        return np.concatenate([m.project(X[None])[0] for m in mods]) - obs
+    X = np.asarray(X0, float).copy()
+    r = res(X)
+    if not np.all(np.isfinite(r)):
+        return None, float("nan")
+    for _ in range(iterations):
+        J = np.zeros((4, 3))
+        for k in range(3):
+            d = np.zeros(3)
+            d[k] = 1e-6
+            J[:, k] = (res(X + d) - r) / 1e-6
+        if not np.all(np.isfinite(J)):
+            return None, float("nan")
+        dx = np.linalg.lstsq(J, -r, rcond=None)[0]
+        X = X + dx
+        r = res(X)
+        if not np.all(np.isfinite(r)):
+            return None, float("nan")
+        if float(np.max(np.abs(dx))) < 1e-9:
+            break
+    return X, float(np.sqrt(np.mean(r.reshape(2, 2) ** 2) * 2.0))
+
+
+def label_bar_rows(frames: Sequence[Dict[str, Any]], pairs: Sequence[Dict[str, Any]],
+                   dets: Sequence[Dict[str, Any]], max_rms_native: float = 2.0) -> List[Dict[str, Any]]:
+    """The differential bar and the rigid targets of every measured archive pair through the label models.
+    ``frames``: :func:`scan_pds` frames (their ``cm``); ``pairs``, ``dets``: the rows of deck_pairs.csv and
+    deck_detections.csv (the same detections the fitted models were measured with).  Per pair: ``bar_mm`` (both bar
+    ends intersected within ``max_rms_native`` px), the triangulated rigid targets' similarity to the survey
+    (``tri_scale_ppm``, ``tri_shape_rms_mm``, >= 3 targets) and their mean offset from the survey (mm)."""
+    by_stem = {f["stem"]: f for f in frames}
+    det_of: Dict[str, Dict[str, np.ndarray]] = {}
+    for d in dets:
+        x, y = _num(d.get("x_full")), _num(d.get("y_full"))
+        if x is not None and y is not None:
+            det_of.setdefault(str(d.get("image")), {})[str(d.get("target"))] = np.array([x, y])
+    P = survey_nav_m(list(RIGID) + list(BAR))
+    out = []
+    for r in pairs:
+        fL, fR = by_stem.get(str(r.get("stem_L"))), by_stem.get(str(r.get("stem_R")))
+        if fL is None or fR is None:
+            continue
+        dL, dR = det_of.get(fL["stem"], {}), det_of.get(fR["stem"], {})
+        tri = {}
+        for k in P:
+            if k in dL and k in dR:
+                X, rms = label_triangulate(fL["cm"], fR["cm"], full_to_native(dL[k], fL["scale"]),
+                                           full_to_native(dR[k], fR["scale"]), P[k])
+                if X is not None and rms <= max_rms_native:
+                    tri[k] = X
+        row: Dict[str, Any] = {"pair": r.get("pair"), "station": r.get("station"), "sol": r.get("sol"), "T_L": r.get("T_L"),
+                               "scale_L": fL["scale"], "scale_R": fR["scale"], "stem_L": fL["stem"], "stem_R": fR["stem"],
+                               "tri_n": len([k for k in tri if k in RIGID])}
+        rig = [k for k in tri if k in RIGID]
+        if len(rig) >= 3:
+            sim = similarity(np.array([P[k] for k in rig]), np.array([tri[k] for k in rig]))
+            row["tri_scale_ppm"], row["tri_shape_rms_mm"] = 1e6 * (sim["s"] - 1.0), 1e3 * sim["rms"]
+        if rig:
+            row["tri_offset_mm"] = (1e3 * np.mean([tri[k] - P[k] for k in rig], axis=0)).tolist()
+        if all(k in tri for k in BAR):
+            d = float(np.linalg.norm(tri["LDIFF"] - tri["RDIFF"]))
+            d0 = float(np.linalg.norm(P["LDIFF"] - P["RDIFF"]))
+            row["bar_mm"], row["bar_ppm"] = 1e3 * d, 1e6 * (d / d0 - 1.0)
+        out.append(row)
+    return out
+
+
+HALF_PIXEL_TOL_PX = 0.1
+
+
+def label_half_pixel(frames: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Do the reduced-resolution label models carry the half-pixel terms of the Camera SIS (H' = [H - (dx - 1/2) A] / s
+    - 1/2 A)?  Every frame's label model is brought to full-frame pixels with those terms
+    (:meth:`rpp.cmod.CameraModel.rescaled`) and its principal point (hc, vc) read.  A label made without them then
+    sits 0.5 (k - 1) full px high in both (k = 2, 4: the downsample factor).  Two checks per eye:
+
+    * ``same_exposure``: the same exposure (SCLK) as products of two scales - the difference of their principal points
+      (0 when the terms are there; 0.5 (k_coarse - k_fine) when not);
+    * ``by_temperature``: a line through the full-resolution frames' hc and vc against temperature (the label models
+      are interpolated in temperature), and the reduced frames' offsets from it.
+
+    ``verdict``: "included", "missing" or "unclear" (neither within ``HALF_PIXEL_TOL_PX``; or no reduced frame)."""
+    from rpp.cmod import CameraModel
+    rows = []
+    for f in frames:
+        cm = f.get("cm") or {}
+        try:
+            m = CameraModel.from_label(cm, width=cm.get("width"), height=cm.get("height")).rescaled(float(f["scale"]))
+            _, K = m.decompose()
+        except Exception:                                    # noqa: BLE001 - a model not read is left out
+            continue
+        rows.append({"sclk": f.get("sclk_key"), "eye": f.get("eye"), "scale": float(f["scale"]), "T": f.get("T"),
+                     "hc": K["hc"], "vc": K["vc"], "hs": K["hs"], "stem": f.get("stem")})
+    out: Dict[str, Any] = {"frames": len(rows), "scales": sorted({r["scale"] for r in rows}, reverse=True),
+                           "same_exposure": [], "by_temperature": []}
+    by: Dict[Tuple[Any, Any], List[Dict[str, Any]]] = {}
+    for r in rows:
+        by.setdefault((r["sclk"], r["eye"]), []).append(r)
+    acc: Dict[Tuple[str, float, float], List[List[float]]] = {}
+    for (_, eye), rs in by.items():
+        sc = {}
+        for r in rs:
+            sc.setdefault(r["scale"], r)
+        ks = sorted(sc, reverse=True)
+        for c in ks[1:]:
+            fine, coarse = sc[ks[0]], sc[c]
+            acc.setdefault((eye, ks[0], c), []).append([coarse["hc"] - fine["hc"], coarse["vc"] - fine["vc"]])
+    for (eye, sf, sc_), v in sorted(acc.items()):
+        d = np.asarray(v, float)
+        exp = 0.5 * (1.0 / sc_ - 1.0 / sf)
+        out["same_exposure"].append({"eye": eye, "scale_fine": sf, "scale_coarse": sc_, "pairs": len(d),
+                                     "d_hc_px": float(np.median(d[:, 0])), "d_vc_px": float(np.median(d[:, 1])),
+                                     "expected_if_missing_px": exp, "verdict": _half_pixel_verdict(np.median(d, axis=0), exp)})
+    for eye in sorted({r["eye"] for r in rows}):
+        full = [r for r in rows if r["eye"] == eye and abs(r["scale"] - 1.0) < 1e-9 and r["T"] is not None]
+        if len(full) < 5:
+            continue
+        T = np.array([r["T"] for r in full], float)
+        A = np.column_stack([np.ones_like(T), T, T * T]) if np.ptp(T) > 5 else np.ones((len(T), 1))
+        coef = {k: np.linalg.lstsq(A, np.array([r[k] for r in full]), rcond=None)[0] for k in ("hc", "vc")}
+        scat = {k: float(np.std(np.array([r[k] for r in full]) - A @ coef[k])) for k in ("hc", "vc")}
+        for sc_ in sorted({r["scale"] for r in rows if r["eye"] == eye and r["scale"] < 1.0}, reverse=True):
+            red = [r for r in rows if r["eye"] == eye and abs(r["scale"] - sc_) < 1e-9 and r["T"] is not None]
+            if not red:
+                continue
+            Tr = np.array([r["T"] for r in red], float)
+            Ar = np.column_stack([np.ones_like(Tr), Tr, Tr * Tr]) if A.shape[1] == 3 else np.ones((len(Tr), 1))
+            d = np.array([[r["hc"] for r in red] - Ar @ coef["hc"], [r["vc"] for r in red] - Ar @ coef["vc"]]).T
+            exp = 0.5 * (1.0 / sc_ - 1.0)
+            out["by_temperature"].append({"eye": eye, "scale": sc_, "frames": len(red), "full_frames": len(full),
+                                          "d_hc_px": float(np.median(d[:, 0])), "d_vc_px": float(np.median(d[:, 1])),
+                                          "full_scatter_px": [scat["hc"], scat["vc"]], "expected_if_missing_px": exp,
+                                          "verdict": _half_pixel_verdict(np.median(d, axis=0), exp)})
+    vs = [e["verdict"] for e in out["same_exposure"]] or [e["verdict"] for e in out["by_temperature"]]
+    out["verdict"] = ("unclear" if not vs else "included" if all(v == "included" for v in vs)
+                      else "missing" if all(v == "missing" for v in vs) else "unclear")
+    return out
+
+
+def navcam_pupil_table(frames: Sequence[Dict[str, Any]], e0_mm: Sequence[float] = (1.0,),
+                        grid_deg: Sequence[float] = (10.0, 20.0, 30.0, 40.0, 48.0, 60.0),
+                        grid_range_m: Sequence[float] = (1.0, 1.5, 2.0, 5.0, 20.0)) -> Dict[str, Any]:
+    """1.1.0 (Christian, 2 Dec 2026: "how much does the navcam ray origin shift ... given the pupil motion? ... this
+    impacts the fiducial deck measurements, which are close enough for pupil motion to matter at the edge of the fov").
+
+    The ray at field angle theta leaves the optical axis s(theta) = (theta / sin theta - 1) e0 ahead of the center
+    (:func:`rpp_studies.calibration.hazjoint.pupil_shift`).  Seen from a target at range R the ray is displaced
+    sideways by s sin theta, which is s sin theta / R in angle and f s sin theta / R in the image.
+
+    * ``grid``: per e0 (mm) and field angle the origin shift (mm), the sideways displacement (mm) and the image
+      shift (full px) at each range, with the Navcam's median focal length in the frames;
+    * ``targets``: per deck target, over the archive frames (``frames``: :func:`scan_pds`) whose label puts it in
+      frame - its range and field angle from the label model (median, 10th to 90th percentile), and per mm of e0 the
+      origin shift, the sideways displacement at the target (mm) and the image shift (full px);
+    * ``label_E``: the frames' own label E (median of each term, m) and the origin shift it gives at 48 and 60 deg.
+
+    Field angle: from the label model's O axis (A when the model has none)."""
+    from rpp.cmod import CameraModel
+    from .hazjoint import pupil_shift
+    names = list(RIGID) + list(BAR) + list(UNSURVEYED)
+    P = survey_nav_m(names)
+    per: Dict[str, List[Tuple[float, float]]] = {k: [] for k in names}
+    fpx, Es = [], []
+    for f in frames:
+        cm = f.get("cm") or {}
+        try:
+            m = CameraModel.from_label(cm, width=cm.get("width"), height=cm.get("height"))
+            _, K = m.decompose()
+        except Exception:                                    # noqa: BLE001
+            continue
+        fpx.append(0.5 * (K["hs"] + K["vs"]) / float(f["scale"]))
+        if m.E is not None:
+            Es.append([float(v) for v in m.E])
+        ax = np.asarray(m.O if m.O is not None else m.A, float)
+        ax = ax / np.linalg.norm(ax)
+        for k in (f.get("pred") or {}):
+            if k in P:
+                d = P[k] - np.asarray(m.C, float)
+                R = float(np.linalg.norm(d))
+                per[k].append((R, float(np.degrees(np.arccos(np.clip(d @ ax / R, -1.0, 1.0))))))
+    f_med = float(np.median(fpx)) if fpx else float("nan")
+    out: Dict[str, Any] = {"frames": len(fpx), "focal_px": f_med, "e0_mm": [float(v) for v in e0_mm], "grid": [], "targets": []}
+    for e0 in e0_mm:
+        for th in grid_deg:
+            t = np.radians(th)
+            s_mm = float(pupil_shift(t, [float(e0), 0.0, 0.0]))
+            row = {"e0_mm": float(e0), "field_angle_deg": float(th), "origin_shift_mm": s_mm, "sideways_mm": s_mm * float(np.sin(t))}
+            for R in grid_range_m:
+                row[f"image_px_at_{R:g}m"] = f_med * s_mm * 1e-3 * float(np.sin(t)) / float(R)
+            out["grid"].append(row)
+    for k in names:
+        if not per[k]:
+            continue
+        R = np.array([v[0] for v in per[k]])
+        th = np.radians([v[1] for v in per[k]])
+        s1 = pupil_shift(th, [1.0, 0.0, 0.0])                # mm per mm of e0
+        side = s1 * np.sin(th)
+        px = f_med * side * 1e-3 / R
+        q = lambda x, a: float(np.percentile(x, a))          # noqa: E731
+        out["targets"].append({"target": k, "frames": len(R), "range_m": q(R, 50), "range_m_p10_p90": [q(R, 10), q(R, 90)],
+                               "field_angle_deg": q(np.degrees(th), 50),
+                               "field_angle_deg_p10_p90": [q(np.degrees(th), 10), q(np.degrees(th), 90)],
+                               "origin_shift_mm_per_mm_e0": q(s1, 50), "sideways_mm_per_mm_e0": q(side, 50),
+                               "image_px_per_mm_e0": q(px, 50), "image_px_per_mm_e0_p90": q(px, 90),
+                               "image_px_per_mm_e0_max": float(np.max(px))})
+    if Es:
+        Em = np.median(np.asarray(Es, float), axis=0)
+        out["label_E"] = {"frames": len(Es), "E_m": [float(v) for v in Em],
+                          "origin_shift_mm": {f"{a:g} deg": float(1e3 * pupil_shift(np.radians(a), Em)) for a in (48.0, 60.0)}}
+    return out
+
+
+def _half_pixel_verdict(d, expected: float, tol: float = HALF_PIXEL_TOL_PX) -> str:
+    d = np.asarray(d, float)
+    if np.all(np.abs(d) < tol):
+        return "included"
+    if np.all(np.abs(d - expected) < tol):
+        return "missing"
+    return "unclear"
 
 
 def rig_trend(pairs: Sequence[Dict[str, Any]], drift: Optional[Dict[str, Any]] = None, source: str = "deckrot",

@@ -29,6 +29,8 @@ The write-up is ``claude/pf3-chain-2026-12-01-...`` in the project.  The chain, 
 
 then once:
 
+(the order since 2 Dec 2026: errors, zooms, tests, nztest, budget, bartest, finaltests, report)
+
   errors  the deck joint on the final law again: five station jackknifes and two datum variants (AFT1 free; the
           front cluster TDF1-3 alone as the datum); the survey datum propagated in closed form (:func:`datum_cov`)
   zooms   the Mastcam-Z joints, 26 34 48 63 79 100 110 mm, the Navcam and Hazcam held at the final law: each zoom
@@ -36,6 +38,10 @@ then once:
           the curve by >= --edge-px - again with them free (--zcam-free); nothing is promoted
   budget  every parameter: value, the statistical sd (the larger of the formal and the jackknife), the datum sd, the
           datum-variant spread, the loop residual, the total; the survey's thermal scale beside it
+  tests, nztest, bartest     the tests for paper 2 (:mod:`rpp_studies.calibration.pf3_tests`, tests 1 to 7 and the jackknife)
+  finaltests                 tests 8 to 13 (2 Dec 2026): the bar through the label models and their half-pixel terms, the
+                             Mastcam-Z baseline by zoom, a free Navcam e0 in the deck joint, the rear Hazcam with its
+                             label E, the gauge of NL's cx, the Navcam ray-origin table
   report  report.md
 
 Resumable: ``pf3_status.json`` in ``--out`` records every step; a step done is not run again (``--redo STEP``).
@@ -59,10 +65,16 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-STEPS = ("preflight", "wait", "seed", "loop", "errors", "tests", "zooms", "nztest", "budget", "bartest", "report")
+STEPS = ("preflight", "wait", "seed", "loop", "errors", "zooms", "tests", "nztest", "budget", "bartest", "finaltests", "report")
+# 1.1.0 (2 Dec 2026, the review): zooms before tests (it was after) - the zoom joints are the chain's product and take
+# about a day, the tests five or six; and test 1's Mastcam-Z refits then start from this run's zoom models (final_zooms),
+# not freeze-3's.  A step is found by its name, so a run under way goes on in the new order
 # 1.1.0 (Christian, 1 Dec 2026, 11:20: "include these recommendations so that the run produces the values needed for
 # the paper"): tests - the jackknife, tests 1, 2, 4 and 3 (rpp_studies.calibration.pf3_tests); nztest - test 5 after
 # the zooms; bartest - test 6, the differential bar, on the final models only
+# 1.1.0 (Christian, 2 Dec 2026: "for the Final-stage pf3 tests I would add ..."): finaltests - tests 8 to 13 (the bar
+# and the half-pixel terms through the label models, the Mastcam-Z baseline by zoom, a free Navcam e0 in the deck joint,
+# the rear Hazcam with its label E, the gauge of the direction that does not converge, the Navcam ray-origin table)
 LOOP_STEPS = ("deck", "report", "rig", "navcam", "hazcam", "merge", "compare")
 ZOOMS = (26, 34, 48, 63, 79, 100, 110)
 TOL_SIGMA = 0.2
@@ -425,7 +437,8 @@ class Run:
         f.write_text("@echo off\r\n" + "\r\n".join(lines) + "\r\nexit /b %errorlevel%\r\n", encoding="utf-8")
         return f
 
-    def deck_joint(self, name: str, folder: Path, law: Path, extra: Sequence[str] = ()) -> Optional[Path]:
+    def deck_joint(self, name: str, folder: Path, law: Path, extra: Sequence[str] = (),
+                   script: str = "joint_ba.py") -> Optional[Path]:
         a = self.a
         folder.mkdir(parents=True, exist_ok=True)
         out = folder / f"jr_{name}.json"
@@ -437,8 +450,9 @@ class Run:
                             "--vf-station", str(w / "vfst.jsonl"), "--label-index", str(a.label_index),
                             "--chain-exclude", a.chain_exclude, "--iters", str(a.deck_iters),
                             "--nav-law", str(law), "--rpp-src", str(a.rpp_src), "--out", str(out)] + list(extra)
-        cmd, env = self.deck_cmd(str(Path(a.deck_pkg) / "joint_ba.py"), args, law)
-        rc = self.sh(cmd, f"deck_{name}.log", env, timeout_h=a.deck_timeout_h)
+        cmd, env = self.deck_cmd(str(Path(a.deck_pkg) / script), args, law)
+        rc = self.sh(cmd, f"deck_{name}.log" if script == "joint_ba.py" else f"deck_{folder.name}_{name}.log", env,
+                     timeout_h=a.deck_timeout_h)
         return out if (rc == 0 and (out.is_file() or a.dry_run)) else None
 
     def deck_reports(self, folder: Path, name: str, law: Path) -> bool:
@@ -521,6 +535,9 @@ def step_preflight(r: Run) -> None:
             v = v.split("=", 1)[1].strip() if "=" in v else v
             if v and not Path(v).is_dir():
                 missing.append(f"block: {v}")
+    e0s = Path(a.deck_pkg) / str(getattr(a, "e0_script", "") or "joint_ba_e0.py")
+    if a.tests != "none" and "test10" in (getattr(a, "final_tests", None) or ()) and not e0s.is_file():
+        r.log(f"preflight: {e0s} is not there - test 10 (the Navcam e0 in the deck joint) will be left out until it is")
     if missing and a.dry_run:                            # the dry run lists them and goes on
         r.log("preflight (dry run) - a real run would stop here, not there: " + "; ".join(missing))
         return
@@ -617,7 +634,7 @@ def run_loop(r: Run, k: int) -> bool:
     if not r.done("navcam", k):
         rc = r.rpp(["rpp_studies.calibration", "calib", "navcam", "--root", str(a.root), "--blocks-file", str(a.blocks_file),
                     "--drop-duplicates", "--start-dir", str(S), "--form", "rig_T", "--no-promote", "--wait-h", "0",
-                    "--out", str(N)], f"navcam_{k}.log", S, a.joint_timeout_h)
+                    "--out", str(N)] + _hold_args(a), f"navcam_{k}.log", S, a.joint_timeout_h)
         r.mark("navcam", "done" if rc == 0 else "failed", k)
         if rc != 0 and not a.dry_run:
             raise StepFailed(f"loop {k}: the Navcam joint failed (logs/navcam_{k}.log)")
@@ -646,15 +663,46 @@ def run_loop(r: Run, k: int) -> bool:
         new, old = deck_params(_read(rep_k)), deck_params(_read(rep_p))
         sd0 = {n: p["sd"] for n, p in deck_params(_read(r.out / "D0_eod_report.json")).items()} if (r.out / "D0_eod_report.json").is_file() else {}
         c_deck = compare(new, old, sd_of=sd0, tol=a.tol)
-    (r.out / f"compare_{k}.json").write_text(json.dumps({"law": c_law, "deck": c_deck}, indent=1, default=float), encoding="utf-8")
+    rec_k = {"law": c_law, "deck": c_deck}
+    jk = jackknife_sd_of(r)
+    extra = ""
+    if jk:                                   # 1.1.0 (2 Dec): the same changes in the tests' block-jackknife sd, when a run
+        c_jk = compare(law_params(L), law_params(L_prev), sd_of=jk["sd"], tol=a.tol)      # of them is there - reported, not
+        rec_k["law_jackknife"] = dict(c_jk, source=jk["file"])                                # what ends the loop
+        extra = f"; in jackknife sd the law's worst is {c_jk['worst_z']:.2f} over {c_jk['judged']} terms"
+    (r.out / f"compare_{k}.json").write_text(json.dumps(rec_k, indent=1, default=float), encoding="utf-8")
     conv = c_law["converged"] and c_deck["converged"]
-    r.mark("compare", "done", k, converged=conv, law_worst_z=c_law["worst_z"], deck_worst_z=c_deck["worst_z"])
-    r.log(f"loop {k}: law worst {c_law['worst_z']:.2f} sd, deck worst {c_deck['worst_z']:.2f} sd -> "
-          + ("converged" if conv else "not converged"))
+    r.mark("compare", "done", k, converged=conv, law_worst_z=c_law["worst_z"], deck_worst_z=c_deck["worst_z"],
+           law_judged=c_law["judged"], law_unjudged=c_law["unjudged"])
+    r.log(f"loop {k}: law worst {c_law['worst_z']:.2f} sd ({c_law['judged']} terms judged, {c_law['unjudged']} without an sd), "
+          f"deck worst {c_deck['worst_z']:.2f} sd -> " + ("converged" if conv else "not converged") + extra)
     return conv
 
 
-AFTER_LOOP = ("errors", "tests", "zooms", "nztest", "budget", "bartest", "report")   # made on the final loop's models
+def jackknife_sd_of(r: Run) -> Optional[Dict[str, Any]]:
+    """The newest grouped block jackknife of this run (tests/jackknife.json, else a kept tests_L*/jackknife.json):
+    {"sd": {name: [sd]}, "file"} or None."""
+    hits = [f for f in [r.out / "tests" / "jackknife.json"] + sorted(r.out.glob("tests_L*/jackknife.json")) if f.is_file()]
+    if not hits:
+        return None
+    f = max(hits, key=lambda x: x.stat().st_mtime)
+    try:
+        sd = json.loads(f.read_text(encoding="utf-8")).get("sd") or {}
+    except ValueError:
+        return None
+    sd = {k: v for k, v in sd.items() if isinstance(v, list) and any(x for x in v)}
+    return {"sd": sd, "file": str(f)} if sd else None
+
+
+AFTER_LOOP = ("errors", "tests", "zooms", "nztest", "budget", "bartest", "finaltests", "report")   # made on the final loop's models
+NAV_HOLD_DEFAULT = ("Q0_yaw", "G_NL_k4", "G_NR_k4", "G_NL_cy", "E_NL_cy")    # tied.HOLD_DEFAULT (a test keeps them equal)
+
+
+def _hold_args(a) -> List[str]:
+    """``calib navcam --hold`` for the loop's Navcam joint when --loop-hold names more held terms (the joint's default
+    held terms and those); nothing otherwise."""
+    extra = [t for t in (getattr(a, "loop_hold", None) or []) if t not in NAV_HOLD_DEFAULT]
+    return (["--hold"] + list(NAV_HOLD_DEFAULT) + extra) if extra else []
 
 
 def step_loop(r: Run) -> None:
@@ -780,6 +828,27 @@ def step_zooms(r: Run) -> None:
         zst[key] = rec
         r.save()
         r.log(f"zoom {z} mm: {rec['state']}, {rec['chosen']}" + (f" ({', '.join(free)} free)" if free else ""))
+    if not a.dry_run:
+        n_ = gather_zooms(r)
+        r.log(f"final_zooms: the final law with {n_} zoom model(s) of this run's joints (the others freeze-3's)")
+
+
+def gather_zooms(r: Run) -> int:
+    """``final_zooms``: the final models with each zoom's chosen joint result on top (1.1.0, 2 Dec 2026: the zoom
+    joints' models were in their own folders only, so the steps after them - the Navcam + 34 mm joint above all - still
+    started from the freeze-3 Mastcam-Z models, not "the final 34 mm model").  -> the zoom models taken."""
+    fin, dst = r.out / "final", r.out / "final_zooms"
+    _copy_models(fin, dst)
+    n = 0
+    for key, rec in (r.status.get("zooms") or {}).items():
+        if not str(key).isdigit() or not isinstance(rec, dict) or rec.get("state") != "done":
+            continue
+        folder = (rec.get(rec.get("chosen") or "held") or {}).get("folder")
+        f = _zoom_file(Path(folder), int(key)) if folder else None
+        if f is not None and f.is_file():
+            shutil.copy2(f, dst / f.name)
+            n += 1
+    return n
 
 
 SCALE_TEST_FACTOR = 0.998           # the scale test's start: the zoom's rig 0.2 % shorter (the Navcam's label -> deck change)
@@ -824,6 +893,23 @@ def step_budget(r: Run) -> None:
     D = r.out / f"D{k}"
     final = dict(deck_params(_read(D / "eod_report.json")) if (D / "eod_report.json").is_file() else {})
     final.update(law_params(r.out / "final"))
+    # 1.1.0 (2 Dec, the review): "stat" is documented as the larger of the formal and the jackknife sd, but the Navcam
+    # and Hazcam terms carried their formal sd alone (99 of the law's 135 terms none at all).  The tests' grouped block
+    # jackknife is merged in here - the budget runs after the tests
+    jk = jackknife_sd_of(r)
+    n_jk = 0
+    for name, sdv in ((jk or {}).get("sd") or {}).items():
+        p_ = final.get(name)
+        if p_ is None or len(sdv) != len(p_["value"]):
+            continue
+        j_ = np.array([np.nan if x is None else float(x) for x in sdv])
+        f_ = np.full(len(j_), np.nan) if p_.get("sd") is None else np.asarray(p_["sd"], float)
+        m_ = np.fmax(f_, j_)
+        if np.isfinite(m_).any():
+            p_["sd"] = np.where(np.isfinite(m_), m_, 0.0).tolist()
+            n_jk += 1
+    r.log(f"budget: the block jackknife is in the statistical sd of {n_jk} law terms" if jk else
+          "budget: no block jackknife yet - the law terms carry their formal sd alone")
     prev = {}
     if (r.out / f"L{k - 1}").is_dir():
         prev.update(law_params(r.out / f"L{k - 1}"))
@@ -866,6 +952,17 @@ def step_nztest(r: Run) -> None:
 def step_bartest(r: Run) -> None:
     if r.a.tests != "none":
         _tests(r).run("test6")
+
+
+def step_finaltests(r: Run) -> None:
+    if r.a.tests == "none":
+        return
+    if not r.a.dry_run:
+        _need_models(r.out / "final", "the final tests")
+    t = _tests(r)
+    for k in ("test8", "test9", "test11", "test12", "test10", "test13"):
+        if k in (r.a.final_tests or ()):
+            t.run(k)
 
 
 def step_report(r: Run) -> None:
@@ -962,8 +1059,19 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-t3-perturb", action="store_true", help="test 3: not the perturbed start")
     ap.add_argument("--pds", default=r"D:\data\m2020", help="test 6: the PDS archive (the deck pairs)")
     ap.add_argument("--t6-workers", type=int, default=4)
+    # 1.1.0 (2 Dec 2026): the final tests
+    ap.add_argument("--final-tests", nargs="*", default=["test8", "test9", "test10", "test11", "test12", "test13"],
+                    choices=("test8", "test9", "test10", "test11", "test12", "test13"),
+                    help="the final tests run (default all): test8 the bar through the label models and their half-pixel "
+                         "terms, test9 the Mastcam-Z baseline by zoom, test10 a free Navcam e0 in the deck joint, test11 the "
+                         "rear Hazcam with its label E, test12 the gauge of NL's cx, test13 the Navcam ray-origin table")
+    ap.add_argument("--zbase-zooms", type=int, nargs="*", default=[63, 110],
+                    help="test9: zooms whose joint runs again with the baseline held at the 34 mm joint's plus the label offset")
+    ap.add_argument("--e0-script", default="joint_ba_e0.py", help="test10: the deck package's joint script with --nav-e0")
+    ap.add_argument("--loop-hold", nargs="*", default=[], metavar="TERM",
+                    help="more global terms held in the loop's Navcam joint (e.g. G_NL_cx: the gauge of test12); default none")
     ap.add_argument("--stop-after", default=None, choices=STEPS, help="end after this step (test 3's runs: loop)")
-    ap.add_argument("--redo", nargs="*", default=[], choices=STEPS + LOOP_STEPS + ("jk", "test1", "test2", "test3", "test4", "test5", "test6"))
+    ap.add_argument("--redo", nargs="*", default=[], choices=STEPS + LOOP_STEPS + ("jk",) + tuple(f"test{i}" for i in range(1, 14)))
     ap.add_argument("--only", default=None, choices=STEPS)
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
@@ -971,7 +1079,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 FUNCS = {"preflight": step_preflight, "wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "tests": step_tests,
-         "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest, "report": step_report}
+         "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest,
+         "finaltests": step_finaltests, "report": step_report}
 
 
 def main(argv=None) -> int:

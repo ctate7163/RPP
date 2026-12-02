@@ -22,6 +22,24 @@ project as ``claude/pf3-tests-2026-12-01-...``; each test here writes one table 
 Every effect is given twice: in jackknife sd ("jk z") and as a size (px at the frame's edge over -50 .. +10 degC,
 ppm of focal length, % of range at 10 m).  A term is justified when |jk z| >= 2 and it moves the edge by >= --edge-px.
 
+The final tests (2 Dec 2026, Christian: "for the Final-stage pf3 tests I would add ..."; pf3's step ``finaltests``):
+
+  test8   the differential bar through the label models (both eyes' label CAHVORE in the rover frame, the same
+          detections, no fit) beside test 6's, and whether the reduced-resolution label models carry the Camera SIS's
+          half-pixel terms -> tests/diff_bar_label.json, tests/diff_bar_label_pairs.csv, tests/label_half_pixel.json
+  test9   the Mastcam-Z baseline by zoom: every zoom's joint baseline against the pre-flight label baseline, and for
+          --zbase-zooms (63, 110) the joint again with the baseline held at the 34 mm joint's plus the label's
+          zoom-to-zoom offset -> tests/zcam_baseline.csv
+  test10  a free entrance-pupil term e0 for the Navcam in the deck joint (the deck package's joint_ba_e0.py), against
+          the same joint with e0 held at 0 -> tests/navcam_e0.json, tests/navcam_e0.csv
+  test11  the rear Hazcams fitted with their label E against E = 0 (and half of it) -> tests/hazcam_pupil.csv
+  test12  the gauge of the direction the loop does not converge in (NL and NR cx and p2 against the mast's Q_L: loops 2
+          and 3 moved the two eyes' cx by +0.15 / -0.11 px, then back by -0.04 / +0.04): the Navcam joint with NL's cx
+          held where it is, held 1 px away, and with both eyes' cx held -> tests/gauge.csv
+  test13  how far the Navcam's ray origin moves with the pupil, at each deck target's range and field angle
+          -> tests/navcam_pupil.json, tests/navcam_pupil_targets.csv, tests/navcam_pupil_grid.csv; with a significant
+          e0 from test10 the bar again from the moved pupil -> tests/diff_bar_e0.json
+
 What the six tests cannot do yet (listed in the report, not run): the roll with a late knee or a step at sol 900
 (no such rig term), the Hazcam k1 thermal at 0, the Mastcam-Z sequence offsets at 0, the thermal lag (the joint's
 index keeps one temperature per image, no history), other temperature keywords (the index keeps one), the per-block
@@ -41,6 +59,16 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 TEST_STEPS = ("jk", "test1", "test2", "test4", "test3", "test5", "test6")
+FINAL_TESTS = ("test8", "test9", "test11", "test12", "test10", "test13")
+# test 9: |C_R - C_L| of the pre-flight label models, far-focus pair (mm; the PDS calibration collection
+# calibration_camera/camera_models, read 2 Dec 2026 - claude/findings-2026-12-02-... section 3).  The baseline changes
+# with zoom because the entrance pupil moves about 40 mm along the toed-in axes
+ZCAM_LABEL_BASELINE_MM = {26: 242.61, 34: 243.31, 48: 244.09, 63: 244.33, 79: 244.45, 100: 243.95, 110: 243.58}
+GAUGE_TERM = "G_NL_cx"                # test 12: the term held (NL's principal point x; NL's cy is held by default)
+GAUGE_TERM_2 = "G_NR_cx"              # ... and NR's with it in the third run (loops 2 and 3 moved the two eyes' cx opposite ways)
+GAUGE_STEP_PX = 1.0
+GAUGE_PARTNERS = ("NL.cx", "NR.cx", "NL.p2", "NR.p2", "NL.p1", "NR.p1")   # the terms that move together along it
+E0_MIN_MM, E0_MIN_Z = 0.5, 2.0        # test 13: the bar is measured again from the moved pupil at this e0 and z
 JK_GROUPS = 6
 KNOTS = (200.0, 250.0, 300.0, 340.0, 380.0, 420.0)
 Z_JUSTIFIED = 2.0
@@ -498,6 +526,145 @@ def bar_summary(rows: Sequence[Dict[str, Any]], max_rms: float = 1.0, clip: floa
             "clip": f"{clip} robust sd about the median ({med:.3f} mm)"}
 
 
+# ------------------------------------------------------------------------------------------------- the final tests
+def label_bar_summary(label_rows: Sequence[Dict[str, Any]], model_pairs: Sequence[Dict[str, Any]],
+                      bar_mm: float = DIFF_BAR_MM) -> Dict[str, Any]:
+    """Test 8: the bar through the label models (:func:`bar_summary` of ``label_rows``) beside the fitted models'
+    (``model_pairs``: test 6's deck_pairs.csv), their paired difference over the pairs both measure (mean, station
+    jackknife) and the label bar by product scale."""
+    out: Dict[str, Any] = {"label": bar_summary(label_rows, bar_mm=bar_mm), "model": bar_summary(model_pairs, bar_mm=bar_mm)}
+
+    def num(x):
+        try:
+            v = float(x)
+            return v if math.isfinite(v) else None
+        except (TypeError, ValueError):
+            return None
+    mod = {str(r.get("pair")): num(r.get("bar_mm")) for r in model_pairs}
+    d = [(num(r.get("bar_mm")) - mod[str(r.get("pair"))], str(r.get("station"))) for r in label_rows
+         if num(r.get("bar_mm")) is not None and mod.get(str(r.get("pair"))) is not None]
+    if len(d) >= 3:
+        x = np.array([v for v, _ in d])
+        med = float(np.median(x))
+        rsd = 1.4826 * float(np.median(np.abs(x - med))) or 1e-6
+        K = [(v, st) for v, st in d if abs(v - med) <= 3.5 * rsd]
+        st = sorted({s_ for _, s_ in K})
+        jk = [float(np.mean([v for v, s_ in K if s_ != s0])) for s0 in st if any(s_ != s0 for _, s_ in K)]
+        m = float(np.mean([v for v, _ in K]))
+        out["label_minus_model"] = {"pairs": len(d), "used": len(K), "mean_mm": m, "mean_ppm": 1e6 * m / bar_mm,
+                                    "station_jackknife_sd_mm": jackknife_sd(jk)}
+    by: Dict[str, List[float]] = {}
+    for r in label_rows:
+        if num(r.get("bar_mm")) is not None:
+            by.setdefault(f"{num(r.get('scale_L')):g}", []).append(num(r.get("bar_mm")))
+    out["label_by_scale"] = {k: {"pairs": len(v), "median_mm": float(np.median(v)), "minus_survey_ppm": 1e6 * (float(np.median(v)) / bar_mm - 1.0)}
+                             for k, v in sorted(by.items())}
+    return out
+
+
+def zcam_baseline_rows(joint_mm: Dict[int, Optional[float]], start_mm: Optional[Dict[int, Optional[float]]] = None,
+                       label_mm: Dict[int, float] = ZCAM_LABEL_BASELINE_MM) -> List[Dict[str, Any]]:
+    """Test 9's table: per zoom the label baseline, the joint's, their difference, and the baseline expected from the
+    34 mm joint plus the label's zoom-to-zoom offset (the pupil's travel along the toed-in axes) with the joint's
+    difference from it."""
+    b34 = joint_mm.get(34)
+    rows = []
+    for z in sorted(label_mm):
+        j = joint_mm.get(z)
+        off = label_mm[z] - label_mm[34]
+        exp = None if b34 is None else b34 + off
+        rows.append({"zoom": z, "label_mm": label_mm[z], "start_mm": (start_mm or {}).get(z), "joint_mm": j,
+                     "joint_minus_label_mm": None if j is None else j - label_mm[z],
+                     "joint_minus_label_ppm": None if j is None else 1e6 * (j / label_mm[z] - 1.0),
+                     "label_offset_from_34_mm": off, "expected_mm": exp,
+                     "joint_minus_expected_mm": None if (j is None or exp is None) else j - exp})
+    return rows
+
+
+def set_zoom_baseline(folder: Path, z: int, baseline_mm: float) -> bool:
+    """The zoom's rig translation in ``folder`` scaled to ``baseline_mm`` (its direction kept)."""
+    f = Path(folder) / f"M2020_ZCAM{int(z):03d}_focus_model.json"
+    if not f.is_file():
+        return False
+    d = json.loads(f.read_text(encoding="utf-8"))
+    rig = d.get("rig") or {}
+    t = rig.get("t_sensor_from_ref")
+    if t is None:
+        return False
+    t = np.asarray(t, float)
+    n = float(np.linalg.norm(t))
+    if n <= 0:
+        return False
+    rig["t_sensor_from_ref"] = (t * (1e-3 * float(baseline_mm) / n)).tolist()
+    rig["baseline_m"] = 1e-3 * float(baseline_mm)
+    rig["note_baseline_test"] = f"pf3 test 9: the baseline set to {baseline_mm:.3f} mm (the 34 mm joint's plus the label offset)"
+    d["rig"] = rig
+    f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    return True
+
+
+def e0_summary(free: Dict[str, Any], zero: Dict[str, Any]) -> Dict[str, Any]:
+    """Test 10: e0 of the free run with two sd - the joint's covariance (formal) and the profile, |e0| / sqrt(dchi2)
+    with dchi2 = 2 (cost at e0 = 0 - cost free), the costs Ceres' 0.5 sum rho - and z from the larger."""
+    ne = free.get("nav_e0") or {}
+    e0 = ne.get("e0_mm")
+    out: Dict[str, Any] = {"e0_mm": e0, "sd_formal_mm": ne.get("sd_mm"), "observations": ne.get("observations"),
+                           "near_m": ne.get("near_m"), "pupil_shift_mm": ne.get("pupil_shift_mm")}
+    c1, c0 = free.get("final_cost"), zero.get("final_cost")
+    if c1 is not None and c0 is not None:
+        out["dchi2"] = 2.0 * (float(c0) - float(c1))
+        if e0 is not None and out["dchi2"] > 0:
+            out["sd_profile_mm"] = abs(float(e0)) / math.sqrt(out["dchi2"])
+    sds = [v for v in (out.get("sd_formal_mm"), out.get("sd_profile_mm")) if v]
+    out["sd_mm"] = max(sds) if sds else None
+    out["z"] = (float(e0) / out["sd_mm"]) if (e0 is not None and out["sd_mm"]) else None
+    out["note"] = ("formal sds of a robust joint on about a million observations run small; the station jackknife of e0 "
+                   "(five more joints, --st-group-out) is the realistic one - not run")
+    return out
+
+
+def shifted_cx_start(src: Path, dst: Path, step_px: float) -> Path:
+    """A copy of the model folder ``src`` with both Navcam eyes' cx moved by ``step_px`` (test 12's second start)."""
+    dst = Path(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in Path(src).glob("M2020_*.json"):
+        shutil.copy2(f, dst / f.name)
+    for e in ("L", "R"):
+        f = dst / f"M2020_N{e}_fisheye_tangential.json"
+        if f.is_file():
+            d = json.loads(f.read_text(encoding="utf-8"))
+            names = d.get("param_names") or []
+            if "cx" in names:
+                d["params"][names.index("cx")] += float(step_px)
+                d["source"] = f"pf3 test 12: cx + {step_px:g} px from {src}"
+                f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    return dst
+
+
+def gauge_row(name: str, P: Dict[str, Dict[str, Any]], P_full: Dict[str, Dict[str, Any]], sdj: Dict[str, Any],
+              jr: Dict[str, Any], jr_full: Dict[str, Any], compare: Callable, dof: int = 1) -> Dict[str, Any]:
+    """Test 12, one held run against the free one: dchi2 for the one term held (dof 1), how the partner terms moved
+    (px), and the largest change of any other term in jackknife sd.  A gauge direction costs (almost) nothing and
+    moves only its partners; ``verdict`` says which this is."""
+    row: Dict[str, Any] = {"variant": name, "dof": dof, "dchi2": None, "dbic": None}
+    if jr.get("final_cost") is not None and jr_full.get("final_cost") is not None:
+        row["dchi2"] = delta_chi2(jr["final_cost"], jr_full["final_cost"], jr_full.get("variance_factor") or 1.0)
+        row["dbic"] = delta_bic(row["dchi2"], dof, jr_full.get("n_obs"))
+    c = compare(P, P_full, sd_of=sdj, tol=Z_JUSTIFIED)
+    part = {x["name"]: x for x in c["rows"] if x["name"] in GAUGE_PARTNERS}
+    row["partners"] = "; ".join(f"{k} {part[k]['change'][0]:+.3f}" for k in GAUGE_PARTNERS if k in part)
+    others = sorted([x for x in c["rows"] if x["z"] is not None and x["name"] not in GAUGE_PARTNERS], key=lambda x: -x["z"])
+    row["worst_other"] = others[0]["name"] if others else ""
+    row["worst_other_jk_z"] = others[0]["z"] if others else None
+    row["others_over_2"] = sum(x["z"] >= Z_JUSTIFIED for x in others)
+    bic_ok = row["dbic"] is not None and row["dbic"] <= 0
+    row["verdict"] = ("no record" if row["dchi2"] is None
+                      else "gauge: held costs nothing the data can tell and no other term moves" if bic_ok and not row["others_over_2"]
+                      else "held is not preferred against (BIC) but other terms move" if bic_ok
+                      else "measured: the data prefer it free")
+    return row
+
+
 # ------------------------------------------------------------------------------------------------- the runs
 def _blocks(path: Path) -> List[Tuple[str, str]]:
     out = []
@@ -524,6 +691,13 @@ class Tests:
         self.out = r.out / "tests"
         self.out.mkdir(parents=True, exist_ok=True)
         self.final = r.out / "final"
+        # 1.1.0 (2 Dec 2026): the final law with the zoom joints' own models (pf3.gather_zooms) once the zooms are made
+        self.final_z = r.out / "final_zooms"
+        if not self.final_z.is_dir() and any(str(k).isdigit() for k in (r.status.get("zooms") or {})) and not r.a.dry_run:
+            from .pf3 import gather_zooms
+            gather_zooms(r)
+        if not self.final_z.is_dir():
+            self.final_z = self.final
         st = r.status.setdefault("tests", {})
         self.st = st
 
@@ -563,7 +737,7 @@ class Tests:
         if any(out.rglob("zcam_joint.json")):
             return out
         self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(zoom), "--root", str(self.a.root), "--no-promote",
-                    "--wait-h", "0", "--out", str(out)] + list(extra), f"tests_T1_z{zoom}_{name}.log", self.final,
+                    "--wait-h", "0", "--out", str(out)] + list(extra), f"tests_T1_z{zoom}_{name}.log", self.final_z,
                    self.a.joint_timeout_h)
         return out
 
@@ -813,7 +987,7 @@ class Tests:
             extra = ["--zcam-free"] + list(z["free"]["terms"])
         if not any(out.rglob("M2020_NL_fisheye_tangential.json")):
             self.r.rpp(["rpp_studies.calibration", "calib", "nz", "--zoom", "34", "--root", str(self.a.root), "--no-promote",
-                        "--wait-h", "0", "--out", str(out)] + extra, "tests_T5_nz34.log", self.final, self.a.joint_timeout_h)
+                        "--wait-h", "0", "--out", str(out)] + extra, "tests_T5_nz34.log", self.final_z, self.a.joint_timeout_h)
         mf = model_folder(out)
         c = compare(law_params(mf), law_params(self.final), sd_of=self.jk_sd(), tol=Z_JUSTIFIED)
         rows = [{"name": x["name"], "final": x["old"], "nz34": x["new"], "change": x["change"], "jk_sd": x["sd"], "jk_z": x["z"]}
@@ -847,9 +1021,206 @@ class Tests:
         (self.out / "diff_bar.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
         self.mark("test6", "done", pairs=s.get("used"))
 
+    # ---- the final tests (2 Dec 2026)
+    def _frames(self) -> List[Dict[str, Any]]:
+        """The archive deck frames of test 6's label scan (their label models)."""
+        f = Path(self.a.root) / "camera_analysis" / "deck_pds_scan.json"
+        if not f.is_file():
+            return []
+        return [c["frame"] for c in json.loads(f.read_text(encoding="utf-8")).values() if isinstance(c, dict) and c.get("frame")]
+
+    def step_test8(self) -> None:
+        from . import fiducials as F
+        out = self.out / "T6"
+        if not (out / "deck_pairs.csv").is_file():
+            self.step_test6()
+        if not (out / "deck_pairs.csv").is_file() or not (out / "deck_detections.csv").is_file():
+            raise RuntimeError("test 6 left no deck_pairs.csv / deck_detections.csv (tests_T6_deck_pairs.log)")
+        pairs = list(csv.DictReader(open(out / "deck_pairs.csv", encoding="utf-8")))
+        dets = list(csv.DictReader(open(out / "deck_detections.csv", encoding="utf-8")))
+        frames = self._frames()
+        rows = F.label_bar_rows(frames, pairs, dets)
+        s = label_bar_summary(rows, pairs)
+        hp = F.label_half_pixel(frames)
+        s["half_pixel"] = {"verdict": hp.get("verdict"), "same_exposure": hp.get("same_exposure"),
+                           "by_temperature": hp.get("by_temperature"), "scales": hp.get("scales")}
+        _csv(self.out / "diff_bar_label_pairs.csv", rows, ["pair", "station", "sol", "T_L", "scale_L", "scale_R", "tri_n",
+                                                           "tri_scale_ppm", "tri_shape_rms_mm", "bar_mm", "bar_ppm", "stem_L", "stem_R"])
+        (self.out / "diff_bar_label.json").write_text(json.dumps(s, indent=1, default=float), encoding="utf-8")
+        (self.out / "label_half_pixel.json").write_text(json.dumps(hp, indent=1, default=float), encoding="utf-8")
+        self.mark("test8", "done", pairs=(s.get("label") or {}).get("used"), half_pixel=hp.get("verdict"))
+
+    def step_test9(self) -> None:
+        from .pf3 import _zoom_baseline_mm, _zoom_file
+        zs = self.r.status.get("zooms") or {}
+        flight: Dict[int, Optional[float]] = {}
+        chosen: Dict[int, Dict[str, Any]] = {}
+        for z in sorted(ZCAM_LABEL_BASELINE_MM):
+            rec = zs.get(str(z)) or {}
+            ch = rec.get(rec.get("chosen") or "held") or {}
+            chosen[z] = ch
+            flight[z] = _zoom_baseline_mm(Path(ch["folder"]), z) if ch.get("folder") else None
+        b34 = flight.get(34)
+        rows = zcam_baseline_rows(flight, {z: _zoom_baseline_mm(self.final, z) for z in ZCAM_LABEL_BASELINE_MM})
+        by = {r_["zoom"]: r_ for r_ in rows}
+        for z in [z for z in (self.a.zbase_zooms or []) if z in ZCAM_LABEL_BASELINE_MM and z != 34]:
+            row = by[z]
+            tgt = row.get("expected_mm")
+            ref = chosen[z].get("folder")
+            if tgt is None or not ref or flight.get(z) is None:
+                row["note"] = "no 34 mm or no joint of this zoom in this run"
+                continue
+            start = self.out / "T9" / f"start_z{z:03d}"
+            if not start.is_dir():
+                shutil.copytree(self.final_z, start)
+                if not set_zoom_baseline(start, z, tgt):
+                    row["note"] = "the zoom's model has no rig translation"
+                    continue
+            extra = ["--zcam-rig-fit", "rotation"] + (["--zcam-free"] + list(chosen[z]["terms"]) if chosen[z].get("terms") else [])
+            out = self.out / "T9" / f"z{z:03d}_label_offset"
+            if not any(out.rglob("zcam_joint.json")):
+                self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(self.a.root),
+                            "--no-promote", "--wait-h", "0", "--out", str(out)] + extra, f"tests_T9_z{z}.log", start,
+                           self.a.joint_timeout_h)
+            jr, jf = joint_record(out, "zcam"), joint_record(Path(ref), "zcam")
+            row["held_at_mm"] = _zoom_baseline_mm(out, z) or tgt
+            if jr["final_cost"] is not None and jf["final_cost"] is not None:
+                row["dchi2"] = delta_chi2(jr["final_cost"], jf["final_cost"], jf["variance_factor"] or 1.0)
+                row["dof"] = 3
+                row["dbic"] = delta_bic(row["dchi2"], 3, jf.get("n_obs"))
+                row["note"] = "dchi2 > 0: the free baseline fits better than the 34 mm joint's plus the label offset"
+            else:
+                row["note"] = "a joint without its record (see the logs)"
+        _csv(self.out / "zcam_baseline.csv", rows, ["zoom", "label_mm", "start_mm", "joint_mm", "joint_minus_label_mm",
+                                                    "joint_minus_label_ppm", "label_offset_from_34_mm", "expected_mm",
+                                                    "joint_minus_expected_mm", "held_at_mm", "dchi2", "dof", "dbic", "note"])
+        self.mark("test9", "done", zooms=len(rows), b34_mm=b34)
+
+    def step_test10(self) -> None:
+        from .pf3 import compare, deck_params
+        r, a = self.r, self.a
+        script = Path(a.deck_pkg) / a.e0_script
+        if not script.is_file() and not a.dry_run:
+            raise RuntimeError(f"{script} is not there (the deck package's joint with --nav-e0)")
+        res: Dict[str, Any] = {"script": str(script), "runs": {}}
+        reps = {}
+        for name, val in (("e0_zero", "0"), ("e0_free", "free")):
+            D = self.out / "T10" / name
+            jr = r.deck_joint("PF3", D, self.final, ["--nav-e0", val], script=a.e0_script)
+            if not jr or a.dry_run:
+                res["runs"][name] = {"note": "the joint failed (logs/deck_%s_PF3.log)" % name}
+                continue
+            j = json.loads(Path(jr).read_text(encoding="utf-8"))
+            res["runs"][name] = {"nav_e0": j.get("nav_e0"), "final_cost": (j.get("solver") or {}).get("final_cost"),
+                                 "rms_px": j.get("rms_px"), "folder": str(D)}
+            cmd, env = r.deck_cmd(str(Path(a.deck_pkg) / "eod_report.py"), [str(D), "PF3"], self.final)
+            r.sh(cmd, f"eod_report_T10_{name}.log", env, 2)
+            if (D / "eod_report.json").is_file():
+                reps[name] = deck_params(json.loads((D / "eod_report.json").read_text(encoding="utf-8")))
+        res.update(e0_summary(res["runs"].get("e0_free") or {}, res["runs"].get("e0_zero") or {}))
+        rows = []
+        if len(reps) == 2:
+            d0 = r.out / "D0_eod_report.json"
+            sd0 = {n: p_["sd"] for n, p_ in deck_params(json.loads(d0.read_text(encoding="utf-8"))).items()} if d0.is_file() else {}
+            c = compare(reps["e0_free"], reps["e0_zero"], sd_of=sd0, tol=Z_JUSTIFIED)
+            rows = [{"name": x["name"], "e0_zero": x["old"], "e0_free": x["new"], "change": x["change"], "sd": x["sd"], "z": x["z"]}
+                    for x in c["rows"]]
+            res["deck_worst_z"] = c["worst_z"]
+        _csv(self.out / "navcam_e0.csv", rows, ["name", "e0_zero", "e0_free", "change", "sd", "z"])
+        (self.out / "navcam_e0.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
+        self.mark("test10", "done", e0_mm=res.get("e0_mm"), z=res.get("z"))
+
+    def step_test11(self) -> None:
+        out = self.out / "T11"
+        f = out / "hazcam_pupil.json"
+        if not f.is_file():
+            self.r.sh([self.r.python, "-m", "rpp_studies.calibration.hazjoint", "--pupil-test", "--blocks-file",
+                       str(self.a.hazcam_blocks_file), "--out", str(out)], "tests_T11_hazcam_pupil.log",
+                      {"RPP_CMODS": str(self.final)}, 12)
+        if not f.is_file():
+            raise RuntimeError("no hazcam_pupil.json (tests_T11_hazcam_pupil.log)")
+        res = json.loads(f.read_text(encoding="utf-8"))
+        rows = []
+        for r_ in res.get("rows") or []:
+            for e, v in sorted((r_.get("eyes") or {}).items()):
+                rows.append({"E_factor": r_["factor"], "eye": e, "cost": r_["cost"], "dchi2_vs_E0": r_["dchi2_vs_0"],
+                             "rms_px": r_["rms_px"], "eye_median_px": v.get("median_px"), "images": v.get("images"),
+                             "fx": v.get("fx"), "k1": v.get("k1"), "pupil_shift_mm_45deg": v.get("pupil_shift_mm_45deg"),
+                             "pupil_shift_mm_68deg": v.get("pupil_shift_mm_68deg"),
+                             "label_E_m": ";".join(f"{x:.4g}" for x in v.get("E_label_m") or [])})
+        _csv(self.out / "hazcam_pupil.csv", rows, ["E_factor", "eye", "cost", "dchi2_vs_E0", "rms_px", "eye_median_px", "images",
+                                                   "fx", "k1", "pupil_shift_mm_45deg", "pupil_shift_mm_68deg", "label_E_m"])
+        self.mark("test11", "done", best_factor=res.get("best_factor"))
+
+    def step_test12(self) -> None:
+        from .pf3 import NAV_HOLD_DEFAULT, compare, law_params
+        bf = self.blocks_file()
+        full = self.out / "T1" / "nav_full"
+        if not any(full.rglob("tied_joint.json")):
+            full = self.navcam("full", (), bf, self.final, diagnostics=True)
+        hold = ("--hold",) + tuple(NAV_HOLD_DEFAULT) + (GAUGE_TERM,)
+        both = hold + (GAUGE_TERM_2,)
+        start1 = shifted_cx_start(self.final, self.out / "T12" / "start_plus", GAUGE_STEP_PX)
+        runs = (("NL cx held", 1, self.navcam("cx_held", hold, bf, self.final, sub="T12")),
+                (f"NL cx held {GAUGE_STEP_PX:+g} px away (NR's start too)", 1, self.navcam("cx_plus", hold, bf, start1, sub="T12")),
+                ("NL and NR cx held", 2, self.navcam("cx_both_held", both, bf, self.final, sub="T12")))
+        jr_full, P_full, sdj = joint_record(full), law_params(model_folder(full)), self.jk_sd()
+        rows = []
+        for name, dof, fo in runs:
+            jr = joint_record(fo)
+            P = law_params(model_folder(fo))
+            rows.append(gauge_row(name, P, P_full, sdj, jr, jr_full, compare, dof=dof))
+            rows[-1]["edge_px"] = max([edge_px(*[json.loads((model_folder(x) / f"M2020_N{e}_fisheye_tangential.json").read_text(encoding="utf-8"))
+                                                 for x in (full, fo)]) or 0.0 for e in ("L", "R")
+                                       if (model_folder(fo) / f"M2020_N{e}_fisheye_tangential.json").is_file()] or [None])
+            rows[-1]["range_pct_10m"] = range_pct_10m(model_folder(full), model_folder(fo))
+        _csv(self.out / "gauge.csv", rows, ["variant", "dchi2", "dof", "dbic", "partners", "worst_other", "worst_other_jk_z",
+                                            "others_over_2", "edge_px", "range_pct_10m", "verdict"])
+        self.mark("test12", "done", rows=len(rows))
+
+    def step_test13(self) -> None:
+        from . import fiducials as F
+        frames = self._frames()
+        if not frames:
+            raise RuntimeError("no label scan of the archive deck frames (camera_analysis/deck_pds_scan.json; test 6 makes it)")
+        e0 = None
+        f10 = self.out / "navcam_e0.json"
+        r10 = json.loads(f10.read_text(encoding="utf-8")) if f10.is_file() else {}
+        if r10.get("e0_mm") is not None:
+            e0 = float(r10["e0_mm"])
+        vals = [1.0] + ([e0] if e0 is not None and abs(e0) > 1e-6 else [])
+        t = F.navcam_pupil_table(frames, vals)
+        t["deck_joint_e0_mm"], t["deck_joint_e0_sd_mm"], t["deck_joint_e0_z"] = e0, r10.get("sd_mm"), r10.get("z")
+        if e0 is not None:
+            for row in t["targets"]:
+                row["image_px_at_deck_e0"] = row["image_px_per_mm_e0"] * e0
+                row["sideways_mm_at_deck_e0"] = row["sideways_mm_per_mm_e0"] * e0
+        _csv(self.out / "navcam_pupil_targets.csv", t["targets"],
+             ["target", "frames", "range_m", "field_angle_deg", "origin_shift_mm_per_mm_e0", "sideways_mm_per_mm_e0",
+              "image_px_per_mm_e0", "image_px_per_mm_e0_p90", "image_px_per_mm_e0_max", "sideways_mm_at_deck_e0", "image_px_at_deck_e0"])
+        cols = ["e0_mm", "field_angle_deg", "origin_shift_mm", "sideways_mm"] + [k for k in (t["grid"][0] if t["grid"] else {}) if k.startswith("image_px")]
+        _csv(self.out / "navcam_pupil_grid.csv", t["grid"], cols)
+        # the bar from the moved pupil, when the deck joint's e0 is there and significant
+        if e0 is not None and abs(e0) >= E0_MIN_MM and abs(float(r10.get("z") or 0.0)) >= E0_MIN_Z:
+            out = self.out / "T13"
+            f = out / "deck_pairs.csv"
+            if not f.is_file():
+                self.r.sh([self.r.python, "-m", "rpp_studies.calibration.deck_rig_trend", "--pds", str(self.a.pds), "--joint",
+                           str(self.final), "--root", str(Path(self.a.root)), "--out", str(out), "--workers", str(self.a.t6_workers),
+                           "--nav-e0-mm", f"{e0:.4f}"], "tests_T13_deck_pairs_e0.log", {"RPP_CMODS": str(self.final)}, 24)
+            if f.is_file():
+                s = bar_summary(list(csv.DictReader(open(f, encoding="utf-8"))))
+                s["nav_e0_mm"] = e0
+                (self.out / "diff_bar_e0.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+                t["bar_at_deck_e0"] = {k: s.get(k) for k in ("mean_mm", "minus_survey_mm", "minus_survey_ppm", "used", "stations")}
+        (self.out / "navcam_pupil.json").write_text(json.dumps(t, indent=1, default=float), encoding="utf-8")
+        self.mark("test13", "done", targets=len(t["targets"]), e0_mm=e0)
+
     def run(self, which: str) -> None:
         fn = {"jk": self.step_jk, "test1": self.step_test1, "test2": self.step_test2, "test4": self.step_test4,
-              "test3": self.step_test3, "test5": self.step_test5, "test6": self.step_test6, "test7": self.step_test7}[which]
+              "test3": self.step_test3, "test5": self.step_test5, "test6": self.step_test6, "test7": self.step_test7,
+              "test8": self.step_test8, "test9": self.step_test9, "test10": self.step_test10, "test11": self.step_test11,
+              "test12": self.step_test12, "test13": self.step_test13}[which]
         if self.done(which):
             return
         self.r.log(f"tests: {which}")
@@ -859,6 +1230,9 @@ class Tests:
         except Exception as e:                                   # noqa: BLE001 - one test never stops the run
             self.mark(which, f"failed: {type(e).__name__}: {e}")
             self.r.log(f"tests: {which} failed: {type(e).__name__}: {e}")
+
+    def final_report_lines(self) -> List[str]:
+        return _final_lines(self.out)
 
     def report_lines(self) -> List[str]:
         L = ["", "## Tests for paper 2", "",
@@ -878,8 +1252,53 @@ class Tests:
                          f"{s.get('station_jackknife_sd_ppm') or float('nan'):.0f} ppm; z {s.get('z') if s.get('z') is not None else float('nan'):.2f}")
             else:
                 L.append(f"- test6: {s.get('note')}")
+        L += self.final_report_lines()
         L += ["", "Not run (no model term or data for them yet):"] + [f"- {x}" for x in NOT_RUN]
         return L
+
+
+def _final_lines(out: Path) -> List[str]:
+    """The final tests' lines of report.md, from their files in ``out`` (tests/)."""
+    L = ["", "### Final tests (2 Dec)", ""]
+
+    def js(name):
+        f = out / name
+        try:
+            return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
+        except ValueError:
+            return None
+    s = js("diff_bar_label.json")
+    if s:
+        lab, mod, dif, hp = s.get("label") or {}, s.get("model") or {}, s.get("label_minus_model") or {}, s.get("half_pixel") or {}
+        if lab.get("mean_mm") is not None:
+            L.append(f"- test8, the bar through the label models: {lab['mean_mm']:.3f} mm over {lab['used']} pairs "
+                     f"({lab['minus_survey_ppm']:+.0f} ppm against 909.90 mm, station jackknife "
+                     f"{lab.get('station_jackknife_sd_ppm') or float('nan'):.0f} ppm)"
+                     + (f"; the fitted models {mod['minus_survey_ppm']:+.0f} ppm" if mod.get("minus_survey_ppm") is not None else "")
+                     + (f"; label - model {dif['mean_mm']:+.3f} mm on {dif['used']} shared pairs" if dif.get("mean_mm") is not None else ""))
+        else:
+            L.append(f"- test8, the bar through the label models: {lab.get('note')}")
+        L.append(f"- test8, half-pixel terms in the reduced-resolution label models: {hp.get('verdict')} (`tests/label_half_pixel.json`)")
+    for key, name in (("test9", "zcam_baseline.csv"), ("test11", "hazcam_pupil.csv"), ("test12", "gauge.csv"),
+                      ("test13", "navcam_pupil_targets.csv")):
+        L.append(f"- {key}: `tests/{name}`" + ("" if (out / name).is_file() else " (not made yet)"))
+    s = js("navcam_e0.json")
+    if s:
+        fm = lambda v, n=2: "-" if v is None else f"{v:.{n}f}"          # noqa: E731
+        L.append(f"- test10, the Navcam e0 in the deck joint: {fm(s.get('e0_mm'))} mm, sd {fm(s.get('sd_mm'))} mm (formal "
+                 f"{fm(s.get('sd_formal_mm'))}, profile {fm(s.get('sd_profile_mm'))}), z {fm(s.get('z'), 1)}, on "
+                 f"{s.get('observations')} observations within {s.get('near_m')} m; the largest change of a deck quantity "
+                 f"{fm(s.get('deck_worst_z'), 1)} sd (`tests/navcam_e0.csv`)")
+    else:
+        L.append("- test10: `tests/navcam_e0.json` (not made yet)")
+    s = js("navcam_pupil.json")
+    if s and s.get("targets"):
+        w = max(s["targets"], key=lambda t_: t_["image_px_per_mm_e0"])
+        L.append(f"- test13, the Navcam ray origin: the largest image shift per mm of e0 is {w['image_px_per_mm_e0']:.3f} px at "
+                 f"{w['target']} ({w['range_m']:.2f} m, {w['field_angle_deg']:.0f} deg off axis)"
+                 + (f"; with the deck joint's e0 {s['deck_joint_e0_mm']:+.2f} mm that is {w['image_px_per_mm_e0'] * s['deck_joint_e0_mm']:+.3f} px"
+                    if s.get("deck_joint_e0_mm") is not None else ""))
+    return L
 
 
 def _csv(path: Path, rows: Sequence[Dict[str, Any]], cols: Sequence[str]) -> Path:
@@ -912,4 +1331,6 @@ def _sub_argv(a, out: Path, start: Path) -> List[str]:
         v = getattr(a, k, None)
         if v is not None and v != "":
             argv += [f"--{k.replace('_', '-')}", str(v)]
+    if getattr(a, "loop_hold", None):                # 1.1.0: the same held terms in the test's loop as in the run's
+        argv += ["--loop-hold"] + list(a.loop_hold)
     return argv
