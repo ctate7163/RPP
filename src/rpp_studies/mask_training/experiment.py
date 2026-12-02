@@ -40,8 +40,8 @@ from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
-STAGE_VERSIONS = {"quality": 1, "geometry": 3, "fetch_missing": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
-                  "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1, "sun_summary": 1, "regen_images": 1}
+STAGE_VERSIONS = {"quality": 1, "geometry": 4, "fetch_missing": 1, "opposition": 2, "base_audit": 2, "run": 1, "summary": 2,
+                  "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1, "sun_summary": 1, "regen_images": 2, "v6p1_summary": 1}
 EDGE_SWEEP = (2, 3, 5, 1)
 
 
@@ -152,6 +152,16 @@ QUAD_EDGE_PX = 1
 QUAD_REFERENCE = "run_e1"
 BASE_CKPT = "convnext_tiny_s4_seg_20261118_v5p2_2.pt"
 EPOCHS = 3
+# 1.1.0, run 3 (Christian, 2 Dec 2026 13:35: "I confirm that the (sols 93 and 99 labels are correct and should stay"):
+# labels checked by eye - never in an exclusion list, whatever their defect score
+CONFIRMED_LABELS = ("ZL0_0093_0675176571_519RAD_N0040136ZCAM00034_0630LUA03",
+                    "ZL0_0099_0675742326_223RAD_N0040218ZCAM08060_079085A04")
+# mask v6.1 (Christian, 2 Dec 2026: "It may be time to train mask_v6.1 with the new methods and cleaner data", "I'd
+# rather start fresh"): from the ImageNet backbone, not from v5.2, on run 3's set (today's images, cleaned labels), 1 px
+# border band, the Sun's direction as an input.  The recipe's 5e-5 at 4 frames a step, scaled by sqrt(2) for 8; more
+# epochs than a fine-tune (3) since nothing is inherited
+V61_LR = 7e-5
+V61_EPOCHS = 16
 MIN_FREE_GB = 40.0
 DISK_EVERY_S = 600
 TRANSFER = Path(r"D:\rover_blocks\_transfer")
@@ -180,15 +190,21 @@ class Exp:
         names = sorted(p.name for p in (self.labels / "masks").glob("*.png") if (src_im / p.name).is_file())
         jobs = [(str(Path(self.a.pds)), n, str(src_im / n), str(self.labels / "masks" / n), str(dst / "images" / n)) for n in names]
         count: Dict[str, int] = {}
+        reasons: Dict[str, int] = {}
         with cf.ProcessPoolExecutor(max_workers=max(1, int(self.a.workers))) as ex:
             for i, how in enumerate(ex.map(regen_one, jobs, chunksize=8), 1):
                 count[how.split(":")[0]] = count.get(how.split(":")[0], 0) + 1
+                if how.startswith("kept"):                       # run 3: why frames keep their old image
+                    why = re.sub(r"\d+x\d+", "WxH", how.split(":", 1)[1].strip())[:60]
+                    reasons[why] = reasons.get(why, 0) + 1
                 if how.startswith("kept: error") and count.get("kept", 0) <= 10:
                     self.log(f"regen_images: {jobs[i - 1][1]} {how}")
                 if i % 500 == 0:
                     self.log(f"regen_images: {i} / {len(jobs)} {count}")
-        self.mark("regen_images", frames=len(jobs), **count)
+        self.mark("regen_images", frames=len(jobs), kept_why=reasons, **count)
         self.log(f"regen_images: {len(jobs)} frames - {count} (made: from the RAD product; kept: the old image)")
+        for why, n in sorted(reasons.items(), key=lambda kv: -kv[1]):
+            self.log(f"regen_images:   kept {n}: {why}")
 
     def log(self, msg: str) -> None:
         line = f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
@@ -287,7 +303,14 @@ class Exp:
         low = sum(1 for r in ok if r["phase_deg"] < 15)
         self.log(f"geometry: {len(ok)} frames with the Sun at the boresight, {miss} without a label on disk, "
                  f"{sum(1 for r in rows if 'error' in r)} unreadable; {low} below 15 deg phase")
-        self.mark("geometry", frames=len(ok), no_label=miss, below_15deg=low)
+        errs: Dict[str, int] = {}
+        for r in rows:
+            if "error" in r:
+                k = re.sub(r"[A-Za-z]:\\\S+|/\S+|\d+", "#", str(r["error"]))[:70]
+                errs[k] = errs.get(k, 0) + 1
+        for k, n in sorted(errs.items(), key=lambda kv: -kv[1])[:8]:
+            self.log(f"geometry:   unreadable {n}: {k}")
+        self.mark("geometry", frames=len(ok), no_label=miss, below_15deg=low, unreadable_why=errs)
 
     def opposition(self) -> None:
         from rpp_studies.photometry.boresight import opposition
@@ -298,19 +321,35 @@ class Exp:
         f = Path(self.a.checkpoints) / BASE_CKPT
         return json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
 
-    def run(self, n: int, quad: Optional[int] = None, stride2: bool = False, sun: bool = False) -> None:
+    def exclude_file(self) -> Optional[Path]:
+        """The label-quality exclusion list without the confirmed labels (CONFIRMED_LABELS), for the runs."""
+        excl = self.out / "quality" / "exclude.txt"
+        if not excl.is_file():
+            return None
+        lines = excl.read_text(encoding="utf-8").splitlines()
+        keep = [ln for ln in lines if not any(c in ln for c in CONFIRMED_LABELS)]
+        if len(keep) == len(lines):
+            return excl
+        out = self.out / "quality" / "exclude_runs.txt"
+        out.write_text("\n".join(keep) + "\n", encoding="utf-8")
+        self.log(f"exclusion list: {len(lines) - len(keep)} confirmed label(s) kept in training ({out.name})")
+        return out
+
+    def run(self, n: int, quad: Optional[int] = None, stride2: bool = False, sun: bool = False, fresh: bool = False) -> None:
         """One training run from v5.2: ``run_e<n>`` (border band n px, v5.2's quadrant rule: off) or, with ``quad``,
         ``run_q<quad>`` (border band QUAD_EDGE_PX, quadrants above ``quad`` px in training and inference)."""
-        stage = "run_sun" if sun else "run_s2" if stride2 else f"run_e{n}" if quad is None else f"run_q{quad}"
-        tag = "v6sun" if sun else "v6s2" if stride2 else f"v6e{n}" if quad is None else f"v6q{quad}"
+        stage = "run_v6p1" if fresh else "run_sun" if sun else "run_s2" if stride2 else f"run_e{n}" if quad is None else f"run_q{quad}"
+        tag = "v6p1" if fresh else "v6sun" if sun else "v6s2" if stride2 else f"v6e{n}" if quad is None else f"v6q{quad}"
         if self.free_gb() < MIN_FREE_GB:
             raise RuntimeError(f"D: has {self.free_gb():.0f} GB free (a run needs {MIN_FREE_GB:.0f}): free space first")
         tr = (self.base_card().get("training") or {})
         test_list = (tr.get("test_list") or {}).get("path")
-        excl = self.out / "quality" / "exclude.txt"
-        cmd = [sys.executable, "-m", "rpp_studies.mask_training.train_mask", "--data", str(self.data),
-               "--init-from", str(Path(self.a.checkpoints) / BASE_CKPT), "--lr", str(tr.get("lr") or 1e-5),
-               "--epochs", str(self.a.epochs), "--edge-ignore-px", str(n), "--tag", tag,
+        excl = self.exclude_file()
+        start = [] if fresh else ["--init-from", str(Path(self.a.checkpoints) / BASE_CKPT)]   # fresh: the ImageNet backbone
+        lr = getattr(self.a, "v61_lr", V61_LR) if fresh else (tr.get("lr") or 1e-5)
+        epochs = getattr(self.a, "v61_epochs", V61_EPOCHS) if fresh else self.a.epochs
+        cmd = [sys.executable, "-m", "rpp_studies.mask_training.train_mask", "--data", str(self.data)] + start + [
+               "--lr", str(lr), "--epochs", str(epochs), "--edge-ignore-px", str(n), "--tag", tag,
                "--photometric", "--photometric-strength", str(tr.get("photometric_strength") or "mild"),
                "--photometric-prob", str(tr.get("photometric_prob") or 0.5),
                "--gray-prob", str(tr.get("gray_prob") if tr.get("gray_prob") is not None else 0.1)]
@@ -319,6 +358,8 @@ class Exp:
             cmd += ["--phase-corrected-input"]
         if getattr(self.a, "loader_workers", None) is not None:
             cmd += ["--loader-workers", str(self.a.loader_workers)]
+        if getattr(self.a, "batch_size", None):
+            cmd += ["--batch-size", str(self.a.batch_size)]
         if stride2:
             cmd += ["--stride2"]
         if sun:
@@ -329,7 +370,7 @@ class Exp:
             cmd += ["--test-list", test_list]
         else:
             self.log(f"{stage}: v5.2's test list {test_list} not found - a seeded split instead (seed 42)")
-        if excl.is_file():
+        if excl is not None:
             cmd += ["--exclude-list", str(excl)]
         self.log(f"{stage}: " + " ".join(cmd))
         t0 = time.time()
@@ -338,7 +379,9 @@ class Exp:
         cks = sorted(glob.glob(str(Path(self.a.checkpoints) / f"*_{tag}*.pt")), key=os.path.getmtime)
         if rc != 0 or not cks:
             raise RuntimeError(f"{stage}: training exit {rc} ({self.out / (stage + '_log.txt')})")
-        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, quad_split_above=quad, stride2=stride2, hours=round((time.time() - t0) / 3600, 2))
+        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, quad_split_above=quad, stride2=stride2,
+                  sun=sun, fresh=fresh, lr=lr, epochs=epochs, batch_size=getattr(self.a, "batch_size", None),
+                  hours=round((time.time() - t0) / 3600, 2))
         self.log(f"{stage}: {cks[-1]} in {(time.time() - t0) / 3600:.1f} h")
 
     def base_audit(self) -> None:
@@ -390,6 +433,37 @@ class Exp:
         (self.out / "sun_summary.md").write_text("\n".join(sun_lines(res)) + "\n", encoding="utf-8")
         self.mark("sun_summary", groups=len(res.get("groups") or {}))
         self.log("sun summary: sun_summary.md")
+
+    # ---- mask v6.1 (run 3): from ImageNet against the fine-tune of the same set and against v5.2 in use
+    def v6p1_summary(self) -> None:
+        from .quad_tests import arm_rows, compare_arms
+        ck = Path(json.loads((self.out / "run_v6p1.done.json").read_text(encoding="utf-8"))["checkpoint"])
+        arm = arm_rows(ck.parent / f"{ck.stem}_debug" / "frame_audit.csv")
+        refs = {"v5.2 (in use; audited again on this set)": self.out / "base_audit.csv"}
+        f = self.out / f"{QUAD_REFERENCE}.done.json"
+        if f.is_file():
+            e1 = Path(json.loads(f.read_text(encoding="utf-8"))["checkpoint"])
+            refs["run_e1 (v5.2 fine-tuned on this set, 1 px)"] = e1.parent / f"{e1.stem}_debug" / "frame_audit.csv"
+        res = {lab: compare_arms(arm, arm_rows(path), QUAD_LIMITS[0]) for lab, path in refs.items() if Path(path).is_file()}
+        (self.out / "v6p1_summary.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
+        L = [f"# Mask v6.1 ({ck.name}): from the ImageNet backbone", "",
+             "Against each reference on their shared held-out frames (v5.2's frozen list). Negative paired differences: "
+             "v6.1 better. Promotion is Christian's.", ""]
+        for lab, cmp_ in res.items():
+            L += [f"## against {lab}", "", "| frames | n | metric | reference -> v6.1 | paired diff (pp), 95 % interval | better / worse |",
+                  "|---|---|---|---|---|---|"]
+            for g, rec in cmp_["groups"].items():
+                for m in ("boundary", "interior", "missed", "false"):
+                    b = rec.get(m)
+                    if not b:
+                        continue
+                    pr = b["paired"]
+                    L.append(f"| {g} | {rec['frames']} | {m} | {b['reference']:.3f} -> {b['arm']:.3f} | "
+                             f"{pr['mean']:+.4f} [{pr['ci'][0]:+.4f}, {pr['ci'][1]:+.4f}] | {pr['better']} / {pr['worse']} |")
+            L.append("")
+        (self.out / "v6p1_summary.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+        self.mark("v6p1_summary", references=list(res))
+        self.log("v6.1 summary: v6p1_summary.md")
 
     # ---- the finer decoder (Christian, 2 Dec 2026: "try using A finer decoder like stride 2 and see if its improvement
     # is significant relative to its extra processing time")
@@ -525,6 +599,10 @@ def main(argv=None) -> int:
     ap.add_argument("--loader-workers", type=int, default=6,
                     help="processes that read and augment images for each training run (run 1 had 2; the same for "
                          "every run of an experiment, so its arms stay comparable)")
+    ap.add_argument("--batch-size", type=int, default=None, help="run 3: frames per step for every run (Christian: 8)")
+    ap.add_argument("--v61-lr", type=float, default=V61_LR, help="mask v6.1 (from ImageNet): learning rate")
+    ap.add_argument("--v61-epochs", type=int, default=V61_EPOCHS, help="mask v6.1 (from ImageNet): epochs")
+    ap.add_argument("--v61-sun", choices=("on", "off"), default="on", help="mask v6.1: the Sun's direction as an input")
     ap.add_argument("--download-missing", action="store_true",
                     help="first stage: the training frames' RAD products that are not on this machine, from the PDS")
     ap.add_argument("--regen-images", action="store_true",
@@ -536,7 +614,7 @@ def main(argv=None) -> int:
     x.log(f"experiment: {x.out}, data {x.data}; D: {x.free_gb():.0f} GB free")
     stages = (["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
               + ["rescore", "quad_infer_e1", "quad_infer_base", "run_sun", "sun_summary", "run_s2", "decoder_summary"]
-              + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary"])   # run 2: the cheap stages and the decoder first
+              + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary", "run_v6p1", "v6p1_summary"])   # run 2: the cheap stages and the decoder first
     if a.regen_images:
         stages = ["regen_images"] + stages
     if a.download_missing:
@@ -555,7 +633,9 @@ def main(argv=None) -> int:
             continue
         x.log(f"stage {s}")
         try:
-            if s == "run_sun":
+            if s == "run_v6p1":
+                x.run(QUAD_EDGE_PX, sun=(a.v61_sun == "on"), fresh=True)
+            elif s == "run_sun":
                 x.run(QUAD_EDGE_PX, sun=True)
             elif s == "run_s2":
                 x.run(QUAD_EDGE_PX, stride2=True)

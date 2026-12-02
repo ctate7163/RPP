@@ -1,6 +1,7 @@
 """1.1.0 (1 Dec 2026): label quality (defects apart from hard frames), the boresight geometry and radiance, and the
 restartable mask experiment's stages."""
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -85,7 +86,7 @@ def test_a_mastcam_z_product_is_found_in_its_sol_folder(tmp_path):
     (d / (n + ".IMG")).write_bytes(b"x")
     assert product_file(tmp_path, z) == tmp_path / "zcam" / "01889" / (z + ".IMG")
     assert product_file(tmp_path, n) == d / (n + ".IMG")
-    assert STAGE_VERSIONS["geometry"] == 3                      # made again on a restart
+    assert STAGE_VERSIONS["geometry"] == 4                      # made again on a restart (4: run 3, the reasons logged)
 
 
 def test_a_frame_without_a_product_keeps_its_old_image_and_the_masks_are_linked(tmp_path):
@@ -130,3 +131,38 @@ def test_watson_other_versions_other_missions_and_the_download(tmp_path, monkeyp
     rep = E.fetch_missing(tmp_path, [w, n1, z, "FLA_408507427RAD_F0051216FHAZ00304M1", "SIF_0198_0684500000_000RAD_N0070000SRLC00001_0000LMJ01"], log=lambda m: None)
     assert rep["asked"] == 1 and rep["downloaded"] == 1 and len(rep["not_fetched"]) == 2 and not rep["failed"]
     assert got[0].endswith("/data/sol/01889/ids/rdr/zcam/" + z + ".IMG") and (tmp_path / "zcam" / "01889" / (z + ".IMG")).is_file()
+
+
+def test_run3_v6p1_fresh_batch8_and_confirmed_labels(tmp_path, monkeypatch):
+    """Run 3 (2 Dec 2026): mask v6.1 trains from ImageNet (no --init-from) with its own rate and epochs, every run
+    gets --batch-size, and the confirmed labels never reach a run's exclusion list."""
+    import argparse
+    import rpp_studies.mask_training.experiment as E
+    (tmp_path / "out" / "quality").mkdir(parents=True)
+    (tmp_path / "out" / "geometry.csv").write_text("name,phase_deg\n", encoding="utf-8")
+    (tmp_path / "out" / "quality" / "exclude.txt").write_text(
+        "\n".join(list(E.CONFIRMED_LABELS) + ["ZL0_0100_bad"]) + "\n", encoding="utf-8")
+    a = argparse.Namespace(out=str(tmp_path / "out"), data=str(tmp_path / "data"), checkpoints=str(tmp_path / "ck"),
+                           epochs=3, regen_images=False, loader_workers=6, batch_size=8, v61_lr=7e-5, v61_epochs=16,
+                           redo=[], workers=1, pds=str(tmp_path))
+    (tmp_path / "ck").mkdir()
+    x = E.Exp(a)
+    monkeypatch.setattr(x, "free_gb", lambda: 999.0)
+    monkeypatch.setattr(x, "base_card", lambda: {"training": {"lr": 1e-5}})
+    seen = []
+
+    def fake_run(cmd, **k):
+        seen.append(cmd)
+        tag = cmd[cmd.index("--tag") + 1]
+        (tmp_path / "ck" / f"convnext_tiny_s4_seg_20261202_{tag}.pt").write_bytes(b"x")
+        return argparse.Namespace(returncode=0)
+    monkeypatch.setattr(E.subprocess, "run", fake_run)
+    x.run(1, sun=True, fresh=True)
+    cmd = seen[-1]
+    assert "--init-from" not in cmd and cmd[cmd.index("--lr") + 1] == "7e-05" and cmd[cmd.index("--epochs") + 1] == "16"
+    assert cmd[cmd.index("--batch-size") + 1] == "8" and "--sun-geometry" in cmd and cmd[cmd.index("--tag") + 1] == "v6p1"
+    excl = Path(cmd[cmd.index("--exclude-list") + 1]).read_text(encoding="utf-8")
+    assert "ZL0_0100_bad" in excl and not any(c in excl for c in E.CONFIRMED_LABELS)
+    assert x.done("run_v6p1", "run")
+    x.run(1)                                                    # a fine-tune keeps v5.2 as its start
+    assert "--init-from" in seen[-1] and seen[-1][seen[-1].index("--epochs") + 1] == "3"
