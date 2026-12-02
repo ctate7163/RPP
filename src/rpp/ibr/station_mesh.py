@@ -1496,19 +1496,22 @@ def pano_fill(rgb: np.ndarray, have: np.ndarray, gap: np.ndarray, size: int, rpx
     """1.1.0 (see PANO_FILL): the ``gap`` texels (the disc's ground no frame colored) take the colors the panorama
     ``pano`` = (an eye, linear, in the texture's units; its azimuth0_deg) shows in their directions from C; ``have`` is
     set where they did, so the smearing fill leaves them.  ``frame`` = (up, north, east).  Returns the texels filled."""
-    ys, xs = np.nonzero(gap)
-    if not len(ys):
-        return 0
-    try:
-        d, _ = disc_dirs(ys, xs, size, rpx, theta_max, frame[0], frame[1], frame[2], knee=knee)
-        col = pano_sky(np.asarray(pano[0]), float(pano[1]), np.asarray(d, float), *frame)
-    except Exception as e:                                       # noqa: BLE001 - then the smearing fill, as before
-        log.warning("station mesh: the panorama did not fill the unseen ground (%s: %s)", type(e).__name__, e)
-        return 0
-    ok = np.isfinite(col).all(axis=1) & (col.max(axis=1) > 0)
-    rgb[ys[ok], xs[ok]] = col[ok].astype(rgb.dtype)
-    have[ys[ok], xs[ok]] = True
-    return int(ok.sum())
+    ys_all, xs_all = np.nonzero(gap)
+    n = 0
+    img = np.asarray(pano[0])
+    for k in range(0, len(ys_all), PANO_FILL_CHUNK):             # Sol1965: 37 million texels - in pieces
+        ys, xs = ys_all[k:k + PANO_FILL_CHUNK], xs_all[k:k + PANO_FILL_CHUNK]
+        try:
+            d, _ = disc_dirs(ys, xs, size, rpx, theta_max, frame[0], frame[1], frame[2], knee=knee)
+            col = pano_sky(img, float(pano[1]), np.asarray(d, float), *frame)
+        except Exception as e:                                   # noqa: BLE001 - then the smearing fill, as before
+            log.warning("station mesh: the panorama did not fill the unseen ground (%s: %s)", type(e).__name__, e)
+            return n
+        ok = np.isfinite(col).all(axis=1) & (col.max(axis=1) > 0)
+        rgb[ys[ok], xs[ok]] = col[ok].astype(rgb.dtype)
+        have[ys[ok], xs[ok]] = True
+        n += int(ok.sum())
+    return n
 
 
 def smooth_sky(rgb: np.ndarray, far: np.ndarray, size: int, rpx: float, knee, feather_deg: float = SKY_FEATHER_DEG,
@@ -1619,6 +1622,7 @@ def fill_cells(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], default
 # panorama shows that ground sharp.  The disc is the view from C, the panorama the view from the pivot (C, 0 m above
 # it): such a texel takes the panorama's pixel in its direction first, and only what neither has is smeared in
 PANO_FILL = True
+PANO_FILL_CHUNK = 4_000_000
 GROW_COLORS = True              # 1.0.5: a cell's texels no frame colored take colors grown in from the patch's seen edges
 
 
