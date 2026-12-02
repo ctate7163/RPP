@@ -49,3 +49,73 @@ def test_the_experiment_lists_the_quadrant_stages():
     src = inspect.getsource(E.main)
     assert '"quad_infer_e1", "quad_infer_base"' in src and "quad_summary" in src
     assert "quad_split_above" in inspect.signature(audit.audit_frames).parameters
+
+
+def test_the_worst_labels_need_both_a_defect_and_a_disagreement(tmp_path):
+    with open(tmp_path / "q.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["name", "defect", "stair_frac"]); w.writeheader()
+        for k in range(20):
+            w.writerow(dict(name=f"NLF_0100_{k:010d}_000RAD_N0010000NCAM0{k % 3:04d}_0A.png", defect=k / 20, stair_frac=0.1))
+        w.writerow(dict(name="sky.png", defect=0.99, stair_frac="nan"))
+    with open(tmp_path / "a.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["name", "split", "error_pct", "confident_error_pct"]); w.writeheader()
+        for k in range(20):
+            w.writerow(dict(name=f"NLF_0100_{k:010d}_000RAD_N0010000NCAM0{k % 3:04d}_0A.png", split="train", error_pct=k, confident_error_pct=k))
+        w.writerow(dict(name="sky.png", split="train", error_pct=50, confident_error_pct=50))
+    rows = Q.worst_labels(tmp_path / "q.csv", tmp_path / "a.csv", n=4)
+    assert [r["name"][9:19] for r in rows] == ["0000000019", "0000000018", "0000000017", "0000000016"]   # two each of sequences 1 and 0
+    assert all(r["name"] != "sky" for r in rows) and len(Q.worst_labels(tmp_path / "q.csv", tmp_path / "a.csv", n=50)) == 6
+
+
+def test_the_decoder_report_reads():
+    c = {"limit": 4000, "groups": {"split": {"frames": 180, "boundary": {"reference": 0.40, "arm": 0.34, "relative_pct": -15.0,
+                                                                         "paired": {"mean": -0.06, "ci": [-0.07, -0.05], "better": 150, "worse": 30}},
+                                             "interior": {"reference": 0.05, "arm": 0.05}}, "not split": {"frames": 2}}}
+    t = {"stride 4 (1 px model)": {"navcam_s": 0.50, "zcam_s": 0.20}, "stride 2": {"navcam_s": 0.58, "zcam_s": 0.23},
+         "ratio": {"navcam": 1.16, "zcam": 1.15}}
+    L = "\n".join(Q.decoder_lines(c, t))
+    assert "0.400 -> 0.340 | -15 %" in L and "+16 % on Navcam frames" in L and "150 / 30" in L
+
+
+def test_the_stride_2_model_starts_as_its_stride_4_checkpoint(tmp_path):
+    import pytest
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask.model import ConvNeXtSeg
+    from rpp_studies.mask_training.train import STRIDE2_PREFIXES, TrainConfig, init_from_checkpoint
+    torch.manual_seed(0)
+    base = ConvNeXtSeg("convnext_tiny", pretrained=False, stride4=True).eval()
+    torch.save({"model": base.state_dict()}, tmp_path / "b.pt")
+    s2 = ConvNeXtSeg("convnext_tiny", pretrained=False, stride4=True, stride2=True)
+    init_from_checkpoint(s2, tmp_path / "b.pt")
+    s2.eval()
+    x = torch.randn(1, 3, 192, 256)
+    with torch.no_grad():
+        a, b = base(x), s2(x)
+    assert a.shape == b.shape == (1, 1, 192, 256) and float((a - b).abs().max()) < 0.05      # (two 2x upsamplings against one 4x)
+    new = [n for n, _ in s2.named_parameters() if n.startswith(STRIDE2_PREFIXES)]
+    assert new and float(s2.refine2[-1].weight.abs().sum()) == 0.0
+    assert TrainConfig().stride2 is False and TrainConfig().stride2_lr_mult == 50.0
+
+
+def test_a_stride_2_fine_tune_trains_and_reloads(tmp_path):
+    import json
+    import sys
+    from pathlib import Path
+
+    import pytest
+    pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_mask_train import _make_dataset
+    from rpp.mask.model import load_model
+    from rpp_studies.mask_training.train import TrainConfig, scan_dataset, train
+    _make_dataset(tmp_path / "ds", n_scenes=6)
+    kw = dict(backbone="convnext_tiny", canvas=None, input_size=64, epochs=1, batch_size=4, print_every=1, val_preview_every=1,
+              n_val_preview=2, pretrained=False, val_ratio=0.34)
+    base = train(scan_dataset(tmp_path / "ds"), tmp_path / "b.pt", TrainConfig(**kw), device="cpu")
+    out = train(scan_dataset(tmp_path / "ds"), tmp_path / "s2.pt", TrainConfig(init_from=str(base), stride2=True, lr=1e-5, **kw), device="cpu")
+    card = json.loads(out.with_suffix(".json").read_text())
+    assert card["stride2"] is True and json.loads(base.with_suffix(".json").read_text())["stride2"] is False
+    model, _ = load_model(out, "cpu")
+    assert model.stride2 and float(model.refine2[-1].weight.detach().abs().sum()) > 0       # the new layers moved (their own rate)

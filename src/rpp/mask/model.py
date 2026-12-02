@@ -49,6 +49,7 @@ DEFAULT_CARD: Dict[str, Any] = {
     "step_thresholds": None,         # 0.99.9: {"sfm": t, "tight": t} on the stored probability (rpp.mask_levels)
     "state_dict_key": "model",
     "stride4": False,                # stride-4 skip in the decoder (absent in older cards)
+    "stride2": False,                # 1.1.0: a stride-2 refinement of the logit from an image skip (absent: off)
     # frames whose long side exceeds this are processed as four overlapping quadrants
     # (training and inference).  None (absent in older cards) = never split.
     "quad_split_above": None,
@@ -56,6 +57,8 @@ DEFAULT_CARD: Dict[str, Any] = {
 }
 
 S4_CHANNELS = 48
+S2_CHANNELS = 24                 # the stride-2 image skip
+S2_WIDTH = 48                    # the stride-2 refinement's width
 
 
 class TinyFPN(nn.Module):
@@ -251,7 +254,7 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
 
 class ConvNeXtSeg(nn.Module):
     def __init__(self, backbone: str = "convnext_tiny", pretrained: bool = False, fpn_width: int = 256,
-                 pretrained_file: str = None, stride4: bool = False):
+                 pretrained_file: str = None, stride4: bool = False, stride2: bool = False):
         super().__init__()
         if backbone not in SUPPORTED_BACKBONES:
             raise ValueError(f"backbone must be one of {SUPPORTED_BACKBONES}; got {backbone!r}")
@@ -274,14 +277,38 @@ class ConvNeXtSeg(nn.Module):
             nn.Conv2d(fpn_width // 2, 1, 1))
         with torch.no_grad():
             self.head[-1].bias.fill_(math.log(0.55 / 0.45))
+        # 1.1.0 (Christian, 2 Dec 2026: "try using A finer decoder like stride 2"): ConvNeXt's first features are at
+        # stride 4, so the finer level comes from the image itself - two 3x3 convolutions to stride 2 (skip2) - joined
+        # with the decoder's features brought to stride 2 (reduce2), and a small head (refine2) whose output is ADDED to
+        # the stride-4 logit upsampled to stride 2.  refine2's last layer starts at zero: a model started from a
+        # stride-4 checkpoint gives that checkpoint's masks exactly until training moves it, and learns only the
+        # correction at the borders.
+        self.stride2 = bool(stride2)
+        if self.stride2:
+            self.skip2 = nn.Sequential(nn.Conv2d(3, S2_CHANNELS, 3, stride=2, padding=1, bias=False),
+                                       nn.BatchNorm2d(S2_CHANNELS), nn.ReLU(inplace=True),
+                                       nn.Conv2d(S2_CHANNELS, S2_CHANNELS, 3, padding=1, bias=False),
+                                       nn.BatchNorm2d(S2_CHANNELS), nn.ReLU(inplace=True))
+            self.reduce2 = nn.Sequential(nn.Conv2d(fpn_width, S2_WIDTH, 1, bias=False),
+                                         nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True))
+            self.refine2 = nn.Sequential(nn.Conv2d(S2_WIDTH + S2_CHANNELS + 1, S2_WIDTH, 3, padding=1, bias=False),
+                                         nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True),
+                                         nn.Conv2d(S2_WIDTH, S2_WIDTH, 3, padding=1, bias=False),
+                                         nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True),
+                                         nn.Conv2d(S2_WIDTH, 1, 1))
+            with torch.no_grad():
+                self.refine2[-1].weight.zero_()
+                self.refine2[-1].bias.zero_()
 
     def features(self, x):
         """Backbone only (safe in fp16: residual stream stays < ~2e4 on M2020 imagery)."""
         feats = self.bb(x)
         return [feats[i] for i in self.pick]
 
-    def decode(self, feats, size):
+    def decode(self, feats, size, x=None):
         """
+        ``x``: the input image, needed by the stride-2 refinement (``stride2``); without it the stride-4 logit.
+
         FPN -> ASPP -> head.  fpn.smooth -> aspp.b* -> aspp.proj is a chain of
         three convolutions with no normalization until aspp.bn, so the loss is
         invariant to their scale and their weight norms drift upward during
@@ -297,10 +324,16 @@ class ConvNeXtSeg(nn.Module):
         else:
             c2, c3, c4 = feats
             z = self.up2(self.aspp(self.fpn(c2, c3, c4)))
-        return F.interpolate(self.head(z), size=size, mode="bilinear", align_corners=False)
+        logit = self.head(z)
+        if self.stride2 and x is not None:
+            s2 = self.skip2(x.float())
+            up = lambda t: F.interpolate(t, size=s2.shape[-2:], mode="bilinear", align_corners=False)   # noqa: E731
+            l2 = up(logit)
+            logit = l2 + self.refine2(torch.cat([up(self.reduce2(z)), s2, l2], dim=1))
+        return F.interpolate(logit, size=size, mode="bilinear", align_corners=False)
 
     def forward(self, x):
-        return self.decode(self.features(x), x.shape[-2:])
+        return self.decode(self.features(x), x.shape[-2:], x)
 
 
 def card_path(checkpoint: PathLike) -> Path:
@@ -368,6 +401,6 @@ def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, 
         raise FileNotFoundError(f"Mask checkpoint not found: {checkpoint}")
     card = read_card(checkpoint)
     model = ConvNeXtSeg(backbone=card["backbone"], pretrained=False, fpn_width=int(card["fpn_width"]),
-                        stride4=bool(card.get("stride4", False)))
+                        stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)))
     model.load_state_dict(read_state_dict_checkpoint(checkpoint, card), strict=True)
     return model.to(device).eval(), card

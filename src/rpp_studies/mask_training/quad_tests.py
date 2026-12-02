@@ -92,3 +92,112 @@ def summary_lines(arms: Dict[str, Any]) -> List[str]:
           "the trained arms show what learning at that scale adds. A quadrant arm is worth its four-fold inference time on the "
           "split frames when its interval on the split group is below zero and the control group does not get worse."]
     return L
+
+
+def worst_labels(quality_csv, audit_csv, n: int = 50, per_sequence: int = 2) -> List[Dict[str, Any]]:
+    """The labels most worth a look: the product of the percentile ranks of the label defect score and of the model's
+    confident disagreement with the label (frame_audit's confident_error_pct), at most ``per_sequence`` of one
+    sequence.  Labels without an edge have no defect components and are left out."""
+    import re
+    q = {}
+    with open(quality_csv, encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            try:
+                if r.get("stair_frac") not in (None, "", "nan"):
+                    q[Path(r["name"]).stem] = float(r["defect"])
+            except (TypeError, ValueError):
+                continue
+    a = {}
+    with open(audit_csv, encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            try:
+                a[Path(r["name"]).stem] = (float(r["confident_error_pct"]), float(r["error_pct"]), r.get("split", ""))
+            except (KeyError, TypeError, ValueError):
+                continue
+    names = sorted(set(q) & set(a))
+    if not names:
+        return []
+    rank = lambda v: (np.argsort(np.argsort(v)) + 1.0) / len(v)                 # noqa: E731
+    rd, re_ = rank(np.array([q[k] for k in names])), rank(np.array([a[k][0] for k in names]))
+    order = np.argsort(-(rd * re_))
+    out, seen = [], {}
+    for i in order:
+        k = names[i]
+        m = re.search(r"([A-Z]{4}\d{5})", k)
+        sq = m.group(1) if m else k
+        if seen.get(sq, 0) >= per_sequence:
+            continue
+        seen[sq] = seen.get(sq, 0) + 1
+        out.append({"name": k, "split": a[k][2], "defect": round(q[k], 3), "confident_error_pct": round(a[k][0], 3),
+                    "error_pct": round(a[k][1], 3), "score": round(float(rd[i] * re_[i]), 4)})
+        if len(out) >= n:
+            break
+    return out
+
+
+def time_models(checkpoints: Dict[str, Any], data, per_group: int = 12, log=print) -> Dict[str, Any]:
+    """Seconds per frame of each checkpoint's inference (rpp.mask.infer.predict_probability, the device rpp picks) on
+    the same frames: ``per_group`` full-resolution Navcam frames and as many Mastcam-Z frames of ``data``/images; the
+    first frame of each model is a warm-up and not counted.  {label: {"navcam_s", "zcam_s"}, "ratio": {...}}."""
+    import time
+
+    import cv2
+
+    from rpp.mask.infer import get_model, predict_probability
+    imgs = sorted((Path(data) / "images").glob("*.png"))
+    pick = {"navcam": [p for p in imgs if p.name[:2] in ("NL", "NR") and "_" in p.name][:: max(1, len(imgs) // 400)][:per_group],
+            "zcam": [p for p in imgs if p.name[:1] == "Z"][:: max(1, len(imgs) // 400)][:per_group]}
+    out: Dict[str, Any] = {}
+    for lab, ck in checkpoints.items():
+        model, card = get_model(ck, "auto")
+        rec = {}
+        for g, files in pick.items():
+            ts = []
+            for k, f in enumerate(files):
+                im = cv2.imread(str(f), cv2.IMREAD_COLOR)
+                if im is None:
+                    continue
+                rgb = cv2.cvtColor(im, cv2.COLOR_BGR2RGB)
+                t0 = time.perf_counter()
+                predict_probability(model, card, rgb)
+                if k:
+                    ts.append(time.perf_counter() - t0)
+            rec[f"{g}_s"] = float(np.median(ts)) if ts else None
+            rec[f"{g}_frames"] = len(ts)
+        out[lab] = rec
+        log(f"timing: {lab}: " + ", ".join(f"{k} {v:.3f}" for k, v in rec.items() if k.endswith("_s") and v))
+    labs = list(checkpoints)
+    if len(labs) == 2:
+        out["ratio"] = {g: (out[labs[1]][f"{g}_s"] / out[labs[0]][f"{g}_s"]) if out[labs[0]].get(f"{g}_s") and out[labs[1]].get(f"{g}_s") else None
+                        for g in ("navcam", "zcam")}
+    return out
+
+
+def decoder_lines(cmp_: Dict[str, Any], timing: Dict[str, Any]) -> List[str]:
+    """The finer decoder's report: its change of the border error on the held-out frames beside its extra time."""
+    L = ["# Mask v6 experiment: the stride-2 decoder", "",
+         "The stride-2 model against the 1 px model (stride 4), both from v5.2, the same training, the same held-out frames.", "",
+         "| frames | n | boundary error %: stride 4 -> stride 2 | change | paired diff (pp), 95 % interval | better / worse | interior error % |",
+         "|---|---|---|---|---|---|---|"]
+    names = {"split": f"long side over {cmp_['limit']} px (full-resolution Navcam, Hazcam)", "not split": "the others (Mastcam-Z, reduced frames)"}
+    for g, rec in cmp_["groups"].items():
+        b, i = rec.get("boundary"), rec.get("interior")
+        if not b:
+            L.append(f"| {names[g]} | {rec['frames']} | - | - | - | - | - |")
+            continue
+        p = b["paired"]
+        L.append(f"| {names[g]} | {rec['frames']} | {b['reference']:.3f} -> {b['arm']:.3f} | "
+                 + (f"{b['relative_pct']:+.0f} %" if b.get("relative_pct") is not None else "-")
+                 + f" | {p['mean']:+.4f} [{p['ci'][0]:+.4f}, {p['ci'][1]:+.4f}] | {p['better']} / {p['worse']} | "
+                 + (f"{i['reference']:.3f} -> {i['arm']:.3f}" if i else "-") + " |")
+    L += ["", "| model | Navcam s / frame | Mastcam-Z s / frame |", "|---|---|---|"]
+    for lab, rec in timing.items():
+        if lab != "ratio":
+            f = lambda v: "-" if v is None else f"{v:.3f}"                # noqa: E731
+            L.append(f"| {lab} | {f(rec.get('navcam_s'))} | {f(rec.get('zcam_s'))} |")
+    r = timing.get("ratio") or {}
+    if r.get("navcam") and r.get("zcam"):
+        L += ["", f"Extra inference time of stride 2: {100 * (r['navcam'] - 1):+.0f} % on Navcam frames, {100 * (r['zcam'] - 1):+.0f} % on Mastcam-Z frames."]
+    L += ["", "Worth it when the paired interval is below zero in a group and the relative change of the border error is "
+          "larger than the relative extra time; quadrants cost about four times the time on the frames they split (quad_summary.md)."]
+    return L

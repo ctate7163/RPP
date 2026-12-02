@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
-                  "quad_infer": 1, "quad_summary": 1}
+                  "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1}
 EDGE_SWEEP = (2, 3, 5, 1)
 # 1.1.0, run 2 (Christian, 2 Dec 2026: "Prepare a new set of tests that measures how much Quadrant masking helps").
 # Frames with a long side over the limit are run as four overlapping quadrants: a 5120 px Navcam / Hazcam frame then
@@ -159,11 +159,11 @@ class Exp:
         f = Path(self.a.checkpoints) / BASE_CKPT
         return json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
 
-    def run(self, n: int, quad: Optional[int] = None) -> None:
+    def run(self, n: int, quad: Optional[int] = None, stride2: bool = False) -> None:
         """One training run from v5.2: ``run_e<n>`` (border band n px, v5.2's quadrant rule: off) or, with ``quad``,
         ``run_q<quad>`` (border band QUAD_EDGE_PX, quadrants above ``quad`` px in training and inference)."""
-        stage = f"run_e{n}" if quad is None else f"run_q{quad}"
-        tag = f"v6e{n}" if quad is None else f"v6q{quad}"
+        stage = "run_s2" if stride2 else f"run_e{n}" if quad is None else f"run_q{quad}"
+        tag = "v6s2" if stride2 else f"v6e{n}" if quad is None else f"v6q{quad}"
         if self.free_gb() < MIN_FREE_GB:
             raise RuntimeError(f"D: has {self.free_gb():.0f} GB free (a run needs {MIN_FREE_GB:.0f}): free space first")
         tr = (self.base_card().get("training") or {})
@@ -176,6 +176,8 @@ class Exp:
                "--photometric-prob", str(tr.get("photometric_prob") or 0.5),
                "--gray-prob", str(tr.get("gray_prob") if tr.get("gray_prob") is not None else 0.1)]
         cmd += ["--quad-split-above", str((tr.get("quad_split_above") or 0) if quad is None else quad)]   # v5.2 had it off (None): 0, not the 4000 default
+        if stride2:
+            cmd += ["--stride2"]
         if test_list and Path(test_list).is_file():
             cmd += ["--test-list", test_list]
         else:
@@ -189,7 +191,7 @@ class Exp:
         cks = sorted(glob.glob(str(Path(self.a.checkpoints) / f"*_{tag}*.pt")), key=os.path.getmtime)
         if rc != 0 or not cks:
             raise RuntimeError(f"{stage}: training exit {rc} ({self.out / (stage + '_log.txt')})")
-        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, quad_split_above=quad, hours=round((time.time() - t0) / 3600, 2))
+        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, quad_split_above=quad, stride2=stride2, hours=round((time.time() - t0) / 3600, 2))
         self.log(f"{stage}: {cks[-1]} in {(time.time() - t0) / 3600:.1f} h")
 
     def base_audit(self) -> None:
@@ -201,6 +203,42 @@ class Exp:
         out = self.out / "base_audit.csv"
         audit_frames(items, Path(self.a.checkpoints) / BASE_CKPT, out_csv=out, which="all")
         self.mark("base_audit", csv=str(out))
+
+    # ---- the labels scored again (Christian, 2 Dec 2026: "I am saving new masks. Rescore all the images")
+    def rescore(self) -> None:
+        """The label defect scores and v5.2's audit made again on the labels as they are now, in ``rescore/`` (the
+        first scores and their exclusion list, which the runs trained with, stay as they were), and the labels most
+        worth a look: high defect and a confident disagreement of v5.2, at most two of a sequence."""
+        from .audit import audit_frames
+        from .label_quality import score_set
+        from .quad_tests import worst_labels
+        from .train import scan_dataset
+        out = self.out / "rescore"
+        s = score_set(self.data, out, share=self.a.exclude_share, workers=self.a.workers, log=self.log)
+        items = scan_dataset(self.data, image_dirs=("images",), mask_dir="masks", missing="skip")
+        audit_frames(items, Path(self.a.checkpoints) / BASE_CKPT, out_csv=out / "audit_v5p2.csv", which="all")
+        rows = worst_labels(out / "label_quality.csv", out / "audit_v5p2.csv", n=50)
+        with open(out / "worst_labels.csv", "w", newline="", encoding="utf-8") as fh:
+            wr = csv.DictWriter(fh, fieldnames=list(rows[0]) if rows else ["name"])
+            wr.writeheader()
+            wr.writerows(rows)
+        self.mark("rescore", frames=s.get("frames"), scored=s.get("scored"), worst=[r["name"] for r in rows[:10]])
+        self.log("rescore: the ten labels most worth a look: " + ", ".join(r["name"] for r in rows[:10]))
+
+    # ---- the finer decoder (Christian, 2 Dec 2026: "try using A finer decoder like stride 2 and see if its improvement
+    # is significant relative to its extra processing time")
+    def decoder_summary(self) -> None:
+        from .quad_tests import arm_rows, compare_arms, decoder_lines, time_models
+        ref_ck = Path(json.loads((self.out / f"{QUAD_REFERENCE}.done.json").read_text(encoding="utf-8"))["checkpoint"])
+        ck = Path(json.loads((self.out / "run_s2.done.json").read_text(encoding="utf-8"))["checkpoint"])
+        cmp_ = compare_arms(arm_rows(ck.parent / f"{ck.stem}_debug" / "frame_audit.csv"),
+                            arm_rows(ref_ck.parent / f"{ref_ck.stem}_debug" / "frame_audit.csv"), QUAD_LIMITS[0])
+        timing = time_models({"stride 4 (1 px model)": ref_ck, "stride 2": ck}, self.data, log=self.log)
+        res = {"compare": cmp_, "timing": timing}
+        (self.out / "decoder_summary.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
+        (self.out / "decoder_summary.md").write_text("\n".join(decoder_lines(cmp_, timing)) + "\n", encoding="utf-8")
+        self.mark("decoder_summary", timing=timing)
+        self.log("decoder summary: decoder_summary.md")
 
     # ---- run 2: the quadrant tests
     def quad_infer(self, which: str) -> None:
@@ -323,7 +361,8 @@ def main(argv=None) -> int:
     x.disk_watch()
     x.log(f"experiment: {x.out}, data {x.data}; D: {x.free_gb():.0f} GB free")
     stages = (["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
-              + ["quad_infer_e1", "quad_infer_base"] + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary"])   # run 2
+              + ["rescore", "quad_infer_e1", "quad_infer_base", "run_s2", "decoder_summary"]
+              + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary"])   # run 2: the cheap stages and the decoder first
     nb0 = rpp_env.get("RPP_EXP_BUNDLE")
     for s in stages:
         if a.only and s not in a.only:
@@ -338,7 +377,9 @@ def main(argv=None) -> int:
             continue
         x.log(f"stage {s}")
         try:
-            if s.startswith("run_e"):
+            if s == "run_s2":
+                x.run(QUAD_EDGE_PX, stride2=True)
+            elif s.startswith("run_e"):
                 x.run(int(s[5:]))
             elif s.startswith("run_q"):
                 x.run(QUAD_EDGE_PX, quad=int(s[5:]))

@@ -75,6 +75,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--epochs", type=int, default=10, help="10 = the rpp_mask_v3 recipe (TrainConfig default 6)")
     ap.add_argument("--quad-split-above", type=int, default=None, help="frames with a longer side as four quadrants "
                     "(default 4000 since 1.0.7: the 5120 px Navcam/Hazcam frames; 0 = never split)")
+    ap.add_argument("--stride2", action="store_true",
+                    help="1.1.0: the stride-2 refinement of the logit from an image skip (a finer decoder; a model started "
+                         "from a stride-4 checkpoint gives that checkpoint's masks until training moves it)")
     ap.add_argument("--init-from", default=None, help="start from a ConvNeXtSeg checkpoint (fine-tune); 0.99.19: a "
                     "released model's name too (rpp_mask_v3: fetched into the cache when it is not there)")
     ap.add_argument("--lr", type=float, default=None, help="0.99.19: the learning rate (default 5e-5; a fine-tune from "
@@ -252,7 +255,7 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
                 a.init_from = str(hub.model_path(a.init_from) if hub.model_path(a.init_from).is_file() else hub.fetch_model(a.init_from))
             else:
                 ap.error(f"--init-from: no file and no released model named {a.init_from}")
-        cfg = TrainConfig(epochs=a.epochs, quad_split_above=a.quad_split_above, init_from=a.init_from,
+        cfg = TrainConfig(epochs=a.epochs, quad_split_above=a.quad_split_above, init_from=a.init_from, stride2=bool(a.stride2),
                           hflip=not a.no_hflip, zoom_max=a.zoom_max, zoom_prob=0.0 if a.zoom_pairs else a.zoom_prob,
                           tone_prob=a.tone_prob, zoom_pairs=bool(a.zoom_pairs), seed=a.seed,
                           photometric=a.photometric, photometric_prob=a.photometric_prob,
