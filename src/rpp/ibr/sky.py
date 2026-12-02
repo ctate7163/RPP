@@ -708,9 +708,15 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
     rec["bright_sky_deg2"] = round(float((bright & (alpha > 0.5)).sum()) / (aw / 360.0) ** 2, 1)
     # 1.1.0 (after Rockytop's ridge crest, 1 Dec): a self-check - what the cleaning paints over that is clearly darker
-    # than the smooth sky (land, by its color) under the top of the dark land joined to the ground in its column; ~0 when it is right
-    dark = lr < -LAND_DARKER_LOG                             # the land by its color, joined to the ground
-    rec["land_painted_deg2"] = round(float(((alpha > 0.5) & _under_edge(dark, 0.0, 0.0)).sum()) / (aw / 360.0) ** 2, 2)
+    # than the smooth sky (land, by its color) under the render's skyline (its weight's edge joined to the ground); ~0
+    # when it is right.  2 Dec (Sol0072, a clean panorama flagged with 30,505 deg2): the first form took the land's top
+    # from the dark pixels themselves, and the render's fill over the frames' sky (never imaged, 0.2-0.3 log darker than
+    # the smooth sky) and a frame's dark wedges hanging 2-13 deg up in the haze joined the ground through it - the very
+    # things the cleaning is for.  Bounded by the skyline and the imaged sky: Sol0072 0.0, the crest test still caught
+    dark = lr < -LAND_DARKER_LOG
+    if imaged is not None and rec.get("fill_deg2"):
+        dark &= cv2.resize(imaged.astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA) > 0.5
+    rec["land_painted_deg2"] = round(float(((alpha > 0.5) & dark & _under_edge(edge, 0.0)).sum()) / (aw / 360.0) ** 2, 2)
     px_deg2 = (aw / 360.0) ** 2
     cleaned = alpha > 0.5
     rec.update(version=SKY_VERSION, made_from=stamp, kept_deg2=round(float((kept & (w > 0.02)).sum()) / px_deg2, 2),

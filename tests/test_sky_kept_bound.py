@@ -54,3 +54,22 @@ def test_bright_haze_does_not_eat_the_crest(tmp_path):
     assert a[(A > 260) & (A < 320) & (E > 1.0) & (E < 1.9)].max() < 0.05   # the crest: not painted over
     assert a[(A > 260) & (A < 320) & (E > 3.0) & (E < 5.5)].mean() > 0.9   # the haze itself: cleaned
     assert r["record"]["land_painted_deg2"] < sky.LAND_PAINTED_WARN_DEG2  # the self-check agrees
+
+
+
+def test_the_renders_fill_sky_is_not_land_painted(tmp_path):
+    """2 Dec 2026 (Sol0072, a clean panorama flagged with 30,505 deg2): the render's flat fill above the frames' sky
+    (never imaged, 0.25 log darker than the smooth sky) joined the ground through the frames' sky, and the self-check
+    took everything under it for land.  It counts only the imaged sky under the render's skyline now."""
+    E, A = _station(tmp_path)
+    eye = cv2.imread(str(tmp_path / "S_ods_left_16.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
+    fill = E > 40.0
+    eye[fill] = 0.78 * eye[fill].mean(axis=0)                     # one flat color, darker than the sky it covers
+    eye[(A > 140) & (A < 143) & (E >= 2.0) & ~fill] *= 0.75        # a frame's dark edge from the ridge up to the fill
+    cv2.imwrite(str(tmp_path / "S_ods_left_16.png"), np.clip(eye, 0, 65535).astype(np.uint16))
+    prov = np.full(E.shape + (3,), 128, np.uint8)
+    prov[fill] = sky.PROVENANCE_SKY_FILL_BGR
+    cv2.imwrite(str(tmp_path / sky.PROVENANCE_NAME), prov)
+    r = sky.station_sky(tmp_path, "S", force=True)
+    assert r["record"]["fill_deg2"] > 1000                          # the fill was found
+    assert r["record"]["land_painted_deg2"] < sky.LAND_PAINTED_WARN_DEG2
