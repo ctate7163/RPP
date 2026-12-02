@@ -140,8 +140,10 @@ def panel_B(ax, insets=None, letter='B', bbox=None, bg_in_title=True, landing_la
     overlay(ax, bbox)
     if insets:
         for lab, b in insets.items():
-            ax.add_patch(plt.Rectangle((b[0], b[2]), b[1]-b[0], b[3]-b[2], fill=False, ec=INK, lw=1.1, zorder=9))
-            ax.text(b[0], b[3]+0.0012, lab, fontsize=10*FS, fontweight='bold', color=INK, zorder=10)
+            # 1.1.0 (Christian, 2 Dec 2026: "in the maps, put the black region boxes behind the block markers and
+            # labels"): under the block squares (6), the triangles and diamonds (7) and the block numbers (8)
+            ax.add_patch(plt.Rectangle((b[0], b[2]), b[1]-b[0], b[3]-b[2], fill=False, ec=INK, lw=1.1, zorder=5))
+            ax.text(b[0], b[3]+0.0012, lab, fontsize=10*FS, fontweight='bold', color=INK, zorder=5.5)
     h = [plt.Line2D([], [], color=C1, lw=1.4, label='Rover Traverse'),
          plt.Line2D([], [], marker='^', color=C4, mec=INK, ls='none', ms=7, label='Mastcam-Z 360°'),
          plt.Line2D([], [], marker='D', color=C3, mec=INK, ls='none', ms=6, label='Sample Core Acquired'),
@@ -413,8 +415,12 @@ def fig4(out):
              'small squares = mid-drive partial Navcam; triangles = Mastcam-Z 360°s; diamonds = sample cores acquired.', fontsize=8.5*FS, color=INK2)
     out = save_figure(fig, out, dpi=DPI, facecolor=fig.get_facecolor()); print('saved', out)
 
-ISIDIS_LATC = 14.0
-ISIDIS = (85.5 - 15.0/np.cos(np.deg2rad(ISIDIS_LATC)), 85.5 + 15.0/np.cos(np.deg2rad(ISIDIS_LATC)), ISIDIS_LATC - 15.0, ISIDIS_LATC + 15.0)   # square, 30 deg tall
+# 1.1.0 (Christian, 2 Dec 2026: "in the m20_mars_to_rover figures subplot B zoom in more on jezero crater"): 12 deg tall,
+# centered 2.6 deg east of Jezero so the western Isidis floor stays in the panel (was 30 deg, centered on the basin)
+ISIDIS_LATC = 17.0
+ISIDIS_LONC, ISIDIS_HALF = 80.0, 6.0
+ISIDIS = (ISIDIS_LONC - ISIDIS_HALF/np.cos(np.deg2rad(ISIDIS_LATC)), ISIDIS_LONC + ISIDIS_HALF/np.cos(np.deg2rad(ISIDIS_LATC)),
+          ISIDIS_LATC - ISIDIS_HALF, ISIDIS_LATC + ISIDIS_HALF)   # square
 def box_2to1(b):
     hm = (b[3]-b[2])*M_LAT; wm = 2*hm; c = (b[0]+b[1])/2
     return (c - wm/2/M_LON, c + wm/2/M_LON, b[2], b[3])
@@ -447,7 +453,7 @@ def fig5(out, with_I=True):
     # ===== row 1: global Mars and Isidis =====
     y = Htot - 0.4
     gx, gy, Zg = tile_dem([4], (-180, 180, -90, 90), 0.25)
-    gxi, gyi, Zi = tile_dem([5, 6, 7, 8], ISIDIS, 0.03)   # z7/z8 tiles resolve Jezero itself (z5/z6 alone smooth it away)
+    gxi, gyi, Zi = tile_dem([5, 6, 7, 8], ISIDIS, 0.015)   # z7/z8 tiles resolve Jezero itself (z5/z6 alone smooth it away); 0.015 deg for the 12 deg panel
     nG = plt.Normalize(np.nanpercentile(Zg, 1), np.nanpercentile(Zg, 99))   # clipped at the 1st/99th percentile (~±5.9 km)
     axG = fig.add_axes(rect(left, y-h1, 2*h1, h1))
     draw_terrain(axG, gx, gy, Zg, nG, 2000, exag=0.02)
@@ -463,9 +469,9 @@ def fig5(out, with_I=True):
     axI.set_xlim(ISIDIS[0], ISIDIS[1]); axI.set_ylim(ISIDIS[2], ISIDIS[3]); axI.set_aspect(1/np.cos(np.deg2rad(ISIDIS_LATC)))
     axI.plot(lon[0], lat[0], marker='*', ms=6, color=C4, mec=INK, mew=0.4, zorder=7)      # landing site, above the black box; small so Jezero's rim shows
     axI.add_patch(plt.Rectangle((BOX_C5[0], BOX_C5[2]), BOX_C5[1]-BOX_C5[0], BOX_C5[3]-BOX_C5[2], fill=False, ec=INK, lw=0.9, zorder=5))
-    axI.text(BOX_C5[0]-0.2, BOX_C5[3]+0.6, 'C', fontsize=11*FS, fontweight='bold', color=INK)
-    axI.text(88.0, 13.0, 'Isidis Planitia', ha='center', fontsize=9*FS, color=INK, style='italic')
-    axI.set_title('B. Isidis basin and Jezero crater', loc='left', fontsize=10*FS, color=INK)
+    axI.text(BOX_C5[0]-0.1, BOX_C5[3]+0.25, 'C', fontsize=11*FS, fontweight='bold', color=INK)
+    axI.text(83.6, 13.2, 'Isidis Planitia', ha='center', fontsize=9*FS, color=INK, style='italic')
+    axI.set_title('B. Jezero crater on the western rim of Isidis', loc='left', fontsize=10*FS, color=INK)
     axI.set_xlabel('Longitude [°E]')
     colorbar(fig, rect(left + 2*h1 + gapC + rI*h1 + 0.12, y-h1, 0.2, h1), nG, 'Elevation [m], A and B', extend='both')
     # ===== row 2: crater and traverse =====
