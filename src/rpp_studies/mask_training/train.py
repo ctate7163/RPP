@@ -608,7 +608,7 @@ class TrainConfig:
                                           # the held-out side is never changed, so runs stay comparable
     test_list: Optional[str] = None       # 0.96: a frozen test list (read_test_list): the held-out frames of every run,
                                           # in place of the val_ratio draw; recorded in the card (path, count, sha256)
-    num_workers: int = 2                  # background image loading (0 = in this process)
+    num_workers: int = 2                  # background image loading (0 = in this process; train_mask --loader-workers)
     print_every: int = 50
     val_preview_every: int = 200          # iterations; 0 disables the held-out preview
     n_val_preview: int = 10               # fixed held-out frames shown every time
@@ -1004,7 +1004,10 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         s_loss = s_iou = 0.0
         i_loss = i_iou = 0.0
         i_n = 0
+        t_mark = t_int = time.perf_counter()                     # 1.1.0: where the time goes - waiting for the loader
+        t_wait = 0.0                                             # (images read and augmented on the CPU) or the step
         for it, (x, gt, idx) in enumerate(tl, start=1):
+            t_wait += time.perf_counter() - t_mark
             x, gt = x.to(device, non_blocking=True), gt.to(device, non_blocking=True)
             logits = forward(model, x, precision, dev_type, sun_batch(tr_ds, idx, sun_tab, device, cfg.sun_drop))
             loss, bce, tv, lz = mask_loss(logits, gt, cfg.edge_ignore_px, cfg.lovasz_weight)
@@ -1035,7 +1038,10 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                        "elapsed_s": time.time() - t0}
                 log.info(f"  ep {ep + 1} it {it}/{len(tl)}  loss {rec['loss']:.4f}  IoU {rec['iou']:.4f}  "
                       f"(last {i_n}: loss {rec['loss_interval']:.4f} IoU {rec['iou_interval']:.4f})  "
-                      f"|g| {gnorm:.3g}  lr {rec['lr']:.2e}  ASPP pre-BN peak {peak['aspp_pre_bn']:.3g}")
+                      f"|g| {gnorm:.3g}  lr {rec['lr']:.2e}  ASPP pre-BN peak {peak['aspp_pre_bn']:.3g}  "
+                      f"{i_n * x.shape[0] / max(time.perf_counter() - t_int, 1e-9):.1f} img/s, "
+                      f"{100.0 * t_wait / max(time.perf_counter() - t_int, 1e-9):.0f} % waiting for images")
+                t_int, t_wait = time.perf_counter(), 0.0
                 i_loss = i_iou = 0.0
                 i_n = 0
                 if monitor or on_progress:
@@ -1047,6 +1053,9 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                     on_progress({**rec, "logits": logits.detach(), "gt": gt, "x_index": idx})
             if preview and (it % cfg.val_preview_every == 0 or it == len(tl)):
                 val_preview(ep + 1, it)
+                t_int = time.perf_counter()                      # the preview is not part of the rate
+                t_wait = 0.0
+            t_mark = time.perf_counter()
 
         model.eval()
         v_loss = v_iou = 0.0

@@ -250,6 +250,8 @@ class Exp:
         cmd += ["--quad-split-above", str((tr.get("quad_split_above") or 0) if quad is None else quad)]   # v5.2 had it off (None): 0, not the 4000 default
         if getattr(self.a, "regen_images", False):
             cmd += ["--phase-corrected-input"]
+        if getattr(self.a, "loader_workers", None) is not None:
+            cmd += ["--loader-workers", str(self.a.loader_workers)]
         if stride2:
             cmd += ["--stride2"]
         if sun:
@@ -453,6 +455,9 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--only", nargs="*", default=None, help="stages to do (quality geometry opposition run_e2 ... summary)")
     ap.add_argument("--redo", nargs="*", default=[])
+    ap.add_argument("--loader-workers", type=int, default=6,
+                    help="processes that read and augment images for each training run (run 1 had 2; the same for "
+                         "every run of an experiment, so its arms stay comparable)")
     ap.add_argument("--regen-images", action="store_true",
                     help="make the training images again with the pipeline of today into <out>/dataset (first stage); "
                          "every run then trains on them and its card says phase_corrected_input")
