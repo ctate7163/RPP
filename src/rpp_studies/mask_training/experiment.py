@@ -29,6 +29,8 @@ import datetime
 import glob
 import json
 import os
+
+from rpp import env as rpp_env
 import shutil
 import subprocess
 import sys
@@ -245,9 +247,9 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
     ap.add_argument("--data", required=True)
-    ap.add_argument("--pds", default=os.environ.get("RPP_PDS") or r"D:\data\m2020")
-    ap.add_argument("--blocks-root", default=os.environ.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3")
-    ap.add_argument("--checkpoints", default=os.environ.get("RPP_CHECKPOINTS") or r"D:\code\RPP\checkpoints")
+    ap.add_argument("--pds", default=rpp_env.get("RPP_PDS") or r"D:\data\m2020")
+    ap.add_argument("--blocks-root", default=rpp_env.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3")
+    ap.add_argument("--checkpoints", default=rpp_env.get("RPP_CHECKPOINTS") or r"D:\code\RPP\checkpoints")
     ap.add_argument("--exclude-share", type=float, default=0.10)
     ap.add_argument("--epochs", type=int, default=EPOCHS)
     ap.add_argument("--per-block", type=int, default=60)
@@ -259,11 +261,11 @@ def main(argv=None) -> int:
     x.disk_watch()
     x.log(f"experiment: {x.out}, data {x.data}; D: {x.free_gb():.0f} GB free")
     stages = ["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
-    nb0 = os.environ.get("RPP_EXP_BUNDLE")
+    nb0 = rpp_env.get("RPP_EXP_BUNDLE")
     for s in stages:
         if a.only and s not in a.only:
             continue
-        if nb0 and os.environ.get("RPP_EXP_AUTORESTART") == "1":     # mask_experiment_v1p10b.cmd: newer code between stages
+        if nb0 and rpp_env.get("RPP_EXP_AUTORESTART") == "1":     # mask_experiment_v1p10b.cmd: newer code between stages
             newest = sorted(TRANSFER.glob("ods_rpp_v1p10*.bundle"), key=os.path.getmtime)
             if newest and newest[-1].name != Path(nb0).name and not x.done(s, "run" if s.startswith("run_e") else s):
                 x.log(f"experiment: {newest[-1].name} is newer than {Path(nb0).name} - restarting on it before {s}")

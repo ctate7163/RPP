@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 GEOMETRY_VERSION = 1
-CENTRE_FRACTION = 0.25          # the central part of the frame (each side) taken as "the boresight"
+CENTER_FRACTION = 0.25          # the central part of the frame (each side) taken as "the boresight"
 TERRAIN_PROB = 200              # mask probability (0-255 P(terrain)) above which a pixel is terrain
 SHADOW_REL = 0.5                # a terrain pixel darker than this share of the window's median is shadow
 REFER_PHASE = (30.0, 60.0)      # each block's reflectance is referred to its median in this phase range
@@ -144,8 +144,8 @@ def opposition(root: Path, out: Path, per_block: int = 60, log=print) -> Dict[st
                 continue
             pr = cv2.imread(str(mp), cv2.IMREAD_GRAYSCALE) if mp.is_file() else None
             h, w = im.shape[:2]
-            y0, y1 = int(h * (0.5 - CENTRE_FRACTION / 2)), int(h * (0.5 + CENTRE_FRACTION / 2))
-            x0, x1 = int(w * (0.5 - CENTRE_FRACTION / 2)), int(w * (0.5 + CENTRE_FRACTION / 2))
+            y0, y1 = int(h * (0.5 - CENTER_FRACTION / 2)), int(h * (0.5 + CENTER_FRACTION / 2))
+            x0, x1 = int(w * (0.5 - CENTER_FRACTION / 2)), int(w * (0.5 + CENTER_FRACTION / 2))
             win = im[y0:y1, x0:x1]
             ok = win.min(axis=2) > 0
             if pr is not None and pr.shape == im.shape[:2]:
