@@ -117,6 +117,11 @@ class RPPImage:
         valid = self.mask_valid > 0
         rad = np.where(valid[..., None], np.maximum(rad, eps), 0.0)
 
+        # 1.1.0: the opposition effect (rpp.phase).  The mask model gets the image it was trained on: the corrected
+        # one when its card says so (phase_corrected_input), else the image before the correction.
+        self.phase_correction: Optional[Dict[str, Any]] = None
+        rad_pc = self._phase_correct(rad) if cfg["radiometry"].get("apply_phase_correction") else rad
+
         self.mask = self.mask_valid.copy()
         self.mask_prob8: Optional[np.ndarray] = None          # 0.99.9: P(terrain) x 255 beside the binary mask
         self.mask_card: Optional[Dict[str, Any]] = None
@@ -129,13 +134,10 @@ class RPPImage:
                 self._say(f"mask inference off at site {self.site} drive {self.drive} / sequence "
                           f"{getattr(self.fn, 'sequence', None)} (masking.skip_inference_at): only invalid pixels are masked")
             else:
-                self._infer_mask(rad)
+                self._infer_mask(rad_pc if self._mask_wants_phase_corrected() else rad)
         if not cfg["masking"]["mask_invalid"]:
             warnings.warn("masking.mask_invalid=False: invalid pixels stay flagged in mask_valid only.")
-
-        self.phase_correction: Optional[Dict[str, Any]] = None     # 1.1.0: the opposition effect (rpp.phase), after
-        if cfg["radiometry"].get("apply_phase_correction"):        # the mask model has seen the image as it was
-            rad = self._phase_correct(rad)
+        rad = rad_pc
 
         rad = self._pad_to_full_frame(rad)
         rad = self._extra_padding(rad)
@@ -383,6 +385,14 @@ class RPPImage:
         self.mask_prob8 = prob_to_uint8(self.mask_probability, self.mask_valid)
         self._say(f"mask inferred: {100.0 * (mask > 0).mean():.1f}% included")
 
+    def _mask_wants_phase_corrected(self) -> bool:
+        m = self.config["masking"]
+        try:
+            from .mask.infer import get_model
+            return bool(get_model(m["checkpoint"], m["device"])[1].get("phase_corrected_input", False))
+        except Exception:                                      # noqa: BLE001 - the inference itself reports a bad model
+            return False
+
     def _phase_correct(self, rad: np.ndarray) -> np.ndarray:
         """Divide by the terrain's brightness at each pixel's phase angle over that at the reference (rpp.phase)."""
         from . import phase
@@ -406,7 +416,8 @@ class RPPImage:
         self._say(f"phase correction: phase {gv.min():.0f}-{gv.max():.0f} deg, direct share {direct:.2f}, "
                   f"divided by {float(gain[..., 1][valid].min()) if valid.any() else 1:.2f}-"
                   f"{float(gain[..., 1][valid].max()) if valid.any() else 1:.2f} (green)")
-        return rad / gain
+        out = rad / gain
+        return np.where(valid[..., None], np.maximum(out, 1.0 / float(self.config["color"]["scale_rad_to_int16"])), 0.0)
 
     def _mask_steps(self) -> Optional[Dict[str, Any]]:
         from .mask_levels import step_record

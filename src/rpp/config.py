@@ -47,10 +47,15 @@ _DEFAULTS: Dict[str, Any] = {
         # 1.1.0 (Christian, 2 Dec 2026: "estimate the opposition effect well enough to include in standard image
         # processing"): each pixel divided by the brightness of terrain at its phase angle over that at 30 deg
         # (rpp.phase: the opposition surge around the antisolar point, x 1.27 at 10 deg, and the slow fall to x 0.74 at
-        # 90 deg; weaker under a dusty sky or a low Sun).  Off until it is switched on: it changes the pixels of every
-        # image.  phase_strength scales it (1: the fitted curve; 0.5: half of it in ln).
-        "apply_phase_correction": False,
-        "phase_strength": 1.0,
+        # 90 deg; weaker under a dusty sky or a low Sun).  phase_strength scales it in ln (1: the curve fitted on sol
+        # 1889).  Christian, 2 Dec 2026, 13:14: "a first order conservative backscatter correction (please estimate one
+        # and put it in the standard color correction pipeline-- maybe use a wattered down version of Sol 1889
+        # parameters)": on, at half strength - sol 1155 has about half the surge of sol 1889 (x 1.12 against x 1.27 at
+        # 10 deg), so half never over-corrects the three sols measured: x 1.13 at 10 deg and x 0.86 at 90 deg are
+        # taken out (green, sol 1889's sky).  Images already in a block's manifest are reused as they are; a block is
+        # corrected when it is processed again.
+        "apply_phase_correction": True,
+        "phase_strength": 0.5,
     },
     "color": {
         "enhance": True,

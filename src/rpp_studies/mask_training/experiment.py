@@ -40,8 +40,42 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 STAGE_VERSIONS = {"quality": 1, "geometry": 2, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
-                  "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1, "sun_summary": 1}
+                  "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1, "sun_summary": 1, "regen_images": 1}
 EDGE_SWEEP = (2, 3, 5, 1)
+
+
+def link_folder(src: Path, dst: Path) -> None:
+    """``dst`` as a link to the folder ``src`` (a junction on Windows - no rights needed -, a symlink elsewhere)."""
+    if dst.exists():
+        return
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(str(src), str(dst))
+    else:
+        os.symlink(str(src), str(dst), target_is_directory=True)
+
+
+def regen_one(job) -> str:
+    """One training image made again (see Exp.regen_images): "made", or "kept: why" with the old image copied."""
+    pds, name, old, mask, new = job
+    import cv2
+    why = "no product"
+    try:
+        f = product_file(Path(pds), Path(name).stem)
+        if f is not None:
+            from rpp.image import RPPImage
+            im = RPPImage(f, {"masking": {"infer_mask": False}})
+            m = cv2.imread(mask, cv2.IMREAD_UNCHANGED)
+            if m is not None and im.image_int8.shape[:2] == m.shape[:2]:
+                if cv2.imwrite(new, im.image_int8[..., ::-1]):
+                    return "made"
+                why = "not written"
+            else:
+                why = f"size {im.image_int8.shape[1]}x{im.image_int8.shape[0]} is not the mask's"
+    except Exception as e:                                       # noqa: BLE001 - MSL, WATSON, odd labels
+        why = f"error {type(e).__name__}: {e}"
+    shutil.copyfile(old, new)
+    return f"kept: {why}"
 
 
 def product_file(pds: Path, stem: str) -> Optional[Path]:
@@ -79,6 +113,32 @@ class Exp:
         self.out = Path(a.out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.data = Path(a.data)
+        self.labels = Path(a.data)                               # where the masks are edited (and the first images)
+        if getattr(a, "regen_images", False):                    # the runs read the set made by regen_images
+            self.data = self.out / "dataset"
+
+    # ---- the training images made again by the pipeline of today (Christian, 2 Dec 2026, 13:14)
+    def regen_images(self) -> None:
+        """<out>/dataset/images: every training frame from its RAD product through rpp.image as it is now (the Sun's
+        distance in the zenith scale since 1.0.1, the phase correction since 1.1.0), 8-bit, the size of its mask;
+        <out>/dataset/masks: a link to the labels' folder, so an edited mask is seen at once.  A frame without a
+        product on this machine (MSL, WATSON), or whose new image is not the size of its mask, keeps its old image."""
+        import concurrent.futures as cf
+        src_im, dst = self.labels / "images", self.out / "dataset"
+        (dst / "images").mkdir(parents=True, exist_ok=True)
+        link_folder(self.labels / "masks", dst / "masks")
+        names = sorted(p.name for p in (self.labels / "masks").glob("*.png") if (src_im / p.name).is_file())
+        jobs = [(str(Path(self.a.pds)), n, str(src_im / n), str(self.labels / "masks" / n), str(dst / "images" / n)) for n in names]
+        count: Dict[str, int] = {}
+        with cf.ProcessPoolExecutor(max_workers=max(1, int(self.a.workers))) as ex:
+            for i, how in enumerate(ex.map(regen_one, jobs, chunksize=8), 1):
+                count[how.split(":")[0]] = count.get(how.split(":")[0], 0) + 1
+                if how.startswith("kept: error") and count.get("kept", 0) <= 10:
+                    self.log(f"regen_images: {jobs[i - 1][1]} {how}")
+                if i % 500 == 0:
+                    self.log(f"regen_images: {i} / {len(jobs)} {count}")
+        self.mark("regen_images", frames=len(jobs), **count)
+        self.log(f"regen_images: {len(jobs)} frames - {count} (made: from the RAD product; kept: the old image)")
 
     def log(self, msg: str) -> None:
         line = f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
@@ -188,6 +248,8 @@ class Exp:
                "--photometric-prob", str(tr.get("photometric_prob") or 0.5),
                "--gray-prob", str(tr.get("gray_prob") if tr.get("gray_prob") is not None else 0.1)]
         cmd += ["--quad-split-above", str((tr.get("quad_split_above") or 0) if quad is None else quad)]   # v5.2 had it off (None): 0, not the 4000 default
+        if getattr(self.a, "regen_images", False):
+            cmd += ["--phase-corrected-input"]
         if stride2:
             cmd += ["--stride2"]
         if sun:
@@ -391,6 +453,9 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--only", nargs="*", default=None, help="stages to do (quality geometry opposition run_e2 ... summary)")
     ap.add_argument("--redo", nargs="*", default=[])
+    ap.add_argument("--regen-images", action="store_true",
+                    help="make the training images again with the pipeline of today into <out>/dataset (first stage); "
+                         "every run then trains on them and its card says phase_corrected_input")
     a = ap.parse_args(argv)
     x = Exp(a)
     x.disk_watch()
@@ -398,6 +463,8 @@ def main(argv=None) -> int:
     stages = (["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
               + ["rescore", "quad_infer_e1", "quad_infer_base", "run_sun", "sun_summary", "run_s2", "decoder_summary"]
               + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary"])   # run 2: the cheap stages and the decoder first
+    if a.regen_images:
+        stages = ["regen_images"] + stages
     nb0 = rpp_env.get("RPP_EXP_BUNDLE")
     for s in stages:
         if a.only and s not in a.only:
@@ -426,7 +493,7 @@ def main(argv=None) -> int:
                 getattr(x, s)()
         except Exception as e:                                   # noqa: BLE001
             x.log(f"stage {s} failed: {type(e).__name__}: {e}")
-            if kind == "run" or s == "quality":
+            if kind == "run" or s in ("quality", "regen_images"):
                 x.log("experiment stopped - run it again to go on where it was")
                 return 1
     x.log("experiment: all stages done - summary.md")

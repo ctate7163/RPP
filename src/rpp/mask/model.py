@@ -51,6 +51,8 @@ DEFAULT_CARD: Dict[str, Any] = {
     "stride4": False,                # stride-4 skip in the decoder (absent in older cards)
     "stride2": False,                # 1.1.0: a stride-2 refinement of the logit from an image skip (absent: off)
     "sun_input": False,              # 1.1.0: the Sun's geometry as an input (rpp.mask.sun_input; absent: off)
+    "phase_corrected_input": False,  # 1.1.0: trained on images with the phase correction (rpp.phase): the pipeline
+                                     # gives such a model the corrected image, any other the image before it
     # frames whose long side exceeds this are processed as four overlapping quadrants
     # (training and inference).  None (absent in older cards) = never split.
     "quad_split_above": None,

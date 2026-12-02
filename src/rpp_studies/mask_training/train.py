@@ -535,6 +535,7 @@ class TrainConfig:
     stride2_lr_mult: float = 50.0         # ... its new layers' learning rate over lr when starting from a checkpoint
     sun_geometry: Optional[str] = None    # 1.1.0: geometry.csv (the mask experiment's) - the Sun vector as an input (rpp.mask.sun_input)
     sun_drop: float = 0.15                # ... training samples given no vector, so the model works without one
+    phase_corrected_input: bool = False   # 1.1.0: the training images carry the phase correction (rpp.phase) - into the card
     # v0p6 option (on by default since 1.0.7, Christian 22 Nov 2026: "For future mask training run, make
     # quad_split_above default"; 0 or None turns it off): frames with a long side > quad_split_above px are trained -
     # and inferred - as four quadrants overlapping by quad_overlap px.  4000 would split only the
@@ -853,6 +854,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
     steps = {k: float(v) for k, v in (("sfm", cfg.sfm_threshold), ("tight", cfg.tight_threshold)) if v is not None}
     card = dict(DEFAULT_CARD, backbone=cfg.backbone, fpn_width=cfg.fpn_width, input_size=cfg.input_size,
                 threshold=cfg.threshold, dilate_kernel=cfg.dilate_kernel, stride4=bool(cfg.stride4), stride2=bool(cfg.stride2), sun_input=bool(cfg.sun_geometry),
+                phase_corrected_input=bool(cfg.phase_corrected_input),
                 quad_split_above=cfg.quad_split_above or None, quad_overlap=int(cfg.quad_overlap),
                 min_island_frac=float(cfg.min_island_frac or 0.0), step_thresholds=steps or None,
                 loss={"bce_tversky": True, "edge_ignore_px": int(cfg.edge_ignore_px or 0),

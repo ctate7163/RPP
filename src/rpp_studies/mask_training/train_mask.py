@@ -78,6 +78,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--sun-geometry", default=None, metavar="CSV",
                     help="1.1.0: the mask experiment's geometry.csv - each frame's Sun vector (direction in the camera frame, "
                          "elevation, boresight phase) as an input of the model (rpp.mask.sun_input)")
+    ap.add_argument("--phase-corrected-input", action="store_true",
+                    help="1.1.0: the training images carry the phase correction (rpp.phase); written into the model card, "
+                         "so the pipeline gives this model the corrected image")
     ap.add_argument("--stride2", action="store_true",
                     help="1.1.0: the stride-2 refinement of the logit from an image skip (a finer decoder; a model started "
                          "from a stride-4 checkpoint gives that checkpoint's masks until training moves it)")
@@ -259,6 +262,7 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
             else:
                 ap.error(f"--init-from: no file and no released model named {a.init_from}")
         cfg = TrainConfig(epochs=a.epochs, quad_split_above=a.quad_split_above, init_from=a.init_from, stride2=bool(a.stride2), sun_geometry=a.sun_geometry,
+                          phase_corrected_input=bool(a.phase_corrected_input),
                           hflip=not a.no_hflip, zoom_max=a.zoom_max, zoom_prob=0.0 if a.zoom_pairs else a.zoom_prob,
                           tone_prob=a.tone_prob, zoom_pairs=bool(a.zoom_pairs), seed=a.seed,
                           photometric=a.photometric, photometric_prob=a.photometric_prob,

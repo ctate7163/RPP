@@ -45,4 +45,4 @@ def test_the_phase_map_is_zero_at_the_antisolar_pixel():
 def test_the_setting_is_off_by_default():
     from rpp.config import default_config
     r = default_config()["radiometry"]
-    assert r["apply_phase_correction"] is False and r["phase_strength"] == 1.0
+    assert r["apply_phase_correction"] is True and r["phase_strength"] == 0.5        # on, at half strength (2 Dec 2026)

@@ -86,3 +86,24 @@ def test_a_mastcam_z_product_is_found_in_its_sol_folder(tmp_path):
     assert product_file(tmp_path, z) == tmp_path / "zcam" / "01889" / (z + ".IMG")
     assert product_file(tmp_path, n) == d / (n + ".IMG")
     assert STAGE_VERSIONS["geometry"] == 2                      # made again on a restart
+
+
+def test_a_frame_without_a_product_keeps_its_old_image_and_the_masks_are_linked(tmp_path):
+    import cv2
+    import numpy as np
+    from rpp_studies.mask_training.experiment import link_folder, regen_one
+    lab = tmp_path / "set"
+    (lab / "images").mkdir(parents=True)
+    (lab / "masks").mkdir()
+    n = "NLF_1880_0833835004_159RAD_N0881602NCAM03880_0A0195J01.png"
+    cv2.imwrite(str(lab / "images" / n), np.full((8, 10, 3), 77, np.uint8))
+    cv2.imwrite(str(lab / "masks" / n), np.full((8, 10), 255, np.uint8))
+    out = tmp_path / "dataset"
+    (out / "images").mkdir(parents=True)
+    link_folder(lab / "masks", out / "masks")
+    link_folder(lab / "masks", out / "masks")                                   # a second call changes nothing
+    assert (out / "masks" / n).is_file()
+    how = regen_one((str(tmp_path / "pds"), n, str(lab / "images" / n), str(lab / "masks" / n), str(out / "images" / n)))
+    assert how == "kept: no product" and int(cv2.imread(str(out / "images" / n))[0, 0, 0]) == 77
+    cv2.imwrite(str(lab / "masks" / "new.png"), np.zeros((4, 4), np.uint8))     # an edited or new mask is seen at once
+    assert (out / "masks" / "new.png").is_file()
