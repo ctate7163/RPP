@@ -1011,6 +1011,10 @@ def step_finaltests(r: Run) -> None:
 
 def step_report(r: Run) -> None:
     L = ["# pf3: the post-freeze-3 calibration chain", "", f"Made {now()} in `{r.out}`.", ""]
+    if r.status.get("pass2_of"):
+        L[2:2] = [f"Second pass of the Mastcam-Z joints of `{r.status['pass2_of']}`: the engineering-camera law, loops, gauge "
+                  f"step, error runs and tests are that run's; this pass ran {', '.join(r.status.get('pass2_steps') or ())} "
+                  "on the blocks as they stood when it started.", ""]
     for k, lp in sorted(r.status.get("loops", {}).items()):
         c = lp.get("compare") or {}
         L.append(f"- loop {k}: law worst change {c.get('law_worst_z', float('nan')):.2f} sd, deck worst "
@@ -1119,12 +1123,63 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--loop-hold", nargs="*", default=[], metavar="TERM",
                     help="more global terms held in the loop's Navcam joint (e.g. G_NL_cx: the gauge of test12); default none")
     ap.add_argument("--stop-after", default=None, choices=STEPS, help="end after this step (test 3's runs: loop)")
+    ap.add_argument("--pass2-of", default=None, metavar="PF3_OUT",
+                    help="a second pass of the Mastcam-Z joints (1.1.0, Christian 2 Dec 2026): start from that pf3 run's final law "
+                         "(its loops, gauge, errors and tests are taken as they are) and run --pass2-steps on the blocks as they "
+                         "stand now, in --out (a new folder)")
+    ap.add_argument("--pass2-steps", nargs="+", default=list(PASS2_STEPS), choices=STEPS,
+                    help="the steps a second pass runs (default: %(default)s)")
     ap.add_argument("--redo", nargs="*", default=[], choices=STEPS + LOOP_STEPS + ("jk",) + tuple(f"test{i}" for i in range(1, 14)))
     ap.add_argument("--only", default=None, choices=STEPS)
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     return ap
 
+
+def start_pass2(r: Run) -> None:
+    """1.1.0 (Christian, 2 Dec 2026: "let's make the new blocks a second pass on pf3"): a second pass of the Mastcam-Z
+    joints after the first pf3 run, for blocks aligned or realigned after it (Artuby Ridge, Hans Amundsen Workspace;
+    Hippo Pools, Airey Hill, Chal Rocks Large with ZCAM08060, Butler Landing) and for fixes to what the first pass's
+    joints ran into.  The engineering-camera law is the first pass's final law, copied, not fitted again: its loops,
+    gauge step, error runs and tests stand as they are, and only --pass2-steps run here.  Made once, when --out has
+    no pf3 status yet."""
+    a = r.a
+    first = Path(a.pass2_of)
+    if first.resolve() == r.out.resolve():
+        raise StepFailed("--pass2-of names --out itself: give the second pass a folder of its own")
+    if r.status.get("pass2_of"):
+        if Path(r.status["pass2_of"]).resolve() != first.resolve():
+            raise StepFailed(f"{r.out} is a second pass of {r.status['pass2_of']}, not of {first}")
+        return
+    sf = first / "pf3_status.json"
+    if not sf.is_file():
+        raise StepFailed(f"--pass2-of: no pf3 status in {first}")
+    st = json.loads(sf.read_text(encoding="utf-8"))
+    steps = st.get("steps") or {}
+    if (steps.get("loop") or {}).get("state") != "done" and not st.get("final_loop"):
+        raise StepFailed(f"--pass2-of: the first pass in {first} has no final law yet (its loop step is not done)")
+    if not all((first / "final" / n).is_file() for n in NAV_FILES):
+        raise StepFailed(f"--pass2-of: {first / 'final'} lacks the final Navcam law ({', '.join(NAV_FILES)})")
+    if not a.dry_run:
+        shutil.copytree(first / "final", r.out / "final", dirs_exist_ok=True)
+        for n in ("datum.json", "budget.json", "budget.csv", "gauge.json"):
+            if (first / n).is_file():
+                shutil.copy2(first / n, r.out / n)
+    keep = {k: v for k, v in st.items() if k not in ("steps", "zooms", "args", "created", "updated")}
+    r.status.update(keep)
+    r.status["pass2_of"] = str(first)
+    r.status["pass2_steps"] = list(a.pass2_steps)
+    for s_ in STEPS:
+        if s_ in a.pass2_steps:
+            r.status["steps"].pop(s_, None)
+        else:
+            r.status["steps"][s_] = dict(state="done", at=now(), note=f"the first pass's ({first})",
+                                         first_pass=(steps.get(s_) or {}).get("state"))
+    r.save()
+    r.log(f"second pass of {first}: its final law copied; running {', '.join(a.pass2_steps)} on the blocks as they stand now")
+
+
+PASS2_STEPS = ("zooms", "finaltests", "report")
 
 FUNCS = {"preflight": step_preflight, "wait": step_wait, "seed": step_seed, "loop": step_loop, "gauge": step_gauge, "errors": step_errors, "tests": step_tests,
          "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest,
@@ -1139,6 +1194,12 @@ def main(argv=None) -> int:
     if a.status:
         print(json.dumps(r.status, indent=1, default=str))
         return 0
+    if a.pass2_of:
+        try:
+            start_pass2(r)
+        except StepFailed as e:
+            r.log(f"pf3 second pass not started: {e}")
+            return 1
     for s in STEPS:
         if a.stop_after and STEPS.index(s) > STEPS.index(a.stop_after):      # 1.1.0: --stop-after
             break
