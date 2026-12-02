@@ -22,6 +22,18 @@ NLF_NAME = "NLF_0461_0707870987_044RAD_N0260630NCAM03461_0A0195J02.IMG"
 ZL0_NAME = "ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG"
 
 
+def _good_product(f: Path) -> bool:
+    """A label that parses as XML, an image of a plausible size (not an HTML error page)."""
+    try:
+        if f.suffix.lower() == ".xml":
+            import xml.etree.ElementTree as ET
+            ET.parse(f)
+            return True
+        return f.stat().st_size > 100_000 if f.suffix.upper() == ".IMG" else True
+    except Exception:                            # noqa: BLE001
+        return False
+
+
 def _test_data_dir() -> Path:
     from rpp.paths import cache_dir
     names = (NLF_NAME, ZL0_NAME)
@@ -35,17 +47,24 @@ def _test_data_dir() -> Path:
         import shutil
         from rpp.pds import fetch_products
         arch = cache.parent / "pds"
-        try:                                     # 1.0: an archive that cannot be reached skips those tests, not all
-            rep = fetch_products(names, arch, labels=True)
-        except Exception as e:                   # noqa: BLE001
-            print(f"conftest: the PDS test products were not fetched ({type(e).__name__}: {e})", file=sys.stderr)
-            rep = {}
+        import time
         cache.mkdir(parents=True, exist_ok=True)
-        for f in rep.get("files", []):
-            if Path(f).suffix.upper() == ".IMG" or Path(f).suffix.lower() == ".xml":
-                shutil.copyfile(f, cache / Path(f).name)
-        if rep.get("failed"):
-            print(f"conftest: could not fetch {rep['failed']}", file=sys.stderr)
+        for attempt in range(3):                 # 1.1.0 (1 Dec 2026: one job got an error page for the labels - "not
+            try:                                 # valid XML" in 30 tests): a bad download is dropped and fetched again
+                rep = fetch_products(names, arch, labels=True)
+            except Exception as e:               # noqa: BLE001 - 1.0: an archive that cannot be reached skips those tests
+                print(f"conftest: the PDS test products were not fetched ({type(e).__name__}: {e})", file=sys.stderr)
+                rep = {}
+            bad = [f for f in rep.get("files", []) if not _good_product(Path(f))]
+            for f in bad:
+                Path(f).unlink(missing_ok=True)
+            for f in rep.get("files", []):
+                if f not in bad and (Path(f).suffix.upper() == ".IMG" or Path(f).suffix.lower() == ".xml"):
+                    shutil.copyfile(f, cache / Path(f).name)
+            if all((cache / n).is_file() for n in names) and all((cache / (n[:-4] + ".xml")).is_file() for n in names):
+                break
+            print(f"conftest: attempt {attempt + 1}: bad or missing {bad or rep.get('failed')}", file=sys.stderr)
+            time.sleep(20 * (attempt + 1))
     return cache if all((cache / n).is_file() for n in names) else cands[0]
 
 

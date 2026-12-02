@@ -25,7 +25,7 @@ def test_datum_closed_form_matches_monte_carlo():
     dc = pf3.datum_cov(P, sig)
     mc = pf3.datum_monte_carlo(P, sig, n=20000)
     assert np.allclose(mc.std(0), dc["sd"], rtol=0.05)
-    assert 50 < dc["sd"][0] < 2000                    # a scale of some hundred ppm from 0.15-0.6 mm over about a metre
+    assert 50 < dc["sd"][0] < 2000                    # a scale of some hundred ppm from 0.15-0.6 mm over about a meter
 
 
 def test_a_pure_scale_of_the_survey_is_recovered():

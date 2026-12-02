@@ -73,7 +73,7 @@ def score_pair(image: np.ndarray, mask: np.ndarray) -> Dict[str, Any]:
         mask = cv2.resize(mask, size, interpolation=cv2.INTER_NEAREST)
     m = (mask > 127).astype(np.uint8)
     h, w = m.shape
-    # the outline: label pixels with a neighbour of the other class, inside valid image and off the frame border
+    # the outline: label pixels with a neighbor of the other class, inside valid image and off the frame border
     er = cv2.erode(m, np.ones((3, 3), np.uint8))
     di = cv2.dilate(m, np.ones((3, 3), np.uint8))
     edge_lab = (di != er)
@@ -155,7 +155,7 @@ def _profile_offsets(gb: np.ndarray, nx: np.ndarray, ny: np.ndarray, pts: np.nda
     X = (x[:, None] + t[None] * vx[:, None]).astype(np.float32)
     Y = (y[:, None] + t[None] * vy[:, None]).astype(np.float32)
     prof = cv2.remap(gb, X, Y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    step = np.abs(prof[:, 4:] - prof[:, :-4])                  # the change over 4 px, centred between the two samples
+    step = np.abs(prof[:, 4:] - prof[:, :-4])                  # the change over 4 px, centered between the two samples
     tc = (t[4:] + t[:-4]) / 2.0
     j = np.argmax(step, axis=1)
     off = np.abs(tc[j])

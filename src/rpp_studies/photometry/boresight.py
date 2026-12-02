@@ -14,7 +14,7 @@ from a block's manifest (its records hold sun_enu and the boresight azimuth / el
 
 ``opposition`` (blocks of a root): for each Navcam frame (a sample per block, spread over phase) the terrain of the
 central quarter of the frame, its radiance from the 8-bit product (the encoding undone: gamma, offset, scale, white
-balance, the tau / zenith scale, the Sun's distance), a Lommel-Seeliger normalisation for i and e, and the share of
+balance, the tau / zenith scale, the Sun's distance), a Lommel-Seeliger normalization for i and e, and the share of
 that terrain in shadow (darker than half its median).  The reflectance is then referred to each block's own level at
 30-60 deg phase (one block, one terrain), so the curve against g is the phase function at the boresight: a rise below
 ~10 deg is the opposition surge; the shadow share against g and i shows where shadows hide.
@@ -119,7 +119,7 @@ def opposition(root: Path, out: Path, per_block: int = 60, log=print) -> Dict[st
     for blk in blocks:
         try:
             cfg = json.loads((blk / "processed" / "mppp_config_v1p0.json").read_text(encoding="utf-8"))
-            color = cfg.get("color") or {}
+            color = (cfg.get("config") or {}).get("color") or cfg.get("color") or {}   # the saved config nests it (1 Dec: KeyError)
             recs = []
             for r in block_records(blk):
                 fn = r.get("filename") or {}
@@ -178,7 +178,7 @@ def opposition(root: Path, out: Path, per_block: int = 60, log=print) -> Dict[st
         wr = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
         wr.writeheader()
         wr.writerows(rows)
-    summ = summarise(rows)
+    summ = summarize(rows)
     (out / "opposition_boresight.json").write_text(json.dumps(summ, indent=1, default=float), encoding="utf-8")
     try:
         plot(rows, out / "opposition_boresight.png")
@@ -188,7 +188,7 @@ def opposition(root: Path, out: Path, per_block: int = 60, log=print) -> Dict[st
     return summ
 
 
-def summarise(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def summarize(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     g = np.array([r["phase_deg"] for r in rows], float)
     rr = np.array([r.get("refl_rel", np.nan) for r in rows], float)
     sh = np.array([r["shadow_frac"] for r in rows], float)

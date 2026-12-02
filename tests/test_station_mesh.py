@@ -204,7 +204,8 @@ def test_fifth_mode_surface_to_the_horizon_one_texture(tmp_path):
     assert hd[sh["F"]].max(axis=1).min() >= SM.SHELL_FROM_M - 1e-3                           # nothing of it under the rover
     assert 94.9 < np.degrees(sh["knee"]) < 97.0                                              # flat ground: 5 deg above the horizontal at least (0.99.41; 10 before)
     first, last = sh["V"][sh["F"][:10]].reshape(-1, 3), sh["V"][sh["F"][-10:]].reshape(-1, 3)
-    assert np.linalg.norm(first - C, axis=1).min() > 0.99 * SM.DOME_M and np.linalg.norm(last - C, axis=1).max() < 20   # the far rings first
+    # the far rings first, the nearest (1.1.0: the shell from SHELL_FROM_M, 35 m - 17 m before) last
+    assert np.linalg.norm(first - C, axis=1).min() > 0.99 * SM.DOME_M and np.linalg.norm(last - C, axis=1).min() < SM.SHELL_FROM_M + 1.0
     tp = SM.terrain_part(sc, src, st, size=1024, target=8000, full=True)
     rr = tp["record"]
     assert rr["full"] and rr["horizon_frac"] == 0.97 and rr["shell"]["triangles"] == len(tp["shell"]["F"]) and rr["fade_m"] == [36.0, 40.0]
@@ -1231,7 +1232,9 @@ def test_the_horizon_shell_has_no_gap_where_the_ground_falls_away_nor_at_the_zen
         assert np.isfinite(t[np.degrees(el) > 80]).all()                      # ... and the zenith
         hd = np.hypot(*(sh["V"][:, :2] - C[:2]).T)
         ground = np.linalg.norm(sh["V"] - C, axis=1) < 60.0
-        assert hd[sh["F"]][ground[sh["F"]].all(axis=1)].max(axis=1).min() >= SM.SHELL_FROM_M - 1.5     # still nothing of the ground under the rover (a quad's other triangle)
+        # still nothing of the ground under the rover (a quad's other triangle); downhill the ring at SHELL_FROM_M's
+        # angle lands a little nearer - 1.5 m at 17 m before, the same 9 % of 35 m since 1.1.0 (33.2 m on this slope)
+        assert hd[sh["F"]][ground[sh["F"]].all(axis=1)].max(axis=1).min() >= 0.91 * SM.SHELL_FROM_M
 
 
 def test_the_full_3d_sky_is_a_model_of_the_panoramas_sky():

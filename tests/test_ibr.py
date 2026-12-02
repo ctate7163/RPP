@@ -3358,7 +3358,9 @@ def test_stations_of_16_nov_and_context_patterns(tmp_path):
     c = st["Sol1308"]["context"]
     assert {n.split("_")[1] for n in c} == {"1307", "1308"} and sum("NCAM00301" in n for n in c) == 4 and len(c) == 22
     assert st["Sol0609"]["site"] == "hidden_harbor" and st["Sol0609"]["context"] == ["N?F_0606_*RAD_N0301096NCAM*"]
-    assert sum("_0033_" in n for n in st["Sol0052"]["context"]) == 0 and sum("_0049_" in n for n in st["Sol0052"]["context"]) == 3
+    # 1.0.9 h (Christian, 30 Nov 2026): Van Zyl's context is the sol 52 mid-drive pair NCAM00301 alone
+    assert sorted(n.split("_")[0] for n in st["Sol0052"]["context"]) == ["NLF", "NRF"] and \
+        all("_0052_0671561864_" in n and "NCAM00301" in n for n in st["Sol0052"]["context"])
     have = {"NLF_0606_0001_222RAD_N0301096NCAM03606_0A0195J01.png", "NLF_0609_0002_222RAD_N0301172NCAM03609_0A0195J01.png"}
     assert expand_names(["N?F_0606_*RAD_N0301096NCAM*.png", "nope*.png"], have) == ["NLF_0606_0001_222RAD_N0301096NCAM03606_0A0195J01.png", "nope*.png"]
     runs = SS.plan(cfg, tmp_path, labels=["Sol0609"])

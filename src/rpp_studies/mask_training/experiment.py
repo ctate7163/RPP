@@ -37,7 +37,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 1, "run": 1, "summary": 1}
+STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2}
 EDGE_SWEEP = (2, 3, 5, 1)
 BASE_CKPT = "convnext_tiny_s4_seg_20261118_v5p2_2.pt"
 EPOCHS = 3
@@ -158,8 +158,7 @@ class Exp:
                "--photometric", "--photometric-strength", str(tr.get("photometric_strength") or "mild"),
                "--photometric-prob", str(tr.get("photometric_prob") or 0.5),
                "--gray-prob", str(tr.get("gray_prob") if tr.get("gray_prob") is not None else 0.1)]
-        if tr.get("quad_split_above") is not None:
-            cmd += ["--quad-split-above", str(tr["quad_split_above"])]
+        cmd += ["--quad-split-above", str(tr.get("quad_split_above") or 0)]     # v5.2 had it off (None): 0, not the 4000 default
         if test_list and Path(test_list).is_file():
             cmd += ["--test-list", test_list]
         else:
@@ -176,6 +175,16 @@ class Exp:
         self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, hours=round((time.time() - t0) / 3600, 2))
         self.log(f"{stage}: {cks[-1]} in {(time.time() - t0) / 3600:.1f} h")
 
+    def base_audit(self) -> None:
+        """v5.2 audited again with today's code (its 18 Nov audit came from older code: run 1's first comparison mixed
+        the two), on its own recorded split - the held-out frames are the frozen list for every run."""
+        from .audit import audit_frames
+        from .train import scan_dataset
+        items = scan_dataset(self.data, image_dirs=("images",), mask_dir="masks", missing="skip")
+        out = self.out / "base_audit.csv"
+        audit_frames(items, Path(self.a.checkpoints) / BASE_CKPT, out_csv=out, which="all")
+        self.mark("base_audit", csv=str(out))
+
     def summary(self) -> None:
         rows = []
         base = Path(self.a.checkpoints) / BASE_CKPT
@@ -184,9 +193,11 @@ class Exp:
             if f.is_file():
                 rows.append((f"edge ignore {n} px", Path(json.loads(f.read_text(encoding="utf-8"))["checkpoint"])))
         res = []
+        base_csv = self.out / "base_audit.csv"
+        per: Dict[str, Dict[str, Dict[str, float]]] = {}
         for lab, ck in [("v5.2 (in use)", base)] + rows:
             card = json.loads(ck.with_suffix(".json").read_text(encoding="utf-8")) if ck.with_suffix(".json").is_file() else {}
-            fa = ck.parent / f"{ck.stem}_debug" / "frame_audit.csv"
+            fa = base_csv if (ck == base and base_csv.is_file()) else ck.parent / f"{ck.stem}_debug" / "frame_audit.csv"
             val = []
             if fa.is_file():
                 with open(fa, encoding="utf-8") as fh:
@@ -195,6 +206,8 @@ class Exp:
                 v = [float(r[k]) for r in val if r.get(k) not in (None, "")]
                 return sum(v) / len(v) if v else float("nan")
             err, inter = mean("error_pct"), mean("interior_error_pct")
+            per[lab] = {r["name"]: {"err": float(r["error_pct"]), "bnd": float(r["error_pct"]) - float(r["interior_error_pct"])}
+                        for r in val if r.get("error_pct") not in (None, "")}
             res.append({"model": lab, "checkpoint": str(ck), "val_iou": card.get("val_iou"), "held_out_frames": len(val),
                         "error_pct": err, "interior_error_pct": inter, "boundary_error_pct": err - inter})
         L = ["# Mask v6 experiment, run 1", "", f"Made {datetime.datetime.now():%Y-%m-%d %H:%M}.", "",
@@ -202,8 +215,25 @@ class Exp:
         for r in res:
             L.append(f"| {r['model']} | {r['val_iou'] if r['val_iou'] is None else round(r['val_iou'], 4)} | {r['held_out_frames']} "
                      f"| {r['error_pct']:.3f} | {r['boundary_error_pct']:.3f} | {r['interior_error_pct']:.3f} |")
+        import numpy as np
+        L += ["", "Paired against v5.2 on the same held-out frames (mean difference, 95 % bootstrap interval; negative = better):", "",
+              "| model | boundary error diff (pp) | total error diff (pp) | frames better / worse |", "|---|---|---|---|"]
+        b0 = per.get("v5.2 (in use)", {})
+        for r in res[1:]:
+            pr = per.get(r["model"], {})
+            names = sorted(set(pr) & set(b0))
+            if not names:
+                continue
+            db = np.array([pr[n]["bnd"] - b0[n]["bnd"] for n in names])
+            de = np.array([pr[n]["err"] - b0[n]["err"] for n in names])
+            bs = [float(np.mean(np.random.default_rng(i).choice(db, len(db)))) for i in range(2000)]
+            r["paired"] = {"frames": len(names), "boundary_diff": float(db.mean()), "boundary_ci": [float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))],
+                           "total_diff": float(de.mean()), "better": int((db < 0).sum()), "worse": int((db > 0).sum())}
+            p = r["paired"]
+            L.append(f"| {r['model']} | {p['boundary_diff']:+.4f} [{p['boundary_ci'][0]:+.4f}, {p['boundary_ci'][1]:+.4f}] | {p['total_diff']:+.4f} "
+                     f"| {p['better']} / {p['worse']} |")
         L += ["", "Boundary error: wrong pixels within the audit's band of a label edge (sharper borders lower it). v5.2's "
-              "row is from its own audit; the frames match when its frozen test list was used for every run."]
+              "row is v5.2 audited again with this code (base_audit.csv) where that stage ran."]
         (self.out / "summary.md").write_text("\n".join(L) + "\n", encoding="utf-8")
         (self.out / "summary.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
         self.mark("summary", runs=len(rows))
@@ -228,10 +258,16 @@ def main(argv=None) -> int:
     x = Exp(a)
     x.disk_watch()
     x.log(f"experiment: {x.out}, data {x.data}; D: {x.free_gb():.0f} GB free")
-    stages = ["quality", "geometry", "opposition"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
+    stages = ["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
+    nb0 = os.environ.get("RPP_EXP_BUNDLE")
     for s in stages:
         if a.only and s not in a.only:
             continue
+        if nb0 and os.environ.get("RPP_EXP_AUTORESTART") == "1":     # mask_experiment_v1p10b.cmd: newer code between stages
+            newest = sorted(TRANSFER.glob("ods_rpp_v1p10*.bundle"), key=os.path.getmtime)
+            if newest and newest[-1].name != Path(nb0).name and not x.done(s, "run" if s.startswith("run_e") else s):
+                x.log(f"experiment: {newest[-1].name} is newer than {Path(nb0).name} - restarting on it before {s}")
+                return 75
         kind = "run" if s.startswith("run_e") else s
         if x.done(s, kind):
             continue
