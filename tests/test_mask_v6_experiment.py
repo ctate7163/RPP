@@ -71,3 +71,18 @@ def test_experiment_skips_done_stages(tmp_path, monkeypatch):
     t = (out / "quality.done.json").stat().st_mtime
     E.main(["--out", str(out), "--data", str(tmp_path / "set"), "--only", "quality"])
     assert (out / "quality.done.json").stat().st_mtime == t     # skipped: done at its version
+
+
+def test_a_mastcam_z_product_is_found_in_its_sol_folder(tmp_path):
+    from rpp_studies.mask_training.experiment import STAGE_VERSIONS, product_file
+    z = "ZL0_1889_0834646944_723RAD_N0881722ZCAM09938_034085A01"
+    n = "NLF_1880_0833835004_159RAD_N0881602NCAM03880_0A0195J01"
+    assert product_file(tmp_path, z) is None
+    (tmp_path / "zcam" / "01889").mkdir(parents=True)
+    (tmp_path / "zcam" / "01889" / (z + ".IMG")).write_bytes(b"x")
+    d = tmp_path / "datadrive" / "01880" / "ids" / "rdr" / "ncam"
+    d.mkdir(parents=True)
+    (d / (n + ".IMG")).write_bytes(b"x")
+    assert product_file(tmp_path, z) == tmp_path / "zcam" / "01889" / (z + ".IMG")
+    assert product_file(tmp_path, n) == d / (n + ".IMG")
+    assert STAGE_VERSIONS["geometry"] == 2                      # made again on a restart

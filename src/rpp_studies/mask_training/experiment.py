@@ -39,9 +39,22 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
+STAGE_VERSIONS = {"quality": 1, "geometry": 2, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
                   "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1, "sun_summary": 1}
 EDGE_SWEEP = (2, 3, 5, 1)
+
+
+def product_file(pds: Path, stem: str) -> Optional[Path]:
+    """The RAD product of a training frame on this machine, or None.  Mastcam-Z is kept by sol here
+    (<pds>/zcam/<sol5>/), which rpp.pds.local_folder does not know: version 1 of the geometry stage looked in
+    <pds>/zcam alone and found 321 of 3,021 Mastcam-Z frames (2 Dec 2026)."""
+    from rpp.pds import camera_of, local_folder, sol_of
+    name = stem + ".IMG"
+    d = local_folder(pds, camera_of(name), sol_of(name))
+    for f in (d / name, d / f"{int(sol_of(name)):05d}" / name):
+        if f.is_file():
+            return f
+    return None
 # 1.1.0, run 2 (Christian, 2 Dec 2026: "Prepare a new set of tests that measures how much Quadrant masking helps").
 # Frames with a long side over the limit are run as four overlapping quadrants: a 5120 px Navcam / Hazcam frame then
 # reaches the network at 0.64x instead of 0.32x.  Limit 2000 splits the half-resolution (2560 px) frames too;
@@ -116,7 +129,6 @@ class Exp:
         self.mark("quality", **s)
 
     def geometry(self) -> None:
-        from rpp.pds import camera_of, local_folder, sol_of
         from rpp_studies.photometry.boresight import frame_geometry
         pds = Path(self.a.pds)
         rows: List[Dict[str, Any]] = []
@@ -125,8 +137,8 @@ class Exp:
         for i, stem in enumerate(names, 1):
             r: Dict[str, Any] = {"name": stem}
             try:
-                f = local_folder(pds, camera_of(stem + ".IMG"), sol_of(stem + ".IMG")) / (stem + ".IMG")
-                if not f.is_file():
+                f = product_file(pds, stem)
+                if f is None:
                     miss += 1
                     continue
                 g = frame_geometry(f)
