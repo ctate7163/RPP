@@ -114,3 +114,20 @@ def test_publish_with_no_station_rebuilds_none(tmp_path):
     doc = web.publish(out, w, stations=[])
     got = next(p for p in doc["panos"] if p["id"] == "Sol0009")
     assert got["variants"][0]["views"]["standard"] == "https://hf/Sol0009.jpg"
+
+
+def test_a_block_processed_before_the_phase_correction_keeps_its_radiometry(tmp_path):
+    """1.1.0 (2 Dec 2026, Sol1965's first heavy remake 17.8 levels off its panorama): a block whose saved settings have no
+    radiometry.apply_phase_correction gets its station frames without the correction, under the key it had before
+    the correction existed - its cached frames are not made again; a block processed with it keeps it."""
+    proj = _project(tmp_path, {"apply_sun_distance": True})
+    cfg = L.block_config(proj)
+    assert cfg["radiometry"]["apply_phase_correction"] is False
+    old = dict(cfg["radiometry"])
+    old.pop("apply_phase_correction")
+    old.pop("phase_strength", None)
+    assert L.radiometry_key(cfg) == L.radiometry_key(dict(cfg, radiometry=old))
+    (tmp_path / "b").mkdir()
+    proj2 = _project(tmp_path / "b", {"apply_sun_distance": True, "apply_phase_correction": True, "phase_strength": 0.5})
+    cfg2 = L.block_config(proj2)
+    assert cfg2["radiometry"]["apply_phase_correction"] is True and L.radiometry_key(cfg2) != L.radiometry_key(cfg)

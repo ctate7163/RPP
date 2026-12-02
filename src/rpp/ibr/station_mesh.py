@@ -1491,6 +1491,26 @@ def sky_model(pano: np.ndarray, circle_el_deg: float) -> np.ndarray:
     return np.maximum(out, 0.0).astype(np.float32)
 
 
+def pano_fill(rgb: np.ndarray, have: np.ndarray, gap: np.ndarray, size: int, rpx: float, theta_max: float, knee,
+              pano, frame) -> int:
+    """1.1.0 (see PANO_FILL): the ``gap`` texels (the disc's ground no frame colored) take the colors the panorama
+    ``pano`` = (an eye, linear, in the texture's units; its azimuth0_deg) shows in their directions from C; ``have`` is
+    set where they did, so the smearing fill leaves them.  ``frame`` = (up, north, east).  Returns the texels filled."""
+    ys, xs = np.nonzero(gap)
+    if not len(ys):
+        return 0
+    try:
+        d, _ = disc_dirs(ys, xs, size, rpx, theta_max, frame[0], frame[1], frame[2], knee=knee)
+        col = pano_sky(np.asarray(pano[0]), float(pano[1]), np.asarray(d, float), *frame)
+    except Exception as e:                                       # noqa: BLE001 - then the smearing fill, as before
+        log.warning("station mesh: the panorama did not fill the unseen ground (%s: %s)", type(e).__name__, e)
+        return 0
+    ok = np.isfinite(col).all(axis=1) & (col.max(axis=1) > 0)
+    rgb[ys[ok], xs[ok]] = col[ok].astype(rgb.dtype)
+    have[ys[ok], xs[ok]] = True
+    return int(ok.sum())
+
+
 def smooth_sky(rgb: np.ndarray, far: np.ndarray, size: int, rpx: float, knee, feather_deg: float = SKY_FEATHER_DEG,
                sigma_deg: float = SKY_SMOOTH_DEG, pano=None, frame=None) -> int:
     """1.0.1 (Christian, 21 Nov 2026: "use the panoramas own sky instead of white. Make sure that artifacts above the sky
@@ -1593,6 +1613,12 @@ def fill_cells(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], default
     return n
 
 
+# 1.1.0 (Christian, 2 Dec 2026, Sol1965 Marble Mountain: "Why is this region blurry with a sharp line?"): the full 3D
+# texture's disc texels that no frame colored (17.6 % of Sol1965's disc, a band of ground 10-35 m out) were smeared in
+# from their seen edges (push_pull) - blurry, with a sharp line where the frames' texels begin - though the station's
+# panorama shows that ground sharp.  The disc is the view from C, the panorama the view from the pivot (C, 0 m above
+# it): such a texel takes the panorama's pixel in its direction first, and only what neither has is smeared in
+PANO_FILL = True
 GROW_COLORS = True              # 1.0.5: a cell's texels no frame colored take colors grown in from the patch's seen edges
 
 
@@ -2177,6 +2203,10 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     in_disc = (ax[None, :] + ax[:, None]) <= np.float32((rpx + GUTTER_PX) ** 2)
     del ax
     seen_disc = in_disc & have
+    pano_filled = 0
+    if PANO_FILL and full and sky_pano is not None:
+        pano_filled = pano_fill(rgb, have, in_disc & ~have & (~sky if sky is not None else True), size, rpx,
+                                theta_max, knee, sky_pano, (up, north, east))
     if full and sky is not None and (sky & have & in_disc).any():
         # the sky's unseen texels from the seen sky, the ground's from the ground: no terrain color runs up the sky
         ground = in_disc & ~sky
@@ -2229,7 +2259,7 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
                under_a_sheet=int(under.sum()), cell_radius_m=float(cell_radius),
                cell_texel_mm=None if cells["texel_m"] is None else round(1000 * cells["texel_m"], 2),
                disc_texels_colored=round(float(seen_disc.sum() / max(n_disc_texels, 1)), 4),
-               disc_texels_filled=int(filled.sum()), cell_texels_filled=int(cell_filled),
+               disc_texels_from_panorama=int(pano_filled), disc_texels_filled=int(filled.sum()), cell_texels_filled=int(cell_filled),
                cell_fill="grown in from the patch's seen edges" if cell_grown else "one color per cell",
                border_texels_filled=int(border_filled), warped=warp,
                mrad_per_texel=round(1000 * (knee[0] / (knee[1] * rpx) if knee else theta_max / rpx), 4))

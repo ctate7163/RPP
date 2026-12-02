@@ -133,6 +133,12 @@ def block_config(project) -> Dict[str, Any]:
                 # saved settings) holds the scale of that time, set on perihelion blocks.  Its station frames get
                 # the distance term from today's defaults, so they get the x 1.1 that came with it too - the same
                 # level as a block processed today (color.scale_rad_to_int16 2e5 -> 2.2e5)
+                # 1.1.0 (2 Dec 2026, Sol1965's first heavy remake: its full 3D textures 17.8 levels off its panorama):
+                # a block processed before the phase correction (no radiometry.apply_phase_correction in its saved
+                # settings) got today's default (on, half strength) here, so its station frames were made again
+                # brighter or darker than the frames its panoramas were made from.  It keeps the radiometry it had
+                if "apply_phase_correction" not in (user.get("radiometry") or {}):
+                    cfg["radiometry"]["apply_phase_correction"] = False
                 if "apply_sun_distance" not in (user.get("radiometry") or {}):
                     cfg["color"]["scale_rad_to_int16"] = float(cfg["color"]["scale_rad_to_int16"]) * SCALE_GAIN_1P01
                 # 1.0.1: the station frames keep UNITS_PER_8BIT (64) of their counts per 8-bit count whatever the
@@ -209,7 +215,11 @@ def radiometry_key(cfg: Dict[str, Any]) -> str:
     change such as 1.0.1's Sun-distance term reaches every station product, never a mix of old and new frames."""
     import hashlib
     c = cfg.get("color") or {}
-    part = {"radiometry": cfg.get("radiometry") or {},
+    rad = dict(cfg.get("radiometry") or {})
+    if not rad.get("apply_phase_correction"):                    # 1.1.0: off, the key of the settings before it
+        rad.pop("apply_phase_correction", None)
+        rad.pop("phase_strength", None)
+    part = {"radiometry": rad,
             "color": {k: c.get(k) for k in ("enhance", "white_balance_ecam", "white_balance_hazcam", "white_balance_zcam",
                                             "white_balance_vce", "brightness_by_family", "brightness_by_eye", "scale_rad_to_int16")}}
     return hashlib.sha1(json.dumps(part, sort_keys=True, default=str).encode()).hexdigest()[:12]

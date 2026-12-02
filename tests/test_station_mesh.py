@@ -1511,3 +1511,28 @@ def test_full_3d_without_its_shell_has_the_panorama_behind_it():
     html = (Path(__file__).resolve().parents[1] / "src" / "rpp" / "viewer" / "index.html").read_text(encoding="utf-8")
     assert "else if (rs.whole) loadBackdrop();" in html and "async function loadBackdrop()" in html
     assert "if (surfState && !wholeScene) loadBackdrop();" in html
+
+
+def test_unseen_disc_ground_takes_the_panoramas_pixel_not_a_smear():
+    """1.1.0 (Christian, 2 Dec 2026, Sol1965: "Why is this region blurry with a sharp line?"): disc texels no frame
+    colored take the panorama's pixel in their direction from C (pano_fill), so push_pull no longer smears them."""
+    from rpp.ibr import station_mesh as M
+    up, north, east = (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)
+    H, W = 180, 360
+    pano = np.zeros((H, W, 3), np.float32)
+    pano[..., 0] = (np.arange(W) + 0.5)[None, :]                     # red: the azimuth
+    pano[..., 1] = (90.0 - (np.arange(H) + 0.5))[:, None] + 100.0    # green: the elevation + 100
+    pano[..., 2] = 50.0
+    S, rpx = 256, 120.0
+    rgb = np.zeros((S, S, 3), np.float32)
+    have = np.zeros((S, S), bool)
+    gap = np.zeros((S, S), bool)
+    gap[100:110, 160:170] = True                                    # a patch of ground below the horizon
+    n = M.pano_fill(rgb, have, gap, S, rpx, np.pi, None, (pano, 0.0), (up, north, east))
+    assert n == 100 and have[gap].all() and not have[~gap].any()
+    ys, xs = np.nonzero(gap)
+    d, _ = M.disc_dirs(ys, xs, S, rpx, np.pi, up, north, east)
+    el = np.degrees(np.arcsin(d[:, 2]))
+    az = np.degrees(np.arctan2(d[:, 0], d[:, 1])) % 360.0
+    assert np.allclose(rgb[ys, xs, 1], el + 100.0, atol=1.0) and np.allclose(rgb[ys, xs, 0], az, atol=1.0)
+    assert (el < 0).all()                                           # below the horizon: ground, filled all the same
