@@ -654,6 +654,9 @@ def run_loop(r: Run, k: int) -> bool:
     return conv
 
 
+AFTER_LOOP = ("errors", "tests", "zooms", "nztest", "budget", "bartest", "report")   # made on the final loop's models
+
+
 def step_loop(r: Run) -> None:
     k_final = None
     for k in range(1, r.a.max_loops + 1):
@@ -661,6 +664,25 @@ def step_loop(r: Run) -> None:
             k_final = k
             break
         k_final = k
+    prev = r.status.get("final_loop")
+    if prev is not None and int(prev) != int(k_final):
+        # 1.1.0 (2 Dec 2026, a restart with --max-loops 6 after loop 3 had been taken as final): every step after the
+        # loop was made on loop 3's models - errors and the first tests were "done" and would have been skipped, and the
+        # tests reuse a refit whose folder has its record.  They are made again on the new final loop; the old tests
+        # folder is kept beside as tests_L<old>
+        for s_ in AFTER_LOOP:
+            r.status["steps"].pop(s_, None)
+        for key in ("tests", "zooms"):
+            r.status.pop(key, None)
+        old = r.out / "tests"
+        if old.is_dir() and not r.a.dry_run:
+            dst = r.out / f"tests_L{int(prev)}"
+            n = 1
+            while dst.exists():
+                n += 1
+                dst = r.out / f"tests_L{int(prev)}_{n}"
+            old.rename(dst)
+        r.log(f"the final loop is now {k_final} (was {prev}): {', '.join(AFTER_LOOP)} are made again on its models")
     r.status["final_loop"] = k_final
     r.save()
     fin = r.out / "final"
@@ -733,10 +755,67 @@ def step_zooms(r: Run) -> None:
                          "--wait-h", "0", "--zcam-free"] + free + ["--out", str(B)], f"zcam{z}_free.log", fin, a.joint_timeout_h)
             rec["free"] = {"exit": rc2, "folder": str(B), "terms": free}
         rec["chosen"] = "free" if free and rec.get("free", {}).get("exit") == 0 else "held"
+        rec["baseline_mm"] = {"start": _zoom_baseline_mm(fin, z), "held": _zoom_baseline_mm(A, z)}
+        if rc == 0 and z in (a.scale_test_zooms or ()):
+            # 1.1.0 (Christian, 2 Dec 2026: "make sure all cameras are on the same scale"): the same joint from a rig
+            # SCALE_TEST_FACTOR shorter.  Ending where the first ended: the terrain sets this zoom's baseline on the
+            # Navcam's (deck) scale.  Staying near its start: the baseline is not measured here and is a model value
+            # (on 1 Dec the 63 mm rig had not followed the 6 Nov deck rescale that 48, 79 and 110 mm followed)
+            St = r.out / f"Z{z:03d}_scale_start"
+            _copy_models(fin, St)
+            for f in Path(a.cmods_from).glob("M2020_ZCAM*_focus_model.json"):
+                if not (St / f.name).is_file():
+                    shutil.copy2(f, St / f.name)
+            rec["scale_test"] = {"factor": SCALE_TEST_FACTOR, "start_mm": _scale_zoom_rig(St, z, SCALE_TEST_FACTOR)}
+            T = r.out / f"Z{z:03d}_scale_test"
+            rc3 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(a.root), "--no-promote",
+                         "--wait-h", "0", "--out", str(T)], f"zcam{z}_scale_test.log", St, a.joint_timeout_h)
+            rec["scale_test"].update(exit=rc3, end_mm=_zoom_baseline_mm(T, z), folder=str(T))
+            st_, en_, he_ = rec["scale_test"]["start_mm"], rec["scale_test"]["end_mm"], rec["baseline_mm"]["held"]
+            if None not in (st_, en_, he_) and abs(he_ - st_) > 1e-6:
+                rec["scale_test"]["recovered"] = round((en_ - st_) / (he_ - st_), 3)   # 1: set by the data, 0: by the start
+            r.log(f"zoom {z} mm scale test: held joint {he_} mm; from a start {st_} mm it ended at {en_} mm "
+                  f"(recovered {rec['scale_test'].get('recovered')})")
         rec["state"] = "done" if rc == 0 else "failed"
         zst[key] = rec
         r.save()
         r.log(f"zoom {z} mm: {rec['state']}, {rec['chosen']}" + (f" ({', '.join(free)} free)" if free else ""))
+
+
+SCALE_TEST_FACTOR = 0.998           # the scale test's start: the zoom's rig 0.2 % shorter (the Navcam's label -> deck change)
+
+
+def _zoom_file(folder: Path, z: int) -> Optional[Path]:
+    hits = sorted(Path(folder).rglob(f"M2020_ZCAM{int(z):03d}_focus_model.json"))
+    return hits[0] if hits else None
+
+
+def _zoom_baseline_mm(folder: Path, z: int) -> Optional[float]:
+    """The rig baseline (mm) of the zoom's focus model in ``folder`` (searched below it), or None."""
+    f = _zoom_file(folder, z)
+    try:
+        b = (_read(f).get("rig") or {}).get("baseline_m") if f else None
+        return round(1e3 * float(b), 3) if b is not None else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _scale_zoom_rig(folder: Path, z: int, factor: float) -> Optional[float]:
+    """The zoom's rig translation (and its baseline) in ``folder`` scaled by ``factor``; the new baseline (mm)."""
+    f = Path(folder) / f"M2020_ZCAM{int(z):03d}_focus_model.json"
+    if not f.is_file():
+        return None
+    d = _read(f)
+    rig = d.get("rig") or {}
+    if "t_sensor_from_ref" not in rig:
+        return None
+    rig["t_sensor_from_ref"] = [float(x) * factor for x in rig["t_sensor_from_ref"]]
+    if rig.get("baseline_m") is not None:
+        rig["baseline_m"] = float(rig["baseline_m"]) * factor
+    rig["note_scale_test"] = f"pf3 scale test: translation x {factor} of the final model's"
+    d["rig"] = rig
+    f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    return round(1e3 * float(rig.get("baseline_m") or 0.0), 3) or None
 
 
 def step_budget(r: Run) -> None:
@@ -814,6 +893,20 @@ def step_report(r: Run) -> None:
         L += ["", "## Mastcam-Z zooms", ""]
         for z, rec in sorted(((k, v) for k, v in zs.items() if str(k).isdigit()), key=lambda x: int(x[0])):
             L.append(f"- {z} mm: {rec.get('state')}, {rec.get('chosen')}" + (f" ({', '.join(rec['free']['terms'])} free)" if rec.get("free") else ""))
+        L += ["", "## One scale for every camera", "",
+              "The Navcam baseline is the deck's; every other pair takes its scale from it through its joint (the Navcam held "
+              "at the final law). The scale test starts a zoom's joint from a rig 0.2 % shorter: recovered 1 = the terrain "
+              "sets that baseline, 0 = it stays a model value.", "",
+              "| pair | baseline start (mm) | after the joint (mm) | scale test: start / end (mm) | recovered |", "|---|---|---|---|---|"]
+        for nm in ("M2020_N_rig.json", "M2020_F_rig.json"):
+            f = r.out / "final" / nm
+            if f.is_file():
+                b_ = _read(f).get("baseline_m")
+                L.append(f"| {nm[6:7]} rig | {1e3 * b_:.3f} | (deck / Hazcam joint) | - | - |" if b_ else f"| {nm} | - | - | - | - |")
+        for z, rec in sorted(((k, v) for k, v in zs.items() if str(k).isdigit()), key=lambda x: int(x[0])):
+            bm, stt = rec.get("baseline_mm") or {}, rec.get("scale_test") or {}
+            L.append(f"| Z{int(z):03d} | {bm.get('start')} | {bm.get('held')} | "
+                     + (f"{stt.get('start_mm')} / {stt.get('end_mm')} | {stt.get('recovered')} |" if stt else "- | - |"))
     if r.a.tests != "none" and (r.out / "tests").is_dir():
         try:
             L += _tests(r).report_lines()
@@ -854,6 +947,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--edge-px", type=float, default=EDGE_PX)
     ap.add_argument("--tol", type=float, default=TOL_SIGMA)
     ap.add_argument("--max-loops", type=int, default=MAX_LOOPS)
+    ap.add_argument("--scale-test-zooms", type=int, nargs="*", default=[34, 63],
+                    help="zooms whose joint runs again from a rig 0.2 %% shorter (does the terrain set the baseline?)")
     ap.add_argument("--wait-h", type=float, default=36.0)
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--no-deck-start", action="store_true", help="seed: L0 is freeze-3 alone (not the 16 Nov deck rig on it)")

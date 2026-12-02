@@ -180,3 +180,36 @@ def test_a_missing_deck_environment_falls_back(tmp_path, monkeypatch):
                                  "--mppp-env", str(tmp_path / "gone" / "mppp_env.bat")])
     pf3.Run(a)
     assert a.mppp_env == str(home / "scripts" / "windows" / "mppp_env.bat")
+
+
+def test_a_new_final_loop_makes_the_later_steps_again(tmp_path, monkeypatch):
+    """2 Dec 2026: pf3 restarted with --max-loops 6 after loop 3 was final - errors and the first tests were done on
+    loop 3's models and would have been skipped (and a test reuses a refit whose folder has its record)."""
+    import types
+    from rpp_studies.calibration import pf3 as P
+    monkeypatch.setattr(P, "run_loop", lambda r, k: k == 5)
+    monkeypatch.setattr(P, "_copy_models", lambda src, dst: None)
+    monkeypatch.setattr(P, "_need_models", lambda *a_, **k_: None)
+    (tmp_path / "tests" / "T1").mkdir(parents=True)
+    st = {"steps": {"loop": {"state": "running"}, "errors": {"state": "done"}, "tests": {"state": "running"}},
+          "final_loop": 3, "tests": {"jk": {"state": "running"}, "test1": {"state": "done"}}, "loops": {}}
+    logs = []
+    r = types.SimpleNamespace(status=st, out=tmp_path, save=lambda: None, log=logs.append,
+                              a=types.SimpleNamespace(max_loops=6, dry_run=False, cmods_from=str(tmp_path / "none")))
+    P.step_loop(r)
+    assert r.status["final_loop"] == 5 and "errors" not in r.status["steps"] and "tests" not in r.status
+    assert (tmp_path / "tests_L3" / "T1").is_dir() and not (tmp_path / "tests").exists()
+    assert any("final loop is now 5" in x for x in logs)
+    P.step_loop(r)                                                   # the same final loop again: nothing reset
+    assert (tmp_path / "tests_L3").is_dir() and not any(p.name.startswith("tests_L3_") for p in tmp_path.iterdir())
+
+
+def test_the_scale_test_start_is_the_rig_scaled(tmp_path):
+    import json
+    from rpp_studies.calibration import pf3 as P
+    f = tmp_path / "M2020_ZCAM063_focus_model.json"
+    f.write_text(json.dumps({"rig": {"t_sensor_from_ref": [-0.24, 0.0, -0.01], "baseline_m": 0.24437}}), encoding="utf-8")
+    assert P._zoom_baseline_mm(tmp_path, 63) == 244.37
+    assert P._scale_zoom_rig(tmp_path, 63, 0.998) == round(244.37 * 0.998, 3)
+    d = json.loads(f.read_text(encoding="utf-8"))
+    assert abs(d["rig"]["t_sensor_from_ref"][0] + 0.24 * 0.998) < 1e-12 and P._zoom_baseline_mm(tmp_path, 34) is None
