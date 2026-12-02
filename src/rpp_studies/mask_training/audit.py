@@ -168,9 +168,13 @@ def audit_frames(items: Sequence, checkpoint: PathLike, out_csv: Optional[PathLi
                  image_dirs: Optional[Sequence[str]] = ("images",), which: str = "all",
                  device: str = "auto", threshold: Optional[float] = None, amp: bool = True,
                  read_workers: int = 4, limit: Optional[int] = None, sort_by: str = "error_pct",
-                 progress_every: int = 250, band_frac: float = 0.004) -> List[Dict[str, Any]]:
+                 progress_every: int = 250, band_frac: float = 0.004,
+                 quad_split_above: Any = "card") -> List[Dict[str, Any]]:
     """
     Score every frame of ``items`` (``scan_dataset`` output) with ``checkpoint``.
+
+    * ``quad_split_above``: "card" (default: the model card's rule) or a long-side limit in px above which a frame is
+      run as four quadrants (0 / None: never) - 1.1.0, the quadrant tests: the same model with and without them.
 
     * ``image_dirs``: keep only frames from these sub-folders.  ``("images",)``
       (default) scores each label once on its production image; None = all
@@ -236,7 +240,8 @@ def audit_frames(items: Sequence, checkpoint: PathLike, out_csv: Optional[PathLi
             else:
                 rgb = cv2.cvtColor(im, cv2.COLOR_BGR2RGB)
                 with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
-                    prob = predict_probability(model, card, rgb)
+                    prob = (predict_probability(model, card, rgb) if isinstance(quad_split_above, str)
+                            else predict_probability(model, card, rgb, quad_split_above or None))
                 row.update(frame_stats(ms > 127, prob, thr, band_frac),
                            width=int(ms.shape[1]), height=int(ms.shape[0]))
             rows.append(row)

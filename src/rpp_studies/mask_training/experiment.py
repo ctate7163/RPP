@@ -39,8 +39,20 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2}
+STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
+                  "quad_infer": 1, "quad_summary": 1}
 EDGE_SWEEP = (2, 3, 5, 1)
+# 1.1.0, run 2 (Christian, 2 Dec 2026: "Prepare a new set of tests that measures how much Quadrant masking helps").
+# Frames with a long side over the limit are run as four overlapping quadrants: a 5120 px Navcam / Hazcam frame then
+# reaches the network at 0.64x instead of 0.32x.  Limit 2000 splits the half-resolution (2560 px) frames too;
+# Mastcam-Z (1648 px) is never split and is the control.  Four arms against "edge ignore 1 px, no quadrants" (run_e1):
+#   quad_infer_e1   run_e1's model, quadrants at inference only (no training)        - what resolution alone gives
+#   quad_infer_base v5.2 (in use), quadrants at inference only                        - what the pipeline gets for free
+#   run_q4000       trained with quadrants (limit 4000), 1 px border band             - what learning at that scale adds
+#   run_q2000       trained with quadrants (limit 2000)                               - the half-resolution frames too
+QUAD_LIMITS = (4000, 2000)
+QUAD_EDGE_PX = 1
+QUAD_REFERENCE = "run_e1"
 BASE_CKPT = "convnext_tiny_s4_seg_20261118_v5p2_2.pt"
 EPOCHS = 3
 MIN_FREE_GB = 40.0
@@ -147,8 +159,11 @@ class Exp:
         f = Path(self.a.checkpoints) / BASE_CKPT
         return json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
 
-    def run(self, n: int) -> None:
-        stage = f"run_e{n}"
+    def run(self, n: int, quad: Optional[int] = None) -> None:
+        """One training run from v5.2: ``run_e<n>`` (border band n px, v5.2's quadrant rule: off) or, with ``quad``,
+        ``run_q<quad>`` (border band QUAD_EDGE_PX, quadrants above ``quad`` px in training and inference)."""
+        stage = f"run_e{n}" if quad is None else f"run_q{quad}"
+        tag = f"v6e{n}" if quad is None else f"v6q{quad}"
         if self.free_gb() < MIN_FREE_GB:
             raise RuntimeError(f"D: has {self.free_gb():.0f} GB free (a run needs {MIN_FREE_GB:.0f}): free space first")
         tr = (self.base_card().get("training") or {})
@@ -156,11 +171,11 @@ class Exp:
         excl = self.out / "quality" / "exclude.txt"
         cmd = [sys.executable, "-m", "rpp_studies.mask_training.train_mask", "--data", str(self.data),
                "--init-from", str(Path(self.a.checkpoints) / BASE_CKPT), "--lr", str(tr.get("lr") or 1e-5),
-               "--epochs", str(self.a.epochs), "--edge-ignore-px", str(n), "--tag", f"v6e{n}",
+               "--epochs", str(self.a.epochs), "--edge-ignore-px", str(n), "--tag", tag,
                "--photometric", "--photometric-strength", str(tr.get("photometric_strength") or "mild"),
                "--photometric-prob", str(tr.get("photometric_prob") or 0.5),
                "--gray-prob", str(tr.get("gray_prob") if tr.get("gray_prob") is not None else 0.1)]
-        cmd += ["--quad-split-above", str(tr.get("quad_split_above") or 0)]     # v5.2 had it off (None): 0, not the 4000 default
+        cmd += ["--quad-split-above", str((tr.get("quad_split_above") or 0) if quad is None else quad)]   # v5.2 had it off (None): 0, not the 4000 default
         if test_list and Path(test_list).is_file():
             cmd += ["--test-list", test_list]
         else:
@@ -171,10 +186,10 @@ class Exp:
         t0 = time.time()
         with open(self.out / f"{stage}_log.txt", "a", encoding="utf-8") as f:
             rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(Path(__file__).resolve().parents[3])).returncode
-        cks = sorted(glob.glob(str(Path(self.a.checkpoints) / f"*_v6e{n}*.pt")), key=os.path.getmtime)
+        cks = sorted(glob.glob(str(Path(self.a.checkpoints) / f"*_{tag}*.pt")), key=os.path.getmtime)
         if rc != 0 or not cks:
             raise RuntimeError(f"{stage}: training exit {rc} ({self.out / (stage + '_log.txt')})")
-        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, hours=round((time.time() - t0) / 3600, 2))
+        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, quad_split_above=quad, hours=round((time.time() - t0) / 3600, 2))
         self.log(f"{stage}: {cks[-1]} in {(time.time() - t0) / 3600:.1f} h")
 
     def base_audit(self) -> None:
@@ -186,6 +201,49 @@ class Exp:
         out = self.out / "base_audit.csv"
         audit_frames(items, Path(self.a.checkpoints) / BASE_CKPT, out_csv=out, which="all")
         self.mark("base_audit", csv=str(out))
+
+    # ---- run 2: the quadrant tests
+    def quad_infer(self, which: str) -> None:
+        """A finished model audited on its held-out frames with quadrants at inference only: ``which`` "e1" (run_e1's
+        model) or "base" (v5.2), one csv per limit of QUAD_LIMITS."""
+        from .audit import audit_frames
+        from .train import scan_dataset
+        if which == "base":
+            ck = Path(self.a.checkpoints) / BASE_CKPT
+        else:
+            f = self.out / f"{QUAD_REFERENCE}.done.json"
+            if not f.is_file():
+                raise RuntimeError(f"{QUAD_REFERENCE} is not done: the quadrant tests compare with it")
+            ck = Path(json.loads(f.read_text(encoding="utf-8"))["checkpoint"])
+        items = scan_dataset(self.data, image_dirs=("images",), mask_dir="masks", missing="skip")
+        made = {}
+        for lim in QUAD_LIMITS:
+            out = self.out / f"quad_infer_{which}_{lim}.csv"
+            audit_frames(items, ck, out_csv=out, which="val", quad_split_above=lim)
+            made[str(lim)] = str(out)
+        self.mark(f"quad_infer_{which}", kind="quad_infer", checkpoint=str(ck), csv=made)
+
+    def quad_summary(self) -> None:
+        import numpy as np
+        from .quad_tests import arm_rows, compare_arms, summary_lines
+        ref_ck = Path(json.loads((self.out / f"{QUAD_REFERENCE}.done.json").read_text(encoding="utf-8"))["checkpoint"])
+        ref = arm_rows(ref_ck.parent / f"{ref_ck.stem}_debug" / "frame_audit.csv")
+        arms: Dict[str, Any] = {}
+        base = arm_rows(self.out / "base_audit.csv")
+        for lim in QUAD_LIMITS:
+            for which, lab, against in (("e1", f"1 px model, quadrants over {lim} px at inference only", ref),
+                                        ("base", f"v5.2, quadrants over {lim} px at inference only (against v5.2 without)", base)):
+                f = self.out / f"quad_infer_{which}_{lim}.csv"
+                if f.is_file():
+                    arms[lab] = compare_arms(arm_rows(f), against, lim)
+            f = self.out / f"run_q{lim}.done.json"
+            if f.is_file():
+                ck = Path(json.loads(f.read_text(encoding="utf-8"))["checkpoint"])
+                arms[f"trained with quadrants over {lim} px"] = compare_arms(arm_rows(ck.parent / f"{ck.stem}_debug" / "frame_audit.csv"), ref, lim)
+        (self.out / "quad_summary.json").write_text(json.dumps(arms, indent=1, default=float), encoding="utf-8")
+        (self.out / "quad_summary.md").write_text("\n".join(summary_lines(arms)) + "\n", encoding="utf-8")
+        self.mark("quad_summary", arms=len(arms))
+        self.log(f"quad summary: {len(arms)} arms - quad_summary.md")
 
     def summary(self) -> None:
         rows = []
@@ -242,6 +300,10 @@ class Exp:
         self.log("summary: " + "; ".join(f"{r['model']} boundary {r['boundary_error_pct']:.3f} %" for r in res))
 
 
+def _kind(stage: str) -> str:
+    return "run" if stage.startswith("run_") else "quad_infer" if stage.startswith("quad_infer_") else stage
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m rpp_studies.mask_training.experiment", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -260,22 +322,30 @@ def main(argv=None) -> int:
     x = Exp(a)
     x.disk_watch()
     x.log(f"experiment: {x.out}, data {x.data}; D: {x.free_gb():.0f} GB free")
-    stages = ["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
+    stages = (["quality", "geometry", "opposition", "base_audit"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
+              + ["quad_infer_e1", "quad_infer_base"] + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary"])   # run 2
     nb0 = rpp_env.get("RPP_EXP_BUNDLE")
     for s in stages:
         if a.only and s not in a.only:
             continue
         if nb0 and rpp_env.get("RPP_EXP_AUTORESTART") == "1":     # mask_experiment_v1p10b.cmd: newer code between stages
             newest = sorted(TRANSFER.glob("ods_rpp_v1p10*.bundle"), key=os.path.getmtime)
-            if newest and newest[-1].name != Path(nb0).name and not x.done(s, "run" if s.startswith("run_e") else s):
+            if newest and newest[-1].name != Path(nb0).name and not x.done(s, _kind(s)):
                 x.log(f"experiment: {newest[-1].name} is newer than {Path(nb0).name} - restarting on it before {s}")
                 return 75
-        kind = "run" if s.startswith("run_e") else s
+        kind = _kind(s)
         if x.done(s, kind):
             continue
         x.log(f"stage {s}")
         try:
-            x.run(int(s[5:])) if kind == "run" else getattr(x, s)()
+            if s.startswith("run_e"):
+                x.run(int(s[5:]))
+            elif s.startswith("run_q"):
+                x.run(QUAD_EDGE_PX, quad=int(s[5:]))
+            elif kind == "quad_infer":
+                x.quad_infer(s[len("quad_infer_"):])
+            else:
+                getattr(x, s)()
         except Exception as e:                                   # noqa: BLE001
             x.log(f"stage {s} failed: {type(e).__name__}: {e}")
             if kind == "run" or s == "quality":
