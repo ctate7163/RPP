@@ -337,6 +337,8 @@ class RPPImage:
             wb = c["white_balance_ecam"]
         elif self.fn.family == "Z":
             wb = c["white_balance_zcam"]
+        elif self.fn.family == "S" and c.get("white_balance_watson") is not None:
+            wb = c["white_balance_watson"]                        # 1.1.0: WATSON's own balance
         else:
             wb = [1.0, 1.0, 1.0]
         self.white_balance = np.asarray(wb, dtype=np.float64)

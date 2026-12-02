@@ -46,3 +46,11 @@ def test_the_setting_is_off_by_default():
     from rpp.config import default_config
     r = default_config()["radiometry"]
     assert r["apply_phase_correction"] is True and r["phase_strength"] == 0.5        # on, at half strength (2 Dec 2026)
+
+
+def test_watson_has_its_own_balance_and_level():
+    from rpp.config import default_config, validate_config
+    c = default_config()
+    assert c["color"]["white_balance_watson"] == [1.0, 1.08, 1.49] and c["color"]["brightness_by_family"]["S"] == 0.75
+    assert c["color"]["white_balance_watson"][2] < c["color"]["white_balance_zcam"][2]      # WATSON is bluer before balance
+    validate_config(c)

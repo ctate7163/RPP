@@ -84,10 +84,17 @@ _DEFAULTS: Dict[str, Any] = {
         "white_balance_hazcam": [1.0, 1.211, 1.663],
         "white_balance_zcam": [1.0, 1.3, 2.0],
         "white_balance_vce": [1.1, 1.0, 0.9],
+        # 1.1.0 (Christian, 2 Dec 2026: "estimate an approx white balance and scale for [WATSON] and put in the
+        # standard processing"): WATSON (SHERLOC's imager, family S) had no balance and no level of its own.  Its RAD
+        # products are bluer than Mastcam-Z's before any balance (sunlit terrain G/R 0.76, B/R 0.52 against 0.63, 0.39),
+        # so Mastcam-Z's balance would overshoot.  These factors bring WATSON's sunlit terrain (7 frames of sol 684,
+        # SRLC07021, labeled masks) onto Mastcam-Z's balanced terrain (5 Z34 frames of sol 670, ZCAM08667, 130 m away
+        # at Three Forks): different sols, Sun heights (76 and 60 deg) and patches, so good to about 10 %.
+        "white_balance_watson": [1.0, 1.08, 1.49],
         # a brightness factor per camera family applied with the white balance (N = Navcam, F/R = Hazcam,
         # Z = Mastcam-Z).  0.99.22: the ecams 8 % brighter than before, at Mastcam-Z's level (N 0.990 x 1.08,
         # F/R 1.104 x 1.079); to 0.99.21 it was {"N": 0.9} with the level in the balances
-        "brightness_by_family": {"N": 1.069, "F": 1.191, "R": 1.191, "Z": 1.0},
+        "brightness_by_family": {"N": 1.069, "F": 1.191, "R": 1.191, "Z": 1.0, "S": 0.75},   # S: WATSON, 1.1.0 (see white_balance_watson)
         # 1.0.2 (Christian, 21 Nov 2026: "are navcam left and right frames generally at the same brightness or is
         # there a bias by 1-5 % ... Other sources indicate that the right/left brightness ratio is about 0.97 ...
         # implement a scale difference to bring them into agreement"): a factor per camera (family + eye) on top of
@@ -281,7 +288,7 @@ def validate_config(cfg: Dict[str, Any]) -> None:
     fmts = cfg["export"]["formats"]
     if not fmts or any(f not in VALID_FORMATS for f in fmts):
         raise ValueError(f"export.formats must be a non-empty subset of {VALID_FORMATS}; got {fmts}")
-    for key in ("white_balance_ecam", "white_balance_zcam", "white_balance_vce", "white_balance_hazcam"):
+    for key in ("white_balance_ecam", "white_balance_zcam", "white_balance_vce", "white_balance_hazcam", "white_balance_watson"):
         if key == "white_balance_hazcam" and cfg["color"].get(key) is None:
             continue                                             # None: the Hazcams take the Navcam balance
         if len(cfg["color"][key]) != 3:

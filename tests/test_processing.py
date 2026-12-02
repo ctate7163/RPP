@@ -354,7 +354,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_defaults():
     import rpp
     cfg = rpp.load_config({})
-    assert cfg["color"]["brightness_by_family"] == {"N": 1.069, "F": 1.191, "R": 1.191, "Z": 1.0}
+    assert cfg["color"]["brightness_by_family"] == {"N": 1.069, "F": 1.191, "R": 1.191, "Z": 1.0, "S": 0.75}
     # 0.99.22: every balance with red = 1, the level in the brightness factors
     assert all(cfg["color"][k][0] == 1.0 for k in ("white_balance_ecam", "white_balance_hazcam", "white_balance_zcam"))
     # the tests run with the selection rules off (conftest); the shipped defaults are these
