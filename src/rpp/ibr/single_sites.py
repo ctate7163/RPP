@@ -1851,12 +1851,24 @@ ECAM_DISPLAY_GAIN = 0.95         # Christian, 24 Nov 2026: "In the next run, mak
 #                                  its model's textures), on the linear values before the tone curve
 
 
-ENH_MEAN_RATIO_OK = (0.85, 1.2)   # 1.1.0: the enhanced views' mean level against the standard view's (Sol2022 before the 1 Dec fix: 0.72)
+ENH_MEAN_RATIO_MIN = 0.85        # 1.1.0: an enhanced view's mean level against the standard view's (Sol2022 before the 1 Dec fix: 0.72)
+ENH_MEAN_MAX = 170.0             # 1.1.0 (2 Dec): an enhanced view's own mean (8-bit) above which it is washed out.  No upper
+# ratio: the stretches bring every station to about the same level (enhanced means 105-130 on 30 stations), so a
+# darker station's ratio is higher - 1.2 flagged 8 of 30 good stations (Sol0361: 87 -> 122, ratio 1.40, looks right)
+
+
+def display_flags(check: Dict[str, Any]) -> Dict[str, float]:
+    """The enhanced views of ``display_check``'s record that are off: darker than ENH_MEAN_RATIO_MIN x the standard
+    view, or brighter than ENH_MEAN_MAX."""
+    std = check.get("standard_mean")
+    if not std:
+        return {}
+    return {k: v for k, v in check.items() if k.endswith("_ratio") and (v < ENH_MEAN_RATIO_MIN or v * std > ENH_MEAN_MAX)}
 
 
 def display_check(folder: Path, prefix: str) -> Dict[str, Any]:
     """1.1.0 (after the dark enhanced views of 1 Dec): the mean level of each enhanced 8-bit view against the standard
-    view's, on the terrain half below the horizon of the top (left) eye; a ratio outside ENH_MEAN_RATIO_OK is
+    view's, on the terrain half below the horizon of the top (left) eye; one off by :func:`display_flags` is
     reported.  Never fails."""
     out: Dict[str, Any] = {}
     try:
@@ -1874,7 +1886,7 @@ def display_check(folder: Path, prefix: str) -> Dict[str, Any]:
                 v = mean_of(folder / f"{prefix}_{k}_360_3DTD.jpg")
                 if v is not None:
                     out[f"{k}_ratio"] = round(v / std, 3)
-            bad = {k: v for k, v in out.items() if k.endswith("_ratio") and not ENH_MEAN_RATIO_OK[0] <= v <= ENH_MEAN_RATIO_OK[1]}
+            bad = display_flags(out)
             out["flag"] = bool(bad)
             if bad:
                 print(f"######## {folder.name}: enhanced views off the standard view's level: {bad}", flush=True)

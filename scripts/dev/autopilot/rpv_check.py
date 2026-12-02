@@ -44,8 +44,9 @@ def station_row(d: Path, code: dict) -> dict:
         issues.append(f"display v{row['display_version']} (code v{code['display']})")
     if row["land_painted_deg2"] is not None and row["land_painted_deg2"] > 5:
         issues.append(f"sky paints {row['land_painted_deg2']} deg2 of land")
-    if row["enh_flag"]:
-        issues.append(f"enhanced level {chk}")
+    from rpp.ibr.single_sites import display_flags              # 2 Dec: today's rule, not the flag stored by the run
+    if chk and display_flags(chk):
+        issues.append(f"enhanced level {display_flags(chk)}")
     if row["ktx2_failed"]:
         issues.append(f"{row['ktx2_failed']} KTX2 failed")
     if row["model_flag"]:
