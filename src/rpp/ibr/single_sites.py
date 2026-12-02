@@ -1374,7 +1374,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 8                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again; 8: the sky rule of 1 Dec, the shell from the station's own terrain radius)
+POST_VERSION = 9                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again; 8: the sky rule of 1 Dec, the shell from the station's own terrain radius; 9 (2 Dec): the standard view's highlight roll-off - DISPLAY_VERSION 4, its textures and 3D files again)
 # 1.1.0 (Christian, 1 Dec 2026: "rerun these in two passes: the first does fast processing to improve the looks of the
 # 3d assets currently hosted and a second systematically reprocesses each from the block alignments at high quality"):
 # --fast with --finish-made is the first - the post steps alone on what each station has (its panoramas, its terrain
@@ -1510,7 +1510,18 @@ def context_in_block(ctx: Sequence[str], work: PathLike, label: str = "") -> Lis
 def post_current(run: Dict[str, Any]) -> bool:
     rec = _read(Path(run["out"]) / POST_FILE)
     return (rec.get("post") == POST_VERSION and rec.get("ods") == _ods_stamps(run) and bool(rec.get("uploaded", True))
-            and not rewritten_since_post(run))
+            and not rewritten_since_post(run) and display_current(run))
+
+
+def display_current(run: Dict[str, Any]) -> bool:
+    """1.1.0 (2 Dec 2026: DISPLAY_VERSION 4 went out in z9 and the fast pass took every finished station for current -
+    its rule read only post.json): the station's views are of this DISPLAY_VERSION and SKY_VERSION, where it has them."""
+    from .sky import SKY_VERSION
+    f = Path(run["out"]) / "post_display.json"
+    if not f.is_file():
+        return True                                      # no views made by post_display yet: post_model decides
+    d = _read(f)
+    return d.get("version") == DISPLAY_VERSION and d.get("sky") in (None, SKY_VERSION)
 
 
 POST_SLACK_S = 120.0

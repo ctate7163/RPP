@@ -39,7 +39,7 @@ def test_fast_pass_finishes_without_any_remake(tmp_path, monkeypatch):
                            model_runner=lambda argv, fh: modeled.append(argv) or 0)
     assert rc == 0 and calls == [["Sol0003"]] and not remade and not modeled   # ... but the fast pass leaves it
     rec = json.loads((base / SS.POST_FILE).read_text())
-    assert rec["fast"] is True and rec["post"] == SS.POST_VERSION == 8
+    assert rec["fast"] is True and rec["post"] == SS.POST_VERSION == 9
     assert SS.finishing_pass([run], "1.0.4", finish, upload=True) == 0 and len(calls) == 1     # current: left alone
     monkeypatch.setitem(SS.FAST_PASS, "on", False)                # the second pass: older panoramas made again whole
     SS.finishing_pass([run], "1.0.4", finish, upload=True, remake_older="1.1.0",
