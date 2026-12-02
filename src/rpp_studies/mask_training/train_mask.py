@@ -105,8 +105,10 @@ def _parser() -> argparse.ArgumentParser:
                          "(v4.4: exposure x0.4-2.5, gamma 0.6-1.8)")
     ap.add_argument("--photometric-prob", type=float, default=0.5, help="share of the samples (v4.4: 0.9)")
     # 0.99.9 (Christian, 16 Nov 2026, for the next mask run)
-    ap.add_argument("--edge-ignore-px", type=int, default=2, metavar="PX",
-                    help="0.99.9: the loss leaves out pixels within PX canvas px of a label edge (label imprecision; 0 = off)")
+    ap.add_argument("--edge-ignore-px", type=int, default=1, metavar="PX",
+                    help="the loss leaves out pixels within PX canvas px of a label edge (label imprecision; 0 = off). "
+                         "1.1.0: 1 (Christian, 1 Dec 2026, after mask_v6_run1: boundary error 1 px 0.359, 2 px 0.383, "
+                         "3 px 0.405, 5 px 0.486 %%); 0.99.9-1.0.9: 2")
     ap.add_argument("--lovasz", type=float, default=0.0, metavar="W",
                     help="0.99.9: + W x the Lovasz hinge (an IoU surrogate) in the loss (0 = off)")
     ap.add_argument("--dilate-kernel", type=int, default=0,

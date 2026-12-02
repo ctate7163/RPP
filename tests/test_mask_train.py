@@ -102,7 +102,7 @@ def test_the_next_mask_run_card(tmp_path):
     """0.99.9 defaults: no dilation, islands removed, step thresholds in the card."""
     from rpp_studies.mask_training.train import TrainConfig
     c = TrainConfig()
-    assert c.dilate_kernel == 0 and c.min_island_frac > 0 and c.edge_ignore_px == 2
+    assert c.dilate_kernel == 0 and c.min_island_frac > 0 and c.edge_ignore_px == 1
     assert (c.sfm_threshold, c.tight_threshold) == (0.9, 0.5)
 
 
@@ -144,7 +144,7 @@ def test_smoke_train_writes_checkpoint_and_card_and_reloads(tmp_path):
     assert card["input_size"] == 64 and card["training"]["precision_resolved"] == "fp32"
     # 0.99.9: the card carries the step thresholds, the island size and the loss
     assert card["dilate_kernel"] == 0 and card["step_thresholds"] == {"sfm": 0.9, "tight": 0.5}
-    assert card["min_island_frac"] == 1e-4 and card["loss"]["edge_ignore_px"] == 2
+    assert card["min_island_frac"] == 1e-4 and card["loss"]["edge_ignore_px"] == 1
     assert np.isfinite(card["val_iou"]) and card["history"][0]["aspp_pre_bn_peak"] > 0
     model, c2 = load_model(out, "cpu")
     assert c2["val_iou"] == card["val_iou"]

@@ -548,7 +548,8 @@ class TrainConfig:
     min_island_frac: float = 1e-4         # islands under 0.01 % of the frame removed at inference (card)
     sfm_threshold: Optional[float] = 0.9  # the card's step thresholds on P(terrain): feature extraction (a margin) ...
     tight_threshold: Optional[float] = 0.5   # ... and dense fusion, mesh, panorama (the edge); None: not in the card
-    edge_ignore_px: int = 2               # the loss leaves out pixels within this many canvas px of a label edge
+    edge_ignore_px: int = 1               # the loss leaves out pixels within this many canvas px of a label edge (1.1.0:
+                                          # 1, after mask_v6_run1's sweep - Christian, 1 Dec 2026; 2 before)
     lovasz_weight: float = 0.0            # + this x the Lovasz hinge (the IoU surrogate; 0 = off)
     val_ratio: float = 0.1
     seed: int = 42
