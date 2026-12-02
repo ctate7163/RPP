@@ -221,7 +221,8 @@ def test_the_final_tests_are_a_step_made_again_on_a_new_final_loop():
     assert pf3.STEPS.index("finaltests") == pf3.STEPS.index("bartest") + 1 and pf3.STEPS[-1] == "report"
     i = pf3.STEPS.index
     assert i("errors") < i("zooms") < i("tests") < i("nztest") < i("budget")      # the zooms first; the budget after the jackknife
-    assert "finaltests" in pf3.AFTER_LOOP and set(pf3.AFTER_LOOP) == set(pf3.STEPS[pf3.STEPS.index("errors"):])
+    assert "finaltests" in pf3.AFTER_LOOP and set(pf3.AFTER_LOOP) == set(pf3.STEPS[pf3.STEPS.index("gauge"):])
+    assert pf3.STEPS.index("gauge") == pf3.STEPS.index("loop") + 1 and set(pf3.FUNCS) == set(pf3.STEPS)
     a = pf3.parser().parse_args([])
     assert a.final_tests == ["test8", "test9", "test10", "test11", "test12", "test13"] and a.zbase_zooms == [63, 110]
     assert set(T.FINAL_TESTS) == set(a.final_tests)
@@ -312,3 +313,44 @@ def test_the_2_dec_site_zooms_and_exclusion():
     assert z["hans_amundsen_workspace"] == [63, 110] and z["pico_turquino"] == [48, 110] and z["rio_chiquito"] == [34, 110]
     assert z["vingeanne"] == [34] and z["groloy"] == [34] and z["van_zyl_overlook"] == [110] and z["van_zyl_overlook_huge"] == [110]
     assert any(e.startswith("ZL0_0474_0709011650_943RAD_N0260756ZCAM03389") for e in shipped_exclusions())
+
+
+def test_the_less_significant_of_two_sliding_terms_is_held():
+    """Christian, 2 Dec 2026: "if you find gauge effects, then hold the less significant variable"."""
+    cx = {"dchi2": 3.0, "dof": 1, "dbic": 3.0 - 12.0}
+    p2 = {"dchi2": 9.0, "dof": 2, "dbic": 9.0 - 24.0}
+    d = T.gauge_decision(cx, p2)
+    assert d["held"] == "cx" and d["hold"] == ["G_NL_cx", "G_NR_cx"]                # 3.0 against 4.5 per held term
+    d = T.gauge_decision(dict(cx, dchi2=30.0, dbic=18.0), p2)
+    assert d["held"] == "p2" and d["hold"] == ["G_NL_p2", "G_NR_p2"] and "cx 30.0, measured" in d["why"]
+    d = T.gauge_decision(dict(cx, dchi2=30.0, dbic=18.0), dict(p2, dchi2=900.0, dbic=876.0))
+    assert d["hold"] == [] and d["why"].startswith("no gauge")
+    assert T.gauge_decision(None, None)["hold"] == []
+
+
+def test_the_gauge_step_holds_the_term_and_goes_on(tmp_path, monkeypatch):
+    a = pf3.parser().parse_args(["--out", str(tmp_path), "--max-loops", "3"])
+    r = pf3.Run(a)
+    r.status["final_loop"] = 3
+    r.status["loops"] = {"3": {"compare": {"converged": False}}}
+    seen = {}
+
+    class FakeTests:
+        def __init__(self, run): self.out = run.out / "tests"
+        def gauge_test(self, sub="T12", jk=None):
+            return {"rows": [], "decision": {"hold": ["G_NL_cx", "G_NR_cx"], "why": "cx is the less significant", "held": "cx"}}
+    monkeypatch.setattr(pf3, "_tests", lambda run: FakeTests(run))
+    monkeypatch.setattr(pf3, "step_loop", lambda run: seen.update(loops=run.a.max_loops + run.status["extra_loops"],
+                                                                   hold=pf3._hold_args(run.a)))
+    pf3.step_gauge(r)
+    assert seen == {"loops": 5, "hold": ["--hold", *pf3.NAV_HOLD_DEFAULT, "G_NL_cx", "G_NR_cx"]}
+    assert json.loads((tmp_path / "gauge.json").read_text())["decision"]["held"] == "cx"
+    r2 = pf3.Run(pf3.parser().parse_args(["--out", str(tmp_path)]))                 # a later start keeps the hold
+    assert r2.a.loop_hold == ["G_NL_cx", "G_NR_cx"]
+    seen.clear(); pf3.step_gauge(r2)
+    assert seen == {}                                                               # decided once
+    # a converged loop: no test
+    r3 = pf3.Run(pf3.parser().parse_args(["--out", str(tmp_path / "b")]))
+    r3.status.update(final_loop=2, loops={"2": {"compare": {"converged": True}}})
+    pf3.step_gauge(r3)
+    assert "gauge" not in r3.status and not (tmp_path / "b" / "gauge.json").exists()

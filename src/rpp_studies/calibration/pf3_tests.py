@@ -641,6 +641,39 @@ def shifted_cx_start(src: Path, dst: Path, step_px: float) -> Path:
     return dst
 
 
+GAUGE_HOLD = {"cx": ("G_NL_cx", "G_NR_cx"), "p2": ("G_NL_p2", "G_NR_p2")}
+
+
+def gauge_decision(cx_row: Optional[Dict[str, Any]], p2_row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """1.1.0 (Christian, 2 Dec 2026: "if you find gauge effects, then hold the less significant variable so that the
+    system is better constrained").  The loop's unsettled direction trades the principal points' x against the
+    tangential term p2 (and the mast's pointing).  Two refits say how much the data care about each:
+
+    * ``cx_row``: both eyes' cx started 1 px away with NL's held there - dchi2 for that one held term;
+    * ``p2_row``: p2 of both eyes at 0 and held - dchi2 for those two terms.
+
+    A term is free to slide (a gauge direction, or a term the data do not need) when the fit with it held is not worse
+    by BIC (dbic <= 0).  Then the less significant of the two - the smaller dchi2 per held term - is held in the
+    loop's Navcam joint at its current values: ``hold`` (calib navcam --hold names; empty: both are measured)."""
+    out: Dict[str, Any] = {"hold": [], "terms": {}}
+    for key, row in (("cx", cx_row), ("p2", p2_row)):
+        if not row or row.get("dchi2") is None:
+            continue
+        dof = max(int(row.get("dof") or 1), 1)
+        out["terms"][key] = {"dchi2": row["dchi2"], "dof": dof, "dchi2_per_term": row["dchi2"] / dof, "dbic": row.get("dbic"),
+                             "free_to_slide": row.get("dbic") is not None and row["dbic"] <= 0}
+    slide = {k: v for k, v in out["terms"].items() if v["free_to_slide"]}
+    if slide:
+        k = min(slide, key=lambda q: slide[q]["dchi2_per_term"])
+        out["hold"], out["held"] = list(GAUGE_HOLD[k]), k
+        out["why"] = (f"{k} is the less significant ({slide[k]['dchi2_per_term']:.1f} dchi2 per held term"
+                      + "".join(f"; {o} {v['dchi2_per_term']:.1f}" + ("" if v["free_to_slide"] else ", measured")
+                                for o, v in out["terms"].items() if o != k) + ")")
+    else:
+        out["why"] = "no gauge: the data measure both (BIC prefers each free)" if out["terms"] else "no record of the refits"
+    return out
+
+
 def gauge_row(name: str, P: Dict[str, Dict[str, Any]], P_full: Dict[str, Dict[str, Any]], sdj: Dict[str, Any],
               jr: Dict[str, Any], jr_full: Dict[str, Any], compare: Callable, dof: int = 1) -> Dict[str, Any]:
     """Test 12, one held run against the free one: dchi2 for the one term held (dof 1), how the partner terms moved
@@ -1152,6 +1185,24 @@ class Tests:
                                                    "fx", "k1", "pupil_shift_mm_45deg", "pupil_shift_mm_68deg", "label_E_m"])
         self.mark("test11", "done", best_factor=res.get("best_factor"))
 
+    def gauge_test(self, sub: str = "T12", jk: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """The two refits of :func:`gauge_decision` on the test blocks from ``self.final`` (and the free refit they
+        are compared with): {"rows", "decision"}.  ``jk``: the jackknife sd of the rows' "other terms" column."""
+        from .pf3 import NAV_HOLD_DEFAULT, compare, law_params
+        bf = self.blocks_file()
+        full = self.out / "T1" / "nav_full"
+        if not any(full.rglob("tied_joint.json")):
+            full = self.navcam("full", (), bf, self.final, diagnostics=True)
+        hold = ("--hold",) + tuple(NAV_HOLD_DEFAULT)
+        start1 = shifted_cx_start(self.final, self.out / sub / "start_plus", GAUGE_STEP_PX)
+        runs = ((f"NL cx held {GAUGE_STEP_PX:+g} px away (NR's start too)", 1,
+                 self.navcam("cx_plus", hold + (GAUGE_TERM,), bf, start1, sub=sub)),
+                ("p2 of both eyes at 0", 2, self.navcam("p2_zero", ("--zero",) + GAUGE_HOLD["p2"], bf, self.final, sub=sub)))
+        jr_full, P_full = joint_record(full), law_params(model_folder(full))
+        rows = [gauge_row(name, law_params(model_folder(fo)), P_full, jk if jk is not None else self.jk_sd(), joint_record(fo),
+                          jr_full, compare, dof=dof) for name, dof, fo in runs]
+        return {"rows": rows, "decision": gauge_decision(rows[0], rows[1])}
+
     def step_test12(self) -> None:
         from .pf3 import NAV_HOLD_DEFAULT, compare, law_params
         bf = self.blocks_file()
@@ -1174,9 +1225,12 @@ class Tests:
                                                  for x in (full, fo)]) or 0.0 for e in ("L", "R")
                                        if (model_folder(fo) / f"M2020_N{e}_fisheye_tangential.json").is_file()] or [None])
             rows[-1]["range_pct_10m"] = range_pct_10m(model_folder(full), model_folder(fo))
+        g = self.gauge_test("T12")                       # 2 Dec: p2 at 0 too, and which of the two to hold
+        rows.append(g["rows"][1])
+        (self.out / "gauge.json").write_text(json.dumps(g["decision"], indent=1, default=float), encoding="utf-8")
         _csv(self.out / "gauge.csv", rows, ["variant", "dchi2", "dof", "dbic", "partners", "worst_other", "worst_other_jk_z",
                                             "others_over_2", "edge_px", "range_pct_10m", "verdict"])
-        self.mark("test12", "done", rows=len(rows))
+        self.mark("test12", "done", rows=len(rows), hold=g["decision"]["hold"], why=g["decision"]["why"])
 
     def step_test13(self) -> None:
         from . import fiducials as F

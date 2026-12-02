@@ -285,7 +285,9 @@ def fig3(out):
     x0 = 0.85; bR = b0[0] + b0[2]                         # A's left edge, B's right edge
     xF = (x0 + bR + cslot) / 2                            # the wide panels: D from x0, I to bR, the same width
     wW = bR - xF
-    s = (W - 0.2 - cslot - gap - xF) / 2                  # skinny panel width [in]
+    # 1.1.0 (Christian, 2 Dec 2026: "Make the figure a little taller so that E,F,G,H are the same width of D and I"): each
+    # pair of skinny panels with its gap is as wide as a wide panel - G H under D, E F over I, edge to edge
+    s = (wW - gap) / 2                                    # skinny panel width [in]
     sh = s*BH/BW                                          # panel height [in]
     boxes = {r: box_around(RID[r], size_m=(BW, BH)) for r in order1 + order2 if r not in wide}
     def fit_box(ids, w_in, h_in, pad_m=180):              # widen whichever side is short so the box matches the panel shape
@@ -306,7 +308,7 @@ def fig3(out):
     y = Htot - 0.45
     a, b, _ = ab_layout(W, y, hA)
     axA = fig.add_axes(rect(*a)); axB = fig.add_axes(rect(*b))
-    panel_A(axA); nB = panel_B(axB, insets={letters[r]: boxes[r] for r in order1 + order2})
+    panel_A(axA); nB = panel_B(axB, insets={letters[r]: boxes[r] for r in order1 + order2}, bg_in_title=False)   # 2 Dec: the short title
     colorbar(fig, rect(b[0]+b[2]+0.12, b[1], 0.2, b[3]), nB, 'Elevation [m] (tint)')
     y = b[1] - 0.7
     axC = fig.add_axes(rect(0.85, y-hC, W-1.2, hC)); panel_C(axC, per=per)

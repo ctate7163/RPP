@@ -29,7 +29,10 @@ The write-up is ``claude/pf3-chain-2026-12-01-...`` in the project.  The chain, 
 
 then once:
 
-(the order since 2 Dec 2026: errors, zooms, tests, nztest, budget, bartest, finaltests, report)
+(the order since 2 Dec 2026: gauge, errors, zooms, tests, nztest, budget, bartest, finaltests, report)
+
+  gauge   after a loop that did not converge: is the unsettled direction (NL / NR cx against p2 and the mast's pointing)
+          one the data let slide?  Then the less significant term is held and the loop goes on (:func:`step_gauge`)
 
   errors  the deck joint on the final law again: five station jackknifes and two datum variants (AFT1 free; the
           front cluster TDF1-3 alone as the datum); the survey datum propagated in closed form (:func:`datum_cov`)
@@ -65,7 +68,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-STEPS = ("preflight", "wait", "seed", "loop", "errors", "zooms", "tests", "nztest", "budget", "bartest", "finaltests", "report")
+STEPS = ("preflight", "wait", "seed", "loop", "gauge", "errors", "zooms", "tests", "nztest", "budget", "bartest", "finaltests", "report")
 # 1.1.0 (2 Dec 2026, the review): zooms before tests (it was after) - the zoom joints are the chain's product and take
 # about a day, the tests five or six; and test 1's Mastcam-Z refits then start from this run's zoom models (final_zooms),
 # not freeze-3's.  A step is found by its name, so a run under way goes on in the new order
@@ -366,6 +369,8 @@ class Run:
         self.status = json.loads(self.status_file.read_text(encoding="utf-8")) if self.status_file.is_file() else {
             "created": now(), "steps": {}, "loops": {}, "args": {k: str(v) for k, v in vars(a).items()}}
         self.python = a.python or sys.executable
+        if self.status.get("loop_hold"):                 # 1.1.0: the gauge step's held terms, for every later start
+            a.loop_hold = list(dict.fromkeys(list(getattr(a, "loop_hold", None) or []) + list(self.status["loop_hold"])))
         # 1.1.0 (1 Dec 15:26, the preflight's first catch): D:\code\MPPP was renamed (0.99: RPP), so the default
         # mppp_env.bat is gone.  The deck package's own tree's, then RPP's environment script (both make "python" the
         # Python with numpy and scipy; the steps set PYTHONPATH to the deck package's src themselves)
@@ -694,7 +699,7 @@ def jackknife_sd_of(r: Run) -> Optional[Dict[str, Any]]:
     return {"sd": sd, "file": str(f)} if sd else None
 
 
-AFTER_LOOP = ("errors", "tests", "zooms", "nztest", "budget", "bartest", "finaltests", "report")   # made on the final loop's models
+AFTER_LOOP = ("gauge", "errors", "tests", "zooms", "nztest", "budget", "bartest", "finaltests", "report")   # made on the final loop's models
 NAV_HOLD_DEFAULT = ("Q0_yaw", "G_NL_k4", "G_NR_k4", "G_NL_cy", "E_NL_cy")    # tied.HOLD_DEFAULT (a test keeps them equal)
 
 
@@ -705,9 +710,48 @@ def _hold_args(a) -> List[str]:
     return (["--hold"] + list(NAV_HOLD_DEFAULT) + extra) if extra else []
 
 
+def step_gauge(r: Run) -> None:
+    """1.1.0 (Christian, 2 Dec 2026: "if you find gauge effects, then hold the less significant variable so that the
+    system is better constrained").  When the loop ended without converging: the gauge test on its last models
+    (pf3_tests.gauge_test - three Navcam refits on the test blocks, in ``gauge/``); when it finds a term free to slide,
+    the less significant one is held in the loop's Navcam joint (``loop_hold`` in the status, kept for every later
+    start) and the loop goes on for --gauge-loops more passes.  Decided once per run (``gauge`` in the status)."""
+    a = r.a
+    if a.tests == "none" or a.gauge == "off" or a.dry_run:
+        return
+    k = int(r.status.get("final_loop") or 0)
+    if ((r.status.get("loops") or {}).get(str(k)) or {}).get("compare", {}).get("converged"):
+        r.log("gauge: the loop converged - no gauge test")
+        return
+    if r.status.get("gauge"):
+        r.log(f"gauge: decided at loop {r.status['gauge'].get('at_loop')} ({r.status['gauge'].get('why')})")
+        return
+    if a.loop_hold:
+        r.log(f"gauge: --loop-hold {' '.join(a.loop_hold)} given - no gauge test")
+        return
+    t = _tests(r)
+    t.out = r.out / "gauge"
+    t.out.mkdir(parents=True, exist_ok=True)
+    res = t.gauge_test(sub="G", jk=(jackknife_sd_of(r) or {}).get("sd") or {})
+    (r.out / "gauge.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
+    d = res["decision"]
+    r.status["gauge"] = {"at_loop": k, "hold": d["hold"], "why": d["why"]}
+    if d["hold"]:
+        r.status["loop_hold"] = list(d["hold"])
+        a.loop_hold = list(d["hold"])
+        r.status["extra_loops"] = int(a.gauge_loops)
+        r.save()
+        r.log(f"gauge: {d['why']} - {' '.join(d['hold'])} held in the loop's Navcam joint from loop {k + 1}; "
+              f"{a.gauge_loops} more passes")
+        step_loop(r)
+    else:
+        r.save()
+        r.log(f"gauge: {d['why']} - nothing held")
+
+
 def step_loop(r: Run) -> None:
     k_final = None
-    for k in range(1, r.a.max_loops + 1):
+    for k in range(1, r.a.max_loops + int(r.status.get("extra_loops") or 0) + 1):
         if run_loop(r, k):
             k_final = k
             break
@@ -1068,6 +1112,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--zbase-zooms", type=int, nargs="*", default=[63, 110],
                     help="test9: zooms whose joint runs again with the baseline held at the 34 mm joint's plus the label offset")
     ap.add_argument("--e0-script", default="joint_ba_e0.py", help="test10: the deck package's joint script with --nav-e0")
+    ap.add_argument("--gauge", choices=("auto", "off"), default="auto",
+                    help="auto (default): a loop that ends without converging is followed by the gauge test, and the less "
+                         "significant of a pair of terms the data let slide is held in the loop's Navcam joint; off: no test")
+    ap.add_argument("--gauge-loops", type=int, default=2, help="passes of the loop after the gauge step holds a term")
     ap.add_argument("--loop-hold", nargs="*", default=[], metavar="TERM",
                     help="more global terms held in the loop's Navcam joint (e.g. G_NL_cx: the gauge of test12); default none")
     ap.add_argument("--stop-after", default=None, choices=STEPS, help="end after this step (test 3's runs: loop)")
@@ -1078,7 +1126,7 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
-FUNCS = {"preflight": step_preflight, "wait": step_wait, "seed": step_seed, "loop": step_loop, "errors": step_errors, "tests": step_tests,
+FUNCS = {"preflight": step_preflight, "wait": step_wait, "seed": step_seed, "loop": step_loop, "gauge": step_gauge, "errors": step_errors, "tests": step_tests,
          "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest,
          "finaltests": step_finaltests, "report": step_report}
 
