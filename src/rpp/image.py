@@ -133,6 +133,10 @@ class RPPImage:
         if not cfg["masking"]["mask_invalid"]:
             warnings.warn("masking.mask_invalid=False: invalid pixels stay flagged in mask_valid only.")
 
+        self.phase_correction: Optional[Dict[str, Any]] = None     # 1.1.0: the opposition effect (rpp.phase), after
+        if cfg["radiometry"].get("apply_phase_correction"):        # the mask model has seen the image as it was
+            rad = self._phase_correct(rad)
+
         rad = self._pad_to_full_frame(rad)
         rad = self._extra_padding(rad)
         self._colmap_camera()
@@ -379,6 +383,31 @@ class RPPImage:
         self.mask_prob8 = prob_to_uint8(self.mask_probability, self.mask_valid)
         self._say(f"mask inferred: {100.0 * (mask > 0).mean():.1f}% included")
 
+    def _phase_correct(self, rad: np.ndarray) -> np.ndarray:
+        """Divide by the terrain's brightness at each pixel's phase angle over that at the reference (rpp.phase)."""
+        from . import phase
+        sun = phase.sun_in_camera(self.label)
+        if sun is None:
+            self._say("phase correction: no Sun or rover frame in the label - left as is")
+            return rad
+        h, w = rad.shape[:2]
+        g = phase.phase_map(self.intrinsics.K, self.intrinsics.opencv_dist(), w, h, sun)
+        direct = phase.direct_share(self.tau_estimated, self.solar_mu)
+        strength = float(self.config["radiometry"].get("phase_strength", 1.0))
+        gain = phase.phase_gain(g, direct, strength)
+        valid = self.mask_valid > 0
+        gv = g[valid] if valid.any() else g.ravel()
+        self.phase_correction = {
+            "phase_min_deg": float(gv.min()), "phase_median_deg": float(np.median(gv)), "phase_max_deg": float(gv.max()),
+            "direct_share": direct, "strength": strength,
+            "gain_min": [float(gain[..., c][valid].min()) if valid.any() else 1.0 for c in range(3)],
+            "gain_max": [float(gain[..., c][valid].max()) if valid.any() else 1.0 for c in range(3)],
+            "model": dict(phase.PHASE_MODEL)}
+        self._say(f"phase correction: phase {gv.min():.0f}-{gv.max():.0f} deg, direct share {direct:.2f}, "
+                  f"divided by {float(gain[..., 1][valid].min()) if valid.any() else 1:.2f}-"
+                  f"{float(gain[..., 1][valid].max()) if valid.any() else 1:.2f} (green)")
+        return rad / gain
+
     def _mask_steps(self) -> Optional[Dict[str, Any]]:
         from .mask_levels import step_record
         return step_record(self.mask_card, self.config["masking"])
@@ -578,6 +607,7 @@ class RPPImage:
             **_sun_facts(self.L_s, self.solar_az, self.solar_el, label_get(L, "START_TIME", default="")),
             "tau_estimated": self.tau_estimated, "tau_reference": self.tau_ref,
             "scale_zenith": self.scale_zenith, "scale_sun_distance": self.scale_sun_distance,   # 1.0.1: in scale_zenith
+            "phase_correction": self.phase_correction,          # 1.1.0: None when off
             "white_balance": self.white_balance.tolist(),
             "brightness": self.brightness, "brightness_eye": self.brightness_eye, "lmst_h": self.lmst_h, "saturated_fraction": self.saturated_fraction,
             "radiance_scaling_factor": self.scale_dn_to_rad, "radiance_offset": self.offset_dn_to_rad,

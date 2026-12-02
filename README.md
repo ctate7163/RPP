@@ -1,8 +1,8 @@
 # RPP: Rover Photogrammetry Pipeline
 
-[![tests](https://github.com/ctate7163/RPP/actions/workflows/tests.yml/badge.svg)](https://github.com/ctate7163/RPP/actions/workflows/tests.yml)
 [![docs](https://github.com/ctate7163/RPP/actions/workflows/docs.yml/badge.svg)](https://ctate7163.github.io/RPP/)
 [![PyPI](https://img.shields.io/pypi/v/rover-photogrammetry.svg)](https://pypi.org/project/rover-photogrammetry/)
+[![tests](https://github.com/ctate7163/RPP/actions/workflows/tests.yml/badge.svg)](https://github.com/ctate7163/RPP/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/ctate7163/RPP/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24408629.svg)](https://doi.org/10.5281/zenodo.24408629)
 

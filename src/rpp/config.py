@@ -44,6 +44,13 @@ _DEFAULTS: Dict[str, Any] = {
         # has no such key and gets this default: its panoramas are made with the distance term.
         "apply_sun_distance": True,
         "sun_distance_reference_au": 1.5237,
+        # 1.1.0 (Christian, 2 Dec 2026: "estimate the opposition effect well enough to include in standard image
+        # processing"): each pixel divided by the brightness of terrain at its phase angle over that at 30 deg
+        # (rpp.phase: the opposition surge around the antisolar point, x 1.27 at 10 deg, and the slow fall to x 0.74 at
+        # 90 deg; weaker under a dusty sky or a low Sun).  Off until it is switched on: it changes the pixels of every
+        # image.  phase_strength scales it (1: the fitted curve; 0.5: half of it in ln).
+        "apply_phase_correction": False,
+        "phase_strength": 1.0,
     },
     "color": {
         "enhance": True,
