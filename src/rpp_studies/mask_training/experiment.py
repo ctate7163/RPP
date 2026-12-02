@@ -1,0 +1,251 @@
+"""The mask v6 experiment, run 1 (1.1.0, 1 Dec 2026): restartable stages, each skipped when its result is there.
+
+Christian, 1 Dec: "I do want sharper masks" (15:58); "score the images and leave out the 10% most problematic ones for
+stair steps and other known issues as opposed to them just being hard images" (16:03); "test and try the 2-5 px ignore
+and see if it helps ... The goal is sharper borders and more reliable rover shadow detection" (16:08); the phase angle
+at the boresight as a prior, and the opposition surge measured (16:01); "keep an eye on remaining storage on the D
+drive" (16:09).
+
+Stages (``OUT`` = D:\\masks\\experiments\\mask_v6_run1):
+  quality     label_quality.score_set on the training set -> quality\\exclude.txt (the worst 10 % by label defect)
+  geometry    the Sun at the boresight of every training frame from its PDS label -> geometry.csv (the prior's input,
+              and the shadow analysis by phase and incidence); frames without a label on disk are skipped
+  opposition  photometry.boresight.opposition over the aligned blocks -> opposition\\ (the opposition surge, shadows)
+  run_eN      a fine-tune from the model in use (v5.2) on the cleaned set with an N px band at label edges left out of
+              the loss, everything else as v5.2 (its card): N = 2 (v5.2's own band: the cleaned-data baseline), 3, 5,
+              then 1 - one change between runs, the same frozen test list
+  summary     summary.md / .json: each run's held-out IoU, its boundary error (wrong pixels near label edges) and its
+              interior error, against v5.2 on the same frames
+
+Every stage writes ``<stage>.done.json`` with its version; a stage of an older version is done again.  D: free space
+is written every 10 minutes to ``disk.txt`` here and to D:\\rover_blocks\\_transfer\\disk_D.txt; a training run does
+not start with less than MIN_FREE_GB free.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+STAGE_VERSIONS = {"quality": 1, "geometry": 1, "opposition": 1, "run": 1, "summary": 1}
+EDGE_SWEEP = (2, 3, 5, 1)
+BASE_CKPT = "convnext_tiny_s4_seg_20261118_v5p2_2.pt"
+EPOCHS = 3
+MIN_FREE_GB = 40.0
+DISK_EVERY_S = 600
+TRANSFER = Path(r"D:\rover_blocks\_transfer")
+
+
+class Exp:
+    def __init__(self, a):
+        self.a = a
+        self.out = Path(a.out)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.data = Path(a.data)
+
+    def log(self, msg: str) -> None:
+        line = f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
+        print(line, flush=True)
+        with open(self.out / "experiment_log.txt", "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    def done(self, stage: str, kind: Optional[str] = None) -> bool:
+        f = self.out / f"{stage}.done.json"
+        if not f.is_file() or stage in (self.a.redo or []):
+            return False
+        try:
+            return json.loads(f.read_text(encoding="utf-8")).get("version") == STAGE_VERSIONS[kind or stage]
+        except Exception:                                        # noqa: BLE001
+            return False
+
+    def mark(self, stage: str, kind: Optional[str] = None, **rec) -> None:
+        (self.out / f"{stage}.done.json").write_text(json.dumps({"version": STAGE_VERSIONS[kind or stage],
+                                                                 "at": datetime.datetime.now().isoformat(timespec="seconds"),
+                                                                 **rec}, indent=1, default=str), encoding="utf-8")
+
+    # ---- D: space
+    def free_gb(self) -> float:
+        try:
+            return shutil.disk_usage(self.out.anchor or str(self.out)).free / 1e9
+        except Exception:                                        # noqa: BLE001
+            return float("nan")
+
+    def disk_watch(self) -> None:
+        def loop():
+            while True:
+                gb = self.free_gb()
+                line = f"{datetime.datetime.now():%Y-%m-%d %H:%M} {self.out.anchor} free {gb:.1f} GB"
+                try:
+                    with open(self.out / "disk.txt", "a", encoding="utf-8") as f:
+                        f.write(line + "\n")
+                    if TRANSFER.is_dir():
+                        (TRANSFER / "disk_D.txt").write_text(line + "\n", encoding="utf-8")
+                except Exception:                                # noqa: BLE001
+                    pass
+                time.sleep(DISK_EVERY_S)
+        threading.Thread(target=loop, daemon=True).start()
+
+    # ---- stages
+    def quality(self) -> None:
+        from .label_quality import score_set
+        s = score_set(self.data, self.out / "quality", share=self.a.exclude_share, workers=self.a.workers, log=self.log)
+        self.mark("quality", **s)
+
+    def geometry(self) -> None:
+        from rpp.pds import camera_of, local_folder, sol_of
+        from rpp_studies.photometry.boresight import frame_geometry
+        pds = Path(self.a.pds)
+        rows: List[Dict[str, Any]] = []
+        names = sorted(p.stem for p in (self.data / "masks").glob("*.png"))
+        miss = 0
+        for i, stem in enumerate(names, 1):
+            r: Dict[str, Any] = {"name": stem}
+            try:
+                f = local_folder(pds, camera_of(stem + ".IMG"), sol_of(stem + ".IMG")) / (stem + ".IMG")
+                if not f.is_file():
+                    miss += 1
+                    continue
+                g = frame_geometry(f)
+                r.update({k: (round(v, 4) if isinstance(v, float) else v) for k, v in g.items()
+                          if k not in ("boresight_enu", "sun_enu", "sun_cam")})
+                r.update({f"sun_cam_{c}": round(v, 5) for c, v in zip("xyz", g["sun_cam"])})
+                rows.append(r)
+            except Exception as e:                               # noqa: BLE001 - MSL, WATSON, odd labels
+                r["error"] = f"{type(e).__name__}: {e}"
+                rows.append(r)
+            if i % 500 == 0:
+                self.log(f"geometry: {i} / {len(names)}")
+        keys = sorted({k for r in rows for k in r}, key=lambda k: (k != "name", k))
+        with open(self.out / "geometry.csv", "w", newline="", encoding="utf-8") as fh:
+            wr = csv.DictWriter(fh, fieldnames=keys)
+            wr.writeheader()
+            wr.writerows(rows)
+        ok = [r for r in rows if "phase_deg" in r]
+        low = sum(1 for r in ok if r["phase_deg"] < 15)
+        self.log(f"geometry: {len(ok)} frames with the Sun at the boresight, {miss} without a label on disk, "
+                 f"{sum(1 for r in rows if 'error' in r)} unreadable; {low} below 15 deg phase")
+        self.mark("geometry", frames=len(ok), no_label=miss, below_15deg=low)
+
+    def opposition(self) -> None:
+        from rpp_studies.photometry.boresight import opposition
+        s = opposition(Path(self.a.blocks_root), self.out / "opposition", self.a.per_block, log=self.log)
+        self.mark("opposition", **s)
+
+    def base_card(self) -> Dict[str, Any]:
+        f = Path(self.a.checkpoints) / BASE_CKPT
+        return json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
+
+    def run(self, n: int) -> None:
+        stage = f"run_e{n}"
+        if self.free_gb() < MIN_FREE_GB:
+            raise RuntimeError(f"D: has {self.free_gb():.0f} GB free (a run needs {MIN_FREE_GB:.0f}): free space first")
+        tr = (self.base_card().get("training") or {})
+        test_list = (tr.get("test_list") or {}).get("path")
+        excl = self.out / "quality" / "exclude.txt"
+        cmd = [sys.executable, "-m", "rpp_studies.mask_training.train_mask", "--data", str(self.data),
+               "--init-from", str(Path(self.a.checkpoints) / BASE_CKPT), "--lr", str(tr.get("lr") or 1e-5),
+               "--epochs", str(self.a.epochs), "--edge-ignore-px", str(n), "--tag", f"v6e{n}",
+               "--photometric", "--photometric-strength", str(tr.get("photometric_strength") or "mild"),
+               "--photometric-prob", str(tr.get("photometric_prob") or 0.5),
+               "--gray-prob", str(tr.get("gray_prob") if tr.get("gray_prob") is not None else 0.1)]
+        if tr.get("quad_split_above") is not None:
+            cmd += ["--quad-split-above", str(tr["quad_split_above"])]
+        if test_list and Path(test_list).is_file():
+            cmd += ["--test-list", test_list]
+        else:
+            self.log(f"{stage}: v5.2's test list {test_list} not found - a seeded split instead (seed 42)")
+        if excl.is_file():
+            cmd += ["--exclude-list", str(excl)]
+        self.log(f"{stage}: " + " ".join(cmd))
+        t0 = time.time()
+        with open(self.out / f"{stage}_log.txt", "a", encoding="utf-8") as f:
+            rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(Path(__file__).resolve().parents[3])).returncode
+        cks = sorted(glob.glob(str(Path(self.a.checkpoints) / f"*_v6e{n}*.pt")), key=os.path.getmtime)
+        if rc != 0 or not cks:
+            raise RuntimeError(f"{stage}: training exit {rc} ({self.out / (stage + '_log.txt')})")
+        self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, hours=round((time.time() - t0) / 3600, 2))
+        self.log(f"{stage}: {cks[-1]} in {(time.time() - t0) / 3600:.1f} h")
+
+    def summary(self) -> None:
+        rows = []
+        base = Path(self.a.checkpoints) / BASE_CKPT
+        for n in EDGE_SWEEP:
+            f = self.out / f"run_e{n}.done.json"
+            if f.is_file():
+                rows.append((f"edge ignore {n} px", Path(json.loads(f.read_text(encoding="utf-8"))["checkpoint"])))
+        res = []
+        for lab, ck in [("v5.2 (in use)", base)] + rows:
+            card = json.loads(ck.with_suffix(".json").read_text(encoding="utf-8")) if ck.with_suffix(".json").is_file() else {}
+            fa = ck.parent / f"{ck.stem}_debug" / "frame_audit.csv"
+            val = []
+            if fa.is_file():
+                with open(fa, encoding="utf-8") as fh:
+                    val = [r for r in csv.DictReader(fh) if r.get("split") == "val"]
+            def mean(k):
+                v = [float(r[k]) for r in val if r.get(k) not in (None, "")]
+                return sum(v) / len(v) if v else float("nan")
+            err, inter = mean("error_pct"), mean("interior_error_pct")
+            res.append({"model": lab, "checkpoint": str(ck), "val_iou": card.get("val_iou"), "held_out_frames": len(val),
+                        "error_pct": err, "interior_error_pct": inter, "boundary_error_pct": err - inter})
+        L = ["# Mask v6 experiment, run 1", "", f"Made {datetime.datetime.now():%Y-%m-%d %H:%M}.", "",
+             "| model | held-out IoU | frames | error % | boundary error % | interior error % |", "|---|---|---|---|---|---|"]
+        for r in res:
+            L.append(f"| {r['model']} | {r['val_iou'] if r['val_iou'] is None else round(r['val_iou'], 4)} | {r['held_out_frames']} "
+                     f"| {r['error_pct']:.3f} | {r['boundary_error_pct']:.3f} | {r['interior_error_pct']:.3f} |")
+        L += ["", "Boundary error: wrong pixels within the audit's band of a label edge (sharper borders lower it). v5.2's "
+              "row is from its own audit; the frames match when its frozen test list was used for every run."]
+        (self.out / "summary.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+        (self.out / "summary.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
+        self.mark("summary", runs=len(rows))
+        self.log("summary: " + "; ".join(f"{r['model']} boundary {r['boundary_error_pct']:.3f} %" for r in res))
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m rpp_studies.mask_training.experiment", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--pds", default=os.environ.get("RPP_PDS") or r"D:\data\m2020")
+    ap.add_argument("--blocks-root", default=os.environ.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3")
+    ap.add_argument("--checkpoints", default=os.environ.get("RPP_CHECKPOINTS") or r"D:\code\RPP\checkpoints")
+    ap.add_argument("--exclude-share", type=float, default=0.10)
+    ap.add_argument("--epochs", type=int, default=EPOCHS)
+    ap.add_argument("--per-block", type=int, default=60)
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--only", nargs="*", default=None, help="stages to do (quality geometry opposition run_e2 ... summary)")
+    ap.add_argument("--redo", nargs="*", default=[])
+    a = ap.parse_args(argv)
+    x = Exp(a)
+    x.disk_watch()
+    x.log(f"experiment: {x.out}, data {x.data}; D: {x.free_gb():.0f} GB free")
+    stages = ["quality", "geometry", "opposition"] + [f"run_e{n}" for n in EDGE_SWEEP] + ["summary"]
+    for s in stages:
+        if a.only and s not in a.only:
+            continue
+        kind = "run" if s.startswith("run_e") else s
+        if x.done(s, kind):
+            continue
+        x.log(f"stage {s}")
+        try:
+            x.run(int(s[5:])) if kind == "run" else getattr(x, s)()
+        except Exception as e:                                   # noqa: BLE001
+            x.log(f"stage {s} failed: {type(e).__name__}: {e}")
+            if kind == "run" or s == "quality":
+                x.log("experiment stopped - run it again to go on where it was")
+                return 1
+    x.log("experiment: all stages done - summary.md")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

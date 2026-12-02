@@ -136,6 +136,8 @@ def _parser() -> argparse.ArgumentParser:
                     help="train on these camera families only (e.g. NFR or Z); validation stays whole - the "
                          "per-family val IoU in the log is the transfer score")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--exclude-list", default=None, metavar="FILE",
+                    help="1.1.0: mask names to leave out of training (label_quality.py --exclude-share); held-out frames stay")
     ap.add_argument("--test-list", default=None, metavar="FILE",
                     help="0.96: the frozen test list (one mask file name per line): these frames are held out in "
                          "place of the random val split, so every run is scored on the same frames")
@@ -212,7 +214,8 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
                           num_workers=0, val_preview_every=0, print_every=2, val_ratio=0.25,
                           photometric=a.photometric, lmst_sampler=a.lmst_sampler, angular_scale=a.angular_scale,
                           defocus=a.defocus, copy_paste=a.copy_paste, family_batches=a.family_batches,
-                          train_families=a.train_families, seed=a.seed, test_list=a.test_list)
+                          train_families=a.train_families, seed=a.seed, test_list=a.test_list,
+                          exclude_list=a.exclude_list)
         out = root / "ckpt" / "smoke.pt"
     else:
         if not a.data:
@@ -257,7 +260,7 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
                           lmst_sampler=a.lmst_sampler, lmst_upweight=a.lmst_upweight,
                           angular_scale=a.angular_scale, angular_range=tuple(a.angular_range), defocus=a.defocus,
                           copy_paste=a.copy_paste, color_matrix=cm, family_batches=a.family_batches,
-                          train_families=a.train_families, test_list=a.test_list)
+                          train_families=a.train_families, test_list=a.test_list, exclude_list=a.exclude_list)
         if a.lr:
             cfg.lr = float(a.lr)
         if a.angular_scale:

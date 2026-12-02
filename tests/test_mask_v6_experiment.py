@@ -1,0 +1,73 @@
+"""1.1.0 (1 Dec 2026): label quality (defects apart from hard frames), the boresight geometry and radiance, and the
+restartable mask experiment's stages."""
+import json
+
+import cv2
+import numpy as np
+
+from rpp_studies.mask_training import label_quality as LQ
+from rpp_studies.photometry import boresight as B
+
+
+def _scene(rng, contrast=1.0, H=480, W=640):
+    yy, xx = np.mgrid[:H, :W]
+    obj = ((xx - 200) ** 2 / 150 ** 2 + (yy - 350) ** 2 / 100 ** 2 < 1) | ((xx > 350) & (xx < 550) & (yy > 250 + 0.3 * (xx - 350)))
+    im = np.full((H, W, 3), 120, np.float32)
+    im[obj] = 120 + 90 * contrast
+    im += rng.normal(0, 6, im.shape)
+    return np.clip(im, 1, 255).astype(np.uint8), (~obj).astype(np.uint8) * 255
+
+
+def _set(tmp_path):
+    rng = np.random.default_rng(3)
+    (tmp_path / "images").mkdir()
+    (tmp_path / "masks").mkdir()
+    cases = {}
+    for k in range(8):
+        cases[f"clean_{k}.png"] = _scene(rng)
+    im, m = _scene(rng)
+    small = cv2.resize(m, (16, 12), interpolation=cv2.INTER_NEAREST)
+    cases["stair.png"] = (im, cv2.resize(small, (640, 480), interpolation=cv2.INTER_NEAREST))
+    im, m = _scene(rng)
+    cases["shift.png"] = (im, np.roll(np.roll(m, 7, 0), 6, 1))
+    for k in range(2):
+        cases[f"hard_{k}.png"] = _scene(rng, contrast=0.12)
+    for n, (im, m) in cases.items():
+        cv2.imwrite(str(tmp_path / "images" / n), im)
+        cv2.imwrite(str(tmp_path / "masks" / n), m)
+
+
+def test_defects_rank_above_clean_and_hard_frames(tmp_path):
+    _set(tmp_path)
+    s = LQ.score_set(tmp_path, tmp_path / "q", share=0.17, workers=2, log=lambda *_: None)
+    ex = (tmp_path / "q" / "exclude.txt").read_text().split("\n")
+    assert s["excluded"] == 2 and "stair.png" in ex and "shift.png" in ex
+    assert not any(n.startswith("hard_") for n in ex)            # hard frames are not label defects
+
+
+def test_boresight_angles_and_radiance_round_trip():
+    a = B.angles(B.enu_from_az_el(228.116, 70.9581), B.enu_from_az_el(350.766, -14.575))
+    assert abs(a["incidence_deg"] - 19.04) < 0.01 and abs(a["emission_deg"] - 75.42) < 0.01 and 60 < a["phase_deg"] < 70
+    assert B.angles([0, 0, 1], [0, 0, -1])["phase_deg"] < 1e-6        # Sun straight behind a camera looking down
+    from rpp.radiometry import quantize
+    color = {"scale_rad_to_int16": 20000.0, "scale_int8_to_int16": 100.0, "offset_int8_to_int16": 0.0,
+             "apply_gamma": True, "gamma": 2.2}
+    rad = np.full((4, 4, 3), 0.5)
+    _, im8 = quantize(rad, np.ones((4, 4), bool), color)
+    back = B.to_radiance(im8, color, {"white_balance": [1, 1, 1], "brightness": 1.0})
+    assert np.allclose(back, 0.5, rtol=0.02)
+
+
+def test_experiment_skips_done_stages(tmp_path, monkeypatch):
+    from rpp_studies.mask_training import experiment as E
+    (tmp_path / "set").mkdir()
+    _set(tmp_path / "set")
+    monkeypatch.setattr(E, "TRANSFER", tmp_path / "nope")
+    out = tmp_path / "exp"
+    assert E.main(["--out", str(out), "--data", str(tmp_path / "set"), "--pds", str(tmp_path / "pds"),
+                   "--only", "quality", "geometry", "--workers", "2"]) == 0
+    assert json.loads((out / "quality.done.json").read_text())["version"] == E.STAGE_VERSIONS["quality"]
+    assert json.loads((out / "geometry.done.json").read_text())["frames"] == 0      # no PDS product names here
+    t = (out / "quality.done.json").stat().st_mtime
+    E.main(["--out", str(out), "--data", str(tmp_path / "set"), "--only", "quality"])
+    assert (out / "quality.done.json").stat().st_mtime == t     # skipped: done at its version

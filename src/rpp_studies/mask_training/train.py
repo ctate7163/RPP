@@ -587,6 +587,8 @@ class TrainConfig:
     family_batches: bool = False          # every batch half non-Mastcam-Z, half Mastcam-Z
     train_families: Optional[str] = None  # train on these families only (e.g. "NFR" or "Z"); validation stays whole -
                                           # the per-family val IoU is then the transfer score of the 9 Nov plan
+    exclude_list: Optional[str] = None    # 1.1.0: mask names left out of TRAINING only (label_quality.py's worst labels);
+                                          # the held-out side is never changed, so runs stay comparable
     test_list: Optional[str] = None       # 0.96: a frozen test list (read_test_list): the held-out frames of every run,
                                           # in place of the val_ratio draw; recorded in the card (path, count, sha256)
     num_workers: int = 2                  # background image loading (0 = in this process)
@@ -853,6 +855,17 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                     "sha256": hashlib.sha256(Path(cfg.test_list).read_bytes()).hexdigest()}
         log.info(f"[mask.train] frozen test list {cfg.test_list}: {len(found)} of {len(set(test_names))} frames in the set"
                  + (f", {len(missing)} missing (e.g. {missing[0]})" if missing else ""))
+    excl_rec = None
+    if cfg.exclude_list:                                                      # 1.1.0 (Christian, 1 Dec 16:03)
+        bad = {Path(n).stem for n in read_test_list(cfg.exclude_list)}
+        n0 = len({it.mask for it in tr_frames})
+        tr_frames = [it for it in tr_frames if Path(it.mask).stem not in bad]
+        n1 = len({it.mask for it in tr_frames})
+        excl_rec = {"path": str(cfg.exclude_list), "n_listed": len(bad), "left_out_of_training": n0 - n1,
+                    "in_held_out_kept": len({Path(it.mask).stem for it in va_frames} & bad),
+                    "sha256": hashlib.sha256(Path(cfg.exclude_list).read_bytes()).hexdigest()}
+        log.info(f"[mask.train] exclude list {cfg.exclude_list}: {n0 - n1} training frames left out; "
+                 f"{excl_rec['in_held_out_kept']} listed frames are held out and stay there")
     tr_items, tr_q = expand_quads(tr_frames, cfg.quad_split_above, cfg.quad_overlap, cfg.skip_empty_quads)
     va_items, va_q = expand_quads(va_frames, cfg.quad_split_above, cfg.quad_overlap, cfg.skip_empty_quads)
     if cfg.quad_split_above:
@@ -1033,6 +1046,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                                  "labels": "masks/ files (image alpha ignored)",
                                  "n_train_frames": len(tr_frames), "n_val_frames": len(va_frames),
                                  "test_list": test_rec,
+                                 "exclude_list": excl_rec,
                                  # 0.95.4 (2 Nov: the A/B of v4.1 and v4.2 rebuilt v4.1's split from file times
                                  # and took 54 of its 59 "held-out" frames from v4.1's training): the held-out
                                  # masks themselves, so a later comparison never has to rebuild the split
