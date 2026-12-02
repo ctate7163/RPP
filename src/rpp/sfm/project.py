@@ -79,6 +79,13 @@ NAVCAM_FISHEYE_PATTERN = "M2020_{instrument}_fisheye_tangential.json"
 NAVCAM_PACKAGE_CONSENSUS_DIR = calib.models._folder(None)
 
 
+def _station_of(site, drive) -> str:
+    """The station key of a frame: its site and drive, or those of the station it is an alias of."""
+    from ..waypoints.table import station_alias
+    a = station_alias(site, drive) or (int(site), int(drive))
+    return f"S{int(a[0]):03d}D{int(a[1]):04d}"
+
+
 def navcam_consensus_dir() -> Path:
     """Where the start cameras and rig come from by default: the models in use (:func:`rpp.paths.cmods_dir`)."""
     return cmods_dir()
@@ -475,7 +482,13 @@ class SfmProject:
             images.append({
                 "name": name, "stem": stem, "instrument": key, "eye": fn["eye"],
                 "sclk_key": fn["sclk_key"], "sol": fn["sol"], "site": m.get("site"), "drive": m.get("drive"),
-                "station": f"S{int(m['site']):03d}D{int(m['drive']):04d}",
+                # 1.1.0 (Christian, 2 Dec 2026: "tie sols 3 to 12 to one station position"): a station that is the
+                # same rover position as another (rpp.waypoints.table.STATION_ALIASES: the landing frames, site 1 drive
+                # 52, and site 3 drive 0) is that station - one set of pairs, one station shift from its Navcam frames
+                # for the Hazcam and Mastcam-Z priors, one row in the health report.  station_own keeps its own name;
+                # site and drive stay the label's.
+                "station": _station_of(m["site"], m["drive"]),
+                "station_own": f"S{int(m['site']):03d}D{int(m['drive']):04d}",
                 "sequence": fn["sequence"], "downsample_scale": s, "native_size": [iw, ih],
                 "lmst": m.get("LMST"), "solar_elevation_deg": m.get("solar_elevation_deg"),
                 "solar_azimuth_deg": m.get("solar_azimuth_deg"),

@@ -32,3 +32,9 @@ def test_butler_keeps_aut_sequences(tmp_path):
     assert len(kept) == 2 and rep["n_dropped_sequence"] == 0
     kept, rep = select_best_products([tmp_path / n for n in names], sequence_prefix=("NCAM", "ZCAM"))
     assert len(kept) == 1 and rep["n_dropped_sequence"] == 1
+
+
+def test_the_landing_frames_are_one_station():
+    from rpp.sfm.project import _station_of
+    assert _station_of(1, 52) == "S003D0000" == _station_of(3, 0)          # sols 1-12 and the first waypoint: one place
+    assert _station_of(3, 110) == "S003D0110" and _station_of("4", "48") == "S004D0048"
