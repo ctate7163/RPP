@@ -300,3 +300,15 @@ def test_the_budget_takes_the_block_jackknife(tmp_path):
     pf3.step_budget(r)
     rows = {q["name"]: q for q in json.loads((tmp_path / "budget.json").read_text())}
     assert rows["NL.fx"]["stat"][0] >= 0.5 and rows["N_rig.rotvec_mdeg"]["stat"] == [1.0, 2.0, 3.0]
+
+
+def test_the_2_dec_site_zooms_and_exclusion():
+    """Christian, 2 Dec 2026: the sites' Mastcam-Z zooms (none left without one) and the sol 474 sub-frame."""
+    from rpp.pipeline import shipped_exclusions
+    z = {k: v["zcam"] for k, v in json.loads((Path(pf3.__file__).resolve().parents[2] / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))["sites"].items()}
+    assert all(z.values())
+    assert 26 in z["chal_rocks"] and z["artuby_ridge"] == [34, 63, 110] and z["delta_front_ascent"] == [63]
+    assert z["observation_mountain"] == z["tenby_berea"] == z["wild_basin_lake"] == z["witch_hazel_hill"] == [34, 110]
+    assert z["hans_amundsen_workspace"] == [63, 110] and z["pico_turquino"] == [48, 110] and z["rio_chiquito"] == [34, 110]
+    assert z["vingeanne"] == [34] and z["groloy"] == [34] and z["van_zyl_overlook"] == [110] and z["van_zyl_overlook_huge"] == [110]
+    assert any(e.startswith("ZL0_0474_0709011650_943RAD_N0260756ZCAM03389") for e in shipped_exclusions())

@@ -423,7 +423,7 @@ def test_chal_rocks_110mm():
     d = load_site_table()
     t = d["sites"]
     # 26 Oct (Christian): 79 and 110 mm out for now - 34, 48, 63 mm until the wider zooms have good models
-    assert t["chal_rocks_tiny"]["zcam"] == [26, 34, 48, 63, 100] and t["chal_rocks"]["zcam"] == [34, 48, 63, 79, 100, 110]   # 0.97.22 (Christian, 13 Nov): 100 mm in
+    assert t["chal_rocks_tiny"]["zcam"] == [26, 34, 48, 63, 100] and t["chal_rocks"]["zcam"] == [26, 34, 48, 63, 79, 100, 110]   # 0.97.22 (Christian, 13 Nov): 100 mm in; 1.1.0 (2 Dec: "add 26 to chall rocks")
     assert 100 in t["chal_rocks_large"]["zcam"]
     from rpp_studies.calibration import run_pipeline as RP                  # the freeze's zoom filter lets a site's 100 mm through
     assert RP.SITE_ZOOMS_WITHOUT_JOINT == (26, 100) and 100 not in RP.ZOOMS and 26 not in RP.ZOOMS
@@ -474,11 +474,11 @@ def test_zcam_hold_keeps_chal_rocks_regular_and_large_out_of_a_filtered_run():
     assert t["chal_rocks"]["zcam_hold"] == [100] and not t["chal_rocks_large"].get("zcam_hold")
     only = [26, 34, 48, 63, 79, 100, 110]
     z = lambda site, o: P.zcam_zooms(P.Settings(include_zcam=True, zcam_zooms_only=o), t[site])
-    assert z("chal_rocks", only) == [34, 48, 63, 79, 110] and z("chal_rocks_large", only) == only
+    assert z("chal_rocks", only) == [26, 34, 48, 63, 79, 110] and z("chal_rocks_large", only) == only   # 1.1.0 (2 Dec): 26 mm in
     assert z("chal_rocks_tiny", only) == [26, 34, 48, 63, 100] and z("seitah_overlook", only) == only
     assert z("chal_rocks_large", None) == [26, 34, 48, 63, 79, 100, 110]            # without a filter: the whole list
     k = lambda site, o: P.Settings(include_zcam=True, zcam_zooms=z(site, o), zcam_zooms_only=o).key_dict()
-    assert k("chal_rocks", only) == k("chal_rocks", [34, 48, 63, 79, 110])
+    assert k("chal_rocks", only) == k("chal_rocks", [26, 34, 48, 63, 79, 110])
     assert k("chal_rocks_tiny", only) != k("chal_rocks_tiny", [34, 48, 63, 79, 110])
 
 

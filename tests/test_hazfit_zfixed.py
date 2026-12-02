@@ -323,7 +323,8 @@ def test_zcam00015_kept_and_origny_navcam_only():
     from rpp.pipeline import shipped_exclusions
     assert "!seq:ZCAM00015" in shipped_exclusions()
     t = json.loads((ROOT / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
-    assert t["sites"]["origny"]["zcam"] == [] and t["sites"]["origny_large"]["zcam"] == []
+    # 2 Dec 2026 (Christian: "any remaining blocks without any zcam focal lengths should at least have 110 mm"): no 34 mm
+    assert t["sites"]["origny"]["zcam"] == [110] and t["sites"]["origny_large"]["zcam"] == [110]
     origny = next(b for b in t["official_blocks"].values() if b["site"] == "origny")   # block 36 since Curtis Ridge (9 Nov)
     assert origny["mastcam_z_360"] == []
 
