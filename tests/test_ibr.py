@@ -2922,7 +2922,7 @@ def test_color_0p98_pipeline_view_enhanced_without_clipping_radiance_record_and_
     from rpp.ibr import linear16 as L
     x = np.linspace(0.0, 1023.0, 2048, dtype=np.float32)[:, None] * np.ones((1, 3), np.float32)
     y = L.tone_pipeline(x)
-    assert np.allclose(y[x[:, 0] <= 235], x[x[:, 0] <= 235]) and (np.diff(y[:, 0]) >= -1e-4).all() and 254.0 < y[-1, 0] <= 255.0
+    assert np.allclose(y[x[:, 0] <= L.PIPELINE_KNEE], x[x[:, 0] <= L.PIPELINE_KNEE]) and (np.diff(y[:, 0]) >= -1e-4).all() and 254.0 < y[-1, 0] <= 255.0
     tinted = L.tone_pipeline(np.array([[900.0, 600.0, 500.0]], np.float32))[0]         # a highlight: to white, not to its tint
     assert tinted.min() > 249.0
     lv = [800.0, 0.18, 0.52, 0.5]

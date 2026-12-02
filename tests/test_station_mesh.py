@@ -949,7 +949,7 @@ def test_a_sheet_under_the_surface_takes_the_disc_and_bright_sky_keeps_its_hue()
     assert np.allclose(out[2], sky[2])                                         # no channel above the knee: unchanged
     assert (np.argsort(out[0]) == np.argsort(sky[0])).all() and (np.argsort(out[1]) == np.argsort(sky[1])).all()
     assert out[0].max() <= 255 and out[0].max() - out[0].min() < sky[0].max() - sky[0].min()      # paler, same hue
-    assert (out[3] > 253).all() and PIPELINE_KNEE == 235.0                     # far above: white
+    assert (out[3] > 253).all() and PIPELINE_KNEE == 170.0                     # far above: white (1.1.0: knee 170)
     ramp = np.stack([np.linspace(200, 400, 201)] * 3, axis=-1).astype(np.float32) * np.array([0.95, 0.9, 1.0], np.float32)
     o = tone_pipeline(ramp)
     assert (np.diff(o.max(axis=-1)) >= -1e-3).all() and float(np.abs(np.diff(o, axis=0)).max()) < 2.0    # no step

@@ -409,8 +409,16 @@ def tone_soft(x: np.ndarray, knee: float = 190.0, top: float = 255.0) -> np.ndar
     return np.clip(x * s[..., None], 0.0, 255.0)
 
 
-PIPELINE_FADE = 40.0             # 1.0.2: a highlight this far above the knee (8-bit units) has lost 63 % of its color
-PIPELINE_KNEE = 235.0            # 0.98.0: the standard 8-bit view is the pipeline's own 8-bit scale (16-bit / 64) up to here ...
+PIPELINE_FADE = 25.0             # 1.0.2: a highlight this far above PIPELINE_FADE_FROM (8-bit units) has lost 63 % of its color
+PIPELINE_KNEE = 170.0            # 0.98.0: the standard 8-bit view is the pipeline's own 8-bit scale (16-bit / 64) up to here ...
+# 1.1.0 (Christian, 2 Dec 2026, choosing "A: highlight roll-off" of three examples, Sol0090_Z34 and Sol0361): the knee
+# from 235 down to 170 and the 255 reached at PIPELINE_CEILING, not at the 16-bit ceiling.  At 235 the sky toward the
+# Sun (Sol0090_Z34, 20 deg up: 23,000-34,000 of 65,535 against 13,000 away from it) went flat white over most of the
+# panorama and the anti-Sun sky stood out as a darker block; now it shows as the gradient it is.  The fade to white
+# starts at PIPELINE_FADE_FROM, above any sky seen (530 at most), so the sky keeps its color and the deck's highlights
+# still go white through their own color
+PIPELINE_CEILING = 700.0         # 1.1.0: 8-bit units (16-bit / 64) that reach 255
+PIPELINE_FADE_FROM = 600.0       # 1.1.0: the color fades to white above this (8-bit units)
 
 
 def tone_pipeline(x: np.ndarray) -> np.ndarray:
@@ -430,12 +438,13 @@ def tone_pipeline(x: np.ndarray) -> np.ndarray:
     # highlight still goes to white - the deck, the sky near the sun - but through its own color, not another's.
     # Nothing changes where no channel is above the knee
     m = x.max(axis=-1)
+    hi = min(hi, PIPELINE_CEILING)                                    # 1.1.0: 255 at PIPELINE_CEILING
     t = np.clip((m - PIPELINE_KNEE) / (hi - PIPELINE_KNEE), 0.0, 1.0)
-    k = (hi - PIPELINE_KNEE) / (255.0 - PIPELINE_KNEE)                # slope 1 at the knee, 0 at the 16-bit ceiling
+    k = (hi - PIPELINE_KNEE) / (255.0 - PIPELINE_KNEE)                # slope 1 at the knee, 0 at the ceiling
     y = PIPELINE_KNEE + (255.0 - PIPELINE_KNEE) * (1.0 - (1.0 - t) ** k)
     over = m > PIPELINE_KNEE
     s = np.where(over, y / np.maximum(m, 1e-6), 1.0)
-    d = np.where(over, 1.0 - np.exp(-(m - PIPELINE_KNEE) / PIPELINE_FADE), 0.0)
+    d = np.where(m > PIPELINE_FADE_FROM, 1.0 - np.exp(-(m - PIPELINE_FADE_FROM) / PIPELINE_FADE), 0.0)
     out = x * s[..., None]
     out = out * (1.0 - d[..., None]) + (y * d)[..., None]
     return np.clip(out, 0.0, 255.0)

@@ -1845,7 +1845,7 @@ def _scape_prefix(folder: Path) -> Optional[str]:
     return f.name[:-len("_station_scape_terrain.npz")] if f else None
 
 
-DISPLAY_VERSION = 3              # 3 (1.1.0): the enhanced views' brightness curve (linear16.enhanced_levels4)
+DISPLAY_VERSION = 4              # 3 (1.1.0): the enhanced views' brightness curve (linear16.enhanced_levels4); 4 (2 Dec): the standard view's highlight roll-off (linear16.PIPELINE_KNEE 170)
 ECAM_DISPLAY_GAIN = 0.95         # Christian, 24 Nov 2026: "In the next run, make the ecams 5% dimmer and leave the zcam
 #                                  images where they are" - a Navcam station's standard and original-color views (and
 #                                  its model's textures), on the linear values before the tone curve
