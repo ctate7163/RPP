@@ -65,7 +65,7 @@ def test_quad_inference_stitches_cores(monkeypatch):
     """With a pixel-wise stand-in for the network, the stitched result equals the whole frame."""
     import rpp.mask.infer as I
     calls = []
-    def fake(model, card, img):
+    def fake(model, card, img, sun=None):
         calls.append(img.shape[:2])
         return img[..., 0].astype(np.float32) / 255.0
     monkeypatch.setattr(I, "_predict_frame", fake)

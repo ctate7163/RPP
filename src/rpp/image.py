@@ -369,8 +369,10 @@ class RPPImage:
         from .mask import infer_mask                           # lazy: torch/timm
         c, m = self.config["color"], self.config["masking"]
         img8 = rad * float(c["scale_rad_to_int16"]) / float(c["scale_int8_to_int16"]) + float(c["offset_int8_to_int16"])
+        from .mask.sun_input import sun_vector_from_label      # 1.1.0: used by a model whose card has "sun_input"
         mask, self.mask_probability, self.mask_card = infer_mask(
-            img8, m["checkpoint"], m["device"], m["threshold"], m["dilate_kernel"], min_island_frac=m.get("min_island_frac"))
+            img8, m["checkpoint"], m["device"], m["threshold"], m["dilate_kernel"], min_island_frac=m.get("min_island_frac"),
+            sun=sun_vector_from_label(self.label))
         mask[self.mask_valid == 0] = 0
         self.mask = mask
         from .mask_levels import prob_to_uint8

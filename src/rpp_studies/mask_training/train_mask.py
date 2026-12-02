@@ -75,6 +75,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--epochs", type=int, default=10, help="10 = the rpp_mask_v3 recipe (TrainConfig default 6)")
     ap.add_argument("--quad-split-above", type=int, default=None, help="frames with a longer side as four quadrants "
                     "(default 4000 since 1.0.7: the 5120 px Navcam/Hazcam frames; 0 = never split)")
+    ap.add_argument("--sun-geometry", default=None, metavar="CSV",
+                    help="1.1.0: the mask experiment's geometry.csv - each frame's Sun vector (direction in the camera frame, "
+                         "elevation, boresight phase) as an input of the model (rpp.mask.sun_input)")
     ap.add_argument("--stride2", action="store_true",
                     help="1.1.0: the stride-2 refinement of the logit from an image skip (a finer decoder; a model started "
                          "from a stride-4 checkpoint gives that checkpoint's masks until training moves it)")
@@ -255,7 +258,7 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
                 a.init_from = str(hub.model_path(a.init_from) if hub.model_path(a.init_from).is_file() else hub.fetch_model(a.init_from))
             else:
                 ap.error(f"--init-from: no file and no released model named {a.init_from}")
-        cfg = TrainConfig(epochs=a.epochs, quad_split_above=a.quad_split_above, init_from=a.init_from, stride2=bool(a.stride2),
+        cfg = TrainConfig(epochs=a.epochs, quad_split_above=a.quad_split_above, init_from=a.init_from, stride2=bool(a.stride2), sun_geometry=a.sun_geometry,
                           hflip=not a.no_hflip, zoom_max=a.zoom_max, zoom_prob=0.0 if a.zoom_pairs else a.zoom_prob,
                           tone_prob=a.tone_prob, zoom_pairs=bool(a.zoom_pairs), seed=a.seed,
                           photometric=a.photometric, photometric_prob=a.photometric_prob,
@@ -284,7 +287,11 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
     ckpt = train(items, out, cfg, live=False)
     print("saved", ckpt)
     if not a.no_audit:
-        rows = audit_frames(items, ckpt, image_dirs=("images",), which="all")
+        st_ = None
+        if getattr(a, "sun_geometry", None):
+            from rpp.mask.sun_input import sun_table
+            st_ = sun_table(a.sun_geometry)
+        rows = audit_frames(items, ckpt, image_dirs=("images",), which="all", sun_table=st_)
         print(summarize(rows))
         view = rank_rows(rows, "confident_error_pct", split="train")
         print(worst_table(view, n=30))

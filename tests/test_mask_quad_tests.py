@@ -119,3 +119,74 @@ def test_a_stride_2_fine_tune_trains_and_reloads(tmp_path):
     assert card["stride2"] is True and json.loads(base.with_suffix(".json").read_text())["stride2"] is False
     model, _ = load_model(out, "cpu")
     assert model.stride2 and float(model.refine2[-1].weight.detach().abs().sum()) > 0       # the new layers moved (their own rate)
+
+
+def test_the_sun_vector_and_its_table(tmp_path):
+    import math
+    from rpp.mask import sun_input as S
+    v = S.sun_vector([0.3, 0.2, -0.933], 18.5, 21.0)
+    assert len(v) == S.SUN_DIM == 6 and v[0] == 1.0 and v[3] == 0.3
+    assert v == S.sun_vector([-0.3, 0.2, -0.933], 18.5, 21.0)                       # a left-right flip changes nothing
+    assert v[4] == math.sin(math.radians(18.5)) and v[5] == math.cos(math.radians(21.0))
+    assert S.sun_vector(None, 10, 10) == S.NO_SUN and S.sun_vector([0, 0, float("nan")], 1, 1) == S.NO_SUN
+    assert S.sun_vector_from_label({}) == S.NO_SUN
+    (tmp_path / "g.csv").write_text("name,phase_deg,sun_elevation_deg,sun_cam_x,sun_cam_y,sun_cam_z,error\n"
+                                    "a.png,21,18.5,0.3,0.2,-0.933,\nb,,,,,,ValueError\n")
+    t = S.sun_table(tmp_path / "g.csv")
+    assert list(t) == ["a"] and t["a"] == v
+
+
+def test_the_sun_input_model_starts_as_its_checkpoint_and_trains(tmp_path):
+    import json
+    import sys
+    from pathlib import Path
+
+    import pytest
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_mask_train import _make_dataset
+    from rpp.mask.infer import predict_probability
+    from rpp.mask.model import ConvNeXtSeg, load_model
+    from rpp_studies.mask_training.train import TrainConfig, init_from_checkpoint, scan_dataset, train
+    torch.manual_seed(0)
+    base = ConvNeXtSeg("convnext_tiny", pretrained=False, stride4=True).eval()
+    torch.save({"model": base.state_dict()}, tmp_path / "b0.pt")
+    m = ConvNeXtSeg("convnext_tiny", pretrained=False, stride4=True, sun_input=True)
+    init_from_checkpoint(m, tmp_path / "b0.pt")
+    m.eval()
+    x, sun = torch.randn(2, 3, 96, 128), torch.tensor([[1, .2, -.9, .3, .3, .9], [0, 0, 0, 0, 0, 0]], dtype=torch.float32)
+    with torch.no_grad():
+        assert torch.equal(base(x), m(x)) and torch.equal(base(x), m(x, sun))       # zero-initialized: the checkpoint's masks
+    ds = tmp_path / "ds"
+    _make_dataset(ds, n_scenes=6)
+    stems = sorted(p.stem for p in (ds / "masks").glob("*.png"))
+    (tmp_path / "geometry.csv").write_text("name,phase_deg,sun_elevation_deg,sun_cam_x,sun_cam_y,sun_cam_z\n"
+                                           + "".join(f"{s},{10 + 9 * i},20,0.1,0.2,-0.97\n" for i, s in enumerate(stems[:-1])))
+    kw = dict(backbone="convnext_tiny", canvas=None, input_size=64, epochs=1, batch_size=4, print_every=1, val_preview_every=1,
+              n_val_preview=2, pretrained=False, val_ratio=0.34)
+    b = train(scan_dataset(ds), tmp_path / "b.pt", TrainConfig(**kw), device="cpu")
+    out = train(scan_dataset(ds), tmp_path / "sun.pt", TrainConfig(init_from=str(b), sun_geometry=str(tmp_path / "geometry.csv"), lr=1e-5, **kw), device="cpu")
+    card = json.loads(out.with_suffix(".json").read_text())
+    assert card["sun_input"] is True and card["stride2"] is False
+    model, c2 = load_model(out, "cpu")
+    assert model.sun_input and float(model.film[-1].weight.detach().abs().sum()) > 0
+    img = (np.random.default_rng(0).random((64, 64, 3)) * 255).astype(np.uint8)
+    p0, p1 = predict_probability(model, c2, img), predict_probability(model, c2, img, sun=[1, .2, -.9, .3, .3, .9])
+    assert p0.shape == p1.shape == (64, 64) and np.isfinite(p1).all()
+
+
+def test_the_sun_report_groups_frames_by_phase():
+    rng = np.random.default_rng(1)
+    names = [f"f{k}.png" for k in range(60)]
+    phase = {f"f{k}": float(k * 2) for k in range(54)}                                # the last six: no geometry
+    ref = {n: dict(error=0.5, interior=0.10, boundary=0.4, missed=0.2, false=0.3, long=5120.0) for n in names}
+    arm = {n: dict(ref[n], interior=0.10 - (0.05 if phase.get(n[:-4], 0) >= 60 else 0.0) + 0.001 * rng.standard_normal()) for n in names}
+    res = Q.compare_groups(arm, ref, phase)
+    g = res["groups"]
+    assert [v["frames"] for v in g.values()] == [60, 15, 15, 24, 6]
+    big = g["phase over 60 deg (a shadow here is not the rover's)"]["interior"]["paired"]
+    assert big["ci"][1] < 0 and abs(big["mean"] + 0.05) < 0.005
+    assert abs(g["no geometry in the label"]["interior"]["paired"]["mean"]) < 0.005
+    L = "\n".join(Q.sun_lines(res))
+    assert "| all held-out frames | 60 |" in L and "| no geometry in the label | 6 |" in L

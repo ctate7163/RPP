@@ -499,15 +499,26 @@ def resolve_precision(precision: str, device: str) -> str:
     return precision
 
 
-def forward(model: ConvNeXtSeg, x: torch.Tensor, precision: str, device_type: str) -> torch.Tensor:
+def forward(model: ConvNeXtSeg, x: torch.Tensor, precision: str, device_type: str, sun=None) -> torch.Tensor:
     if precision == "fp32":
-        return model(x)
+        return model(x, sun)
     if precision == "bf16":
         with torch.autocast(device_type, dtype=torch.bfloat16):
-            return model(x)
+            return model(x, sun)
     with torch.autocast(device_type, dtype=torch.float16):          # fp16-backbone
         feats = model.features(x)
-    return model.decode([f.float() for f in feats], x.shape[-2:], x)
+    return model.decode([f.float() for f in feats], x.shape[-2:], x, sun)
+
+
+def sun_batch(ds, idx, table, device, drop: float = 0.0):
+    """(batch, SUN_DIM) Sun vectors of the samples ``idx`` of dataset ``ds`` (its items' frame stems looked up in
+    ``table``; a frame not in it, or with probability ``drop`` any frame, gets the no-geometry vector - so the model
+    keeps working without it).  None when there is no table."""
+    if not table:
+        return None
+    from rpp.mask.sun_input import NO_SUN
+    rows = [list(NO_SUN) if (drop and random.random() < drop) else table.get(Path(ds.items[int(k)].image).stem, NO_SUN) for k in idx]
+    return torch.tensor(rows, dtype=torch.float32, device=device)
 
 
 # ------------------------------------------------------------------ train
@@ -522,6 +533,8 @@ class TrainConfig:
     stride4: bool = True                  # stride-4 skip in the decoder (sharper boundaries)
     stride2: bool = False                 # 1.1.0: the stride-2 refinement from an image skip (rpp.mask.model)
     stride2_lr_mult: float = 50.0         # ... its new layers' learning rate over lr when starting from a checkpoint
+    sun_geometry: Optional[str] = None    # 1.1.0: geometry.csv (the mask experiment's) - the Sun vector as an input (rpp.mask.sun_input)
+    sun_drop: float = 0.15                # ... training samples given no vector, so the model works without one
     # v0p6 option (on by default since 1.0.7, Christian 22 Nov 2026: "For future mask training run, make
     # quad_split_above default"; 0 or None turns it off): frames with a long side > quad_split_above px are trained -
     # and inferred - as four quadrants overlapping by quad_overlap px.  4000 would split only the
@@ -698,7 +711,7 @@ def promote_checkpoint(checkpoint: PathLike, best_name: Optional[str] = None, fo
     return rep
 
 
-STRIDE2_PREFIXES = ("skip2.", "reduce2.", "refine2.")
+STRIDE2_PREFIXES = ("skip2.", "reduce2.", "refine2.", "film.")     # the layers a stride-4 checkpoint does not have
 
 
 def init_from_checkpoint(model: ConvNeXtSeg, checkpoint: PathLike) -> Dict[str, object]:
@@ -839,7 +852,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
 
     steps = {k: float(v) for k, v in (("sfm", cfg.sfm_threshold), ("tight", cfg.tight_threshold)) if v is not None}
     card = dict(DEFAULT_CARD, backbone=cfg.backbone, fpn_width=cfg.fpn_width, input_size=cfg.input_size,
-                threshold=cfg.threshold, dilate_kernel=cfg.dilate_kernel, stride4=bool(cfg.stride4), stride2=bool(cfg.stride2),
+                threshold=cfg.threshold, dilate_kernel=cfg.dilate_kernel, stride4=bool(cfg.stride4), stride2=bool(cfg.stride2), sun_input=bool(cfg.sun_geometry),
                 quad_split_above=cfg.quad_split_above or None, quad_overlap=int(cfg.quad_overlap),
                 min_island_frac=float(cfg.min_island_frac or 0.0), step_thresholds=steps or None,
                 loss={"bce_tversky": True, "edge_ignore_px": int(cfg.edge_ignore_px or 0),
@@ -915,7 +928,8 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                     batch_size=cfg.batch_size, shuffle=False, **loader_kw)
 
     if cfg.init_from:
-        model = ConvNeXtSeg(cfg.backbone, pretrained=False, fpn_width=cfg.fpn_width, stride4=cfg.stride4, stride2=cfg.stride2)
+        model = ConvNeXtSeg(cfg.backbone, pretrained=False, fpn_width=cfg.fpn_width, stride4=cfg.stride4, stride2=cfg.stride2,
+                            sun_input=bool(cfg.sun_geometry))
         init_report = init_from_checkpoint(model, cfg.init_from)
         log.info(f"[mask.train] init from {Path(cfg.init_from).name}: {init_report['summary']}")
     else:
@@ -923,17 +937,22 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         if pfile:
             log.info(f"[mask.train] ImageNet-22k backbone weights from {pfile}")
         model = ConvNeXtSeg(cfg.backbone, pretrained=cfg.pretrained, fpn_width=cfg.fpn_width,
-                            pretrained_file=pfile, stride4=cfg.stride4, stride2=cfg.stride2)
+                            pretrained_file=pfile, stride4=cfg.stride4, stride2=cfg.stride2, sun_input=bool(cfg.sun_geometry))
         init_report = {"summary": ("ImageNet-22k" + (f" ({Path(pfile).name})" if pfile else "")) if cfg.pretrained
                        else "random"}
     model = model.to(device).to(memory_format=torch.channels_last)
-    new2 = [p_ for n_, p_ in model.named_parameters() if n_.startswith(STRIDE2_PREFIXES)] if cfg.stride2 else []
+    sun_tab = None
+    if cfg.sun_geometry:
+        from rpp.mask.sun_input import sun_table
+        sun_tab = sun_table(cfg.sun_geometry)
+        log.info(f"[mask.train] Sun input: {len(sun_tab)} frames with geometry in {Path(cfg.sun_geometry).name}; {cfg.sun_drop:g} of the samples trained without")
+    new2 = [p_ for n_, p_ in model.named_parameters() if n_.startswith(STRIDE2_PREFIXES)] if (cfg.stride2 or cfg.sun_geometry) else []
     if new2 and cfg.init_from and cfg.stride2_lr_mult != 1.0:
         # 1.1.0: a fine-tune's small rate (1e-5) would leave the new stride-2 layers where they start; they get their own
         ids = {id(p_) for p_ in new2}
         opt = torch.optim.AdamW([{"params": [p_ for p_ in model.parameters() if id(p_) not in ids]},
                                  {"params": new2, "lr": cfg.lr * cfg.stride2_lr_mult}], lr=cfg.lr, weight_decay=cfg.weight_decay)
-        log.info(f"[mask.train] stride-2 layers: {len(new2)} tensors at lr {cfg.lr * cfg.stride2_lr_mult:g} (the rest {cfg.lr:g})")
+        log.info(f"[mask.train] new layers (stride 2 / Sun input): {len(new2)} tensors at lr {cfg.lr * cfg.stride2_lr_mult:g} (the rest {cfg.lr:g})")
     else:
         opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     total = max(1, cfg.epochs * len(tl))
@@ -962,7 +981,8 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         with torch.no_grad():
             for (im, ms, k) in preview:
                 x1, _, _ = collate([(im, ms, k)])
-                p1 = torch.sigmoid(forward(model, x1.to(device), precision, dev_type).float())[0, 0].cpu().numpy()
+                p1 = torch.sigmoid(forward(model, x1.to(device), precision, dev_type,
+                                           sun_batch(vl.dataset, [k], sun_tab, device)).float())[0, 0].cpu().numpy()
                 samples.append((im, ms, p1, va_items[k].label))
         model.train()
         m = monitor.on_val_preview(ep, it, len(tl), samples)
@@ -984,7 +1004,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         i_n = 0
         for it, (x, gt, idx) in enumerate(tl, start=1):
             x, gt = x.to(device, non_blocking=True), gt.to(device, non_blocking=True)
-            logits = forward(model, x, precision, dev_type)
+            logits = forward(model, x, precision, dev_type, sun_batch(tr_ds, idx, sun_tab, device, cfg.sun_drop))
             loss, bce, tv, lz = mask_loss(logits, gt, cfg.edge_ignore_px, cfg.lovasz_weight)
             if not torch.isfinite(loss):
                 names = [tl.dataset.items[i].label for i in idx]
@@ -1032,7 +1052,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         with torch.no_grad():
             for x, gt, idx in vl:
                 x, gt = x.to(device), gt.to(device)
-                logits = forward(model, x, precision, dev_type)
+                logits = forward(model, x, precision, dev_type, sun_batch(vl.dataset, idx, sun_tab, device))
                 l, _, _, _ = mask_loss(logits, gt, cfg.edge_ignore_px, cfg.lovasz_weight)
                 v_loss += float(l)
                 v_iou += batch_iou(logits, gt, cfg.threshold)

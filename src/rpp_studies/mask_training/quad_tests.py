@@ -201,3 +201,49 @@ def decoder_lines(cmp_: Dict[str, Any], timing: Dict[str, Any]) -> List[str]:
     L += ["", "Worth it when the paired interval is below zero in a group and the relative change of the border error is "
           "larger than the relative extra time; quadrants cost about four times the time on the frames they split (quad_summary.md)."]
     return L
+
+
+PHASE_GROUPS = (("phase under 30 deg (the rover's shadow can be in view)", 0.0, 30.0), ("phase 30 to 60 deg", 30.0, 60.0),
+                ("phase over 60 deg (a shadow here is not the rover's)", 60.0, 181.0))
+
+
+def compare_groups(arm: Dict[str, Dict[str, float]], ref: Dict[str, Dict[str, float]], phase: Dict[str, float]) -> Dict[str, Any]:
+    """The Sun-input model against its reference on their shared held-out frames, by the boresight phase angle of the
+    frame (``phase``: {frame stem: deg}; frames without geometry are a group of their own).  Per group and metric the
+    means and the paired difference; "interior" (wrong regions away from any label edge) and "false" / "missed" are
+    where a shadow taken for the rover's, or a rover shadow not found, shows."""
+    names = sorted(set(arm) & set(ref))
+    ph = {n: phase.get(Path(n).stem) for n in names}
+    groups = [(lab, [n for n in names if ph[n] is not None and lo <= ph[n] < hi]) for lab, lo, hi in PHASE_GROUPS]
+    groups.append(("no geometry in the label", [n for n in names if ph[n] is None]))
+    groups.insert(0, ("all held-out frames", names))
+    out: Dict[str, Any] = {"shared_frames": len(names), "groups": {}}
+    for lab, ns in groups:
+        rec: Dict[str, Any] = {"frames": len(ns)}
+        if len(ns) >= 3:
+            for m in METRICS:
+                a = np.array([arm[n][m] for n in ns], float)
+                r = np.array([ref[n][m] for n in ns], float)
+                rec[m] = {"reference": float(np.nanmean(r)), "arm": float(np.nanmean(a)), "paired": paired(a - r)}
+        out["groups"][lab] = rec
+    return out
+
+
+def sun_lines(res: Dict[str, Any]) -> List[str]:
+    L = ["# Mask v6 experiment: the Sun's geometry as an input", "",
+         "The model with the Sun vector against the 1 px model, both from v5.2, the same training and held-out frames. "
+         "Error in % of the frame; paired differences in percentage points with a 95 % interval (negative: better).", "",
+         "| frames | n | interior error: reference -> Sun input | paired diff | false (terrain called hardware / shadow) | paired diff | missed | paired diff | boundary paired diff |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    def pd_(m):
+        p = (m or {}).get("paired") or {}
+        return f"{p['mean']:+.4f} [{p['ci'][0]:+.4f}, {p['ci'][1]:+.4f}]" if "mean" in p else "-"
+    def ra(m):
+        return f"{m['reference']:.3f} -> {m['arm']:.3f}" if m else "-"
+    for lab, rec in res["groups"].items():
+        L.append(f"| {lab} | {rec['frames']} | {ra(rec.get('interior'))} | {pd_(rec.get('interior'))} | {ra(rec.get('false'))} | "
+                 f"{pd_(rec.get('false'))} | {ra(rec.get('missed'))} | {pd_(rec.get('missed'))} | {pd_(rec.get('boundary'))} |")
+    L += ["", "Reading it: the input helps when the interior error falls where shadows are in doubt - false calls at large "
+          "phase (rock shadows taken for the rover's), misses at small phase (the rover's shadow not found) - and nothing gets "
+          "worse in the group without geometry (MSL, WATSON), which the model sees as it did before."]
+    return L

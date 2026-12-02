@@ -50,6 +50,7 @@ DEFAULT_CARD: Dict[str, Any] = {
     "state_dict_key": "model",
     "stride4": False,                # stride-4 skip in the decoder (absent in older cards)
     "stride2": False,                # 1.1.0: a stride-2 refinement of the logit from an image skip (absent: off)
+    "sun_input": False,              # 1.1.0: the Sun's geometry as an input (rpp.mask.sun_input; absent: off)
     # frames whose long side exceeds this are processed as four overlapping quadrants
     # (training and inference).  None (absent in older cards) = never split.
     "quad_split_above": None,
@@ -254,7 +255,8 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
 
 class ConvNeXtSeg(nn.Module):
     def __init__(self, backbone: str = "convnext_tiny", pretrained: bool = False, fpn_width: int = 256,
-                 pretrained_file: str = None, stride4: bool = False, stride2: bool = False):
+                 pretrained_file: str = None, stride4: bool = False, stride2: bool = False,
+                 sun_input: bool = False):
         super().__init__()
         if backbone not in SUPPORTED_BACKBONES:
             raise ValueError(f"backbone must be one of {SUPPORTED_BACKBONES}; got {backbone!r}")
@@ -283,6 +285,17 @@ class ConvNeXtSeg(nn.Module):
         # the stride-4 logit upsampled to stride 2.  refine2's last layer starts at zero: a model started from a
         # stride-4 checkpoint gives that checkpoint's masks exactly until training moves it, and learns only the
         # correction at the borders.
+        # 1.1.0 (Christian, 2 Dec 2026: "build Sun geometry as an input"): the frame's Sun vector
+        # (rpp.mask.sun_input) through two layers to a scale and a shift of every decoder feature channel (FiLM).  The
+        # last layer starts at zero - scale 1, shift 0 - so a model started from a checkpoint without it gives that
+        # checkpoint's masks until training moves it; a frame without the vector (None) is decoded as before.
+        self.sun_input = bool(sun_input)
+        if self.sun_input:
+            from .sun_input import SUN_DIM
+            self.film = nn.Sequential(nn.Linear(SUN_DIM, 64), nn.ReLU(inplace=True), nn.Linear(64, 2 * fpn_width))
+            with torch.no_grad():
+                self.film[-1].weight.zero_()
+                self.film[-1].bias.zero_()
         self.stride2 = bool(stride2)
         if self.stride2:
             self.skip2 = nn.Sequential(nn.Conv2d(3, S2_CHANNELS, 3, stride=2, padding=1, bias=False),
@@ -305,9 +318,10 @@ class ConvNeXtSeg(nn.Module):
         feats = self.bb(x)
         return [feats[i] for i in self.pick]
 
-    def decode(self, feats, size, x=None):
+    def decode(self, feats, size, x=None, sun=None):
         """
         ``x``: the input image, needed by the stride-2 refinement (``stride2``); without it the stride-4 logit.
+        ``sun``: (batch, SUN_DIM) Sun vectors for ``sun_input``; None: decoded without them.
 
         FPN -> ASPP -> head.  fpn.smooth -> aspp.b* -> aspp.proj is a chain of
         three convolutions with no normalization until aspp.bn, so the loss is
@@ -324,6 +338,10 @@ class ConvNeXtSeg(nn.Module):
         else:
             c2, c3, c4 = feats
             z = self.up2(self.aspp(self.fpn(c2, c3, c4)))
+        if self.sun_input and sun is not None:
+            f = self.film(sun.to(z.dtype))
+            w = z.shape[1]
+            z = z * (1.0 + f[:, :w, None, None]) + f[:, w:, None, None]
         logit = self.head(z)
         if self.stride2 and x is not None:
             s2 = self.skip2(x.float())
@@ -332,8 +350,8 @@ class ConvNeXtSeg(nn.Module):
             logit = l2 + self.refine2(torch.cat([up(self.reduce2(z)), s2, l2], dim=1))
         return F.interpolate(logit, size=size, mode="bilinear", align_corners=False)
 
-    def forward(self, x):
-        return self.decode(self.features(x), x.shape[-2:], x)
+    def forward(self, x, sun=None):
+        return self.decode(self.features(x), x.shape[-2:], x, sun)
 
 
 def card_path(checkpoint: PathLike) -> Path:
@@ -401,6 +419,7 @@ def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, 
         raise FileNotFoundError(f"Mask checkpoint not found: {checkpoint}")
     card = read_card(checkpoint)
     model = ConvNeXtSeg(backbone=card["backbone"], pretrained=False, fpn_width=int(card["fpn_width"]),
-                        stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)))
+                        stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)),
+                        sun_input=bool(card.get("sun_input", False)))
     model.load_state_dict(read_state_dict_checkpoint(checkpoint, card), strict=True)
     return model.to(device).eval(), card
