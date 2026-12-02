@@ -12,7 +12,7 @@ import json, os, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'src', 'rpp', 'data', 'sites.json'))
+DEFAULT = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'rpp', 'data', 'sites.json'))   # src/rpp/data (1.1.0: the path had 'src' twice since the scripts moved under src/rpp_studies)
 
 
 def sites_file(arg=None):

@@ -22,7 +22,7 @@ BACKGROUND = background_mode()          # M20_BACKGROUND: 'dtm' (default) or 'or
 import os
 FIG6_WIDEN = float(os.environ.get('M20_FIG6_WIDEN', '1.25'))      # 9 Nov 2026: figure 6's E-H panels, x the 1.5 km width
 FIG6_ZOOM = float(os.environ.get('M20_FIG6_ZOOM', '1.2'))        # ... and zoomed in (fewer meters per inch), when the blocks fit
-FIG6_LIST_SHIFT = float(os.environ.get('M20_FIG6_LIST_SHIFT', '0.35'))   # ... the block list moved right (in)
+FIG6_LIST_SHIFT = float(os.environ.get('M20_FIG6_LIST_SHIFT', '0.0'))   # ... the block list moved right (in)
 CONTOURS = os.environ.get('M20_CONTOURS', '1') != '0'   # 9 Nov 2026: 100 m contours on the DTM / tile panels; never on the orthomosaic
 import matplotlib.patheffects as pe
 DPI = int(os.environ.get('M20_DPI', 300))     # output resolution of every figure (set M20_DPI=300 for smaller files)
@@ -278,7 +278,7 @@ def fig3(out):
     order1, order2 = ['fan', 'delta', 'land'], ['rimw', 'whh', 'margin']          # letters D E F / G H I
     letters = dict(zip(order1 + order2, 'DEFGHI'))
     wide = {'fan', 'margin'}
-    BW, BH = 1000.0, 1500.0                              # skinny boxes: 1 km wide, 1.5 km tall
+    BW, BH = 1000.0, 1300.0                              # skinny boxes: 1 km wide, 1.3 km tall (1.5 until 2 Dec 2026)
     W = 18.0
     a0, b0, hA = ab_layout(W, 0, None)
     gap, cslot = 0.55, 1.45                               # gap between panels; color-bar slot
@@ -297,8 +297,10 @@ def fig3(out):
         return (cl - wm/2/M_LON, cl + wm/2/M_LON, ca - hm/2/M_LAT, ca + hm/2/M_LAT)
     for r in wide: boxes[r] = fit_box(RID[r], wW, sh)
     per = -(-len(sites)//3)                               # table rows per column (3 columns): every block listed
-    hC = per*7.2*FS*1.25/72 + 0.45
-    Htot = 0.45 + hA + 0.75 + hC + 0.45 + sh + 1.0 + sh + 0.95
+    hC = per*7.2*FS*1.25/72 + 0.12
+    # 1.1.0 (Christian, 2 Dec 2026: "make m20_jezero_traverse_sites_regions figures shorter"): the table's band is its text
+    # (no spare 0.45 in), the rows 0.2-0.35 in closer, the skinny panels 1.3 km tall (BH above)
+    Htot = 0.45 + hA + 0.7 + hC + 0.42 + sh + 0.65 + sh + 0.95
     rect = lambda x, y, w, h: [x/W, y/Htot, w/W, h/Htot]
     fig = plt.figure(figsize=(W, Htot), facecolor='#fcfcfb')
     y = Htot - 0.45
@@ -306,10 +308,10 @@ def fig3(out):
     axA = fig.add_axes(rect(*a)); axB = fig.add_axes(rect(*b))
     panel_A(axA); nB = panel_B(axB, insets={letters[r]: boxes[r] for r in order1 + order2})
     colorbar(fig, rect(b[0]+b[2]+0.12, b[1], 0.2, b[3]), nB, 'Elevation [m] (tint)')
-    y = b[1] - 0.75
+    y = b[1] - 0.7
     axC = fig.add_axes(rect(0.85, y-hC, W-1.2, hC)); panel_C(axC, per=per)
-    y1 = y - hC - 0.45                 # top of row 1 (D, E, F)
-    y2 = y1 - sh - 1.0                 # top of row 2 (G, H, I)
+    y1 = y - hC - 0.42                 # top of row 1 (D, E, F)
+    y2 = y1 - sh - 0.65                 # top of row 2 (G, H, I)
     T = {r: terrain(boxes[r], 0.00002 if r in wide else 0.000015, [12, 13]) for r in order1 + order2}
     def norm_of(keys):
         z = np.concatenate([T[k][2][np.isfinite(T[k][2])].ravel() for k in keys]); return plt.Normalize(np.percentile(z, 1), np.percentile(z, 99))
@@ -435,7 +437,9 @@ def fig5(out, with_I=True):
     sh, sh4 = 4.23, 5.29                             # panel heights (in) kept from the previous layout ...
     BH = sh/inch_per_km*1000; BH4 = sh4/inch_per_km*1000   # ... so the wider panels show less terrain at the top (y max lowered)
     w4_in = R - left - cbw; w4_m = w4_in/inch_per_km*1000
-    Htot = 0.4 + h1 + 0.9 + h2 + 0.95 + sh + 0.82 + (sh4 if with_I else sh) + 1.15   # figure 6: E F / G H two over two
+    # 1.1.0 (Christian, 2 Dec 2026: "remove the text at the bottom and make the figure shorter"): no note under the last row
+    # (0.62 in for its axis label, was 1.15) and the rows 0.1-0.15 in closer
+    Htot = 0.4 + h1 + 0.8 + h2 + 0.85 + sh + 0.72 + (sh4 if with_I else sh) + 0.62   # figure 6: E F / G H two over two
     rect = lambda x, y, w, h: [x/W, y/Htot, w/W, h/Htot]
     fig = plt.figure(figsize=(W, Htot), facecolor='#fcfcfb')
     # ===== row 1: global Mars and Isidis =====
@@ -463,7 +467,7 @@ def fig5(out, with_I=True):
     axI.set_xlabel('Longitude [°E]')
     colorbar(fig, rect(left + 2*h1 + gapC + rI*h1 + 0.12, y-h1, 0.2, h1), nG, 'Elevation [m], A and B', extend='both')
     # ===== row 2: crater and traverse =====
-    y = y - h1 - 0.9
+    y = y - h1 - 0.8
     a, b, _ = ab_layout(W, y, h2, bbox=BOX_B5, crater=BOX_C5)
     axA = fig.add_axes(rect(*a)); axB = fig.add_axes(rect(*b))
     order3 = ['rimw', 'whh', 'delta', 'land']; order4 = ['mfan'] if with_I else []      # row 3: four tall panels; row 4: one wide panel
@@ -521,7 +525,7 @@ def fig5(out, with_I=True):
         bl = [q for q in sites if q['id'] in RID[r]]
         a0 = min(q['runs'][0][0] for q in bl); b0 = max(q['runs'][-1][1] for q in bl)
         return f"{a0}–{b0}" + ('+' if b0 >= last else '')
-    y3 = b[1] - 0.95; y4 = y3 - sh - 0.82
+    y3 = b[1] - 0.85; y4 = y3 - sh - 0.72
     if with_I: layout = ((order3, y3), (order4, y4))
     else:      layout = ((['rimw', 'whh'], y3), (['delta', 'land'], y4))     # figure 6: two over two, block list on the right
     bottom = layout[-1][0]
@@ -547,7 +551,9 @@ def fig5(out, with_I=True):
             if r in CB: colorbar(fig, rect(x+0.1, yt-hh, cbw-0.1, hh), NORM[r], CB[r]); x += cslot
             else: x += g
     if not with_I:   # ---- figure 6: list of all blocks to the right of E-H ----
-        x_l = left + 2*s_in6 + g + cslot + 0.15 + FIG6_LIST_SHIFT; top = y3 + 0.05; bot = y4 - sh; wl = R - x_l
+        # 1.1.0 (Christian, 2 Dec 2026: "make the text in subplot I larger and start further to the left without moving E-H"):
+        # the list starts 1.22 in right of F's panel (just clear of its color bar's label; it was cslot + 0.5 = 2.15 in)
+        x_l = left + 2*s_in6 + g + 1.22 + FIG6_LIST_SHIFT; top = y3 + 0.05; bot = y4 - sh; wl = R + 0.75 - x_l
         axL = fig.add_axes(rect(x_l, bot, wl, top - bot)); axL.axis('off')
         NW = max(len(o['name']) for o in sites)
         lines = [f"{o['id']:>2}  {o['name']:<{NW}}  {fmt_counts(o, pad=True):<10} sols {fmt_runs(o['runs'])}" + ('+' if o['runs'][-1][1] >= last else '')
@@ -555,19 +561,12 @@ def fig5(out, with_I=True):
         txt = axL.text(0, 0.965, '\n'.join(lines), va='top', ha='left', family='DejaVu Sans Mono', fontsize=10, color=INK,
                        transform=axL.transAxes, linespacing=1.3)
         rr = fig.canvas.get_renderer(); bb = txt.get_window_extent(rr)
-        k = min(wl*fig.dpi/bb.width, 0.95*(top - bot)*fig.dpi/bb.height)   # largest font that fits the box
-        txt.set_fontsize(min(10*k, 11.5*FS))
+        k = min(0.97*wl*fig.dpi/bb.width, 0.95*(top - bot)*fig.dpi/bb.height)   # largest font that fits the box
+        txt.set_fontsize(min(10*k, 14*FS))
         axL.text(0, 1.0, 'I. Blocks of rover stations: N× = Navcam 360s, Z× = Mastcam-Z 360s',
-                 va='top', ha='left', fontsize=9.5*FS, color=INK, transform=axL.transAxes)
-        print('list font', round(min(10*k, 11.5*FS), 2))
+                 va='top', ha='left', fontsize=10.5*FS, color=INK, transform=axL.transAxes)
+        print('list font', round(min(10*k, 14*FS), 2))
     dpi5 = DPI
-    scale_note = (f'E–I share one scale (E–H {BH/1000:.1f} km tall, I {BH4/1000:.1f} km tall; box I in D overlaps F and G).' if with_I
-                  else f'E–H share one scale ({BH/1000:.2f} km tall, {s_in6 / inch_per_km:.2f} km wide).')
-    bg_note = (' Background C–I: coarse HiRISE-DTM-based terrain, ~70 m grid (HiRISE DTM not yet connected).' if not used_all
-               else ' Background C–I: 1 m HiRISE DTM (' + ', '.join(sorted(used_all)) + ') where available, ~70 m terrain elsewhere.')
-    if ortho_used: bg_note += ' HiRISE orthomosaic (' + ', '.join(sorted(ortho_used)) + ') in gray where available.'
-    fig.text(left/W, 0.1/Htot, scale_note + bg_note + '\nSquares = blocks of rover stations (±30 m, numbered by first sol); dots = end-of-drive Navcam 360; '
-             'small squares = mid-drive partial Navcam; triangles = Mastcam-Z 360°s; diamonds = sample cores acquired.', fontsize=8.5*FS, color=INK2)
     out = save_figure(fig, out, dpi=dpi5, facecolor=fig.get_facecolor()); print('saved', out, dpi5, 'dpi')
 
 ODS_MAP_PX = int(os.environ.get('M20_ODS_MAP_PX', '2048'))      # the viewer's info map: this many pixels wide

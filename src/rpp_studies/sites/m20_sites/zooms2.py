@@ -16,7 +16,7 @@ ncol = int(__import__('os').environ.get('M20_ZOOM_COLS', 6)); nrow = -(-len(site
 CONTOURS = __import__('os').environ.get('M20_ZOOM_CONTOURS', '0') == '1'   # 20 Oct: no contour lines by default
 SOL_LABEL_ALPHA = float(__import__('os').environ.get('M20_SOL_LABEL_ALPHA', '0.55'))   # 9 Nov: the box behind each sol number
 assert len(sites) <= ncol*nrow
-fig, axs = plt.subplots(nrow, ncol, figsize=(3.45*ncol, 3.6*nrow), facecolor='#fcfcfb')
+fig, axs = plt.subplots(nrow, ncol, figsize=(3.45*ncol, 3.38*nrow), facecolor='#fcfcfb')   # 1.1.0 (2 Dec 2026): no title band, shorter (3.6 a row before)
 dem_used = set(); ortho_used = set(); BACKGROUND = background_mode()   # M20_BACKGROUND: 'dtm' (default) or 'ortho'
 if BACKGROUND == 'white':
     fig.set_facecolor('white')
@@ -134,11 +134,14 @@ if ortho_used:
           + ('; 0.5 m DTM contours' if dem_used and CONTOURS else ''))
 fig.suptitle_text = (f'M2020 blocks of rover stations, ordered by first sol, ±30 m around each block center: the block\'s waypoints (its sols and every waypoint within 10 m of them) in color, other waypoints in gray; N× Navcam 360s and Z× Mastcam-Z 360s of the block (local meters, north up; '
              f'labels = sol; title sols = the block\'s sols). {bg}.')
-FIG_H = fig.get_size_inches()[1]
-top = 1.0 - 1.0 / FIG_H                                   # the title band: four lines of title, the legend beside it
-fig.suptitle('\n'.join(textwrap.wrap(fig.suptitle_text, 112)[:5]), x=0.01, y=0.997, ha='left', va='top', fontsize=12.5, color=INK)
-fig.legend(handles=H_, loc='upper right', bbox_to_anchor=(0.995, 0.997), ncol=2, fontsize=10.0, frameon=False,
-           columnspacing=1.6, handletextpad=0.5)
-fig.tight_layout(rect=(0, 0, 1, top))
+# 1.1.0 (Christian, 2 Dec 2026: "remove the three lines ... in the upper left. Move the legend to the empty lower right
+# subplot. Make the figure shorter"): no title (its text stays in fig.suptitle_text for the caption), the legend in the
+# last empty panel - or under the panels when every panel is taken
+if rest:
+    rest[-1].legend(handles=H_, loc='center', ncol=1, fontsize=9.6, frameon=False, handletextpad=0.6, labelspacing=0.75)
+    fig.tight_layout()
+else:
+    fig.legend(handles=H_, loc='lower center', ncol=4, fontsize=10.0, frameon=False, columnspacing=1.6, handletextpad=0.5)
+    fig.tight_layout(rect=(0, 0.6 / fig.get_size_inches()[1], 1, 1))
 out_png = save_figure(fig, out_png, dpi=int(__import__('os').environ.get('M20_DPI', 300)), facecolor=fig.get_facecolor())
 print('saved', out_png, 'DEM:', sorted(dem_used) or 'none')

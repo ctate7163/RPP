@@ -109,7 +109,7 @@ class Settings:
     lmst_window_h: Optional[Tuple[float, float]] = (6.0, 18.0)   # images taken outside this local mean solar time window are not processed
     max_saturated_fraction: Optional[float] = 0.2  # images with more than this fraction of their valid pixels saturated are not processed
     navcam_min_frame_fraction: Optional[float] = 1 / 3   # sub-frames / tiles covering less of the detector frame are left out (the full frame is kept)
-    subframe_families: Tuple[str, ...] = ("N",)   # the camera families the sub-frame rule applies to
+    subframe_families: Tuple[str, ...] = ("N", "Z")   # the camera families the sub-frame rule applies to (the Hazcams of a run are added); 1.1.0 (Christian, 2 Dec 2026: "Mastcam-Z should get the 1/3 frame rule" - a very small 100 mm sub-frame of sol 474 was aligned): Mastcam-Z too
     min_included_fraction: Optional[float] = None  # images whose mask keeps less than this share of the image are left out of the alignment; None: keep all
     max_exposure_ms: Optional[float] = 40.0       # Navcam frames with a longer exposure are not processed (the long member of the exposure brackets)
     max_centre_tint: Optional[float] = 1.2        # nor frames whose center is bluer than the edge by more than this (B/R ratio)
@@ -241,6 +241,10 @@ class Settings:
         if not d.get("hazcams"):
             for k in HAZCAM_FIELDS:
                 d.pop(k, None)
+        if not d.get("include_zcam") and isinstance(d.get("subframe_families"), (list, tuple)):
+            # 1.1.0 (2 Dec 2026): the sub-frame rule's Mastcam-Z entry is not part of the key of a run without
+            # Mastcam-Z - the Navcam-only blocks keep their keys
+            d["subframe_families"] = [f for f in d["subframe_families"] if str(f).upper() != "Z"]
         if d.get("lightglue_keypoints") in (None, "largest"):
             d.pop("lightglue_keypoints", None)       # 0.94.4: the keys of every run before it stay what they were
         if not d.get("deck_in_ba"):
@@ -681,7 +685,7 @@ def select_products(site: Union[str, Site], settings: Settings) -> Tuple[List[Pa
                                       frame_fraction_families=sub_fams)
     log.info("selection: %s", json.dumps({k: v for k, v in sel.items() if k != "dropped_subframes"}))
     if sel.get("n_dropped_subframes"):
-        log.info("%d Navcam tiles / sub-frames below %s of the frame left out, e.g. %s", sel["n_dropped_subframes"],
+        log.info("%d tiles / sub-frames below %s of the frame left out, e.g. %s", sel["n_dropped_subframes"],
                  sel["min_frame_fraction"], sel["dropped_subframes"][0]["file"])
     one_eye = one_eye_exposures(paths)
     if one_eye:

@@ -191,3 +191,21 @@ def test_find_imgs_near_min_sol(tmp_path):
     assert sorted(int(x.name[4:8]) for x in p) == [175, 177, 178, 341]
     p, r = find_imgs_near(tmp_path, ["NLF"], [[178, 190]], wps, radius_m=10.0, min_sol=178)
     assert sorted(int(x.name[4:8]) for x in p) == [178, 341] and r["min_sol"] == 178
+
+
+def test_a_small_mastcam_z_sub_frame_is_left_out(tmp_path, monkeypatch):
+    """1.1.0 (Christian, 2 Dec 2026: "Mastcam-Z should get the 1/3 frame rule"): the sol 474 100 mm sub-frame."""
+    from rpp.pipeline import Settings
+    from rpp.sfm import project as P
+    sub = tmp_path / "ZL0_0474_0709011650_943RAD_N0260756ZCAM03389_1000LMA01.IMG"
+    full = tmp_path / "ZL0_0474_0709011700_943RAD_N0260756ZCAM03389_1000LMA01.IMG"
+    for f in (sub, full):
+        f.write_bytes(b"")
+    sizes = {sub.name: 400000, full.name: 11865600}
+    monkeypatch.setattr(P, "frame_fraction", lambda path, size=None: {sub.name: 0.04}.get(Path(path).name))
+    fams = Settings().subframe_families
+    assert "Z" in fams
+    kept, rep = P.select_best_products([sub, full], sizes=sizes, sequence_prefix=("ZCAM",), frame_fraction_families=fams)
+    assert [p.name for p in kept] == [full.name] and rep["dropped_subframes"][0]["file"] == sub.name
+    kept, _ = P.select_best_products([sub, full], sizes=sizes, sequence_prefix=("ZCAM",), frame_fraction_families=("N",))
+    assert len(kept) == 2                                                   # as it was until 2 Dec

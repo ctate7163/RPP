@@ -316,7 +316,10 @@ def test_one_third_rule_is_about_subframes():
     from rpp.sfm.workdir import MIN_INCLUDED_FRACTION
     assert NAVCAM_MIN_FRAME_FRACTION == pytest.approx(1 / 3) and MIN_INCLUDED_FRACTION is None and ALIGN_RULES >= 85
     s = Settings()
-    assert s.min_included_fraction is None and s.subframe_families == ("N",)
+    assert s.min_included_fraction is None and s.subframe_families == ("N", "Z")     # 1.1.0 (2 Dec 2026): Mastcam-Z too
+    # ... and a run without Mastcam-Z keeps the key it had with ("N",)
+    assert Settings().key_dict()["subframe_families"] == ["N"] == Settings(subframe_families=("N",)).key_dict()["subframe_families"]
+    assert Settings(include_zcam=True).key_dict()["subframe_families"] == ["N", "Z"]
 
 
 def test_one_eye_exposures():
