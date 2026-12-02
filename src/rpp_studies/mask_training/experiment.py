@@ -37,9 +37,10 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Sequence
 
-STAGE_VERSIONS = {"quality": 1, "geometry": 2, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
+STAGE_VERSIONS = {"quality": 1, "geometry": 3, "fetch_missing": 1, "opposition": 2, "base_audit": 1, "run": 1, "summary": 2,
                   "quad_infer": 1, "quad_summary": 1, "rescore": 1, "decoder_summary": 1, "sun_summary": 1, "regen_images": 1}
 EDGE_SWEEP = (2, 3, 5, 1)
 
@@ -82,13 +83,62 @@ def product_file(pds: Path, stem: str) -> Optional[Path]:
     """The RAD product of a training frame on this machine, or None.  Mastcam-Z is kept by sol here
     (<pds>/zcam/<sol5>/), which rpp.pds.local_folder does not know: version 1 of the geometry stage looked in
     <pds>/zcam alone and found 321 of 3,021 Mastcam-Z frames (2 Dec 2026)."""
-    from rpp.pds import camera_of, local_folder, sol_of
-    name = stem + ".IMG"
-    d = local_folder(pds, camera_of(name), sol_of(name))
-    for f in (d / name, d / f"{int(sol_of(name)):05d}" / name):
+    for d in product_folders(pds, stem):
+        f = d / (stem + ".IMG")
         if f.is_file():
             return f
+        # another version of the same product (the last two digits: the archive replaced ...J01 with ...J02)
+        other = sorted(d.glob(stem[:-2] + "[0-9][0-9].IMG")) if d.is_dir() and len(stem) > 2 and stem[-2:].isdigit() else []
+        if other:
+            return other[-1]
     return None
+
+
+M2020_NAME = re.compile(r"^[A-Z][A-Z0-9]{2}_(\d{4})_\d{10}_\d{3}[A-Z]{3}_")
+
+
+def product_folders(pds: Path, stem: str) -> List[Path]:
+    """Where a Mars 2020 product of this name can be on this machine; [] for a name of another mission (MSL).
+    WATSON (family S, 1.1.0) is in the engineering cameras' layout under ``shrlc``."""
+    m = M2020_NAME.match(stem)
+    if not m:
+        return []
+    sol = int(m.group(1))
+    if stem[:1].upper() == "S":
+        return [Path(pds) / "datadrive" / f"{sol:05d}" / "ids" / "rdr" / "shrlc"]
+    from rpp.pds import camera_of, local_folder
+    try:
+        d = local_folder(pds, camera_of(stem + ".IMG"), sol)
+    except ValueError:
+        return []
+    return [d, d / f"{sol:05d}"] if stem[:1].upper() == "Z" else [d]
+
+
+def fetch_missing(pds: Path, stems: Sequence[str], log=print) -> Dict[str, Any]:
+    """The products of ``stems`` that are not on this machine, from the PDS Imaging Node into the folder this machine
+    keeps them in (Mastcam-Z by sol when ``<pds>/zcam`` has sol folders).  WATSON and other missions are not fetched."""
+    from rpp import pds as P
+    rep: Dict[str, Any] = {"asked": 0, "downloaded": 0, "bytes": 0, "failed": [], "not_fetched": []}
+    for stem in stems:
+        if product_file(pds, stem) is not None:
+            continue
+        folders = product_folders(pds, stem)
+        if not folders or stem[:1].upper() == "S":
+            rep["not_fetched"].append(stem)
+            continue
+        rep["asked"] += 1
+        cam, sol = P.camera_of(stem + ".IMG"), P.sol_of(stem + ".IMG")
+        by_sol = cam == "zcam" and any(q.is_dir() for q in (Path(pds) / "zcam").glob("[0-9][0-9][0-9][0-9][0-9]"))
+        dst_dir = folders[-1] if by_sol else folders[0]
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            rep["bytes"] += P._download(P.folder_url(cam, sol) + stem + ".IMG", dst_dir / (stem + ".IMG"), P._get)
+            rep["downloaded"] += 1
+        except Exception as e:                                   # noqa: BLE001
+            rep["failed"].append((stem, f"{type(e).__name__}: {e}"))
+        if rep["asked"] % 25 == 0:
+            log(f"fetch_missing: {rep['asked']} asked, {rep['downloaded']} downloaded, {len(rep['failed'])} failed")
+    return rep
 # 1.1.0, run 2 (Christian, 2 Dec 2026: "Prepare a new set of tests that measures how much Quadrant masking helps").
 # Frames with a long side over the limit are run as four overlapping quadrants: a 5120 px Navcam / Hazcam frame then
 # reaches the network at 0.64x instead of 0.32x.  Limit 2000 splits the half-resolution (2560 px) frames too;
@@ -188,6 +238,19 @@ class Exp:
         s = score_set(self.data, self.out / "quality", share=self.a.exclude_share, workers=self.a.workers, log=self.log)
         self.mark("quality", **s)
 
+    def fetch_missing(self) -> None:
+        """Christian, 2 Dec 2026: "let's download the 180 [without a label on disk] and check the 288 unreadable"."""
+        names = sorted(p.stem for p in (self.labels / "masks").glob("*.png"))
+        rep = fetch_missing(Path(self.a.pds), names, log=self.log)
+        (self.out / "fetch_missing.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+        fam: Dict[str, int] = {}
+        for n in rep["not_fetched"]:
+            k = "WATSON (not on disk)" if n[:1].upper() == "S" else "another mission (" + n[:3] + ")"
+            fam[k] = fam.get(k, 0) + 1
+        self.mark("fetch_missing", asked=rep["asked"], downloaded=rep["downloaded"], failed=len(rep["failed"]), not_fetched=fam)
+        self.log(f"fetch_missing: {rep['asked']} products asked of the PDS, {rep['downloaded']} downloaded "
+                 f"({rep['bytes'] / 1e9:.2f} GB), {len(rep['failed'])} failed; not fetched: {fam} (fetch_missing.json)")
+
     def geometry(self) -> None:
         from rpp_studies.photometry.boresight import frame_geometry
         pds = Path(self.a.pds)
@@ -198,6 +261,10 @@ class Exp:
             r: Dict[str, Any] = {"name": stem}
             try:
                 f = product_file(pds, stem)
+                if f is None and not product_folders(pds, stem):
+                    r["error"] = "another mission: no Mars 2020 product of this name"
+                    rows.append(r)
+                    continue
                 if f is None:
                     miss += 1
                     continue
@@ -458,6 +525,8 @@ def main(argv=None) -> int:
     ap.add_argument("--loader-workers", type=int, default=6,
                     help="processes that read and augment images for each training run (run 1 had 2; the same for "
                          "every run of an experiment, so its arms stay comparable)")
+    ap.add_argument("--download-missing", action="store_true",
+                    help="first stage: the training frames' RAD products that are not on this machine, from the PDS")
     ap.add_argument("--regen-images", action="store_true",
                     help="make the training images again with the pipeline of today into <out>/dataset (first stage); "
                          "every run then trains on them and its card says phase_corrected_input")
@@ -470,6 +539,8 @@ def main(argv=None) -> int:
               + [f"run_q{q}" for q in QUAD_LIMITS] + ["quad_summary"])   # run 2: the cheap stages and the decoder first
     if a.regen_images:
         stages = ["regen_images"] + stages
+    if a.download_missing:
+        stages = ["fetch_missing"] + stages
     nb0 = rpp_env.get("RPP_EXP_BUNDLE")
     for s in stages:
         if a.only and s not in a.only:
@@ -498,7 +569,7 @@ def main(argv=None) -> int:
                 getattr(x, s)()
         except Exception as e:                                   # noqa: BLE001
             x.log(f"stage {s} failed: {type(e).__name__}: {e}")
-            if kind == "run" or s in ("quality", "regen_images"):
+            if kind == "run" or s in ("quality", "regen_images", "fetch_missing"):
                 x.log("experiment stopped - run it again to go on where it was")
                 return 1
     x.log("experiment: all stages done - summary.md")

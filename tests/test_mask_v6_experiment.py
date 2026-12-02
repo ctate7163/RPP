@@ -85,7 +85,7 @@ def test_a_mastcam_z_product_is_found_in_its_sol_folder(tmp_path):
     (d / (n + ".IMG")).write_bytes(b"x")
     assert product_file(tmp_path, z) == tmp_path / "zcam" / "01889" / (z + ".IMG")
     assert product_file(tmp_path, n) == d / (n + ".IMG")
-    assert STAGE_VERSIONS["geometry"] == 2                      # made again on a restart
+    assert STAGE_VERSIONS["geometry"] == 3                      # made again on a restart
 
 
 def test_a_frame_without_a_product_keeps_its_old_image_and_the_masks_are_linked(tmp_path):
@@ -107,3 +107,26 @@ def test_a_frame_without_a_product_keeps_its_old_image_and_the_masks_are_linked(
     assert how == "kept: no product" and int(cv2.imread(str(out / "images" / n))[0, 0, 0]) == 77
     cv2.imwrite(str(lab / "masks" / "new.png"), np.zeros((4, 4), np.uint8))     # an edited or new mask is seen at once
     assert (out / "masks" / "new.png").is_file()
+
+
+def test_watson_other_versions_other_missions_and_the_download(tmp_path, monkeypatch):
+    from rpp import pds as P
+    from rpp_studies.mask_training import experiment as E
+    w = "SIF_0684_0727661028_699RAD_N0321050SRLC07021_0000LMJ01"
+    d = tmp_path / "datadrive" / "00684" / "ids" / "rdr" / "shrlc"
+    d.mkdir(parents=True)
+    (d / (w + ".IMG")).write_bytes(b"x")
+    assert E.product_file(tmp_path, w) == d / (w + ".IMG")                              # WATSON
+    n1 = "NLF_1880_0833835004_159RAD_N0881602NCAM03880_0A0195J01"
+    dn = tmp_path / "datadrive" / "01880" / "ids" / "rdr" / "ncam"
+    dn.mkdir(parents=True)
+    (dn / (n1[:-2] + "03.IMG")).write_bytes(b"x")
+    assert E.product_file(tmp_path, n1) == dn / (n1[:-2] + "03.IMG")                    # the archive's newer version
+    assert E.product_folders(tmp_path, "FLA_408507427RAD_F0051216FHAZ00304M1") == []    # MSL: not looked for
+    z = "ZL0_1889_0834646944_723RAD_N0881722ZCAM09938_034085A01"
+    (tmp_path / "zcam" / "00360").mkdir(parents=True)                                   # this machine keeps Mastcam-Z by sol
+    got = []
+    monkeypatch.setattr(P, "_download", lambda url, dst, get, tries=3: (got.append(url), dst.write_bytes(b"img"), 3)[-1])
+    rep = E.fetch_missing(tmp_path, [w, n1, z, "FLA_408507427RAD_F0051216FHAZ00304M1", "SIF_0198_0684500000_000RAD_N0070000SRLC00001_0000LMJ01"], log=lambda m: None)
+    assert rep["asked"] == 1 and rep["downloaded"] == 1 and len(rep["not_fetched"]) == 2 and not rep["failed"]
+    assert got[0].endswith("/data/sol/01889/ids/rdr/zcam/" + z + ".IMG") and (tmp_path / "zcam" / "01889" / (z + ".IMG")).is_file()
