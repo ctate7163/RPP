@@ -581,12 +581,13 @@ def station_sources(project, rec, station, families: str = "N", scale: float = 1
     names = [n for n in names if n not in set(ctx)]
     fill_names = [n for n in fill_images if n not in set(names) and n not in set(ctx)] + ctx      # 0.97.7: fill-only sources
     out = []
+    scale_of = source_scales(rec, by_name, names, fill_names, ctx, scale, zcam_scale)
     for name in names + fill_names:
         im = by_name.get(name)
         if im is None or not im.has_pose:
             continue
         cw = im.cam_from_world()
-        s = zcam_scale if name[:1].upper() == "Z" else scale
+        s = scale_of.get(name, zcam_scale if name[:1].upper() == "Z" else scale)
         mf = mask_file(project.root, name)                      # 0.98.25: the panorama's own mask first
         out.append(SourceImage(name, rec.cameras[im.camera_id], np.asarray(cw.rotation.matrix(), float),
                                np.asarray(im.projection_center(), float), Path(project.root) / "images" / name,
@@ -629,6 +630,52 @@ def station_sources(project, rec, station, families: str = "N", scale: float = 1
                      sum(1 for m in mm if m is not None), len(out))
     if out and SHARP_FAMILIES:                               # 1.1.0: soft Mastcam-Z frames give way to sharper ones
         rate_sharpness(out)
+    return out
+
+
+# 3 Dec 2026 (Christian, 10:38, Wildcat Ridge Sol0518_Z34: "what is this error ... Is there too much running at once?"):
+# its 342 sources - 220 Mastcam-Z frames at half size and 122 Navcam / Hazcam context frames at full size - took 52.5 GB
+# of shared memory; beside the other runs Windows refused it (WinError 1450) and the rover variant rendered in one
+# process (hours).  The sources' pixels (color, low band, edge distance, saturation, masks: about SOURCE_BYTES_PER_PX a
+# pixel) are now budgeted: over SOURCE_BUDGET_GB the context frames (fill-only, from another place or sol) are taken at
+# CONTEXT_SCALE_OVER_BUDGET of their scale, then - still over - the other fill-only frames too.  The station's own
+# frames keep theirs.
+SOURCE_BUDGET_GB = 24.0
+SOURCE_BYTES_PER_PX = 40.0
+CONTEXT_SCALE_OVER_BUDGET = 0.5
+
+
+def source_scales(rec, by_name, names, fill_names, ctx, scale: float, zcam_scale: float) -> Dict[str, float]:
+    """{name: scale} of a station's sources under SOURCE_BUDGET_GB (see above); logs what it lowered."""
+    def base(n):
+        return zcam_scale if n[:1].upper() == "Z" else scale
+
+    def nbytes(n, s_):
+        im = by_name.get(n)
+        if im is None:
+            return 0.0
+        cam = rec.cameras[im.camera_id]
+        return float(cam.width) * float(cam.height) * s_ * s_ * SOURCE_BYTES_PER_PX
+
+    out = {n: base(n) for n in list(names) + list(fill_names)}
+    budget = SOURCE_BUDGET_GB * 1e9
+    total = sum(nbytes(n, s_) for n, s_ in out.items())
+    if total <= budget:
+        return out
+    before = total
+    ctx_set = set(ctx)
+    lowered = []
+    for group in ([n for n in fill_names if n in ctx_set], [n for n in fill_names if n not in ctx_set]):
+        for n in group:
+            if total <= budget:
+                break
+            s_new = out[n] * CONTEXT_SCALE_OVER_BUDGET
+            total -= nbytes(n, out[n]) - nbytes(n, s_new)
+            out[n] = s_new
+            lowered.append(n)
+    log.warning("ods: the sources would take %.1f GB of memory (budget %.0f GB): %d fill-only / context frame(s) taken at "
+                "%.2f of their scale -> %.1f GB%s", before / 1e9, SOURCE_BUDGET_GB, len(lowered), CONTEXT_SCALE_OVER_BUDGET,
+                total / 1e9, "" if total <= budget else " (still over: the station's own frames keep their scale)")
     return out
 
 

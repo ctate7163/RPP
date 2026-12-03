@@ -126,3 +126,27 @@ def test_a_fill_only_frame_with_no_weight_does_not_take_the_detail_band_away(mon
     out = ods.shade_rays(Scene(), [Src(50.0, 200.0), Src(100.0, 110.0)], np.zeros((n, 3)), np.tile([[1.0, 0, 0]], (n, 1)),
                          detail_one_frame=64.0)
     assert out["rgb"][0, 0] == 110                             # the Navcam's low band AND its detail (100 + 10)
+
+
+def test_sources_over_the_memory_budget_take_context_frames_at_half_scale(monkeypatch):
+    """3 Dec 2026 (Wildcat Ridge Sol0518_Z34: 342 sources in 52.5 GB of shared memory, WinError 1450): over the
+    budget the context frames are taken at half scale first, then the other fill-only frames; own frames never."""
+    from types import SimpleNamespace as NS
+    from rpp.ibr import ods
+    cams = {1: NS(width=5120, height=3840), 2: NS(width=1648, height=1200)}
+    names = [f"ZL0_{i}.png" for i in range(4)]
+    ctx = [f"NLF_{i}.png" for i in range(3)]
+    fill = ["FLF_0.png"] + ctx
+    by_name = {n: NS(camera_id=2) for n in names}
+    by_name.update({n: NS(camera_id=1) for n in fill})
+    rec = NS(cameras=cams)
+    monkeypatch.setattr(ods, "SOURCE_BUDGET_GB", 100.0)
+    s = ods.source_scales(rec, by_name, names, fill, ctx, 1.0, 0.5)
+    assert all(v == 1.0 for k, v in s.items() if k[0] in "NF") and all(s[n] == 0.5 for n in names)
+    monkeypatch.setattr(ods, "SOURCE_BUDGET_GB", 2.0)             # 3.2 GB: the three context frames lowered, the Hazcam not
+    s = ods.source_scales(rec, by_name, names, fill, ctx, 1.0, 0.5)
+    assert s["FLF_0.png"] == 1.0 and all(s[n] == 0.5 for n in ctx)
+    assert all(s[n] == 0.5 for n in names)
+    monkeypatch.setattr(ods, "SOURCE_BUDGET_GB", 0.5)             # all context lowered, then the Hazcam fill
+    s = ods.source_scales(rec, by_name, names, fill, ctx, 1.0, 0.5)
+    assert all(s[n] == 0.5 for n in ctx) and s["FLF_0.png"] == 0.5 and all(s[n] == 0.5 for n in names)
