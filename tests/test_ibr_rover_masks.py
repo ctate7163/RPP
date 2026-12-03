@@ -83,3 +83,37 @@ def test_model_input_undoes_the_gamma_of_the_8bit_product():
     enc = np.clip(lin, 0, None) ** (1 / g) * 256.0 ** (1 - 1 / g)
     assert np.allclose(model_input(enc, {"apply_gamma": True, "gamma": g}), lin, rtol=1e-4)
     assert np.allclose(model_input(lin, {"apply_gamma": False}), lin)
+
+
+def test_the_hazcam_sunshade_is_added_in_front_of_and_above_the_lenses():
+    """3 Dec 2026: PART_ADD's curved sunshade joins the body; its front edge is 6-9 cm ahead of and 1-2 cm above the
+    front Hazcams (Sol0052's FLF / FRF centers in RMECH), and the visor clears the lenses."""
+    from rpp.ibr import rover_model as RM
+    if not RM.available():
+        pytest.skip("the rover model file is not in this installation")
+    V, F, P, meta = RM.load_with_parts(None)
+    add = {a["name"]: a for a in meta.get("added", [])}
+    assert "front Hazcam sunshade" in add and add["front Hazcam sunshade"]["part"] == "body"
+    n = add["front Hazcam sunshade"]["faces"]
+    Vs = V[np.unique(F[-n:])]
+    for C in (np.array([1.0134, -0.0068, 0.405]), np.array([0.9992, 0.2411, 0.3983])):
+        ahead = Vs[(np.abs(Vs[:, 1] - C[1]) < 0.01)]
+        assert len(ahead)
+        front = ahead[np.argmax(ahead[:, 0])]
+        assert 0.05 < front[0] - C[0] < 0.10 and 0.005 < C[2] - front[2] < 0.03
+        assert np.linalg.norm(Vs - C, axis=1).min() > 0.02           # not through the lens
+    assert P[-n:].tolist() == [meta["parts"].index("body")] * n
+
+
+def test_dark_hardware_touching_the_padding_is_not_no_data(tmp_path):
+    """3 Dec 2026: near-black pixels count as padding only within NO_DATA_EDGE_REACH_PX of it (the JPEG's ringing),
+    not a dark shade or tire that touches it."""
+    import cv2
+    from rpp.ibr import raycast as RC
+    im = np.full((200, 300, 3), 120, np.uint8)
+    im[:60] = 0                                     # the padding of a subframe
+    im[60:140, 200:300] = 12                        # dark hardware joined to it
+    f = tmp_path / "x_rad.jpg"
+    cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    nd = RC.no_data_mask(f)
+    assert nd[:58].all() and not nd[80:140, 220:300].any()

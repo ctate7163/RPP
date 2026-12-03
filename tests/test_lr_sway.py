@@ -83,10 +83,11 @@ def test_the_sway_ends_on_the_frames_and_matches_the_scene_between(tmp_path):
     assert out.is_file() and out.stat().st_size > 1000 and codec in ("h264", "mp4v")
 
 
-def test_the_padding_stays_black_its_edge_moving_straight_between_the_frames():
+def test_the_padding_stays_black_its_edge_moving_straight_between_the_frames(monkeypatch):
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
     from rpp.ibr import lr_sway as LS
+    monkeypatch.setattr(LS, "FILL_PADDING", False)          # 3 Dec 2026: with the padding fill off (--keep-padding)
     from rpp.ibr.frame_views import render
     m = _ground_model()
     cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
@@ -151,3 +152,30 @@ def test_a_diagonal_padding_edge_moves_as_one_straight_line():
     assert pad[s < 49].all() and not pad[(s > 52) & (xx < W - 21)].any()
     assert pad[:, W - 19:].all()
 
+
+
+def test_the_padding_is_drawn_from_the_model_by_default():
+    """3 Dec 2026 (Christian: "for the videos, render and fill the non-valid pixels. Make this option easy to turn
+    off"): the padding is the model's picture, at the ends and between."""
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    from rpp.ibr import lr_sway as LS
+    from rpp.ibr.frame_views import render
+    assert LS.FILL_PADDING
+    m = _ground_model()
+    cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
+    t = np.radians(35.0)
+    R = np.array([[1.0, 0, 0], [0, -np.sin(t), -np.cos(t)], [0, np.cos(t), -np.sin(t)]])
+    Cl, Cr = np.zeros(3), np.array([0.4, 0.0, 0.0])
+    yy, xx = np.mgrid[0:120, 0:160]
+    nd_l, nd_r = xx < 40, xx < 60
+    il, ir = render(m, cam, R, Cl), render(m, cam, R, Cr)
+    left = LS.Eye(m, cam, R, Cl, np.where(nd_l[..., None], 0, il).astype(np.uint8), 1.0, nd_l)
+    right = LS.Eye(m, cam, R, Cr, np.where(nd_r[..., None], 0, ir).astype(np.uint8), 1.0, nd_r)
+    f0, _ = LS.draw(m, left, right, 0.0)
+    assert (f0[nd_l].max(axis=1) > 0).mean() > 0.95                        # the end: the padding rendered
+    assert np.abs(f0[nd_l].astype(int) - il[nd_l].astype(int)).mean() < 8
+    mid, sh = LS.draw(m, left, right, 0.5)
+    assert (mid.max(axis=2) > 0).mean() > 0.97 and sh["padding"] == 0.0     # between: no black
+    frames, rec = LS.sway(m, left, right, n=4, keep=True)
+    assert rec["padding_filled_from_the_model"] is True

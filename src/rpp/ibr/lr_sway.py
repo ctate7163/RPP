@@ -65,6 +65,12 @@ FEATHER = 0.04                  # an eye's weight rises from 0 at its frame's ed
 GAP_FILL_SHARE = 0.5            # an eye's empty pixel with this share of its 5 x 5 neighbors filled is a gap (see
 GAP_FILL_PASSES = 2             # _close_gaps), filled this many times over
 BORDER_PX = 2                   # each frame's outermost pixels are not used
+# 3 Dec 2026 (Christian: "for the videos, render and fill the non-valid pixels. Make this option easy to turn off"): the
+# frames' padding (subframes, reduced frames, the corners cut off) is drawn from the station's full 3D model like any
+# pixel neither frame sees, at the ends too.  Off (--keep-padding, or FILL_PADDING = False): black, its edge moving in a
+# straight line from the left frame's place to the right frame's, as before.  Pixels the camera model has no ray for
+# stay black either way.
+FILL_PADDING = True
 END_RING_LIKE_THE_REST = True   # 3 Dec 2026: ... at the two end frames either (their rim as the next frame has it)
 CRACK_MIN_NEIGHBORS = 4         # an empty pixel with at least this many of its 8 neighbors filled takes their mean
 LEVEL_RANGE = (12, 243)         # pixels used for the eyes' level ratio: neither dark nor near white in any channel
@@ -263,7 +269,10 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
             if fill.any():
                 mid, _ = draw(model, left, right, 1e-6 if s <= 0.0 else 1.0 - 1e-6, k)
                 img[fill] = mid[fill]
-            img[pad] = 0
+            if FILL_PADDING and pad.any():               # 3 Dec 2026: the padding rendered from the model too
+                img[pad] = _model_fill(model, e.camera, e.R, e.C, e.scale, np.flatnonzero(pad.reshape(-1)), W)
+            else:
+                img[pad] = 0
         else:
             fill = np.zeros(e.ok.shape, bool)
             img[~e.frame_ok] = 0                        # the frame's padding and the pixels its model cannot undistort
@@ -292,6 +301,8 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
             sums = np.stack([cv2.filter2D(img[..., ch] * filled, -1, ker, borderType=cv2.BORDER_CONSTANT) for ch in range(3)], axis=-1)
             img[crack] = sums[crack] / nb[crack, None]
     pad = padding_at(left, right, s)                   # Christian, 2 Dec 21:17: the padding's edge moves linearly
+    if FILL_PADDING:
+        pad = np.zeros_like(pad)                       # 3 Dec 2026: ... and is now filled from the model (FILL_PADDING)
     miss = (filled == 0) & ~crack & ~pad
     if miss.any():
         img[miss] = _model_fill(model, cam, R, C, left.scale, np.flatnonzero(miss.reshape(-1)), W)
@@ -468,7 +479,7 @@ def sway(model, left: Eye, right: Eye, n: int = FRAMES, writer: Optional["Mp4Wri
             ends[i] = img
         shares.append(sh)
     mid = shares[1:n // 2] + shares[n // 2 + 1:]
-    rec = {"frames": n, "level_ratio_right_over_left": [round(float(x), 4) for x in k],
+    rec = {"frames": n, "padding_filled_from_the_model": bool(FILL_PADDING), "level_ratio_right_over_left": [round(float(x), 4) for x in k],
            "share_mean": {key: round(float(np.mean([q[key] for q in mid])), 4) for key in mid[0]} if mid else {},
            "model_share_max": round(float(max(q["model"] for q in shares)), 4),
            "end_levels_off": [_end_off(left, ends[0]), _end_off(right, ends[n // 2])],
@@ -570,8 +581,13 @@ def main(argv=None) -> int:
     ap.add_argument("--shrink", type=int, default=SHRINK, help="the video at 1/SHRINK of the frame's size")
     ap.add_argument("--loops", type=int, default=LOOPS, help="periods written into the file (default %(default)s; players repeat it)")
     ap.add_argument("--only", nargs="*", default=None, help="only the pairs with these frames (stems)")
+    ap.add_argument("--keep-padding", action="store_true", help="leave the frames' padding black (default: drawn from "
+                    "the station's full 3D model, FILL_PADDING)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if a.keep_padding:
+        global FILL_PADDING
+        FILL_PADDING = False
     prefix = a.prefix
     if prefix is None:
         from .single_sites import _scape_prefix

@@ -342,6 +342,7 @@ NO_DATA_MAX_VALUE = 1            # a frame pixel at most this in every channel, 
 NO_DATA_MIN_FRAC = 0.002         # ... of at least this share of the frame, is the frame's black padding: no data
 NO_DATA_EDGE_VALUE = 24          # 1.1.0: near-black pixels (at most this in every channel) joined to the padding are padding
 NO_DATA_GROW_PX = 1              # ... and the padding grows this much over the frame's blurred edge
+NO_DATA_EDGE_REACH_PX = 6        # 3 Dec 2026: ... the near-black ones only this close to the padding (not dark hardware)
 
 
 def no_data_mask(image_file: PathLike, shape: Optional[Tuple[int, int]] = None) -> Optional[np.ndarray]:
@@ -365,6 +366,13 @@ def no_data_mask(image_file: PathLike, shape: Optional[Tuple[int, int]] = None) 
         # padding's edge - near-black pixels a few levels over NO_DATA_MAX_VALUE.  The padding takes the near-black
         # pixels connected to it, its pinholes are closed, and it grows by NO_DATA_GROW_PX over the blurred edge.
         near = (im.max(axis=2) <= NO_DATA_EDGE_VALUE) | pad
+        if NO_DATA_EDGE_REACH_PX:
+            # 3 Dec 2026 (Christian's Sol1965 FRF _filled.jpg: white patches inside the dark sunshade and the wheel's
+            # tread): the ringing is a few pixels wide, but the near-black pixels joined to the padding ran on into dark
+            # hardware touching it - the shade, a tire in shadow - which then counted as no data and were filled from
+            # the model.  They are taken only within NO_DATA_EDGE_REACH_PX of the padding itself.
+            k = 2 * NO_DATA_EDGE_REACH_PX + 1
+            near &= cv2.dilate(pad.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
         n, lab = cv2.connectedComponents(near.astype(np.uint8), connectivity=8)
         keep = np.zeros(n, bool)
         keep[np.unique(lab[pad])] = True

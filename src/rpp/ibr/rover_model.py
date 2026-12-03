@@ -67,6 +67,119 @@ PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.
 # the back on the center line (x -0.52..-0.44, y 0.03..0.07) is in the model again; the two at the front stay out.
 
 
+# 3 Dec 2026: pieces the rover has and NASA's model does not, as simple primitives (RMECH meters; "part": the part they
+# join).  Kinds (see _primitive):
+#   "visor": a curved brim - its front edge an arc of radius "radius_m" about "center_xy" at height "edge_z_m", over
+#            the arc angles "phi_deg"; from the edge it runs "depth_m" back toward the center, rising "rise_m" on a
+#            quarter-sine (steep at the edge); a closed sheet "thick_m" thick
+#   "box": "min", "max" corners;  "cylinder": "a", "b" (axis end points), "radius_m";  "tube": a polyline "points"
+#   with "radius_m" (cables);  "frame": an open rectangular frame - "corner", "u", "v" (edge vectors), "bar_m".
+# The front Hazcam sunshade (Christian, 3 Dec 13:50: "The dark band across the top is a sun shade added late.  Put a
+# curved privative just Infront and above of the camera lens that matches the shape in the images"; 13:55: "The sun
+# shade is something simpler above the visible arm, so don't conflate the two"): fitted to the lower edge of the dark
+# band in Sol0052's FLF and FRF (az -34..50 and -57..16 of the cameras - not the arm and SHERLOC's target below it,
+# nor the arm's edge right of the strut in FRF, which sits 2.5 deg under the shade's arc): an arc of 0.389 m about
+# (0.717, 0.065), 0.385 below the deck top - 6.5 / 8.6 cm in front of the right / left lens and 1.3 / 2.0 cm above
+# their centers - fits both edges at 0.59 / 0.22 deg rms.  The arc angles cover what either Hazcam can see (-31.5 ..
+# 41.9 deg) and some.  It sits under the deck's front edge, out of the mast's sight.
+PART_ADD = [{"name": "front Hazcam sunshade", "part": "body", "kind": "visor", "center_xy": (0.717, 0.065),
+             "radius_m": 0.389, "edge_z_m": 0.385, "phi_deg": (-40.0, 50.0), "depth_m": 0.16, "rise_m": 0.05,
+             "thick_m": 0.004}]
+
+
+def _quad_grid(P: np.ndarray) -> np.ndarray:
+    """Faces of a (nu, nv, 3) grid of points (two triangles per cell)."""
+    nu, nv = P.shape[:2]
+    i = np.arange(nu * nv).reshape(nu, nv)
+    a, b, c, d = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    return np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+
+
+def _closed_sheet(P: np.ndarray, n: np.ndarray, thick: float) -> Tuple[np.ndarray, np.ndarray]:
+    """A sheet on the grid ``P`` (nu, nv, 3) with unit normals ``n`` made ``thick`` thick: both faces and the rim."""
+    top, bot = P + 0.5 * thick * n, P - 0.5 * thick * n
+    nu, nv = P.shape[:2]
+    V = np.concatenate([top.reshape(-1, 3), bot.reshape(-1, 3)])
+    Ft = _quad_grid(top)
+    Fb = _quad_grid(bot)[:, ::-1] + nu * nv
+    rim = []
+    ring = [(i, 0) for i in range(nu)] + [(nu - 1, j) for j in range(1, nv)] + [(i, nv - 1) for i in range(nu - 2, -1, -1)] + \
+           [(0, j) for j in range(nv - 2, 0, -1)]
+    for k in range(len(ring)):
+        (i0, j0), (i1, j1) = ring[k], ring[(k + 1) % len(ring)]
+        a, b = i0 * nv + j0, i1 * nv + j1
+        rim += [[a, b, b + nu * nv], [a, b + nu * nv, a + nu * nv]]
+    return V, np.concatenate([Ft, Fb, np.asarray(rim, np.int64)])
+
+
+def _primitive(spec: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """(V, F) of one PART_ADD primitive (RMECH)."""
+    k = spec["kind"]
+    if k == "visor":
+        cx, cy = spec["center_xy"]
+        phi = np.radians(np.linspace(spec["phi_deg"][0], spec["phi_deg"][1], 73))
+        s = np.linspace(0.0, 1.0, 9)
+        rad = spec["radius_m"] - spec["depth_m"] * s
+        z = spec["edge_z_m"] - spec["rise_m"] * np.sin(0.5 * np.pi * s)       # up is -z
+        P = np.stack([cx + rad[None, :] * np.cos(phi)[:, None], cy + rad[None, :] * np.sin(phi)[:, None],
+                      np.broadcast_to(z[None, :], (len(phi), len(s)))], axis=-1)
+        du = np.gradient(P, axis=0)
+        dv = np.gradient(P, axis=1)
+        n = np.cross(du, dv)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        return _closed_sheet(P, n, spec.get("thick_m", 0.004))
+    if k == "box":
+        lo, hi = np.asarray(spec["min"], float), np.asarray(spec["max"], float)
+        V = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+        F = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                      [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+        return V, F
+    if k in ("cylinder", "tube"):
+        pts = np.asarray(spec["points"] if k == "tube" else [spec["a"], spec["b"]], float)
+        r, m = float(spec["radius_m"]), int(spec.get("sides", 12))
+        Vs, Fs, off = [], [], 0
+        for a, b in zip(pts[:-1], pts[1:]):
+            ax = b - a
+            L = np.linalg.norm(ax)
+            if L < 1e-9:
+                continue
+            ax /= L
+            e1 = np.cross(ax, [0, 0, 1.0] if abs(ax[2]) < 0.9 else [1.0, 0, 0])
+            e1 /= np.linalg.norm(e1)
+            e2 = np.cross(ax, e1)
+            t = 2 * np.pi * np.arange(m) / m
+            ring = np.cos(t)[:, None] * e1 + np.sin(t)[:, None] * e2
+            V = np.concatenate([a + r * ring, b + r * ring, [a, b]])
+            F = []
+            for i in range(m):
+                j = (i + 1) % m
+                F += [[i, j, m + j], [i, m + j, m + i], [2 * m, j, i], [2 * m + 1, m + i, m + j]]
+            Vs.append(V)
+            Fs.append(np.asarray(F) + off)
+            off += len(V)
+        return np.concatenate(Vs), np.concatenate(Fs)
+    if k == "frame":
+        c0, u, v, bar = np.asarray(spec["corner"], float), np.asarray(spec["u"], float), np.asarray(spec["v"], float), float(spec["bar_m"])
+        corners = [c0, c0 + u, c0 + u + v, c0 + v, c0]
+        return _primitive({"kind": "tube", "points": corners, "radius_m": bar / 2, "sides": 8})
+    raise ValueError(f"rover model: unknown primitive kind {k!r}")
+
+
+def _add_primitives(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]):
+    """The model with PART_ADD's primitives joined to their parts; meta0["added"] lists them."""
+    Vs, Fs, Ps, rec = [V0], [F0], [P0], []
+    n = len(V0)
+    for spec in PART_ADD:
+        V, F = _primitive(spec)
+        Vs.append(V)
+        Fs.append(F + n)
+        Ps.append(np.full(len(F), meta0["parts"].index(spec["part"]), P0.dtype))
+        rec.append({"name": spec["name"], "part": spec["part"], "kind": spec["kind"], "faces": int(len(F))})
+        n += len(V)
+    meta0["added"] = rec
+    return np.concatenate(Vs), np.concatenate(Fs), np.concatenate(Ps), meta0
+
+
 def _remove_mask(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]) -> np.ndarray:
     """True for the faces of :data:`PART_REMOVE`; what was dropped goes into ``meta0["removed"]``."""
     from scipy.sparse import coo_matrix
@@ -161,6 +274,8 @@ def base_key() -> str:
     import hashlib
     h = hashlib.sha1(FILE.read_bytes())
     h.update(json.dumps([PART_NUDGE, PART_REMOVE], sort_keys=True, default=str).encode())
+    if PART_ADD:                                             # (no change to the key while there are none)
+        h.update(json.dumps(PART_ADD, sort_keys=True, default=str).encode())
     return h.hexdigest()[:16]
 
 
@@ -169,7 +284,7 @@ def _base() -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
     V0, F0, P0, meta0 = d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], json.loads(str(d["meta"]))
     _nudge(V0, F0, P0, meta0)                                # 1.0.1: a piece set by eye against the Navcam frames
     keep = ~_remove_mask(V0, F0, P0, meta0)                  # 1.0.7: pieces the rover does not have
-    return V0, F0[keep], P0[keep], meta0
+    return _add_primitives(V0, F0[keep], P0[keep], meta0)    # 3 Dec 2026: pieces NASA's model does not have
 
 
 def _raw() -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
