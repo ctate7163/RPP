@@ -37,6 +37,14 @@ SKY_RANGE_M = 1.0e4
 # (rpp.ibr.rover_model.booms_in_block, at the station's fitted rover pose) in front of whatever the ray meets behind
 # them, in a flat white - they are not in the full 3D model, whose texture had them blended away
 RENDER_BOOMS = True
+# 3 Dec 2026 (Christian: "for the photometry images like this one, please render the missing terrain in the bottom half
+# the frame that was not captured" - NRF_1965_0841395295, a subframe whose lower half is the padding): the render covers
+# every pixel the camera model has a ray for, the frame's no-data area too, and a frame with more than FILLED_FROM_SHARE
+# of it gets <frame>_filled.jpg - the frame where it has data, the model's render where it has none.  The render's
+# difference from the frame is still measured over the frame's own pixels.
+RENDER_NO_DATA = True
+FILLED_SUFFIX = "_filled.jpg"
+FILLED_FROM_SHARE = 0.05
 BOOM_BGR = (205, 205, 210)
 BILINEAR = True                 # 3 Dec 2026 (deferred item 2 of the frame-vs-render study, after the eye parallax): texels
 #                                 read between texel centers (model_check.sample_texture); the model check stays nearest
@@ -208,16 +216,25 @@ def frame_model_views(folder: PathLike, prefix: str, frames: Optional[Sequence[s
                      np.asarray(meta["C_block"], float), float(meta.get("scale", 1.0)))
         name = meta.get("image") or f.stem
         rad = d / PREVIEW_DIR / f"{f.stem}_rad.jpg"
-        if rad.is_file():
-            nd = no_data_mask(rad, pic.shape[:2])
-            if nd is not None:
-                pic[nd] = 0
+        nd = no_data_mask(rad, pic.shape[:2]) if rad.is_file() else None
+        if nd is not None and not RENDER_NO_DATA:
+            pic[nd] = 0
         out = d / PREVIEW_DIR / f"{f.stem}{MODEL_SUFFIX}"
         out.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(out), pic, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         row = {"image": name, "picture": out.name, "size": [int(pic.shape[1]), int(pic.shape[0])]}
         if rad.is_file():
-            row["levels_off_frame"] = levels_off(cv2.imread(str(rad), cv2.IMREAD_COLOR), pic)
+            frame = cv2.imread(str(rad), cv2.IMREAD_COLOR)
+            pic_cmp = pic.copy()
+            if nd is not None:
+                pic_cmp[nd] = 0                                  # the comparison over the frame's own pixels only
+            row["levels_off_frame"] = levels_off(frame, pic_cmp)
+            if nd is not None and frame is not None and frame.shape == pic.shape and nd.mean() > FILLED_FROM_SHARE:
+                filled = frame.copy()                            # 3 Dec 2026: the frame, the model where it has no data
+                filled[nd] = pic[nd]
+                fo = d / PREVIEW_DIR / f"{f.stem}{FILLED_SUFFIX}"
+                cv2.imwrite(str(fo), filled, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+                row["filled"] = {"picture": fo.name, "no_data_share": round(float(nd.mean()), 4)}
         rows.append(row)
     rec = {"station": prefix, "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "parts": model.parts(), "boom_faces": model.booms,
            "fade_m": list(model.fade_m), "seconds": round(time.time() - t0, 1), "frames": rows}
