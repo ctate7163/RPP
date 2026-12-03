@@ -58,7 +58,8 @@ class Model:
         from .station_mesh import FADE_M, _part_files
         d = Path(folder)
         self.folder, self.prefix = d, prefix
-        self.fade_m = tuple(FADE_M)
+        from .model_check import terrain_fade
+        self.fade_m = terrain_fade(d, prefix)                    # 1.1.0: the station's own terrain's fade
         self.casters = {q["name"]: Caster(q) for q in load_parts(d, prefix)}
         pf = _part_files(d / "with_rover", "rover")
         if pf is not None:

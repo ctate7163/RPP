@@ -220,11 +220,27 @@ def compare_with_panorama(pic: Dict[str, np.ndarray], pano: np.ndarray, sky_t_m:
     return rec
 
 
+def terrain_fade(folder: PathLike, prefix: str) -> Tuple[float, float]:
+    """1.1.0: the terrain part's fade (m from the mast axis) as the viewer draws it: over the last tenth of its radius
+    (station_mesh.FADE_M, 36-40 m, for the 40 m parts of 1.1.0; 18-20 m for the 20 m parts of 1.0.x).  Until 3 Dec 2026
+    the check faded every terrain at 18-20 m: a 1.1.0 terrain (shell from 35 m) left 20-35 m undrawn - Sol0461 "a piece
+    of 397 square degrees is not drawn", holes 1.3 %, and Hippo Pools alike - in the check only, not in the model."""
+    p = f"{prefix + '_' if prefix else ''}"
+    try:
+        r = float(json.loads((Path(folder) / f"{p}station_scape_terrain.json").read_text(encoding="utf-8")).get("radius_m"))
+        if r > 0:
+            return (0.9 * r, r)
+    except (OSError, ValueError, TypeError):
+        pass
+    from .station_mesh import FADE_M
+    return tuple(float(x) for x in FADE_M)
+
+
 def off_pivot(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = VIEW_EYES, width: int = 2048,
-              el_range: Tuple[float, float] = VIEW_EL_RANGE) -> Dict[str, Any]:
+              el_range: Tuple[float, float] = VIEW_EL_RANGE, fade_m: Tuple[float, float] = (18.0, 20.0)) -> Dict[str, Any]:
     rec = {}
     for e in eyes:
-        pic = draw(casters, e, width=width, el_range=el_range)
+        pic = draw(casters, e, width=width, el_range=el_range, fade_m=fade_m)
         rec["%+.1f,%+.1f,%+.1f" % tuple(e)] = {"holes": round(float((pic["hit"] == 0).mean()), 5),
                                               "curtains": round(float(pic["curtain"].mean()), 5)}
     rec["worst_holes"] = max(v["holes"] for v in rec.values())
@@ -271,16 +287,18 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
     eye_f = _left_eye(d, prefix)
     rec: Dict[str, Any] = {"station": prefix, "shell": "1.0.6 (on the terrain's texture)" if (old_shell or not (d / f"{p}station_scape_shell.npz").is_file()) else
                               ("1.0.9 (on the terrain's disc)" if (d / f"{p}station_scape_disc.jpg").is_file() else "1.0.7 (the panorama's)")}
-    pic = draw(casters, (0.0, 0.0, 0.0), azimuth0_deg=az0)
+    fade = terrain_fade(d, prefix)
+    pic = draw(casters, (0.0, 0.0, 0.0), azimuth0_deg=az0, fade_m=fade)
     pano = None
     if eye_f is not None:
         pano = pano_band(cv2.imread(str(eye_f), cv2.IMREAD_COLOR))
         rec["pivot"] = compare_with_panorama(pic, pano)
-    rec["off_pivot"] = off_pivot(casters)
+    rec["fade_m"] = [round(x, 2) for x in fade]
+    rec["off_pivot"] = off_pivot(casters, fade_m=fade)
     rec["off_pivot"]["eyes"] = "the viewer's volume: 2 m to the side at 10 cm up, 1 m down; elevation %g to %g deg" % VIEW_EL_RANGE
     de = drive_eyes(casters)
     if de:
-        rec["drive"] = off_pivot(casters, eyes=de, width=1024)
+        rec["drive"] = off_pivot(casters, eyes=de, width=1024, fade_m=fade)
     pv = rec.get("pivot") or {}
     flags = []
     if pv.get("shell") and pv["shell"]["mean"] > LIMITS["shell_mean"]:
@@ -315,7 +333,7 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         rows = [pic["rgb"]]
         if pano is not None:
             rows += [pano, np.repeat(np.clip(np.abs(pic["rgb"] - pano).mean(axis=2) * 4, 0, 255)[..., None], 3, axis=2)]
-        up = draw(casters, VIEW_EYES[2], azimuth0_deg=az0)
+        up = draw(casters, VIEW_EYES[2], azimuth0_deg=az0, fade_m=fade)
         cur = up["rgb"].copy()
         cur[up["curtain"]] = (0, 0, 255)
         cur[up["hit"] == 0] = (255, 0, 255)

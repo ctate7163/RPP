@@ -27,3 +27,15 @@ def test_the_left_eye_is_read_where_it_shows_a_point():
         d1 = eye_directions(d0[None], np.array([rng]), -ipd / 2, up, north, east)[0]
         assert np.degrees(np.arctan2(d1 @ east, d1 @ north)) % 360.0 == pytest.approx(az_eye % 360.0, abs=1e-6)
     assert eye_azimuth_shift_deg(np.array([np.inf, 0.0, np.nan]), -0.032).tolist() == [0.0, 0.0, 0.0]
+
+
+def test_the_model_check_fades_the_terrain_at_its_own_radius(tmp_path):
+    """3 Dec 2026: the check faded every terrain at 18-20 m; a 1.1.0 terrain (40 m, shell from 35 m) left 20-35 m
+    undrawn in the check (Sol0461: 397 square degrees "not drawn", holes 1.3 %) though the model had it."""
+    import json
+    from rpp.ibr.model_check import terrain_fade
+    (tmp_path / "S_station_scape_terrain.json").write_text(json.dumps({"radius_m": 40.0}))
+    assert terrain_fade(tmp_path, "S") == pytest.approx((36.0, 40.0))
+    (tmp_path / "S_station_scape_terrain.json").write_text(json.dumps({"radius_m": 20.0}))
+    assert terrain_fade(tmp_path, "S") == pytest.approx((18.0, 20.0))
+    assert terrain_fade(tmp_path, "T") == pytest.approx((36.0, 40.0))     # no record: station_mesh.FADE_M
