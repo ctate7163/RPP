@@ -8,7 +8,7 @@ camera, rotation and center): the model as the viewer puts it together - the hor
 fading out between :data:`rpp.ibr.station_mesh.FADE_M`, the rover model in front where it is nearer - drawn by casting
 the frame's own pixel rays (its camera model, distortion included, at the maps' scale), so that the picture lies pixel
 for pixel on ``<frame>_rad.jpg``.  Rays that meet nothing take the station's panorama (left eye) in their direction.
-Written as ``photometry_jpg/<frame>_rad_render.jpg``, with the mean color difference from the frame in ``frame_views.json``,
+Written as ``photometry_jpg/<frame>_render.jpg``, with the mean color difference from the frame in ``frame_views.json``,
 and for every stereo pair ``photometry_jpg/<left frame>_pair_vs_model.jpg``: the two frames above, the model through
 the same two cameras below (half size) - the before and after of the blended, projected reconstruction.
 
@@ -29,7 +29,7 @@ import numpy as np
 
 log = logging.getLogger("rpp.ibr")
 PathLike = Union[str, Path]
-MODEL_SUFFIX = "_rad_render.jpg"     # Christian, 2 Dec 20:54: "suffix the _image renders _rad_render"
+MODEL_SUFFIX = "_render.jpg"     # Christian, 2 Dec 22:11: "rename _rad_render with just _render" (20:54: _rad_render)
 RECORD = "frame_views.json"
 SKY_RANGE_M = 1.0e4
 
@@ -154,7 +154,7 @@ def render(model: Model, camera, R_cam_from_block: np.ndarray, C_block: np.ndarr
 
 
 def frame_model_views(folder: PathLike, prefix: str, frames: Optional[Sequence[str]] = None) -> Dict[str, Any]:
-    """``photometry_jpg/<frame>_rad_render.jpg`` for the frames of the station's photometric cube; the record."""
+    """``photometry_jpg/<frame>_render.jpg`` for the frames of the station's photometric cube; the record."""
     import cv2
     from .photometry import load_photometry
     from .raycast import JPEG_QUALITY, PREVIEW_DIR, no_data_mask

@@ -27,7 +27,7 @@ the right frame's (Christian, 2 Dec 21:17 / 21:37; :func:`padding_at`: the frame
 over left, from the pixels both frames see) brings both to a common level that moves from the left's at s = 0 to the
 right's at s = 1, so the video does not flicker and the ends stay the frames' own colors.
 
-    python -m rpp.ibr.lr_sway STATION_FOLDER [PREFIX] [--frames 72] [--fps 24] [--shrink 2] [--loops 1] [--only LEFT_STEM]
+    python -m rpp.ibr.lr_sway STATION_FOLDER [PREFIX] [--frames 96] [--fps 24] [--shrink 2] [--loops 1] [--only LEFT_STEM]
 
 writes ``photometry_jpg/<left frame>_lr_sway.mp4`` for every stereo pair of the station's photometric cube (the cube's
 cameras, 1.1.0) and the record ``lr_sway.json``.
@@ -49,8 +49,8 @@ PathLike = Union[str, Path]
 
 SWAY_SUFFIX = "_lr_sway.mp4"
 RECORD = "lr_sway.json"
-FRAMES = 72                     # video frames in one period (one swing out and back) ...
-FPS = 24                        # ... at this rate: a 3 s period (Christian, 2 Dec 21:46; 4 s at 21:38, 3 s at 21:25)
+FRAMES = 96                     # video frames in one period (one swing out and back) ...
+FPS = 24                        # ... at this rate: a 4 s period (Christian, 2 Dec 22:12; 3 s at 21:25 and 21:46)
 SHRINK = 2                      # the video at 1/SHRINK of the frame's size (Christian: "2x downsampled")
 # An MP4 has no "loop forever" flag (a GIF or animated WebP has): looping is the player's (VLC's repeat, the Windows
 # player's repeat, <video loop> in a page).  The file holds one period, seamless: its last frame leads into its first.
@@ -539,7 +539,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="The left-right sway (MP4) of every stereo pair of a station's photometric cube.")
     ap.add_argument("folder")
     ap.add_argument("prefix", nargs="?", default=None)
-    ap.add_argument("--frames", type=int, default=FRAMES, help="frames in one period (default %(default)s: 3 s at 24 fps)")
+    ap.add_argument("--frames", type=int, default=FRAMES, help="frames in one period (default %(default)s: 4 s at 24 fps)")
     ap.add_argument("--fps", type=int, default=FPS)
     ap.add_argument("--shrink", type=int, default=SHRINK, help="the video at 1/SHRINK of the frame's size")
     ap.add_argument("--loops", type=int, default=LOOPS, help="periods written into the file (default %(default)s; players repeat it)")

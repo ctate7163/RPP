@@ -120,7 +120,7 @@ def test_pair_picture_puts_the_frames_over_the_model(tmp_path):
 
 
 def test_a_jpeg_frames_padding_takes_its_ringing_edge(tmp_path):
-    """1.1.0 (Christian, 2 Dec 2026): invalid pixels drawn at the padding's edge of the _rad_render pictures - the JPEG
+    """1.1.0 (Christian, 2 Dec 2026): invalid pixels drawn at the padding's edge of the _render pictures - the JPEG
     rings there, near-black pixels a few levels over the padding's threshold."""
     import cv2
     from rpp.ibr.raycast import no_data_mask
