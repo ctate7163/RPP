@@ -1596,10 +1596,13 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
             idx, o, d, fcs = idx[sel], o[sel], d[sel], fcs[sel]
         fam = args.get("families")
         srcs = [s for s in sources if s.name[:1] in fam] if fam else list(sources)
+        reg = args.get("regular_families") or ""                 # 3 Dec 2026: the Hazcams on the rover (ROVER_HAZCAM)
         fallback = bool(args.get("rover_fallback"))
         if fallback:                                             # 1.0.5: the station's own frames only (see rover_part)
             srcs = [s for s in srcs if not (getattr(s, "context", False) or getattr(s, "no_rover", False)
-                                            or getattr(s, "fill_only", False))]
+                                            or (getattr(s, "fill_only", False) and s.name[:1] not in reg))]
+        if reg:
+            srcs = _regular_for_rover(srcs, reg)
         if len(idx) and srcs:
             from . import ods as _ods
             keep_check = _ods.SURFACE_CHECK
@@ -2673,17 +2676,40 @@ def rover_families(sources) -> str:
     not see it); a source with ``no_rover`` never does."""
     own = "".join(sorted({s.name[:1] for s in sources if not getattr(s, "fill_only", False) and s.name
                           and not getattr(s, "no_rover", False)}))
-    return ROVER_FAMILIES + "".join(f for f in own if f not in ROVER_FAMILIES and f != "F" and f != "R")
+    fam = ROVER_FAMILIES + "".join(f for f in own if f not in ROVER_FAMILIES and f != "F" and f != "R")
+    haz = "".join(f for f in ROVER_HAZCAM if f not in fam and any(s.name[:1] == f for s in sources if s.name))
+    return fam + haz
 
 
 ROVER_UNMASKED_PASS = True      # 1.0.5: the rover's texels no frame colored, colored again without the rover masks
+# 3 Dec 2026 (Christian: "Use the front hazcam images to place and texture the arm and wheels surfaces viewed from
+# their perspective"): the station's front Hazcam frames color the rover too, as regular sources there (at the
+# station they are fill-only: they color the terrain only where no Navcam sees it).  Their colors are the fill
+# frames' color match (rpp.ibr.ods.estimate_fill_color); the blend's view-angle weight gives them the faces they see
+# face-on - the turret's and the stowed arm's undersides, the front wheels' outer sides and treads, the rocker's
+# front - and leaves the Navcams the deck and the tops
+ROVER_HAZCAM = "F"
+
+
+def _regular_for_rover(srcs: Sequence[Any], families: str) -> List[Any]:
+    """``srcs`` with the fill-only frames of ``families`` (ROVER_HAZCAM) as regular sources (shallow copies)."""
+    import copy
+    out = []
+    for s_ in srcs:
+        if families and getattr(s_, "fill_only", False) and s_.name[:1] in families:
+            c = copy.copy(s_)
+            c.fill_only = False
+            out.append(c)
+        else:
+            out.append(s_)
+    return out
 
 
 def rover_sources(sources, families: str) -> List[Any]:
     """1.0.5: the frames that may color the rover model: of ``families``, the station's own (not a context frame,
     not a fill-only one, not one marked ``no_rover``)."""
     return [s for s in sources if s.name[:1] in families and not (getattr(s, "context", False)
-            or getattr(s, "no_rover", False) or getattr(s, "fill_only", False))]
+            or getattr(s, "no_rover", False) or (getattr(s, "fill_only", False) and s.name[:1] not in ROVER_HAZCAM))]
 
 
 def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX, view_radius_m: float = VIEW_RADIUS_M,
@@ -2743,7 +2769,7 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
     gw, gh = GRAY_STRIP
     cells = layout_charts(V, F[k], nk, area[k], size, reserved=[(0, 0, gw, gh)])      # 1.0: charts, not a cell each
     args = {"size": size, "linear": linear, "up": tuple(up), "offset_m": ROVER_OFFSET_M, "families": families, "wall_min_cos": None,
-            "all_cells": cells, "normals": nk}
+            "all_cells": cells, "normals": nk, "regular_families": "".join(f for f in ROVER_HAZCAM if f in families)}
     tex = render_texture(scene, sources, args, pool, rows_per_chunk)
     rgb, have = np.asarray(tex.pop("rgb"), np.float32), tex.pop("source") >= 0
     tex = None
@@ -2782,6 +2808,7 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
     Fo = np.arange(len(Vo)).reshape(-1, 3)
     rec = {"triangles": int(len(F)), "textured_triangles": int(len(k)),
            "seen_by_frames": int(cam.sum()), "seen_by_frames_only": int((cam & ~seen_vp).sum()),
+           "hazcam_frames": [s_.name for s_ in cam_srcs if s_.name[:1] in ROVER_HAZCAM],
            "seen_from_viewpoints_only": int((seen_vp & ~cam).sum()), "frames": int(len(cam_srcs)),
            "texels_colored_without_rover_mask": second,
            "textured_area_share": round(float(area[k].sum() / max(area.sum(), 1e-12)), 4),

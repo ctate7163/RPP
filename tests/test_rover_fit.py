@@ -68,9 +68,17 @@ def test_the_primary_frames_are_the_station_s_own_sol():
     st = {"station": "Sol0052_S003D2046", "sols": [52, 54, 64],
           "images": ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png",
                      "NLF_0058_0672086934_000RAD_N0032046NCAM00603_0A00LLJ03.png", "FLF_0052_0671563995_536RAD_N0032046FHAZ02003_0M0195J01.png"]}
-    assert primary_frames(st) == st["images"][:2]
+    want = st["images"][:2] + st["images"][3:]                  # 3 Dec 2026: and the front Hazcam frame of that sol
+    assert primary_frames(st) == want
     st["station"] = "S003D2046"
-    assert primary_frames(st) == st["images"][:2]                # the first sol
+    assert primary_frames(st) == want                            # the first sol
+
+
+def test_hazcam_points_count_for_the_arm_and_wheels_not_the_body():
+    from rpp.ibr import rover_fit as rf
+    assert rf._is_hazcam("FLF_0052_x.png") and not rf._is_hazcam("NLF_0052_x.png")
+    assert rf._hazcam_point({"frames": ["NLF_a.png", "FRF_b.png"], "res_px": {}})
+    assert not rf._hazcam_point({"frames": ["NLF_a.png", "NRF_b.png"], "res_px": {}})
 
 
 def test_the_wheels_and_their_moves():

@@ -82,6 +82,15 @@ def test_rover_textured_where_seen_within_1m_and_the_glb(tmp_path):
         s.name = "Z" + s.name[1:]
     src[2].fill_only = True
     assert SM.rover_families(src) == "NZ"
+    # 3 Dec 2026: a front Hazcam frame (fill-only at the station) colors the rover as a regular source
+    import copy as _copy
+    haz = _copy.copy(src[2])
+    haz.name = "F" + haz.name[1:]
+    haz.fill_only = True
+    assert SM.rover_families(src + [haz]) == "NZF"
+    assert haz in SM.rover_sources(src + [haz], "NZF")
+    reg = SM._regular_for_rover([haz, src[0]], "F")
+    assert reg[0] is not haz and reg[0].fill_only is False and haz.fill_only is True and reg[1] is src[0]
     to8 = lambda a: np.clip(np.rint(a), 0, 255).astype(np.uint8)
     tp = SM.terrain_part(sc, src, st, size=512, target=5000)
     (tmp_path / "st" / "with_rover").mkdir(parents=True)

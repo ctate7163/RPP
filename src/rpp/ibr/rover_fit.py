@@ -58,6 +58,11 @@ MAX_SLIDE_M = 0.03              # ... within this distance of the model point
 FACING_MIN = 0.4                # |cos| of the view angle to the surface (grazing views out)
 VISIBLE_TOL_M = 0.003           # the model point is the first hit of the ray
 RESID_MAX_PX = 1.5              # a triangulated point: every observation within this (native px)
+# 3 Dec 2026 (Christian: "Use the front hazcam images to place and texture the arm and wheels surfaces viewed from their
+# perspective"): the station's front Hazcam pair joins the fit's frames.  Its points (the turret, the stowed arm's
+# underside, the front wheels and their suspension) count for the arm's and the wheels' moves; the body's placement,
+# the fiducials and the surveyed targets stay on the Navcams (a point any Hazcam frame observed is left out of it)
+FIT_HAZCAM = "F"
 PLACE_PARTS = ("body",)         # the placement fit: the body (deck, sides); not the arm, the antenna (pointed every
 #                                 sol), the suspension or the wheels (articulated)
 PLACE_MIN_POINTS = 150
@@ -634,18 +639,28 @@ def solve_with_targets(frames: Sequence[Frame], obs, pose: Dict[str, Any], body_
 
 # --------------------------------------------------------------------------------------------- the station
 def primary_frames(st: Dict[str, Any]) -> List[str]:
-    """The station's primary Navcam frames - those of its own sol (the sol in its name, else its first sol).
+    """The station's primary Navcam frames - those of its own sol (the sol in its name, else its first sol) - and
+    (3 Dec 2026, FIT_HAZCAM) its front Hazcam frames of that sol.
     Christian, 28 Nov 2026: "The rover model relative to the terrain should be set from the attitudes and positions
     of primary images.  The site frame positions are not accurate enough": the placement takes the aligned poses of
     these frames only (at Sol0052 the frames of sols 54-64 at the same drive carry label poses 0.2-0.5 deg off)."""
     import re
     m = re.match(r"Sol(\d+)", str(st.get("station", "")))
     sol = int(m.group(1)) if m else (int(st["sols"][0]) if st.get("sols") else None)
-    names = [n for n in st.get("images", []) if n[:1].upper() == "N"]
+    names = [n for n in st.get("images", []) if n[:1].upper() in "N" + FIT_HAZCAM]
     if sol is None:
         return names
     own = [n for n in names if n[4:8].isdigit() and int(n[4:8]) == sol]
     return own or names
+
+
+def _is_hazcam(name: str) -> bool:
+    return bool(FIT_HAZCAM) and str(name)[:1].upper() in FIT_HAZCAM
+
+
+def _hazcam_point(p: Dict[str, Any]) -> bool:
+    """A triangulated point that a Hazcam frame observed."""
+    return any(_is_hazcam(k) for k in p.get("frames", p.get("res_px", {})))
 
 
 def _station_frames(out: Path) -> List[str]:
@@ -701,11 +716,16 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
             per.setdefault(k, []).append(r)
     rec["frame_residual_px"] = {k: round(float(np.median(v_)), 2) for k, v_ in per.items()}
     rec["frames_flagged"] = [k for k, v_ in rec["frame_residual_px"].items() if v_ > FRAME_FLAG_PX]
-    # 1. the placement on the body
-    body = [p for p in pts if p["part"] in [pidx[x] for x in PLACE_PARTS]]
+    # 1. the placement on the body (the Navcams' points only - FIT_HAZCAM)
+    body = [p for p in pts if p["part"] in [pidx[x] for x in PLACE_PARTS] and not _hazcam_point(p)]
+    rec["hazcam_points"] = {"frames": [f.name for f in frames if _is_hazcam(f.name)],
+                            "points": int(sum(_hazcam_point(p) for p in pts)),
+                            "arm": int(sum(_hazcam_point(p) and p["part"] == pidx["arm"] for p in pts)),
+                            "wheels": int(sum(_hazcam_point(p) and p["part"] in (pidx["wheels"], pidx["suspension"]) for p in pts))}
+    nav = [f for f in frames if not _is_hazcam(f.name)]
     pose = dict(base)
     try:
-        vf = vf_find(frames, base, scene)
+        vf = vf_find(nav, base, scene)
     except Exception as e:                                        # noqa: BLE001 - the fit without the fiducials
         log.warning("rover fit: the fiducials not found (%s: %s)", type(e).__name__, e)
         vf = {"names": [], "Y": np.zeros((0, 3)), "Q": np.zeros((0, 3)), "N": np.zeros((0, 3))}
@@ -734,7 +754,7 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
         rec["placement"] = {"taken": False, "n": len(body), "why": f"fewer than {PLACE_MIN_POINTS} body points"}
     # the surveyed targets in the frames: the pose solved with them (and the body's and the fiducials' planes)
     try:
-        rec["targets"] = _with_targets(frames, base, pose, body, V, F[np.isin(P, [pidx[x] for x in PLACE_PARTS])], vf)
+        rec["targets"] = _with_targets(nav, base, pose, body, V, F[np.isin(P, [pidx[x] for x in PLACE_PARTS])], vf)
         if rec["targets"].get("taken"):
             pose = rec["targets"].pop("pose")
             rec["vf_check"] = dict(rec.get("vf_check") or {}, median_mm_targets=vf_residual_mm(vf, pose))

@@ -65,6 +65,7 @@ FEATHER = 0.04                  # an eye's weight rises from 0 at its frame's ed
 GAP_FILL_SHARE = 0.5            # an eye's empty pixel with this share of its 5 x 5 neighbors filled is a gap (see
 GAP_FILL_PASSES = 2             # _close_gaps), filled this many times over
 BORDER_PX = 2                   # each frame's outermost pixels are not used
+END_RING_LIKE_THE_REST = True   # 3 Dec 2026: ... at the two end frames either (their rim as the next frame has it)
 CRACK_MIN_NEIGHBORS = 4         # an empty pixel with at least this many of its 8 neighbors filled takes their mean
 LEVEL_RANGE = (12, 243)         # pixels used for the eyes' level ratio: neither dark nor near white in any channel
 CRF = 18                        # H.264 quality (ffmpeg's libx264)
@@ -229,6 +230,15 @@ def level_ratio(left: Eye, right: Eye) -> np.ndarray:
     return np.clip(cr[same].sum(axis=0) / np.maximum(cl[same].sum(axis=0), 1e-6), 0.25, 4.0)
 
 
+def _end_off(e: "Eye", frame: np.ndarray) -> Optional[float]:
+    """The end frame against the eye's own picture, over the pixels the end shows as they are (inside the rim)."""
+    from .frame_views import levels_off
+    a, b = e.image.copy(), frame.copy()
+    a[~e.ok] = 0
+    b[~e.ok] = 0
+    return levels_off(a, b)
+
+
 # ------------------------------------------------------------------------------------------- a video frame
 def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, float]]:
     """The video frame at ``s``: 8-bit BGR at the eyes' size, and its shares {"left", "right", "both", "crack", "model"}."""
@@ -240,9 +250,25 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
     if s <= 0.0 or s >= 1.0:                        # the ends: the frame itself (its own pixels, at its own level)
         e = left if s <= 0.0 else right
         img = e.image.copy()
-        img[~e.frame_ok] = 0                            # the frame's padding and the pixels its model cannot undistort
+        if END_RING_LIKE_THE_REST:
+            # 3 Dec 2026 (Christian: "when the videos reach there half way mark and loop back to the beginning a border
+            # appears just for those frames then goes back to full frame"): the products' outermost rows and columns
+            # are dark (0-6 of 255 on the Navcams) and the frame's no-data mask takes them in; the frames between
+            # black only the padding polygon (padding_at, which the 2-pixel rim does not move) and fill the rim from
+            # the eyes and the model - so the two end frames alone showed a dark border.  The ends now black the same
+            # polygon and take what lies inside it but outside the frame's used pixels (the rim, BORDER_PX) from the
+            # frame drawn a hair off the end (the same eye, the same camera); the rest is the frame exactly
+            pad = padding_at(left, right, 0.0 if s <= 0.0 else 1.0)
+            fill = ~pad & ~e.ok
+            if fill.any():
+                mid, _ = draw(model, left, right, 1e-6 if s <= 0.0 else 1.0 - 1e-6, k)
+                img[fill] = mid[fill]
+            img[pad] = 0
+        else:
+            fill = np.zeros(e.ok.shape, bool)
+            img[~e.frame_ok] = 0                        # the frame's padding and the pixels its model cannot undistort
         return img, {"left": float(s <= 0.0), "right": float(s >= 1.0), "both": 0.0, "crack": 0.0, "model": 0.0,
-                     "padding": round(float((~e.frame_ok).mean()), 4)}
+                     "padding": round(float((img.max(axis=2) == 0).mean()), 4), "rim_from_the_next_frame": int(fill.sum())}
     cam, R, C = virtual_camera(left.camera, left.R, left.C, right.camera, right.R, right.C, s)
     cl, wl, zl = splat(left, cam, R, C, left.scale, (H, W))
     cr, wr, zr = splat(right, cam, R, C, right.scale, (H, W))
@@ -445,7 +471,7 @@ def sway(model, left: Eye, right: Eye, n: int = FRAMES, writer: Optional["Mp4Wri
     rec = {"frames": n, "level_ratio_right_over_left": [round(float(x), 4) for x in k],
            "share_mean": {key: round(float(np.mean([q[key] for q in mid])), 4) for key in mid[0]} if mid else {},
            "model_share_max": round(float(max(q["model"] for q in shares)), 4),
-           "end_levels_off": [levels_off(left.image, ends[0]), levels_off(right.image, ends[n // 2])],
+           "end_levels_off": [_end_off(left, ends[0]), _end_off(right, ends[n // 2])],
            "seconds_per_frame": round((time.time() - t0) / n, 2)}
     return frames, rec
 

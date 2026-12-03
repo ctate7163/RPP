@@ -62,10 +62,15 @@ def test_the_sway_ends_on_the_frames_and_matches_the_scene_between(tmp_path):
     right = LS.Eye(m, cam, R, Cr, dark_r, 1.0)
     k = LS.level_ratio(left, right)
     assert np.allclose(k, 0.8, atol=0.02)
-    f0, _ = LS.draw(m, left, right, 0.0, k)
-    assert np.array_equal(f0, img_l)                        # the left end is the left frame itself
+    f0, sh0 = LS.draw(m, left, right, 0.0, k)
+    assert np.array_equal(f0[left.ok], img_l[left.ok])      # the left end is the left frame itself ...
     f1, _ = LS.draw(m, left, right, 1.0, k)
-    assert np.array_equal(f1, dark_r)
+    assert np.array_equal(f1[right.ok], dark_r[right.ok])
+    # ... but its rim (the frames' outermost BORDER_PX, dark in the products) as the next frame has it (3 Dec 2026)
+    ring = left.frame_ok & ~left.ok
+    nxt, _ = LS.draw(m, left, right, 1.0 / 48, k)
+    assert sh0["rim_from_the_next_frame"] == int(ring.sum()) > 0
+    assert np.abs(f0[ring].astype(int) - nxt[ring].astype(int)).mean() < 12
     mid, sh = LS.draw(m, left, right, 0.5, k)
     cam5, R5, C5 = LS.virtual_camera(cam, R, Cl, cam, R, Cr, 0.5)
     truth = (render(m, cam5, R5, C5).astype(np.float32) * 0.9).astype(np.uint8)   # halfway between the eyes' levels
