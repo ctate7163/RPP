@@ -769,7 +769,8 @@ class Tests:
         out = self.out / "T1" / f"z{zoom:03d}_{name}"
         if any(out.rglob("zcam_joint.json")):
             return out
-        self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(zoom), "--root", str(self.a.root), "--no-promote",
+        from .pf3 import ZOOM_GROUP                      # 1.1.0: the zoom joints' own blocks (see pf3.ZOOM_GROUP)
+        self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(zoom), "--group", ZOOM_GROUP, "--root", str(self.a.root), "--no-promote",
                     "--wait-h", "0", "--out", str(out)] + list(extra), f"tests_T1_z{zoom}_{name}.log", self.final_z,
                    self.a.joint_timeout_h)
         return out
@@ -1112,7 +1113,8 @@ class Tests:
             extra = ["--zcam-rig-fit", "rotation"] + (["--zcam-free"] + list(chosen[z]["terms"]) if chosen[z].get("terms") else [])
             out = self.out / "T9" / f"z{z:03d}_label_offset"
             if not any(out.rglob("zcam_joint.json")):
-                self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(self.a.root),
+                from .pf3 import ZOOM_GROUP
+                self.r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(self.a.root),
                             "--no-promote", "--wait-h", "0", "--out", str(out)] + extra, f"tests_T9_z{z}.log", start,
                            self.a.joint_timeout_h)
             jr, jf = joint_record(out, "zcam"), joint_record(Path(ref), "zcam")

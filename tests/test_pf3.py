@@ -213,3 +213,13 @@ def test_the_scale_test_start_is_the_rig_scaled(tmp_path):
     assert P._scale_zoom_rig(tmp_path, 63, 0.998) == round(244.37 * 0.998, 3)
     d = json.loads(f.read_text(encoding="utf-8"))
     assert abs(d["rig"]["t_sensor_from_ref"][0] + 0.24 * 0.998) < 1e-12 and P._zoom_baseline_mm(tmp_path, 34) is None
+
+
+def test_the_zoom_joints_run_on_the_freeze_group(tmp_path, monkeypatch):
+    """1.1.0 (2 Dec 2026): pf3's Mastcam-Z joints name the freeze's group (zcam34_joint plus zcam_consensus), not the
+    calib default (zcam34_joint alone at 34 mm; no group at 26 and 100 mm)."""
+    from rpp_studies.calibration import pf3, freeze
+    assert pf3.ZOOM_GROUP == freeze.JOINT_GROUP
+    import inspect
+    src = inspect.getsource(pf3.step_zooms)
+    assert src.count('"--group", ZOOM_GROUP') == 3

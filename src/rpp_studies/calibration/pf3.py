@@ -835,7 +835,7 @@ def step_zooms(r: Run) -> None:
         if (zst.get(key) or {}).get("state") == "done" and "zooms" not in (a.redo or []):
             continue
         A = r.out / f"Z{z:03d}_held"
-        rc = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(a.root), "--no-promote",
+        rc = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
                     "--wait-h", "0", "--out", str(A)], f"zcam{z}_held.log", fin, a.joint_timeout_h)
         rec = {"held": {"exit": rc, "folder": str(A)}}
         free: List[str] = []
@@ -843,7 +843,7 @@ def step_zooms(r: Run) -> None:
             free = terms_to_free(_read(A / "zcam_joint.json"), a.edge_px)
         if free:
             B = r.out / f"Z{z:03d}_free"
-            rc2 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(a.root), "--no-promote",
+            rc2 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
                          "--wait-h", "0", "--zcam-free"] + free + ["--out", str(B)], f"zcam{z}_free.log", fin, a.joint_timeout_h)
             rec["free"] = {"exit": rc2, "folder": str(B), "terms": free}
         rec["chosen"] = "free" if free and rec.get("free", {}).get("exit") == 0 else "held"
@@ -860,7 +860,7 @@ def step_zooms(r: Run) -> None:
                     shutil.copy2(f, St / f.name)
             rec["scale_test"] = {"factor": SCALE_TEST_FACTOR, "start_mm": _scale_zoom_rig(St, z, SCALE_TEST_FACTOR)}
             T = r.out / f"Z{z:03d}_scale_test"
-            rc3 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--root", str(a.root), "--no-promote",
+            rc3 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
                          "--wait-h", "0", "--out", str(T)], f"zcam{z}_scale_test.log", St, a.joint_timeout_h)
             rec["scale_test"].update(exit=rc3, end_mm=_zoom_baseline_mm(T, z), folder=str(T))
             st_, en_, he_ = rec["scale_test"]["start_mm"], rec["scale_test"]["end_mm"], rec["baseline_mm"]["held"]
@@ -1180,6 +1180,11 @@ def start_pass2(r: Run) -> None:
 
 
 PASS2_STEPS = ("zooms", "finaltests", "report")
+# 1.1.0 (2 Dec 2026, found before pf3's first zoom joint): the joints were called without --group, so calib took its
+# default, zcam<zoom>_joint where the site table has one (34 mm: 7 sites, 5 of them aligned) and zcam<zoom>_consensus
+# elsewhere (none for 26 and 100 mm: "no group").  The freeze-3 joints ran on the freeze's group (freeze.JOINT_GROUP):
+# both lists, each site taken at the zooms of its "zcam" list - 18 blocks at 34 mm on 22 Nov
+ZOOM_GROUP = "zcam34_joint,zcam_consensus"
 
 FUNCS = {"preflight": step_preflight, "wait": step_wait, "seed": step_seed, "loop": step_loop, "gauge": step_gauge, "errors": step_errors, "tests": step_tests,
          "zooms": step_zooms, "nztest": step_nztest, "budget": step_budget, "bartest": step_bartest,
