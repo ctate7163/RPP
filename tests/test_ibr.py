@@ -3403,6 +3403,11 @@ def test_frames_whose_mask_left_the_rover_in_take_the_models_silhouette(tmp_path
     if rover_model.FILE.is_file():                                              # the real model: no head, wide triangles
         _, _, meta = rover_model.load()
         assert "head" in meta["parts"]
+    c = srcs([tmp_path / "open.png", None])                                    # 3 Dec 2026: a context frame was taken
+    c[0].context = True                                                         # when the rover stood elsewhere - this
+    got = O.model_rover_masks(c, {"pose": 1}, use_masks=True)                   # station's silhouette is not its rover
+    assert got == ["Z1.png"] and c[0].extra_mask is None and c[1].extra_mask[50, 40]
+    assert O.model_rover_masks(c[:1], {"pose": 1}, use_masks=True) == []
 
 
 def test_16bit_sources_are_looked_for_in_the_zcam_archive_beside_the_navcam_one(tmp_path, monkeypatch):

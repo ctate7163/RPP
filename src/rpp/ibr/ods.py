@@ -648,6 +648,14 @@ def model_rover_masks(sources, pose: Dict[str, Any], use_masks: bool = True) -> 
     from . import rover_model
     if not rover_model.available():
         return []
+    # 3 Dec 2026 (Christian, Bell Island sol 1454: "why the area directly under the rover is not textured by the context
+    # images"): a context frame was taken from another place or on another sol - the rover was not standing here then -
+    # so this station's silhouette, drawn into it, masked the very ground the context frame is there for: at Sol1454 the
+    # pairs of sols 1454 (S071D0006), 1461 and 1463, 5 m away, see 80 % of the ground under the rover unhidden, and none
+    # of it reached the panorama or the terrain texture.  Context frames keep their own mask only (their own rover).
+    sources = [s_ for s_ in sources if not getattr(s_, "context", False)]
+    if not sources:
+        return []
     try:
         sil = rover_model.model_masks(sources, pose)
     except Exception as e:                                   # noqa: BLE001 - the panorama without it
