@@ -1978,6 +1978,22 @@ REMADE_FILE = "remade.json"                                   # 1.0.8: a station
 MODEL_CHECKS = "model_checks.json"                               # in the output root: every station's check, for one look
 
 
+def frame_views(folder: Path) -> None:
+    """1.1.0 (Christian, 2 Dec 2026: "I'd like to render the full-3d model through that virtual camera"): the full 3D
+    model through the camera of every frame of the photometric cube (:mod:`rpp.ibr.frame_views`), beside the frames'
+    photometry pictures.  Never fails the run."""
+    prefix = _scape_prefix(folder)
+    if prefix is None or not (folder / "photometry").is_dir():
+        return
+    try:
+        from .frame_views import frame_model_views
+        rec = frame_model_views(folder, prefix)
+        n = sum(1 for r in rec["frames"] if "picture" in r)
+        print(f"######## {folder.name}: the full 3D model through {n} frames' cameras in {rec['seconds']:.0f} s", flush=True)
+    except Exception as e:                                       # noqa: BLE001
+        print(f"######## {folder.name}: the model through the frames' cameras was not drawn ({type(e).__name__}: {e})", flush=True)
+
+
 def check_model(folder: Path, out_root: PathLike, label: str) -> None:
     """1.0.7 (Christian, 24 Nov 2026: "continuously test for quality and consistency in the ods and full 3d outputs"):
     the full 3D model drawn from the pivot against the panorama and from eyes off the pivot
@@ -2461,6 +2477,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                         from .shell import assemble_scape as _assemble_scape
                         _assemble_scape(Path(r["out"]))          # 0.99.32: the fifth mode (1.0.7: with that shell)
                         check_model(Path(r["out"]), out_root, r["label"])   # 1.0.7: against the panorama, off the pivot
+                        frame_views(Path(r["out"]))              # 1.1.0: the model through the frames' cameras
                     except Exception as e:               # noqa: BLE001
                         print(f"station mesh of {r['label']}: failed ({e})")
                     make_ktx2(Path(r["out"]))                    # 1.0.9: never fails the station

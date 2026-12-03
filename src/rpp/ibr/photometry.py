@@ -145,6 +145,73 @@ def photometric_maps(scene: Scene, maps: Dict[str, np.ndarray], R: np.ndarray, C
     return out
 
 
+# 1.1.0 (Christian, 2 Dec 2026, the photometry pictures: "The shadow mask does not need the rover hardware mask over it.
+# put blue where ever there is a shadow whether it is natural or cast from the rover. Include the rover mast in that
+# shadow model, preferably with the rsm pointed how it was when the frame taken. Same with the robotic arm"): every
+# pixel with a surface - the terrain mesh, the ground plane and the rover model posed for the frame (its arm at the
+# label's joint angles, its head at the label's RSM angles) - gets lit or shadow, without the rover mask.  Stored as
+# ``shadow_all`` (0 no surface, 1 lit, 2 shadow) and ``surface`` (0 none, 1 terrain, 2 ground plane, 3 rover) beside
+# the terrain-only ``shadow`` of before, which the photometric products keep using; the shadow picture shows
+# ``shadow_all``.
+SURFACE_NONE, SURFACE_TERRAIN, SURFACE_PLANE, SURFACE_ROVER = 0, 1, 2, 3
+ALL_SURFACES = True
+SEEN_WITHOUT = ("mast",)     # rover parts the frames do not see (the head is never in the seen model)
+ROVER_RAYS_FROM_M = 0.12      # a camera's rays meet the rover model from this far out (the head holds the cameras)
+FRAME_STATES_FILE = "frame_states.json"
+
+
+def all_surfaces_shadow(scene: Scene, camera, R: np.ndarray, C: np.ndarray, scale: float, sun_world: Sequence[float],
+                        rover=None, chunk: int = 500_000, seen=None) -> Dict[str, np.ndarray]:
+    """{"shadow_all", "surface", "incidence_all"} of one frame: the camera's rays cast without the rover mask on
+    ``scene`` and on ``rover`` (an open3d ray-casting scene of the posed rover, :func:`occluder`; nearer wins), and
+    a ray toward the Sun from every surface point (the mesh and the rover both cast shadows).  ``seen``: the rover
+    as the camera sees it, when that is less than what casts shadows (the mast and the head, which hold the mast
+    cameras, cast shadows and are not seen); default ``rover``.  ``chunk`` rays at a time."""
+    from .raycast import LABEL_MESH as _MESH, LABEL_PLANE, SKY_RANGE_M, pixel_rays
+    R = np.asarray(R, float)
+    _, d_world, valid = pixel_rays(camera, R, scale)
+    H, W = valid.shape
+    dw_all = d_world.reshape(-1, 3)
+    val_all = valid.reshape(-1)
+    s = np.asarray(sun_world, float)
+    s = s / np.linalg.norm(s)
+    surf_all = np.zeros(len(dw_all), np.uint8)
+    sh_all = np.zeros(len(dw_all), np.uint8)
+    inc_all = np.full(len(dw_all), np.nan, np.float32)
+    Cf = np.asarray(C, np.float32)
+    for a in range(0, len(dw_all), chunk):
+        dw = dw_all[a:a + chunk]
+        hit = scene.cast(Cf, dw)
+        t, lab = hit["t"].astype(float), hit["label"]
+        nrm = np.asarray(hit["normal"], float)
+        surf = np.zeros(len(t), np.uint8)
+        surf[(lab == _MESH) & (t < 0.5 * SKY_RANGE_M)] = SURFACE_TERRAIN
+        surf[(lab == LABEL_PLANE) & (t < 0.5 * SKY_RANGE_M)] = SURFACE_PLANE
+        vis = rover if seen is None else seen
+        if vis is not None:
+            import open3d as o3d
+            o_r = Cf + ROVER_RAYS_FROM_M * dw.astype(np.float32)     # not the camera's own housing
+            rays = np.ascontiguousarray(np.concatenate([o_r, dw.astype(np.float32)], axis=1))
+            ans = vis.cast_rays(o3d.core.Tensor(rays))
+            tr = ans["t_hit"].numpy().astype(float) + ROVER_RAYS_FROM_M
+            near = np.isfinite(tr) & ((surf == SURFACE_NONE) | (tr < t))
+            t = np.where(near, tr, t)
+            nrm[near] = ans["primitive_normals"].numpy()[near]
+            surf[near] = SURFACE_ROVER
+        surf[~val_all[a:a + chunk]] = SURFACE_NONE
+        ok = surf != SURFACE_NONE
+        flip = np.sum(nrm * dw, axis=1) > 0              # the normals toward the camera
+        nrm[flip] *= -1
+        X = np.asarray(C, float) + np.where(ok, t, 0.0)[:, None] * dw
+        inc = np.degrees(np.arccos(np.clip(nrm @ s, -1, 1)))
+        inc[~ok] = np.nan
+        sh_all[a:a + chunk] = shadow_map(scene, X, s, ok, extra=rover, normal_world=nrm)
+        surf_all[a:a + chunk] = surf
+        inc_all[a:a + chunk] = inc
+    sh = finish_shadow(sh_all.reshape(H, W), inc_all.reshape(H, W))
+    return {"shadow_all": sh, "surface": surf_all.reshape(H, W), "incidence_all": inc_all.reshape(H, W)}
+
+
 def sun_for_image(row: Dict[str, Any], R_block_from_enu: Optional[np.ndarray]) -> Optional[np.ndarray]:
     """The Sun in the block frame for a project row (``sun_enu``, or ``solar_azimuth_deg`` / ``solar_elevation_deg``)."""
     from ..sun import sun_in_block, sun_vector_enu
@@ -179,6 +246,8 @@ def save_photometry(path: PathLike, pm: Dict[str, np.ndarray], **meta) -> Path:
                         emission=np.nan_to_num(pm["emission"], nan=-1).astype(np.float16),
                         phase=np.nan_to_num(pm["phase"], nan=-1).astype(np.float16),
                         shadow=pm.get("shadow", np.zeros(pm["phase"].shape, np.uint8)).astype(np.uint8),
+                        **({"shadow_all": pm["shadow_all"].astype(np.uint8), "surface": pm["surface"].astype(np.uint8)}
+                           if "shadow_all" in pm else {}),
                         meta=np.array(json.dumps(meta, default=float)))
     return p
 
@@ -189,6 +258,9 @@ def load_photometry(path: PathLike) -> Dict[str, Any]:
     for k in out:
         out[k][out[k] < 0] = np.nan
     out["shadow"] = z["shadow"]
+    for k in ("shadow_all", "surface"):                  # 1.1.0
+        if k in z:
+            out[k] = z[k]
     out["meta"] = json.loads(str(z["meta"])) if "meta" in z else {}
     return out
 
@@ -215,6 +287,10 @@ def preview_png(pm: Dict[str, np.ndarray], out_prefix: PathLike) -> list:
         cv2.imwrite(str(p), img)
         outs.append(p)
     return outs
+
+
+SHADOW_PICTURE_LIT = (90, 200, 255)        # BGR: the lit surface yellow
+SHADOW_PICTURE_SHADOW = (120, 40, 20)      # BGR: shadow blue
 
 
 def preview_jpg(pm: Dict[str, np.ndarray], out_prefix: PathLike, rad_image: Optional[PathLike] = None,
@@ -255,10 +331,10 @@ def preview_jpg(pm: Dict[str, np.ndarray], out_prefix: PathLike, rad_image: Opti
         cv2.imwrite(str(p), img, q)
         outs.append(p)
     if "shadow" in pm:
-        sh = pm["shadow"]
+        sh = pm.get("shadow_all", pm["shadow"])       # 1.1.0: every surface, the rover's too - no hardware mask
         img = np.zeros(sh.shape + (3,), np.uint8)
-        img[sh == SHADOW_LIT] = (90, 200, 255)
-        img[sh == SHADOW_SHADOW] = (120, 40, 20)
+        img[sh == SHADOW_LIT] = SHADOW_PICTURE_LIT
+        img[sh == SHADOW_SHADOW] = SHADOW_PICTURE_SHADOW
         if no_data is not None:
             img[no_data] = 0
         p = Path(str(out_prefix) + "_shadow.jpg")
@@ -292,7 +368,16 @@ def photometric_cube(project, rec, station, scene: Scene, maps_dir: PathLike, ou
         t_ = Path(n).name[9:19]
         if im_ is not None and im_.has_pose and Path(n).name[:2].upper() in ("NL", "NR") and t_.isdigit():
             mast_frames.append((float(t_), np.asarray(im_.cam_from_world().rotation.matrix(), float), Path(n).name[1:2].upper()))
-    for f in sorted(Path(maps_dir).glob("*.npz")):
+    map_files = sorted(Path(maps_dir).glob("*.npz"))
+    states: Dict[str, Dict[str, Any]] = {}
+    if with_shadow and rover_pose is not None:       # 1.1.0: the arm and the mast as the frames' labels have them
+        try:
+            from .frame_state import frame_states
+            names_ = [load_maps(f)["meta"].get("image") or f.stem for f in map_files]
+            states = frame_states(names_ + list(station.images), cache_file=out / FRAME_STATES_FILE)
+        except Exception as e:                       # noqa: BLE001 - the stowed arm, the head from the cameras
+            log.warning("photometry: frame states not read (%s: %s)", type(e).__name__, e)
+    for f in map_files:
         m = load_maps(f)
         name = m["meta"].get("image") or f.stem
         im = by_name.get(name)
@@ -311,30 +396,50 @@ def photometric_cube(project, rec, station, scene: Scene, maps_dir: PathLike, ou
         scale = float(m["meta"].get("scale", 1.0))
         d_cam, _, _ = pixel_rays(cam, R, scale)
         m["dirs_cam"] = d_cam
-        extra, cast_info = None, None
+        extra, cast_info, seen = None, None, None
         if with_shadow and rover_pose is not None:
             from . import rover_model
             if rover_model.available():
                 fam = Path(name).name[:2].upper()
                 static = ("mast",) if scene.rover_triangles is not None else rover_model.SHADOW_PARTS
                 R_head, eye, head_from = R, {"NL": "L", "NR": "R"}.get(fam), "this frame"
-                if fam[:1] not in "NZ":              # a Hazcam frame: the head where the Navcam frame nearest in time had it
-                    t = Path(name).name[9:19]
-                    near = min(mast_frames, key=lambda q: abs(q[0] - float(t))) if (mast_frames and t.isdigit()) else None
-                    if near is not None and abs(near[0] - float(t)) <= HEAD_FROM_NAVCAM_WITHIN_S:
-                        R_head, eye, head_from = near[1], near[2], f"the Navcam frame {abs(near[0] - float(t)):.0f} s away"
+                st_ = states.get(name) or {}
+                head_az_el = None
+                if fam[:1] not in "NZ":              # a Hazcam frame: the head as its label has it (1.1.0), else where the
+                    t = Path(name).name[9:19]        # Navcam frame nearest in time had it
+                    if st_.get("rsm_deg"):
+                        head_az_el, head_from = st_["rsm_deg"], "this frame's label"
                     else:
-                        R_head, head_from = None, "no Navcam frame near in time: no head"
+                        near = min(mast_frames, key=lambda q: abs(q[0] - float(t))) if (mast_frames and t.isdigit()) else None
+                        if near is not None and abs(near[0] - float(t)) <= HEAD_FROM_NAVCAM_WITHIN_S:
+                            R_head, eye, head_from = near[1], near[2], f"the Navcam frame {abs(near[0] - float(t)):.0f} s away"
+                        else:
+                            R_head, head_from = None, "no Navcam frame near in time: no head"
                 Vx, Fx, hinfo = rover_model.shadow_casters(rover_pose, R_head, eye=eye, static_parts=static,
-                                                           head=R_head is not None)
+                                                           head=R_head is not None or head_az_el is not None,
+                                                           arm_label_deg=st_.get("arm_deg"), head_az_el=head_az_el)
                 if hinfo:
                     hinfo["from"] = head_from
                 extra = occluder(Vx, Fx)
-                cast_info = {"rover_parts": list(static), "head": hinfo or None, "triangles": int(len(Fx))}
+                cast_info = {"rover_parts": list(static), "head": hinfo or None, "triangles": int(len(Fx)),
+                             "arm_label_deg": st_.get("arm_deg")}
+                vis_parts = tuple(q for q in static if q not in SEEN_WITHOUT)   # 1.1.0: what the frame can see of the rover:
+                if vis_parts:                                                   # not the mast and head that hold the cameras
+                    Vs_, Fs_, _ = rover_model.shadow_casters(rover_pose, None, static_parts=vis_parts, head=False,
+                                                             arm_label_deg=st_.get("arm_deg"))
+                    seen = occluder(Vs_, Fs_)
         pm = photometric_maps(scene, m, R, C, sun, with_shadow=with_shadow, extra=extra)
+        if with_shadow and ALL_SURFACES:                 # 1.1.0: every surface, without the rover mask
+            try:
+                pm.update(all_surfaces_shadow(scene, cam, R, C, scale, sun, rover=extra, seen=seen))
+            except Exception as e:                       # noqa: BLE001 - the terrain's shadow picture of before
+                log.warning("photometry: %s: the shadow of every surface not made (%s: %s)", name, type(e).__name__, e)
         stem = Path(name).stem
         save_photometry(out / "photometry" / f"{stem}.npz", pm, image=name, scale=scale, sun_block=[float(v) for v in sun],
-                        sun_enu=row.get("sun_enu"), lmst=row.get("lmst"), sol=row.get("sol"))
+                        sun_enu=row.get("sun_enu"), lmst=row.get("lmst"), sol=row.get("sol"),
+                        camera={"model": cam.model.name, "width": int(cam.width), "height": int(cam.height),
+                                "params": [float(v) for v in cam.params]},          # 1.1.0: for rpp.ibr.frame_views
+                        R_cam_from_block=R.tolist(), C_block=C.tolist())
         if colmap_bins:
             for k in ("incidence", "emission", "phase"):
                 write_colmap_array(out / "photometry_maps" / f"{name}.{k}.bin", pm[k])
@@ -347,6 +452,9 @@ def photometric_cube(project, rec, station, scene: Scene, maps_dir: PathLike, ou
                      "incidence_deg": _stats(pm["incidence"][ok]), "emission_deg": _stats(pm["emission"][ok]),
                      "phase_deg": _stats(pm["phase"][ok]),
                      "shadow_fraction": float((pm["shadow"] == SHADOW_SHADOW).sum() / max(1, ok.sum())) if "shadow" in pm else None,
+                     "rover_pixels": int((pm["surface"] == SURFACE_ROVER).sum()) if "surface" in pm else None,
+                     "rover_shadow_fraction": (float(((pm["surface"] == SURFACE_ROVER) & (pm["shadow_all"] == SHADOW_SHADOW)).sum()
+                                                     / max(1, (pm["surface"] == SURFACE_ROVER).sum())) if "surface" in pm else None),
                      "shadow_casters": cast_info})
         log.info("photometry: %s i %s e %s g %s", name, rows[-1]["incidence_deg"]["median"], rows[-1]["emission_deg"]["median"],
                  rows[-1]["phase_deg"]["median"])

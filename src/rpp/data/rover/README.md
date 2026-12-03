@@ -23,3 +23,10 @@ See `docs/rover-model.md`, "Refined on the stations' own frames".
 
 The rigid rover points in RNAV that `rpp.ibr.rover_fit` checks its placement against: the surveyed deck targets,
 TDF4 and the vicarious fiducials VF01-VF88 (from the deck-joint chain, tied to the survey).
+
+# perseverance_arm_chain.npz (1.1.0)
+
+The arm's joint chain from NASA's model (`scripts/build_arm_chain.py`): the five chain nodes' local transforms, the
+transform to RMECH and points of each link in the stow pose. `rpp.ibr.rover_model.arm_posed` gives the arm faces
+of `perseverance_rmech.npz` to their links by nearest point and turns them to the joint angles of a frame's label
+(for the frame's shadows and its rover pictures). Credit: NASA/JPL-Caltech.

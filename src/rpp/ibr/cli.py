@@ -520,6 +520,24 @@ def cmd_mesh(a: argparse.Namespace) -> int:
     return 0
 
 
+def fitted_rover_pose(out: Path):
+    """1.1.0 (Christian, 2 Dec 2026: "model the shadows with the rover in the correct position it was in when the frame
+    taken"): the station's rover placement as the rover fit left it (``rover_deck.json`` of the station's rover-shown
+    folder or of ``out``: fitted on the station's own frames, with the wheel and stowed-arm moves), or None."""
+    from .rover_deck import DECK_JSON
+    for d in (Path(out) / "with_rover", Path(out), Path(out).parent / "with_rover"):
+        f = d / DECK_JSON
+        if f.is_file():
+            try:
+                pose = json.loads(f.read_text(encoding="utf-8"))
+                if pose.get("R_block_from_rnav") is not None and pose.get("t_block_from_rnav") is not None:
+                    pose["source"] = str(f)
+                    return pose
+            except (OSError, ValueError):
+                continue
+    return None
+
+
 def cmd_depthmaps(a: argparse.Namespace) -> int:
     from .raycast import cast_station
     project = _project(a.work)
@@ -541,10 +559,12 @@ def cmd_depthmaps(a: argparse.Namespace) -> int:
         pose = None
         if not a.no_shadow:                          # 0.97.7: the mast, its booms and the camera head cast shadows too
             from .rover_deck import rover_pose
-            try:
-                pose = rover_pose(project, rec, st.images)
-            except Exception as e:                   # noqa: BLE001 - the shadows of the mesh alone
-                log.warning("depthmaps: no rover pose (%s); the shadows without the mast and the camera head", e)
+            pose = fitted_rover_pose(out)            # 1.1.0: the station's fitted placement (rover_fit), when there is one
+            if pose is None:
+                try:
+                    pose = rover_pose(project, rec, st.images)
+                except Exception as e:               # noqa: BLE001 - the shadows of the mesh alone
+                    log.warning("depthmaps: no rover pose (%s); the shadows without the mast and the camera head", e)
         prep = photometric_cube(project, rec, st, scene, out / "maps", out, previews=not a.no_preview, with_shadow=not a.no_shadow,
                                 rover_pose=pose, colmap_bins=a.colmap_bins)
         print(f"photometric cube: {prep['n_images']} images -> {out / 'photometry'}")

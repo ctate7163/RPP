@@ -1,0 +1,119 @@
+"""1.1.0 (Christian, 2 Dec 2026): the shadow picture without the rover mask, the rover posed for the frame (arm and
+mast from the label), and the full 3D model through a frame's camera."""
+import math
+
+import numpy as np
+import pytest
+
+
+def test_arm_posed_is_the_model_at_the_stow_pose_and_rigid_per_link():
+    from rpp.ibr import rover_model as M
+    if not (M.available() and M.arm_chain_available()):
+        pytest.skip("no rover model")
+    V, F, P, meta = M.load_with_parts(None)
+    assert np.abs(M.arm_posed(V, F, P, meta, M.ARM_LABEL_STOW_DEG) - V).max() < 1e-9
+    lab = list(M.ARM_LABEL_STOW_DEG)
+    lab[0] += 60.0                                        # the shoulder azimuth: a turn about the vertical
+    Vd = M.arm_posed(V, F, P, meta, lab)
+    ai = np.unique(F[P == meta["parts"].index("arm")])
+    assert np.abs(Vd[ai, 2] - V[ai, 2]).max() < 0.02      # heights kept (RMECH z down)
+    assert np.linalg.norm(Vd[ai].mean(0) - V[ai].mean(0)) > 0.1
+    other = np.setdiff1d(np.arange(len(V)), ai)
+    assert np.abs(Vd[other] - V[other]).max() == 0.0
+    for T in M.arm_link_transforms(M.arm_model_angles_deg(lab)):
+        assert abs(np.linalg.det(T[:3, :3]) - 1.0) < 1e-9
+    assert M.arm_needs_pose(lab) and not M.arm_needs_pose(M.ARM_LABEL_STOW_DEG) and not M.arm_needs_pose(None)
+
+
+def test_frame_state_from_a_label():
+    from rpp.ibr.frame_state import state_from_label
+    lab = {"ARM_ARTICULATION_STATE": {"ARTICULATION_DEVICE_ANGLE_NAME": ["JOINT 1 AZIMUTH-RESOLVER", "JOINT 2 ELEVATION-RESOLVER",
+                                                                        "JOINT 3 ELBOW-RESOLVER", "JOINT 4 WRIST-RESOLVER",
+                                                                        "JOINT 5 TURRET-RESOLVER"],
+                                      "ARTICULATION_DEVICE_ANGLE": [1.0, -0.2, -2.8, 3.1, 4.8]},
+           "RSM_ARTICULATION_STATE": {"ARTICULATION_DEVICE_ANGLE_NAME": ["AZIMUTH FINAL-RESOLVER", "ELEVATION FINAL-RESOLVER"],
+                                      "ARTICULATION_DEVICE_ANGLE": [{"value": 3.14159, "units": "rad"}, 1.5708]}}
+    st = state_from_label(lab)
+    assert st["arm_deg"][0] == pytest.approx(math.degrees(1.0))
+    assert st["rsm_deg"] == pytest.approx([180.0, 90.0], abs=1e-3)
+    assert state_from_label({})["arm_deg"] is None
+
+
+def _ground_and_box():
+    from rpp.ibr.photometry import occluder
+    from rpp.ibr.raycast import Scene
+    g = np.array([[-20, -20, 0], [20, -20, 0], [20, 20, 0], [-20, 20, 0]], float)
+    scene = Scene((g, np.array([[0, 1, 2], [0, 2, 3]])))
+    b = np.array([[x, y, z] for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (0.5, 1.5)], float)   # a box over the ground
+    tri = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                    [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    return scene, occluder(b, tri)
+
+
+def test_every_surface_gets_its_shadow_the_rover_too():
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    from rpp.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_ROVER, SURFACE_TERRAIN, all_surfaces_shadow
+    scene, box = _ground_and_box()
+    cam = pycolmap.Camera(model="PINHOLE", width=200, height=200, params=[100.0, 100.0, 100.0, 100.0])
+    R = np.diag([1.0, -1.0, -1.0])                        # looking straight down
+    C = np.array([0.0, 0.0, 10.0])
+    out = all_surfaces_shadow(scene, cam, R, C, 1.0, [0.0, 0.0, 1.0], rover=box)    # the Sun overhead
+    sh, surf = out["shadow_all"], out["surface"]
+    mid = (100, 100)
+    assert surf[mid] == SURFACE_ROVER and sh[mid] == SHADOW_LIT                     # the box's top: lit
+    assert surf[100, 2] == SURFACE_TERRAIN and sh[100, 2] == SHADOW_LIT
+    out2 = all_surfaces_shadow(scene, cam, R, C, 1.0, [0.35, 0.0, 1.0], rover=box)  # the Sun to one side
+    ground = (out2["surface"] == SURFACE_TERRAIN)
+    assert ((out2["shadow_all"] == SHADOW_SHADOW) & ground).sum() > 20            # the box's shadow on the ground
+    assert (out2["shadow_all"][out2["surface"] == SURFACE_ROVER] == SHADOW_LIT).mean() > 0.9
+
+
+def test_preview_shows_every_surface(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    from rpp.ibr.photometry import SHADOW_PICTURE_SHADOW, SHADOW_SHADOW, SHADOW_UNKNOWN, preview_jpg
+    h, w = 20, 30
+    pm = {k: np.full((h, w), 30.0, np.float32) for k in ("incidence", "emission", "phase")}
+    pm["shadow"] = np.full((h, w), SHADOW_UNKNOWN, np.uint8)        # the terrain-only map: the rover masked out
+    pm["shadow_all"] = np.full((h, w), SHADOW_SHADOW, np.uint8)     # every surface: in shadow
+    preview_jpg(pm, tmp_path / "f")
+    img = cv2.imread(str(tmp_path / "f_shadow.jpg"))
+    assert np.abs(img[10, 15].astype(int) - np.array(SHADOW_PICTURE_SHADOW)).max() < 12
+
+
+def test_frame_views_draw_the_model_through_a_camera():
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    from rpp.ibr.frame_views import Model, render
+    m = Model.__new__(Model)
+    from rpp.ibr.model_check import Caster
+    V = np.array([[-50, -1.5, -50], [50, -1.5, -50], [50, -1.5, 50], [-50, -1.5, 50]], np.float32)   # ground 1.5 m below
+    tex = np.zeros((4, 4, 3), np.uint8)
+    tex[:] = (10, 200, 30)
+    m.casters = {"terrain": Caster({"name": "terrain", "V": V, "F": np.array([[0, 1, 2], [0, 2, 3]], np.uint32),
+                                    "uv": np.full((4, 2), 0.5, np.float32), "tex": tex})}
+    m.fade_m = (36.0, 40.0)
+    m.frame = {"pivot": np.zeros(3), "up": np.array([0, 0, 1.0]), "north": np.array([0, 1.0, 0]), "east": np.array([1.0, 0, 0])}
+    m.pano, m.az0 = None, 0.0
+    cam = pycolmap.Camera(model="PINHOLE", width=40, height=30, params=[30.0, 30.0, 20.0, 15.0])
+    R = np.array([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]])      # looking north, level
+    pic = render(m, cam, R, np.zeros(3))
+    assert tuple(pic[29, 20]) == (10, 200, 30)                    # the ground below the horizon
+    assert tuple(pic[0, 20]) == (0, 0, 0)                         # nothing above it (no panorama)
+
+
+def test_pair_picture_puts_the_frames_over_the_model(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    from rpp.ibr.frame_views import MODEL_SUFFIX, PAIR_SUFFIX, levels_off, pair_pictures
+    d = tmp_path / "photometry_jpg"
+    d.mkdir()
+    names = ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png"]
+    for n in names:
+        stem = n[:-4]
+        cv2.imwrite(str(d / f"{stem}_rad.jpg"), np.full((40, 60, 3), 100, np.uint8))
+        cv2.imwrite(str(d / f"{stem}{MODEL_SUFFIX}"), np.full((40, 60, 3), 110, np.uint8))
+    out = pair_pictures(tmp_path, names)
+    assert len(out) == 1 and out[0]["left"].startswith("NLF")
+    pic = cv2.imread(str(d / f"{names[0][:-4]}{PAIR_SUFFIX}"))
+    assert pic.shape == (20 + 8 + 20, 30 + 8 + 30, 3)
+    assert levels_off(np.full((4, 4, 3), 100, np.uint8), np.full((4, 4, 3), 110, np.uint8)) == 10.0

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -411,6 +411,83 @@ def arm_is_stowed(label_deg, within_deg: float = ARM_STOWED_WITHIN_DEG) -> bool:
 
 
 
+# 1.1.0 (Christian, 2 Dec 2026: "Include the rover mast in that shadow model, preferably with the rsm pointed how it
+# was when the frame taken. Same with the robotic arm. model the shadows with the rover in the correct position it was
+# in when the frame taken"): the arm turned to the joint angles of a frame's label.  perseverance_arm_chain.npz
+# (scripts/build_arm_chain.py) holds NASA's chain - each link's local transform L_k, the axis it turns about and the
+# transform A from NASA's frame to RMECH - and points of each link in the stow pose; the arm faces of the model are
+# given to their links by the nearest of those points.  The link k at the model angles a is at
+#     A W_k(a) W_k(stow)^-1 A^-1   (RMECH, applied to the stowed link),   W_k(a) = prod_{j <= k} L_j Rot_axis_j(a_j).
+# The stowed arm's per-station move (pose "moves" ARM, rpp.ibr.rover_fit) is for the stowed pose: a posed arm starts
+# from NASA's stowed arm.  ARM_POSED_FROM_DEG: a joint this far from the stow pose poses the arm (else stowed, as the
+# station's model has it).
+ARM_CHAIN_FILE = FILE.with_name("perseverance_arm_chain.npz")
+ARM_POSED_FROM_DEG = ARM_STOWED_WITHIN_DEG
+
+
+def arm_chain_available() -> bool:
+    return ARM_CHAIN_FILE.is_file()
+
+
+def _arm_chain() -> Dict[str, Any]:
+    if "arm_chain" not in _cache:
+        z = np.load(ARM_CHAIN_FILE)
+        meta = json.loads(str(z["meta"]))
+        _cache["arm_chain"] = {"L": z["L"].astype(float), "A": z["A"].astype(float), "points": z["points"].astype(float),
+                               "link": z["link"].astype(int), "axes": meta["axes"], "stow_deg": meta["stow_deg"]}
+    return _cache["arm_chain"]
+
+
+def arm_link_transforms(model_deg: Sequence[float]) -> List[np.ndarray]:
+    """The 4 x 4 RMECH motions of the five links from the stow pose to the model joint angles ``model_deg``."""
+    from scipy.spatial.transform import Rotation
+    ch = _arm_chain()
+    A, Ai = ch["A"], np.linalg.inv(ch["A"])
+    Ws, Wt, out = np.eye(4), np.eye(4), []
+    for L, ax, s, a in zip(ch["L"], ch["axes"], ch["stow_deg"], model_deg):
+        Ds, Dt = np.eye(4), np.eye(4)
+        Ds[:3, :3] = Rotation.from_euler(ax, np.radians(s)).as_matrix()
+        Dt[:3, :3] = Rotation.from_euler(ax, np.radians(float(a))).as_matrix()
+        Ws, Wt = Ws @ L @ Ds, Wt @ L @ Dt
+        out.append(A @ Wt @ np.linalg.inv(Ws) @ Ai)
+    return out
+
+
+def arm_vertex_links(V: np.ndarray) -> np.ndarray:
+    """The link (0 shoulder azimuth ... 4 turret) of each stowed-arm vertex (RMECH), by the nearest chain point."""
+    from scipy.spatial import cKDTree
+    ch = _arm_chain()
+    key = ("arm_tree",)
+    if key not in _cache:
+        _cache[key] = cKDTree(ch["points"])
+    _, j = _cache[key].query(np.asarray(V, float))
+    return ch["link"][j]
+
+
+def arm_posed(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any], label_deg: Sequence[float]) -> np.ndarray:
+    """``V`` (RMECH) with the vertices of the part "arm" turned to the label's arm resolver angles ``label_deg``
+    (degrees, joints 1-5).  The other parts as they are."""
+    if "arm" not in meta["parts"]:
+        return V
+    V = np.array(V, float, copy=True)
+    vi = np.unique(F[P == meta["parts"].index("arm")])
+    if not len(vi):
+        return V
+    T = arm_link_transforms(arm_model_angles_deg(label_deg))
+    links = arm_vertex_links(V[vi])
+    for k, Tk in enumerate(T):
+        sel = vi[links == k]
+        V[sel] = V[sel] @ Tk[:3, :3].T + Tk[:3, 3]
+    return V
+
+
+def arm_needs_pose(label_deg: Optional[Sequence[float]], within_deg: float = ARM_POSED_FROM_DEG) -> bool:
+    """True when the label's arm angles are known and some joint is more than ``within_deg`` from the stow pose."""
+    if label_deg is None or len(label_deg) != 5 or any(a is None for a in label_deg):
+        return False
+    return not arm_is_stowed(label_deg, within_deg)
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # 0.97.7 (Christian, 13 Nov 2026: "find how the mast resolver angles relate to the mast's articulation in the 3d
 # model"): the camera head (the part "head": the head, the Navcams, the Mastcam-Z, SuperCam's window and the
@@ -500,25 +577,51 @@ SHADOW_PARTS = ("body", "arm", "arm_base", "suspension", "wheels", "antenna", "m
 
 
 def shadow_casters(pose: Dict[str, Any], R_cam_from_block: Optional[np.ndarray] = None, eye: Optional[str] = None,
-                   static_parts: Optional[Sequence[str]] = ("mast",), head: bool = True
+                   static_parts: Optional[Sequence[str]] = ("mast",), head: bool = True,
+                   arm_label_deg: Optional[Sequence[float]] = None, head_az_el: Optional[Sequence[float]] = None
                    ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """What of the rover casts a shadow at the time of one frame and is not in the station mesh (Christian, 13 Nov
     2026: "when rendering the shadows, make sure to include the rover mast and booms"): ``static_parts`` (the mast
     and its booms; with a terrain-only mesh the whole rover, :data:`SHADOW_PARTS`) and the camera head where the
     frame's own camera had it (``R_cam_from_block``, ``eye`` as :func:`head_angles_deg`).  (vertices in the block
-    frame, faces, {"az_deg", "el_deg"})."""
+    frame, faces, {"az_deg", "el_deg", ...}).
+
+    1.1.0 (Christian, 2 Dec 2026: "preferably with the rsm pointed how it was when the frame taken. Same with the
+    robotic arm"): ``head_az_el`` - the RSM resolver angles of the frame's label (deg) - turns the head instead of
+    the camera's rotation; ``arm_label_deg`` - the label's arm resolver angles (deg) - poses the arm when a joint is
+    away from the stow pose (:func:`arm_posed`; the station's stowed-arm move is then not applied)."""
     from .rover_deck import mech_to_block
     Vs, Fs, off, info = [], [], 0, {}
     if static_parts:
-        V, F = model_in_block(pose, parts=tuple(static_parts))
+        if "arm" in static_parts and arm_chain_available() and arm_needs_pose(arm_label_deg):
+            Vf, Ff, Pf, meta = load_with_parts(None)
+            mv = {k: v for k, v in (pose.get("moves") or {}).items() if k != ARM_GROUP}
+            if mv:
+                Vf = apply_moves(Vf, Ff, Pf, meta, mv)
+            Vf = arm_posed(Vf, Ff, Pf, meta, arm_label_deg)
+            F = Ff[np.isin(Pf, [meta["parts"].index(q) for q in static_parts if q in meta["parts"]])]
+            used = np.unique(F)
+            remap = np.full(len(Vf), -1, np.int64)
+            remap[used] = np.arange(len(used))
+            V, F = mech_to_block(Vf[used], pose), remap[F]
+            info["arm"] = "posed at the label's joint angles"
+        else:
+            V, F = model_in_block(pose, parts=tuple(static_parts))
+            if "arm" in static_parts:
+                info["arm"] = "stowed" if arm_label_deg is not None else "stowed (no label angles)"
         Vs.append(V), Fs.append(F)
         off += len(V)
-    if head and R_cam_from_block is not None and "head" in load()[2]["parts"]:
-        R_cr = np.asarray(R_cam_from_block, float) @ np.asarray(pose["R_block_from_rnav"], float)
-        az, el = head_angles_deg(R_cr, eye)
+    if head and (head_az_el is not None or R_cam_from_block is not None) and "head" in load()[2]["parts"]:
+        if head_az_el is not None:
+            az, el = float(head_az_el[0]), float(head_az_el[1])
+            info["head_from"] = "label"
+        else:
+            R_cr = np.asarray(R_cam_from_block, float) @ np.asarray(pose["R_block_from_rnav"], float)
+            az, el = head_angles_deg(R_cr, eye)
+            info["head_from"] = "camera"
         V, F = head_in_mech(az, el)
         Vs.append(mech_to_block(V, pose)), Fs.append(F + off)
-        info = {"az_deg": az, "el_deg": el}
+        info.update({"az_deg": az, "el_deg": el})
     if not Vs:
         return np.zeros((0, 3)), np.zeros((0, 3), np.int64), info
     return np.vstack(Vs), np.vstack(Fs), info
