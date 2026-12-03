@@ -27,7 +27,7 @@ the right frame's (Christian, 2 Dec 21:17; :func:`padding_at`).
 over left, from the pixels both frames see) brings both to a common level that moves from the left's at s = 0 to the
 right's at s = 1, so the video does not flicker and the ends stay the frames' own colors.
 
-    python -m rpp.ibr.lr_sway STATION_FOLDER [PREFIX] [--frames 48] [--fps 24] [--shrink 2] [--only LEFT_STEM]
+    python -m rpp.ibr.lr_sway STATION_FOLDER [PREFIX] [--frames 72] [--fps 24] [--shrink 2] [--loops 1] [--only LEFT_STEM]
 
 writes ``photometry_jpg/<left frame>_lr_sway.mp4`` for every stereo pair of the station's photometric cube (the cube's
 cameras, 1.1.0) and the record ``lr_sway.json``.
@@ -49,10 +49,12 @@ PathLike = Union[str, Path]
 
 SWAY_SUFFIX = "_lr_sway.mp4"
 RECORD = "lr_sway.json"
-FRAMES = 48                     # video frames in one loop (one swing out and back) ...
-FPS = 24                        # ... at this rate: a 2 s loop
+FRAMES = 72                     # video frames in one period (one swing out and back) ...
+FPS = 24                        # ... at this rate: a 3 s period (Christian, 2 Dec 21:25)
 SHRINK = 2                      # the video at 1/SHRINK of the frame's size (Christian: "2x downsampled")
-LOOPS = 3                       # the loop is written this many times into the file (players that do not loop)
+# An MP4 has no "loop forever" flag (a GIF or animated WebP has): looping is the player's (VLC's repeat, the Windows
+# player's repeat, <video loop> in a page).  The file holds one period, seamless: its last frame leads into its first.
+LOOPS = 1                       # periods written into the file (more for a player that cannot repeat)
 SAME_SURFACE = (0.03, 0.02)     # points within (relative, absolute m) of the nearest at a pixel are the same surface
 OCCLUDE_PX = 1                  # a point is hidden by a surface within this many pixels of it ...
 OCCLUDE_RATIO = 1.15            # ... nearer by this factor (ground seen at a low angle changes range by a few % a pixel)
@@ -60,6 +62,9 @@ EDGE_PX = 3                     # an eye's pixels within this of a depth edge ..
 EDGE_RATIO = 1.15               # ... (a range step of this factor) ...
 EDGE_WEIGHT = 0.01              # ... count this much (see Eye)
 FEATHER = 0.04                  # an eye's weight rises from 0 at its frame's edge over this share of the frame's width
+GAP_FILL_SHARE = 0.5            # an eye's empty pixel with this share of its 5 x 5 neighbors filled is a gap (see
+GAP_FILL_PASSES = 2             # _close_gaps), filled this many times over
+BORDER_PX = 2                   # each frame's outermost pixels are not used
 CRACK_MIN_NEIGHBORS = 4         # an empty pixel with at least this many of its 8 neighbors filled takes their mean
 LEVEL_RANGE = (12, 243)         # pixels used for the eyes' level ratio: neither dark nor near white in any channel
 CRF = 18                        # H.264 quality (ffmpeg's libx264)
@@ -118,6 +123,11 @@ class Eye:
         if no_data is not None:
             nd = no_data if no_data.shape == (H, W) else cv2.resize(no_data.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA) > 1e-3
             ok &= ~nd
+        self.frame_ok = ok.copy()                       # the frame's own pixels (the ends of the sway show them all)
+        b = BORDER_PX                                   # the frame's outermost rows and columns are dark or blurred:
+        if b > 0:                                       # they drew lines where they were warped into the picture
+            ok[:b] = ok[-b:] = False
+            ok[:, :b] = ok[:, -b:] = False
         self.ok = ok
         # the signed distance (px) to the edge of the frame's padding, + in the data: blended (1 - s) : s between the
         # eyes, its zero line moves straight from the left frame's padding edge to the right frame's
@@ -176,7 +186,33 @@ def splat(eye: Eye, cam, R: np.ndarray, C: np.ndarray, scale: float, shape: Tupl
     wm = np.zeros(H * W, np.float32)
     wm[have] = np.bincount(p, weights=w, minlength=H * W)[have] / n[have]
     zmin[~have] = np.inf
-    return out, wm, zmin
+    return _close_gaps(out, wm, zmin, have, H, W)
+
+
+def _close_gaps(col: np.ndarray, wm: np.ndarray, z: np.ndarray, have: np.ndarray, H: int, W: int):
+    """A surface seen more closely than by its eye leaves gaps of a pixel or two between its points.  An empty pixel
+    with at least GAP_FILL_SHARE of its 5 x 5 neighborhood filled takes the neighbors' mean color, edge weight and
+    nearest range (twice); the edge of a real hole (a place this eye does not see) has under half of it filled."""
+    import cv2
+    ker = np.ones((5, 5), np.float32)
+    f = have.reshape(H, W).astype(np.float32)
+    c = col.reshape(H, W, 3).copy()
+    w = wm.reshape(H, W).copy()
+    zz = np.where(np.isfinite(z), z, 1e9).astype(np.float32).reshape(H, W)
+    for _ in range(GAP_FILL_PASSES):
+        nb = cv2.filter2D(f, -1, ker, borderType=cv2.BORDER_CONSTANT)
+        gap = (f == 0) & (nb >= GAP_FILL_SHARE * 25.0)
+        if not gap.any():
+            break
+        for ch in range(3):
+            sm = cv2.filter2D(c[..., ch] * f, -1, ker, borderType=cv2.BORDER_CONSTANT)
+            c[..., ch][gap] = sm[gap] / nb[gap]
+        sw = cv2.filter2D(w * f, -1, ker, borderType=cv2.BORDER_CONSTANT)
+        w[gap] = sw[gap] / nb[gap]
+        zz[gap] = cv2.erode(zz, np.ones((5, 5), np.uint8))[gap]
+        f[gap] = 1.0
+    z2 = np.where(f > 0, zz, np.inf).reshape(-1).astype(float)
+    return c.reshape(-1, 3), w.reshape(-1), z2
 
 
 def level_ratio(left: Eye, right: Eye) -> np.ndarray:
@@ -187,7 +223,9 @@ def level_ratio(left: Eye, right: Eye) -> np.ndarray:
     zl = np.full(H * W, np.inf)
     zl[left.ok.reshape(-1)] = np.linalg.norm(left.X - left.C, axis=1)
     cl = left.image.reshape(-1, 3).astype(np.float32)
-    same = np.isfinite(zr) & np.isfinite(zl) & (np.abs(zr - zl) <= zl * SAME_SURFACE[0] + SAME_SURFACE[1]) & (wr > 0.5)
+    both = np.isfinite(zr) & np.isfinite(zl)
+    same = both & (wr > 0.5)
+    same[both] &= np.abs(zr[both] - zl[both]) <= zl[both] * SAME_SURFACE[0] + SAME_SURFACE[1]
     lo, hi = LEVEL_RANGE
     same &= np.all((cl > lo) & (cl < hi), axis=1) & np.all((cr > lo) & (cr < hi), axis=1)
     if same.sum() < 1000:
@@ -206,9 +244,9 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
     if s <= 0.0 or s >= 1.0:                        # the ends: the frame itself (its own pixels, at its own level)
         e = left if s <= 0.0 else right
         img = e.image.copy()
-        img[~e.ok] = 0                                  # the frame's padding and the pixels its model cannot undistort
+        img[~e.frame_ok] = 0                            # the frame's padding and the pixels its model cannot undistort
         return img, {"left": float(s <= 0.0), "right": float(s >= 1.0), "both": 0.0, "crack": 0.0, "model": 0.0,
-                     "padding": round(float((~e.ok).mean()), 4)}
+                     "padding": round(float((~e.frame_ok).mean()), 4)}
     cam, R, C = virtual_camera(left.camera, left.R, left.C, right.camera, right.R, right.C, s)
     cl, wl, zl = splat(left, cam, R, C, left.scale, (H, W))
     cr, wr, zr = splat(right, cam, R, C, right.scale, (H, W))
@@ -332,7 +370,7 @@ def sway(model, left: Eye, right: Eye, n: int = FRAMES) -> Tuple[List[np.ndarray
 
 
 def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FRAMES, fps: int = FPS,
-              shrink: int = SHRINK) -> Dict[str, Any]:
+              shrink: int = SHRINK, loops: int = LOOPS) -> Dict[str, Any]:
     """The sway of one pair.  ``eyes``: {"L"/"R": {"camera", "R", "C", "image" (BGR, any size), "no_data" (optional)}};
     the video's scale is the image's size over the camera's, over ``shrink``."""
     t0 = time.time()
@@ -345,8 +383,9 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
         raise ValueError(f"the eyes differ in size: {built['L'].shape} and {built['R'].shape}")
     cast_s = time.time() - t0
     frames, rec = sway(model, built["L"], built["R"], n)
-    rec["codec"] = write_mp4(frames, out, fps)
-    rec.update({"video": Path(out).name, "size": [built["L"].shape[1], built["L"].shape[0]], "fps": fps, "loops": LOOPS,
+    rec["codec"] = write_mp4(frames, out, fps, loops)
+    rec.update({"video": Path(out).name, "size": [built["L"].shape[1], built["L"].shape[0]], "fps": fps, "loops": loops,
+                "period_s": round(n / float(fps), 3),
                 "cast_seconds": round(cast_s, 1), "seconds": round(time.time() - t0, 1),
                 "baseline_m": round(float(np.linalg.norm(built["L"].C - built["R"].C)), 4)})
     return rec
@@ -354,7 +393,7 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
 
 # ------------------------------------------------------------------------------------------- a station
 def station_sways(folder: PathLike, prefix: str, n: int = FRAMES, fps: int = FPS, shrink: int = SHRINK,
-                  only: Optional[Sequence[str]] = None, model=None) -> Dict[str, Any]:
+                  only: Optional[Sequence[str]] = None, model=None, loops: int = LOOPS) -> Dict[str, Any]:
     """``photometry_jpg/<left frame>_lr_sway.mp4`` for the stereo pairs of the station's photometric cube."""
     import cv2
     from .frame_views import Model, _pair_key, camera_of
@@ -394,7 +433,7 @@ def station_sways(folder: PathLike, prefix: str, n: int = FRAMES, fps: int = FPS
             model = Model(d, prefix)
         out = d / PREVIEW_DIR / f"{pair['L'].stem}{SWAY_SUFFIX}"
         try:
-            row = pair_sway(model, eyes, out, n, fps, shrink)
+            row = pair_sway(model, eyes, out, n, fps, shrink, loops)
         except ValueError as exc:
             rows.append({"left": pair["L"].stem, "right": pair["R"].stem, "skipped": str(exc)})
             continue
@@ -411,9 +450,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="The left-right sway (MP4) of every stereo pair of a station's photometric cube.")
     ap.add_argument("folder")
     ap.add_argument("prefix", nargs="?", default=None)
-    ap.add_argument("--frames", type=int, default=FRAMES, help="frames in one loop (default %(default)s)")
+    ap.add_argument("--frames", type=int, default=FRAMES, help="frames in one period (default %(default)s: 3 s at 24 fps)")
     ap.add_argument("--fps", type=int, default=FPS)
     ap.add_argument("--shrink", type=int, default=SHRINK, help="the video at 1/SHRINK of the frame's size")
+    ap.add_argument("--loops", type=int, default=LOOPS, help="periods written into the file (default %(default)s; players repeat it)")
     ap.add_argument("--only", nargs="*", default=None, help="only the pairs with these frames (stems)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -421,7 +461,7 @@ def main(argv=None) -> int:
     if prefix is None:
         from .single_sites import _scape_prefix
         prefix = _scape_prefix(Path(a.folder))
-    rec = station_sways(a.folder, prefix, a.frames, a.fps, a.shrink, a.only)
+    rec = station_sways(a.folder, prefix, a.frames, a.fps, a.shrink, a.only, loops=a.loops)
     done = [r for r in rec["pairs"] if "video" in r]
     print(json.dumps({"station": prefix, "videos": len(done), "skipped": len(rec["pairs"]) - len(done), "seconds": rec["seconds"]}))
     return 0
