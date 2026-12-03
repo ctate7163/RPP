@@ -546,6 +546,10 @@ def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optiona
     return None
 
 
+SUPPORT_GROW_BY_HEIGHT = True    # 3 Dec 2026: the support spreads to nearby cells only at heights the supported cells allow
+SUPPORT_GROW_SLOPE = 1.0         # ... give or take this slope over the spreading distance
+
+
 def support_grid(support: np.ndarray, H: np.ndarray, ok: np.ndarray, P, u, e1, e2, R: float, g: float) -> np.ndarray:
     """(n, n) bool: the sheet's cells (heights ``H``, step ``g``, centered on P) with a fused point in their column
     within SUPPORT_TOL of their height, grown by SUPPORT_GROW_FRAC of the range."""
@@ -566,14 +570,57 @@ def support_grid(support: np.ndarray, H: np.ndarray, ok: np.ndarray, P, u, e1, e
     A, B = np.meshgrid(ax, ax)
     rad = np.hypot(A, B)
     out = sup.copy()
+    if SUPPORT_GROW_BY_HEIGHT:
+        hi_s = np.where(sup & ok, H, -np.inf)
+        lo_s = np.where(sup & ok, H, np.inf)
     for r0, r1 in ((0, 5), (5, 10), (10, 20), (20, 30), (30, R + 1)):
         k = max(1, int(round(SUPPORT_GROW_FRAC * r1 / g)))
         if k > 1:
             band = (rad >= r0) & (rad < r1)
-            grown = ndi.binary_dilation(sup, structure=np.ones((3, 3), bool), iterations=k)
+            if SUPPORT_GROW_BY_HEIGHT:
+                # 3 Dec 2026: a cell near a supported one counts as supported only at a height between the supported
+                # cells around it (give or take the tolerance and SUPPORT_GROW_SLOPE over the distance).  Grown by
+                # position alone, the station's fused cloud (75 % of Sol0477's cells supported) handed the support
+                # to the tops of walls next to measured ground: 95 m2 of steep faces with no fused points on them
+                # stayed, against 4 m2 with the sparser station points
+                w = 2 * k + 1
+                hi = ndi.maximum_filter(hi_s, size=w, mode="constant", cval=-np.inf)
+                lo = ndi.minimum_filter(lo_s, size=w, mode="constant", cval=np.inf)
+                slack = SUPPORT_TOL[0] + SUPPORT_TOL[1] * rad + SUPPORT_GROW_SLOPE * k * g
+                with np.errstate(invalid="ignore"):
+                    grown = (H <= hi + slack) & (H >= lo - slack)
+            else:
+                grown = ndi.binary_dilation(sup, structure=np.ones((3, 3), bool), iterations=k)
             out |= grown & band
     return out & ok
 SYNTH_STEP_M = 0.10             # the cones are worked out on a grid of this step
+SYNTH_CUT_TO_FLOOR = True       # 3 Dec 2026: the peaks are cut no lower than the floor (slope_limit_synthetic)
+SYNTH_CROSSED_KEEP = True       # 3 Dec 2026: crossed bounds keep the cell's height between them (slope_limit_synthetic)
+SYNTH_CONE_EUCLID = True        # 3 Dec 2026: the cones spread a diagonal step at sqrt(2) x the slope (see _cone_step)
+_CONE_CROSS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)
+_CONE_DIAG = np.array([[1, 0, 1], [0, 1, 0], [1, 0, 1]], bool)
+
+
+def _cone_step(a: np.ndarray, d: float, up: bool) -> np.ndarray:
+    """One spreading step of the slope cones on a grid: ``up`` (a floor) max(a, neighbor - cost), else (a ceiling)
+    min(a, neighbor + cost), the cost ``d`` to the four side neighbors and sqrt(2) d to the four diagonal ones.
+
+    3 Dec 2026: with one cost for all eight (a 3 x 3 filter) the cone was a square pyramid - a diagonal step cost one
+    side step, so along the diagonals the slope was 0.75 x sqrt(2) = 1.06 and a measured cell 8.5 m off on Sol0477
+    (H 6.1 m) set a floor of 1.55 m on synthetic holes in measured ground at 0.55 m: single 5 cm cells raised 1 m,
+    which the simplification turned into the needles left after the fused-cloud gate (the Euclidean floor there
+    was -0.3 m).  The side-and-diagonal costs make an octagon, within 8 % of the Euclidean distance and never under it."""
+    from scipy import ndimage as ndi
+    if not SYNTH_CONE_EUCLID:
+        if up:
+            return np.maximum(a, ndi.maximum_filter(a, size=3) - d)
+        return np.minimum(a, ndi.minimum_filter(a, size=3) + d)
+    dd = np.float32(d * np.sqrt(2.0))
+    if up:
+        return np.maximum(np.maximum(a, ndi.maximum_filter(a, footprint=_CONE_CROSS) - d),
+                          ndi.maximum_filter(a, footprint=_CONE_DIAG) - dd)
+    return np.minimum(np.minimum(a, ndi.minimum_filter(a, footprint=_CONE_CROSS) + d),
+                      ndi.minimum_filter(a, footprint=_CONE_DIAG) + dd)
 SYNTH_CUT_PEAKS = True          # 3 Dec 2026: synthetic peaks cut to the slope from their lower neighbors (see below)
 
 
@@ -584,7 +631,8 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
     |x - m|), so a synthetic cell rises or falls from the measured surface at most at ``slope``.  On Sol0477 the
     walls the sheet made (2,031 spike-like triangles with no multi-view MVS depth behind them, median 1.5 m tall)
     stood between measured crests and the fill behind them, lowered up to 5 m under the mast's lines of sight; the
-    measured cells are not changed.  Where the two bounds cross (a measured cliff on both sides), the floor wins."""
+    measured cells are not changed.  Where the two bounds cross (a measured cliff on both sides), the cell keeps its
+    height between them (SYNTH_CROSSED_KEEP; before 3 Dec 2026 the floor won)."""
     from scipy import ndimage as ndi
     meas = ok & ~synth
     rec: Dict[str, Any] = {"slope": slope, "synthetic_cells": int((ok & synth).sum()), "measured_cells": int(meas.sum())}
@@ -603,10 +651,9 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
     d = np.float32(slope * gc)
     fl = np.where(np.isfinite(hi), hi, -1e9).astype(np.float32)
     ce = np.where(np.isfinite(lo), lo, 1e9).astype(np.float32)
-    foot = np.ones((3, 3), bool)
     for it in range(int(2 * max(m0, m1))):
-        f2 = np.maximum(fl, ndi.maximum_filter(fl, footprint=foot) - d)
-        c2 = np.minimum(ce, ndi.minimum_filter(ce, footprint=foot) + d)
+        f2 = _cone_step(fl, d, True)
+        c2 = _cone_step(ce, d, False)
         if np.array_equal(f2, fl) and np.array_equal(c2, ce):
             break
         fl, ce = f2, c2
@@ -616,7 +663,17 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
     flf = np.repeat(np.repeat(fl, c, 0), c, 1)[:n0, :n1]
     cef = np.repeat(np.repeat(ce, c, 0), c, 1)[:n0, :n1]
     sel = ok & synth
-    newH = np.minimum(np.maximum(H, flf), np.maximum(cef, flf))
+    if SYNTH_CROSSED_KEEP:
+        # 3 Dec 2026: where the bounds cross (measured surfaces nearer each other than the slope allows - a real
+        # cliff, or a measured bench above measured ground), the synthetic cell keeps its own height between them
+        # (or the nearer bound): the floor alone lifted holes in measured ground toward a crest metres away
+        newH = np.minimum(np.maximum(H, np.minimum(flf, cef)), np.maximum(flf, cef))
+    else:
+        newH = np.minimum(np.maximum(H, flf), np.maximum(cef, flf))
+    # 3 Dec 2026: the bounds change the synthetic cells only - the measured ones keep their heights here too, so the
+    # peaks' envelope below is worked out from them as measured (it was worked out from them lifted to the floor,
+    # which hid every peak the floor had made: the 1.5 m single cells of Sol0477 were never cut)
+    newH = np.where(sel, newH, H).astype(np.float32)
     # 3 Dec 2026: and no wall between two synthetic cells either (Sol0477: a Poisson slab at +5 m beside the fill
     # bowl at 0, neither with a fused point) - the synthetic cells are cut down to the lower envelope of every cell,
     # min over c (H_c + slope |x - c|): a peak of synthetic surface comes down to the slope from its lower neighbors;
@@ -629,11 +686,16 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
             env = np.nanmin(padv.reshape(m0, c, m1, c), axis=(1, 3))
         env = np.where(np.isfinite(env), env, 1e9).astype(np.float32)
         for it2 in range(int(2 * max(m0, m1))):
-            e2 = np.minimum(env, ndi.minimum_filter(env, footprint=foot) + d)
+            e2 = _cone_step(env, d, False)
             if np.array_equal(e2, env):
                 break
             env = e2
         envf = np.repeat(np.repeat(env, c, 0), c, 1)[:n0, :n1] + np.float32(slope * gc)   # (a coarse cell's spread)
+        if SYNTH_CUT_TO_FLOOR:
+            # 3 Dec 2026: and no lower than the floor - a hole in the measured crest's support is cut no deeper than
+            # the slope from the measured cells beside it allows (cut from the ground below the crest, 419 holes of
+            # Sol0477's sheet went more than 0.5 m under their neighbors)
+            envf = np.maximum(envf, flf)
         cut = sel & (newH > envf)
         rec["peaks_cut_cells"] = int(cut.sum())
         newH = np.where(cut, envf, newH)

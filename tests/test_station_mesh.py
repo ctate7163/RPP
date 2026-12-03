@@ -1618,3 +1618,61 @@ def test_load_support_reads_a_windows_colmap_ply(tmp_path):
     finally:
         SM.SUPPORT_READ_CHUNK = old
     assert X is not None and len(X) == int((np.abs(a["x"]) <= 41.0).sum()) and np.allclose(X[:, 2], 1.0)
+
+
+def test_slope_cones_are_round_and_holes_in_measured_ground_stay_down():
+    """3 Dec 2026 (Sol0477's needles): a synthetic hole in flat measured ground keeps the ground's height although a
+    high measured cell stands far off along a diagonal (the square cones lifted it 1 m), the bounds and the peaks'
+    envelope change the synthetic cells only, and a hole in a measured crest is cut no deeper than its floor."""
+    from rpp.ibr import station_mesh as SM
+    g = 0.05
+    n = 260
+    H = np.full((n, n), 0.5, np.float32)
+    ok = np.ones((n, n), bool)
+    synth = np.zeros((n, n), bool)
+    H[230:236, 230:236] = 6.0                      # a measured bench 6 m up, about 9 m off along the diagonal
+    synth[60, 60] = True                           # a single unsupported cell in the measured ground
+    out, rec = SM.slope_limit_synthetic(H.copy(), synth, ok, g)
+    assert abs(float(out[60, 60]) - 0.5) < 0.1, out[60, 60]
+    assert np.array_equal(out[~synth], H[~synth])  # the measured cells are not touched
+    # a hole in a measured crest (high ground on a strip, low ground 1.5 m away): no deeper than its floor
+    H2 = np.full((n, n), 0.0, np.float32)
+    H2[:, 100:140] = 2.0
+    s2 = np.zeros((n, n), bool)
+    s2[120, 120] = True
+    H2[120, 120] = 2.0
+    out2, _ = SM.slope_limit_synthetic(H2.copy(), s2, ok, g)
+    assert float(out2[120, 120]) > 1.8, out2[120, 120]
+    # the old square cones lift the hole in the ground (the regression this guards)
+    old = SM.SYNTH_CONE_EUCLID, SM.SYNTH_CROSSED_KEEP
+    try:
+        SM.SYNTH_CONE_EUCLID, SM.SYNTH_CROSSED_KEEP = False, False
+        H3 = np.full((n, n), 0.5, np.float32)
+        H3[230:236, 230:236] = 9.0
+        out3, _ = SM.slope_limit_synthetic(H3.copy(), synth, ok, g)
+        out4 = None
+        SM.SYNTH_CONE_EUCLID, SM.SYNTH_CROSSED_KEEP = True, True
+        out4, _ = SM.slope_limit_synthetic(H3.copy(), synth, ok, g)
+        assert float(out4[60, 60]) <= float(out3[60, 60]) + 1e-6
+    finally:
+        SM.SYNTH_CONE_EUCLID, SM.SYNTH_CROSSED_KEEP = old
+
+
+def test_support_grows_only_at_heights_its_neighbors_allow():
+    """3 Dec 2026: beyond 10 m a supported cell lends its support to cells near it only at a height between the
+    supported cells around (the tops of walls next to measured ground stay unsupported)."""
+    from rpp.ibr import station_mesh as SM
+    g, R = 0.05, 20.0
+    n = int(2 * R / g) + 1
+    H = np.zeros((n, n), np.float32)
+    ok = np.ones((n, n), bool)
+    i0 = n // 2
+    j = i0 + int(15.0 / g)                         # 15 m out along +e1
+    H[i0, j + 1] = 3.0                             # a wall top beside the measured cell
+    H[i0, j - 1] = 0.02                            # ground beside it
+    P = np.zeros(3)
+    u, e1, e2 = np.array([0, 0, 1.0]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0])
+    pts = np.array([[15.0, 0.0, 0.0]])            # one fused point at the ground, in cell (i0, j)
+    sup = SM.support_grid(pts, H, ok, P, u, e1, e2, R, g)
+    assert sup[i0, j] and sup[i0, j - 1]
+    assert not sup[i0, j + 1]
