@@ -1428,6 +1428,12 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     det = None                                               # 1.0.9: the terrain's detail band from one frame (textures)
     if "res" in c and ((ROVER_ONE_FRAME_POWER and c.get("on_rover") is not None and np.any(c["on_rover"])) or detail_one_frame):
         fe_all = _smoothstep(c["dist"] / (FEATHER_HIGH_FRAC * np.maximum(c["short"], 1.0))) * (c["k"] >= 0)
+        # 3 Dec 2026: ... of the frames that may color the place - a fill-only frame (the front Hazcams: nearer the
+        # ground, so better resolved) where a regular frame sees the place has fill weight 0 and colors nothing, but
+        # it set the best resolution: the Navcams' detail weight was (res / res_max) ** 64 = 1e-13, under the 1e-6
+        # that keeps a detail band, and the texture there was the low band alone (Sol0477: 10-20 cm blurs on the
+        # ground 2-6 m in front of the rover, wherever the Hazcams see it)
+        fe_all = fe_all * (c["fill_weight"] > 1e-3)
         res_max = (c["res"] * (fe_all > 1e-3)).max(axis=1)   # the best resolved of the frames that have the place
         res_max = np.where(res_max > 0, res_max, np.maximum((c["res"] * (c["k"] >= 0)).max(axis=1), 1e-9))
         onr = np.asarray(c["on_rover"], bool) if c.get("on_rover") is not None else np.zeros(n, bool)

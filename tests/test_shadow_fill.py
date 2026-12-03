@@ -88,3 +88,41 @@ def test_the_image_step_keeps_the_default_configuration_keys():
     """A new default key would change every block's configuration and radiometry key: phase_form is not one."""
     from rpp.config import default_config
     assert "phase_form" not in default_config()["radiometry"]
+
+
+def test_a_fill_only_frame_with_no_weight_does_not_take_the_detail_band_away(monkeypatch):
+    """3 Dec 2026: a fill-only Hazcam (better resolved, fill weight 0 where a Navcam sees the place) set res_max, and
+    the Navcam's detail weight (res / res_max) ** 64 fell under 1e-6 - the texture was the low band alone (blur)."""
+    from rpp.ibr import ods
+
+    class Src:
+        short_side, sharpness, gain = 1000.0, 1.0, 1.0
+
+        def __init__(self, lo, full):
+            self.lo, self.full = lo, full
+
+        def sample_bands(self, uv):
+            n = len(uv)
+            return np.full((n, 3), self.lo, np.float32), np.full((n, 3), self.full, np.float32)
+
+        def sample_saturation(self, uv):
+            return None
+
+        def gain_at(self, uv):
+            return 1.0
+
+    n = 4
+    c = {"k": np.tile([[0, 1]], (n, 1)).astype(np.int32), "uv": np.zeros((n, 2, 2), np.float32),
+         "dist": np.full((n, 2), 400.0, np.float32), "short": np.full((n, 2), 1000.0, np.float32),
+         "ang": np.ones((n, 2), np.float32), "res": np.tile([[600.0, 380.0]], (n, 1)).astype(np.float32),
+         "fill_weight": np.tile([[0.0, 1.0]], (n, 1)).astype(np.float32), "near": np.zeros(n, np.float32),
+         "label": np.full(n, ods.LABEL_MESH, np.uint8), "t": np.full(n, 4.0, np.float32), "ok": np.ones(n, bool),
+         "on_rover": np.zeros(n, bool), "rejected": [0, 0], "rejected_px": np.zeros(n, bool),
+         "hidden_fallback": np.zeros(n, bool)}
+    monkeypatch.setattr(ods, "candidates", lambda *a, **k: c)
+
+    class Scene:
+        plane = None
+    out = ods.shade_rays(Scene(), [Src(50.0, 200.0), Src(100.0, 110.0)], np.zeros((n, 3)), np.tile([[1.0, 0, 0]], (n, 1)),
+                         detail_one_frame=64.0)
+    assert out["rgb"][0, 0] == 110                             # the Navcam's low band AND its detail (100 + 10)
