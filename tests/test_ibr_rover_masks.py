@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import pytest
 
 from rpp.ibr.rover_masks import DIR, ensure_rover_masks, mask_file, model_input, skipped_frames
 
