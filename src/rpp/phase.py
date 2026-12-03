@@ -42,6 +42,46 @@ PHASE_MODEL: Dict[str, Any] = {
 }
 GRID_PX = 4                                      # the phase is computed every this many pixels and interpolated
 
+# 3 Dec 2026 (Christian: "Experiment with a phase angle correction that is consistent and smooth across the scene and
+# clearly implemented"): the SMOOTH form, an experiment beside the curve above (which stays the default).
+#
+#     ln f(g) = A [O(g) - O(g_ref)] + B [cos g - cos g_ref],     O(g) = 1 / (1 + tan(g / 2) / h)
+#
+# * one term for the opposition surge (Hapke's shadow-hiding shape, width h held at 0.2 as above) and one smooth
+#   term for the broad fall with phase - two numbers per color, A (scaled by the direct share D, as above) and B;
+# * defined and smooth from 0 to 180 deg (the curve above is held flat beyond 90 deg: a kink there, and nothing for
+#   the frames toward the Sun); f(g_ref) = 1;
+# * a function of the phase angle alone, which needs only the pixel's ray and the Sun: the same direction gets the
+#   same correction in every frame of one time, so the corrected frames of a panorama agree where they overlap and
+#   the correction is smooth across the scene (no per-frame steps, no terrain normals and their noise);
+# * fitted on OVERLAPS (the same ground point in two frames at two phase angles - its albedo cancels), not on the
+#   brightness of one mosaic against phase (where albedo patterns leak in): rpp_studies.phase_pairs.
+#
+# Sol0477 (Rockytop, 3 Dec): 18 frames (16 Navcam, 2 front Hazcam), 1,047,417 samples of 229,864 ground points seen
+# 3-view consistently by the MVS depth (0.8-15 m), phase 4-145 deg; fitted on half the points, scored on the other
+# half (the spread of ln brightness of one point across frames, green): none 0.0696, the curve above at strength 0.5
+# 0.0667 and 1.0 0.0664, this form 0.0658; a cubic in cos g instead of the linear term 0.0640 but runs to 0.07 at
+# 150 deg (unconstrained there).  With D 0.34 assumed for sol 477 (tau 0.5, Sun 22.8 deg up), A / D below.
+PHASE_MODEL_SMOOTH: Dict[str, Any] = {
+    "form": "smooth",
+    "h": 0.20,
+    "A0": [1.10, 1.46, 1.91],                    # the opposition term for direct sunlight alone (A = D A0): R, G, B
+    "B": [0.174, 0.214, 0.179],                  # the broad term (not scaled by D: the sky light falls with phase too)
+    "ref_deg": 30.0,
+    "source": "Sol0477 Navcam + Hazcam overlaps (rpp_studies.phase_pairs), 3 Dec 2026; D 0.34 assumed",
+}
+
+
+def _opposition(g_deg: np.ndarray, h: float) -> np.ndarray:
+    return 1.0 / (1.0 + np.tan(np.radians(np.clip(g_deg, 0.0, 179.9)) / 2.0) / float(h))
+
+
+def phase_function_smooth(g_deg, A: float, B: float, h: float = 0.20, ref_deg: float = 30.0) -> np.ndarray:
+    """f(g) / f(ref) of the smooth form (see PHASE_MODEL_SMOOTH): exp(A [O(g) - O(ref)] + B [cos g - cos ref])."""
+    g = np.asarray(g_deg, np.float64)
+    return np.exp(float(A) * (_opposition(g, h) - _opposition(np.array(ref_deg), h))
+                  + float(B) * (np.cos(np.radians(g)) - math.cos(math.radians(ref_deg))))
+
 
 def direct_share(tau: Optional[float], mu: Optional[float]) -> float:
     """The share of the sunlight on level ground that comes straight from the Sun (0-1); 1 without tau or mu."""
@@ -117,6 +157,9 @@ def phase_gain(phase_deg: np.ndarray, direct: float = 1.0, strength: float = 1.0
     m = model or PHASE_MODEL
     out = np.empty(phase_deg.shape + (3,), np.float32)
     for c in range(3):
-        f = phase_function(phase_deg, m["B0"][c], direct, m)
+        if m.get("form") == "smooth":                    # 3 Dec 2026: the smooth form (PHASE_MODEL_SMOOTH)
+            f = phase_function_smooth(phase_deg, float(direct) * m["A0"][c], m["B"][c], m["h"], m["ref_deg"])
+        else:
+            f = phase_function(phase_deg, m["B0"][c], direct, m)
         out[..., c] = f if strength == 1.0 else f ** float(strength)
     return out

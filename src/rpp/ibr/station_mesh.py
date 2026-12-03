@@ -474,6 +474,63 @@ def deep_pits(rc, H: np.ndarray, inside: np.ndarray, A: np.ndarray, B: np.ndarra
     return out, rec
 
 
+TOP_SYNTH_SLOPE = False         # 3 Dec 2026 (Christian: "If they aren't in the original mvs mesh, then they are not real
+#                                 and should NOT be added by any subsequent processing step"): the sheet's cells that no
+#                                 measured surface gave (the mesh's fill) are kept within a cone of slope
+#                                 SYNTH_SLOPE about the measured cells - no cliff between a measured crest and the fill
+SYNTH_SLOPE = 0.75              # rise over run (37 deg, about the angle of repose of loose sand)
+SYNTH_STEP_M = 0.10             # the cones are worked out on a grid of this step
+
+
+def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float, slope: float = SYNTH_SLOPE,
+                          step_m: float = SYNTH_STEP_M) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """3 Dec 2026: the heights ``H`` (grid of step ``g``) of the synthetic cells (``synth``: no measured surface under
+    them) kept between floor(x) = max over measured cells m (H_m - slope |x - m|) and ceil(x) = min (H_m + slope
+    |x - m|), so a synthetic cell rises or falls from the measured surface at most at ``slope``.  On Sol0477 the
+    walls the sheet made (2,031 spike-like triangles with no multi-view MVS depth behind them, median 1.5 m tall)
+    stood between measured crests and the fill behind them, lowered up to 5 m under the mast's lines of sight; the
+    measured cells are not changed.  Where the two bounds cross (a measured cliff on both sides), the floor wins."""
+    from scipy import ndimage as ndi
+    meas = ok & ~synth
+    rec: Dict[str, Any] = {"slope": slope, "synthetic_cells": int((ok & synth).sum()), "measured_cells": int(meas.sum())}
+    if not meas.any() or not (ok & synth).any():
+        return H, rec
+    c = max(1, int(round(step_m / g)))
+    n0, n1 = H.shape
+    m0, m1 = -(-n0 // c), -(-n1 // c)
+    pad = np.full((m0 * c, m1 * c), np.nan, np.float32)
+    pad[:n0, :n1] = np.where(meas, H, np.nan)
+    blk = pad.reshape(m0, c, m1, c)
+    with np.errstate(all="ignore"):
+        hi = np.nanmax(blk, axis=(1, 3))
+        lo = np.nanmin(blk, axis=(1, 3))
+    gc = c * g
+    d = np.float32(slope * gc)
+    fl = np.where(np.isfinite(hi), hi, -1e9).astype(np.float32)
+    ce = np.where(np.isfinite(lo), lo, 1e9).astype(np.float32)
+    foot = np.ones((3, 3), bool)
+    for it in range(int(2 * max(m0, m1))):
+        f2 = np.maximum(fl, ndi.maximum_filter(fl, footprint=foot) - d)
+        c2 = np.minimum(ce, ndi.minimum_filter(ce, footprint=foot) + d)
+        if np.array_equal(f2, fl) and np.array_equal(c2, ce):
+            break
+        fl, ce = f2, c2
+    rec["iterations"] = it + 1
+    # back to the fine grid: the coarse cell's bound at every fine cell (the cone is smooth; the block's own max/min
+    # make it conservative by at most slope x one coarse cell)
+    flf = np.repeat(np.repeat(fl, c, 0), c, 1)[:n0, :n1]
+    cef = np.repeat(np.repeat(ce, c, 0), c, 1)[:n0, :n1]
+    sel = ok & synth
+    newH = np.minimum(np.maximum(H, flf), np.maximum(cef, flf))
+    dh = (newH - H)[sel]
+    rec["raised_cells"] = int((dh > 1e-3).sum())
+    rec["lowered_cells"] = int((dh < -1e-3).sum())
+    rec["changed_by_m_max"] = round(float(np.abs(dh).max()), 3) if len(dh) else 0.0
+    rec["changed_by_m_p95"] = round(float(np.percentile(np.abs(dh), 95)), 3) if len(dh) else 0.0
+    H = np.where(sel, newH, H).astype(np.float32)
+    return H, rec
+
+
 def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: int, fill: Optional[np.ndarray] = None,
               step_m: Optional[float] = None, ceiling=None, max_triangles: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """1.0.5 (Christian, 21 and 22 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; "Van zyl looks a lot
@@ -523,6 +580,12 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
             log.warning("station mesh: the floaters' check failed (%s) - the top surface as it is", e)
     H = np.full(A.shape, -1e4, np.float32)
     H[inside] = h
+    synth = np.zeros(A.shape, bool)                              # 3 Dec 2026: the cells whose height no measured
+    if fill is not None and len(fill) == len(F):                 # surface gave (the mesh's fill under them)
+        sf = np.zeros(len(o), bool)
+        sf[hit] = fill[pid[hit]]
+        synth[inside] = sf
+    H_before_pits = H.copy()
     if TOP_DEEP_PITS:
         try:
             H, rec["deep_pits"] = deep_pits(rc, H, inside, A, B, P, u, e1, e2, g)
@@ -542,6 +605,14 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
             log.warning("station mesh: the pits' visibility check failed (%s)", e)
     H = np.where(pit, Hc, H)
     rec["pits_raised"] = int(pit.sum())
+    del H_before_pits                                            # (a raised pit is a crack closed to its rim - no
+    #                                                              wall; tried as synthetic: its ceiling opened the
+    #                                                              cracks again and the carving put in 347k triangles)
+    if TOP_SYNTH_SLOPE:                                          # 3 Dec 2026: no wall the measured surface lacks
+        try:
+            H, rec["synthetic_slope"] = slope_limit_synthetic(H, synth, inside & (H > -5e3), g)
+        except Exception as e:                                  # noqa: BLE001 - the sheet as it is
+            log.warning("station mesh: the synthetic cells' slope was not limited (%s)", e)
     if ceiling is not None:                                     # 1.0.6: under the mast's skyline (SkyCeiling)
         try:
             ok_ = inside & (H > -5e3)

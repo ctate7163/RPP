@@ -406,7 +406,8 @@ class RPPImage:
         g = phase.phase_map(self.intrinsics.K, self.intrinsics.opencv_dist(), w, h, sun)
         direct = phase.direct_share(self.tau_estimated, self.solar_mu)
         strength = float(self.config["radiometry"].get("phase_strength", 1.0))
-        gain = phase.phase_gain(g, direct, strength)
+        model = phase.PHASE_MODEL_SMOOTH if self.config["radiometry"].get("phase_form") == "smooth" else phase.PHASE_MODEL
+        gain = phase.phase_gain(g, direct, strength, model)
         valid = self.mask_valid > 0
         gv = g[valid] if valid.any() else g.ravel()
         self.phase_correction = {
@@ -414,7 +415,7 @@ class RPPImage:
             "direct_share": direct, "strength": strength,
             "gain_min": [float(gain[..., c][valid].min()) if valid.any() else 1.0 for c in range(3)],
             "gain_max": [float(gain[..., c][valid].max()) if valid.any() else 1.0 for c in range(3)],
-            "model": dict(phase.PHASE_MODEL)}
+            "model": dict(model)}
         self._say(f"phase correction: phase {gv.min():.0f}-{gv.max():.0f} deg, direct share {direct:.2f}, "
                   f"divided by {float(gain[..., 1][valid].min()) if valid.any() else 1:.2f}-"
                   f"{float(gain[..., 1][valid].max()) if valid.any() else 1:.2f} (green)")

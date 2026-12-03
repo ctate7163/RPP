@@ -56,6 +56,10 @@ _DEFAULTS: Dict[str, Any] = {
         # corrected when it is processed again.
         "apply_phase_correction": True,
         "phase_strength": 0.5,
+        # 3 Dec 2026 (an experiment): "phase_form": "smooth" (in a processing configuration) uses
+        # rpp.phase.PHASE_MODEL_SMOOTH - two terms per color (the surge and a smooth fall in cos g), defined to 180
+        # deg, fitted on overlapping frames - in place of the sol 1889 curve.  Not a default key on purpose: a new
+        # key here would change every block's configuration and radiometry key (every image and station made again).
     },
     "color": {
         "enhance": True,

@@ -69,3 +69,22 @@ def test_a_relit_frame_gives_back_the_masked_shadow_but_not_the_rover():
     assert s2._rgb[deep].mean(axis=0) == pytest.approx(lit_mean, rel=0.05)      # the shadow relit to the lit ground
     assert (s2._dist[shadow & (np.indices(shadow.shape)[1] > 230)] > 0).all()   # given back
     assert (s2._dist[300:, 0:120] == 0).all()                                     # the rover stays out
+
+
+def test_the_smooth_phase_form_is_one_at_the_reference_smooth_and_defined_to_180():
+    """3 Dec 2026: rpp.phase.PHASE_MODEL_SMOOTH - no hold at 90 deg, smooth through it, finite to 180."""
+    from rpp.phase import PHASE_MODEL_SMOOTH as M, phase_function_smooth, phase_gain
+    g = np.linspace(1.0, 180.0, 1791)
+    f = phase_function_smooth(g, 0.34 * M["A0"][1], M["B"][1], M["h"], M["ref_deg"])
+    assert phase_function_smooth(np.array([30.0]), 0.5, 0.2)[0] == pytest.approx(1.0)
+    assert np.all(np.isfinite(f)) and np.all(np.diff(f) < 0)                  # falls with phase all the way
+    d2 = np.diff(np.log(f), 2)
+    assert np.abs(d2[np.abs(g[1:-1] - 90.0) < 3]).max() < 1e-3                # no kink at 90 deg
+    gain = phase_gain(np.array([[10.0, 90.0, 150.0]]), 0.34, 1.0, M)
+    assert gain.shape == (1, 3, 3) and gain[0, 0, 1] > 1.1 and gain[0, 2, 1] < 0.7
+
+
+def test_the_image_step_keeps_the_default_configuration_keys():
+    """A new default key would change every block's configuration and radiometry key: phase_form is not one."""
+    from rpp.config import default_config
+    assert "phase_form" not in default_config()["radiometry"]
