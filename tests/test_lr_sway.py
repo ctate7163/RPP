@@ -98,3 +98,31 @@ def test_the_padding_stays_black_its_edge_moving_straight_between_the_frames():
     pad = LS.padding_at(left, right, 0.5)
     assert pad[:, :49].all() and not pad[:, 51:].any()     # halfway: column 50
     assert (mid[pad] == 0).all() and sh["padding"] == pytest.approx(pad.mean(), abs=1e-3)
+
+
+def test_a_station_gets_one_sway_per_stereo_pair_of_its_cube(tmp_path):
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    import cv2
+    import json
+    from rpp.ibr import lr_sway as LS
+    from rpp.ibr.frame_views import render
+    from rpp.ibr.photometry import save_photometry
+    m = _ground_model()
+    cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
+    t = np.radians(35.0)
+    R = np.array([[1.0, 0, 0], [0, -np.sin(t), -np.cos(t)], [0, np.cos(t), -np.sin(t)]])
+    (tmp_path / "photometry_jpg").mkdir()
+    pm = {k: np.zeros((60, 80), np.float32) for k in ("incidence", "emission", "phase")}
+    for eye, C in (("L", np.zeros(3)), ("R", np.array([0.4, 0.0, 0.0]))):
+        stem = f"N{eye}F_0052_0671564415_007RAD_N0032046NCAM03052_0A0195J02"
+        save_photometry(tmp_path / "photometry" / f"{stem}.npz", pm, image=stem + ".png", scale=0.5,
+                        camera={"model": "PINHOLE", "width": 160, "height": 120, "params": [100.0, 100.0, 80.0, 60.0]},
+                        R_cam_from_block=R.tolist(), C_block=C.tolist())
+        cv2.imwrite(str(tmp_path / "photometry_jpg" / f"{stem}_rad.jpg"), render(m, cam, R, C))
+    save_photometry(tmp_path / "photometry" / "NLF_0052_0671569999_007RAD_N0032046NCAM03052_0A0195J02.npz", pm)  # no pair
+    rec = LS.station_sways(tmp_path, "Sol0052", n=4, fps=4, model=m)
+    done = [r for r in rec["pairs"] if "video" in r]
+    assert len(done) == 1 and done[0]["size"] == [80, 60]   # half the frame's size
+    assert (tmp_path / "photometry_jpg" / done[0]["video"]).is_file()
+    assert json.loads((tmp_path / LS.RECORD).read_text())["pairs"][0]["left"].startswith("NLF")
