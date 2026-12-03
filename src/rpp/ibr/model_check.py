@@ -96,10 +96,11 @@ def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[D
 class Caster:
     """One part ready for rays (open3d)."""
 
-    def __init__(self, part: Dict[str, Any]):
+    def __init__(self, part: Dict[str, Any], bilinear: bool = False):
         import open3d as o3d
         self.o3d = o3d
         self.part = part
+        self.bilinear = bool(bilinear)       # 3 Dec 2026: the frame renders read the texture between texels (sample_texture)
         self.scene = o3d.t.geometry.RaycastingScene()
         self.scene.add_triangles(o3d.core.Tensor(np.ascontiguousarray(part["V"], np.float32)),
                                  o3d.core.Tensor(np.ascontiguousarray(part["F"], np.uint32)))
@@ -120,14 +121,40 @@ class Caster:
         F, uv = self.part["F"], self.part["uv"]
         w0 = 1.0 - bc[:, 0] - bc[:, 1]
         tuv = uv[F[prim, 0]] * w0[:, None] + uv[F[prim, 1]] * bc[:, :1] + uv[F[prim, 2]] * bc[:, 1:2]
-        tex = self.part["tex"]
-        th, tw = tex.shape[:2]
-        x = np.floor((tuv[:, 0] % 1.0) * tw).astype(np.int64) % tw
-        y = np.clip(np.floor(tuv[:, 1] * th).astype(np.int64), 0, th - 1)
-        col = tex[y, x].astype(np.float32)
+        col = sample_texture(self.part["tex"], tuv, self.bilinear)
         col[~hit] = 0
         cosv = np.abs((self.normal[prim] * d).sum(axis=1))
         return {"t": t, "hit": hit, "rgb": col, "cos": np.where(hit, cosv, 1.0), "ratio": np.where(hit, self.depth_ratio[prim], 1.0)}
+
+
+def sample_texture(tex: np.ndarray, uv: np.ndarray, bilinear: bool = False, wrap_u: bool = True) -> np.ndarray:
+    """Float colors (n, c) of ``tex`` at texture coordinates ``uv`` (n, 2): u across (wrapped when ``wrap_u``), v down.
+    Nearest texel, or - ``bilinear`` (3 Dec 2026, the renders: "make the rendered images look as much like the
+    originals as possible") - between the four nearest texel centers, leaving out black (unpainted) texels so a
+    chart's gutter is not blended in; where all four are black, black."""
+    th, tw = tex.shape[:2]
+    u = np.asarray(uv[:, 0], np.float64)
+    u = (u % 1.0) if wrap_u else u
+    v = np.asarray(uv[:, 1], np.float64)
+    if not bilinear:
+        x = np.floor(u * tw).astype(np.int64)
+        x = x % tw if wrap_u else np.clip(x, 0, tw - 1)
+        y = np.clip(np.floor(v * th).astype(np.int64), 0, th - 1)
+        return tex[y, x].astype(np.float32).reshape(len(u), -1)
+    fx, fy = u * tw - 0.5, v * th - 0.5
+    x0, y0 = np.floor(fx).astype(np.int64), np.floor(fy).astype(np.int64)
+    ax, ay = (fx - x0).astype(np.float32), (fy - y0).astype(np.float32)
+    out = np.zeros((len(u), tex.shape[2] if tex.ndim == 3 else 1), np.float32)
+    wsum = np.zeros(len(u), np.float32)
+    for dy, wy in ((0, 1.0 - ay), (1, ay)):
+        yy = np.clip(y0 + dy, 0, th - 1)
+        for dx, wx in ((0, 1.0 - ax), (1, ax)):
+            xx = (x0 + dx) % tw if wrap_u else np.clip(x0 + dx, 0, tw - 1)
+            c = tex[yy, xx].astype(np.float32).reshape(len(u), -1)
+            w = (wy * wx) * (c.max(axis=1) > 0)
+            out += c * w[:, None]
+            wsum += w
+    return np.where(wsum[:, None] > 0, out / np.maximum(wsum, 1e-12)[:, None], 0.0).astype(np.float32)
 
 
 def directions(width: int, el_range: Tuple[float, float], azimuth0_deg: float = 0.0):

@@ -39,3 +39,23 @@ def test_the_model_check_fades_the_terrain_at_its_own_radius(tmp_path):
     (tmp_path / "S_station_scape_terrain.json").write_text(json.dumps({"radius_m": 20.0}))
     assert terrain_fade(tmp_path, "S") == pytest.approx((18.0, 20.0))
     assert terrain_fade(tmp_path, "T") == pytest.approx((36.0, 40.0))     # no record: station_mesh.FADE_M
+
+
+def test_bilinear_texture_sampling_reads_between_texels_and_skips_unpainted_ones():
+    """3 Dec 2026: the renders read the texture between texel centers; a black (unpainted) texel is left out."""
+    import numpy as np
+    from rpp.ibr.model_check import sample_texture
+    tex = np.zeros((2, 4, 3), np.uint8)
+    tex[:, 0] = 100
+    tex[:, 1] = 200                    # columns 2 and 3 unpainted
+    uv = np.array([[0.25, 0.5],        # between the centers of columns 0 and 1
+                   [0.125, 0.5],       # on column 0's center
+                   [0.375, 0.5]])      # on column 1's center
+    c = sample_texture(tex, uv, bilinear=True)
+    assert c[0, 0] == pytest.approx(150.0)
+    assert c[1, 0] == pytest.approx(100.0)
+    assert c[2, 0] == pytest.approx(200.0)
+    # by column 1's right edge, column 2 is black: only column 1 counts
+    assert sample_texture(tex, np.array([[0.49, 0.5]]), bilinear=True)[0, 0] == pytest.approx(200.0)
+    # nearest is as before
+    assert sample_texture(tex, uv, bilinear=False)[:, 0].tolist() == [200.0, 100.0, 200.0]

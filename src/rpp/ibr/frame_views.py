@@ -32,6 +32,8 @@ PathLike = Union[str, Path]
 MODEL_SUFFIX = "_render.jpg"     # Christian, 2 Dec 22:11: "rename _rad_render with just _render" (20:54: _rad_render)
 RECORD = "frame_views.json"
 SKY_RANGE_M = 1.0e4
+BILINEAR = True                 # 3 Dec 2026 (deferred item 2 of the frame-vs-render study, after the eye parallax): texels
+#                                 read between texel centers (model_check.sample_texture); the model check stays nearest
 
 
 def station_frame(folder: PathLike) -> Dict[str, np.ndarray]:
@@ -60,14 +62,14 @@ class Model:
         self.folder, self.prefix = d, prefix
         from .model_check import terrain_fade
         self.fade_m = terrain_fade(d, prefix)                    # 1.1.0: the station's own terrain's fade
-        self.casters = {q["name"]: Caster(q) for q in load_parts(d, prefix)}
+        self.casters = {q["name"]: Caster(q, bilinear=BILINEAR) for q in load_parts(d, prefix)}
         pf = _part_files(d / "with_rover", "rover")
         if pf is not None:
             z = np.load(pf[0])
             tex = cv2.imread(str(pf[1]), cv2.IMREAD_COLOR)
             if tex is not None:
                 self.casters["rover"] = Caster({"name": "rover", "V": z["V"].astype(np.float32), "F": z["F"].astype(np.uint32),
-                                                "uv": z["uv"].astype(np.float32), "tex": tex})
+                                                "uv": z["uv"].astype(np.float32), "tex": tex}, bilinear=BILINEAR)
         self.frame = station_frame(d)
         self.pano, self.az0 = None, 0.0
         try:
@@ -128,9 +130,9 @@ class Model:
         H, W = self.pano.shape[:2]
         az = np.degrees(np.arctan2(dv[:, 0], -dv[:, 2]))
         el = np.degrees(np.arcsin(np.clip(dv[:, 1], -1.0, 1.0)))
-        c = np.floor(((az - self.az0) % 360.0) / 360.0 * W).astype(np.int64) % W
-        r = np.clip(np.floor((90.0 - el) / 180.0 * H).astype(np.int64), 0, H - 1)
-        return self.pano[r, c].astype(np.float32)
+        from .model_check import sample_texture
+        uv = np.stack([((az - self.az0) % 360.0) / 360.0, (90.0 - el) / 180.0], axis=1)
+        return sample_texture(self.pano, uv, BILINEAR)
 
 
 def camera_of(meta_cam: Dict[str, Any]):
