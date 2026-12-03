@@ -9,7 +9,63 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
-## 1.1.0.dev0 — unreleased
+## 1.1.1 — 2026-12-03
+
+(Christian, 3 Dec 2026, 14:06: "bring all the last few z48 to now versions together and double check for bugs ... the
+next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagged on its own - with the work of 2-3
+Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
+
+### Added
+- `single-sites --photometry-videos`: after each station, the full photometry (the depthmaps step with `--photometry`
+  whatever the config says), the full 3D model through every frame's camera and the left-right sway video of every
+  stereo pair.
+- `rpp.ibr.lr_sway`: the left-right sway of a stereo pair as one seamless MP4 loop (the camera on a simple harmonic
+  path from the left frame to the right and back, the ends the frames themselves).  The frames' padding is drawn from
+  the station's full 3D model (`FILL_PADDING`; `--keep-padding` for black), and the end frames' dark rim is filled as
+  the frames between have it.
+- `rpp.ibr.frame_views`: the full 3D model through every frame's camera (`<frame>_render.jpg`, bilinear texels), the
+  wind-sensor booms drawn as geometry, the frames' no-data areas rendered and `<frame>_filled.jpg` (the frame where it
+  has data, the model elsewhere) for subframes.
+- Photometry pictures: range, normal, incidence, emission and phase on every surface, the rover's included; a
+  `_rover_mask.jpg`; the shadow picture with a white sky; black only where a pixel has no ray.  The rover posed per
+  frame (the arm at its label's joint angles, the camera head at its RSM angles) and the booms as seen surfaces.
+- The rover model's added pieces (`rover_model.PART_ADD`: visor, box, cylinder, tube, open frame), the first being the
+  front Hazcams' curved sunshade, fitted to the dark band's edge in both Hazcam frames (0.2-0.6 deg rms).
+- The front Hazcam pair in the rover fit (`rover_fit.FIT_HAZCAM`: its points move the stowed arm and the wheels; the
+  body stays placed on the Navcams, fiducials and targets) and in the rover's texture (`station_mesh.ROVER_HAZCAM`).
+- Mask training: the Sun's direction as an input (FiLM on the decoder), a stride-2 refinement, gradient accumulation,
+  the loader's speed in the log; the mask experiment's runs 1-3 (label quality, Sun geometry, opposition, the
+  edge-band sweep, quadrant tests, v6.1); mask run 4 "sharp" (`python -m rpp_studies.mask_training.sharp`: the Lovasz
+  hinge and quadrants switched on late in training, each against run 3's Sun model on the frozen held-out frames).
+- `rpp_studies.photometry.phase_pairs` (the overlap study) and a smooth phase correction (off).
+
+### Changed
+- The terrain sheet of the full 3D model:
+  - the MVS support gate: a cell with no point of the station's fused cloud near its height is synthetic;
+  - synthetic cells kept within a 0.75 slope of the measured ones, the cones now round (a diagonal step costs
+    sqrt(2): the square cones lifted holes in measured ground into the needles of Sol0477);
+  - crossed bounds keep a cell's own height;
+  - synthetic peaks cut from the measured heights, no lower than the floor;
+  - the support spreads to nearby cells only at consistent heights;
+  - the budget of 620k triangles counts the carved-in mesh.
+- The scene wall gate: steep walls no fused point holds are left out of the rendered scene.
+- Textures: a fill-only frame no longer sets the best resolution of a place it does not color (the blurry patches);
+  context frames keep only their own rover mask (the ground under the rover gets their colors); the rover's shadow
+  given back from relit frames; the sources kept under a memory budget (context frames at half scale above 24 GB).
+- The standard image step: phase correction at half strength; WATSON's own white balance; pixels cut at the 16-bit
+  top counted as saturated; a highlight roll-off in the standard view; the opposition correction (off by default).
+- Model check: the terrain faded at its own radius; renders read the texture between texel centers.
+- Sites: Airey Hill with 110 mm; Hans Amundsen Workspace without S044D3978; the zooms and exclusions of 2 Dec.
+
+### Fixed
+- The fused cloud read with the package's Windows-safe PLY header reader (COLMAP ends header lines with `\r\n`), in
+  chunks through a memory map (`station_mesh.load_support`).
+- WinError 1450 (out of commit) when a Mastcam-Z station's sources exceeded memory.
+- Near-black hardware joined to a frame's padding (a sunshade, a tire in shadow) no longer counts as no data
+  (`raycast.NO_DATA_EDGE_REACH_PX`).
+- The sway videos' dark border on the start and halfway frames.
+
+## 1.1.0 — development (not tagged; in 1.1.1)
 
 (Christian, 30 Nov 2026: "This is for building v1.1.0 of RPP. Pick up on the latest v1.0.9 version. Color fidelity
 and 3d depth accuracy is the top priority for this build."  The plan: project doc

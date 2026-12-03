@@ -666,7 +666,7 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
     if SYNTH_CROSSED_KEEP:
         # 3 Dec 2026: where the bounds cross (measured surfaces nearer each other than the slope allows - a real
         # cliff, or a measured bench above measured ground), the synthetic cell keeps its own height between them
-        # (or the nearer bound): the floor alone lifted holes in measured ground toward a crest metres away
+        # (or the nearer bound): the floor alone lifted holes in measured ground toward a crest meters away
         newH = np.minimum(np.maximum(H, np.minimum(flf, cef)), np.maximum(flf, cef))
     else:
         newH = np.minimum(np.maximum(H, flf), np.maximum(cef, flf))

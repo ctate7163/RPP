@@ -84,7 +84,16 @@ PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.
 # 41.9 deg) and some.  It sits under the deck's front edge, out of the mast's sight.
 PART_ADD = [{"name": "front Hazcam sunshade", "part": "body", "kind": "visor", "center_xy": (0.717, 0.065),
              "radius_m": 0.389, "edge_z_m": 0.385, "phi_deg": (-40.0, 50.0), "depth_m": 0.16, "rise_m": 0.05,
-             "thick_m": 0.004}]
+             "thick_m": 0.004},
+            # 3 Dec 2026 (Christian, 13:55: "the front hazcam has a part of the arm and sherlock caltarget, which are
+            # visible from the mast. Make sure this view and that of the ncam agree"): the dark tube that runs from
+            # the bracket in front of the right Hazcam toward the right edge of FRF, missing from NASA's model, which
+            # the front Navcam pair also shows (the hardware the Navcam silhouette test flagged at the bottom of
+            # NLF/NRF_0052_0671564132).  Placed by a space carve over FRF and that pair (Sol0052): 97 % of its pixels
+            # in FRF and 74 % in NRF fall on the frames' hardware; NLF sees it hidden behind the model, as it should.
+            # Body-fixed here; if it is the arm's, it moves to the part "arm" (then it follows the arm's pose)
+            {"name": "tube right of the right front Hazcam", "part": "body", "kind": "tube",
+             "points": [(1.08, 0.58, 0.375), (1.20, 0.535, 0.355), (1.34, 0.525, 0.345)], "radius_m": 0.025}]
 
 
 def _quad_grid(P: np.ndarray) -> np.ndarray:

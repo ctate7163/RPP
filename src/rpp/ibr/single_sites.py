@@ -2158,6 +2158,11 @@ def add_parser(sub) -> None:
     p.add_argument("--no-station-mesh", dest="station_mesh", action="store_false", default=True,
                    help="without the station mesh (the textured terrain within 10 m and the rover: the viewer's "
                         "fourth mode, 3D terrain and rover; rpp.ibr.station_mesh)")
+    p.add_argument("--photometry-videos", action="store_true",
+                   help="1.1.1: after each station, the full photometry - the per-frame maps and pictures of its frames "
+                        "and front Hazcams (the depthmaps step with --photometry, whatever the config says), the full 3D "
+                        "model through every frame's camera (_render.jpg, _filled.jpg) - and the left-right sway video "
+                        "of every stereo pair (_lr_sway.mp4, about 2-4 minutes a pair)")
     p.add_argument("--station-mesh-only", action="store_true",
                    help="only the station meshes of stations whose panoramas exist (rpp ods --station-mesh-only "
                         "for each variant, then the .glb; with --publish / --upload the fourth mode is published)")
@@ -2352,6 +2357,12 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         print(f"single-sites --sketchfab-test: no station with a full 3D model under {out_}")
         return 1
     cfg = load_config(a.config)
+    if getattr(a, "photometry_videos", False):                   # 1.1.1 (Christian, 3 Dec 2026: "Add an option to also
+        cfg["photometry"] = True                                 # render the full photometry and lr sway videos after
+        global LR_SWAY_IN_STATION_RUN                            # the heavy rerun of that station")
+        LR_SWAY_IN_STATION_RUN = True
+        for st_ in (cfg.get("stations") or {}).values():
+            st_.pop("photometry", None)
     root = Path(a.root or rpp_env.get("RPP_SCAPES") or r"D:\rover_blocks")
     out_root = Path(a.out) if a.out else root / cfg.get("out", "single_sites")
     if a.list:

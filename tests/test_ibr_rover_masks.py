@@ -95,15 +95,20 @@ def test_the_hazcam_sunshade_is_added_in_front_of_and_above_the_lenses():
     V, F, P, meta = RM.load_with_parts(None)
     add = {a["name"]: a for a in meta.get("added", [])}
     assert "front Hazcam sunshade" in add and add["front Hazcam sunshade"]["part"] == "body"
+    names = [a["name"] for a in meta["added"]]
+    i = names.index("front Hazcam sunshade")
+    n_after = sum(a["faces"] for a in meta["added"][i + 1:])
     n = add["front Hazcam sunshade"]["faces"]
-    Vs = V[np.unique(F[-n:])]
+    sl = slice(len(F) - n_after - n, len(F) - n_after)
+    Vs = V[np.unique(F[sl])]
     for C in (np.array([1.0134, -0.0068, 0.405]), np.array([0.9992, 0.2411, 0.3983])):
         ahead = Vs[(np.abs(Vs[:, 1] - C[1]) < 0.01)]
         assert len(ahead)
         front = ahead[np.argmax(ahead[:, 0])]
         assert 0.05 < front[0] - C[0] < 0.10 and 0.005 < C[2] - front[2] < 0.03
         assert np.linalg.norm(Vs - C, axis=1).min() > 0.02           # not through the lens
-    assert P[-n:].tolist() == [meta["parts"].index("body")] * n
+    assert P[sl].tolist() == [meta["parts"].index("body")] * n
+    assert "tube right of the right front Hazcam" in add
 
 
 def test_dark_hardware_touching_the_padding_is_not_no_data(tmp_path):
