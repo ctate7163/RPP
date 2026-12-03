@@ -575,6 +575,36 @@ def head_angles_deg(R_cam_from_rnav: np.ndarray, eye: Optional[str] = None) -> T
 
 SHADOW_PARTS = ("body", "arm", "arm_base", "suspension", "wheels", "antenna", "mast")
 
+# 3 Dec 2026 (Christian: "Include the wind sensor boom in the photometry renderings so that we accurately account for
+# that shape instead of just letting it fade in and out"): the wind-sensor booms are faces of the part "mast" - the
+# mast's faces whose centers stand more than BOOM_FROM_AXIS_M off the mast axis (meta "mast_axis_xy_m") at the booms'
+# height (BOOM_Z_M, RMECH z: up is negative): two booms, at about 0 and 120 deg round the mast, reaching 0.43 m out.
+# The mast tube itself holds the mast cameras and is never in their view; the booms are (Van Zyl: the white boom at
+# azimuth 105 deg), so a frame's view of the rover takes them (:func:`booms_in_block`).
+BOOM_FROM_AXIS_M = 0.12
+BOOM_Z_M = (-0.58, -0.32)
+
+
+def boom_faces(V: np.ndarray, F: np.ndarray, meta: Dict[str, Any]) -> np.ndarray:
+    """True for the faces of ``F`` (the part "mast", RMECH) that are the wind-sensor booms (see BOOM_FROM_AXIS_M)."""
+    ax = np.asarray(meta.get("mast_axis_xy_m", MAST_P_XY_RNAV_M)[:2], float)
+    C = np.asarray(V, float)[np.asarray(F)].mean(axis=1)
+    r = np.linalg.norm(C[:, :2] - ax, axis=1)
+    return (r > BOOM_FROM_AXIS_M) & (C[:, 2] >= BOOM_Z_M[0]) & (C[:, 2] <= BOOM_Z_M[1])
+
+
+def booms_in_block(pose: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """(vertices in the block frame, faces) of the wind-sensor booms at the station's rover pose."""
+    from .rover_deck import mech_to_block
+    V, F, P, meta = load_with_parts(("mast",))
+    F = F[boom_faces(V, F, meta)]
+    if not len(F):
+        return np.zeros((0, 3)), np.zeros((0, 3), np.int64)
+    used = np.unique(F)
+    remap = np.full(len(V), -1, np.int64)
+    remap[used] = np.arange(len(used))
+    return mech_to_block(V[used], pose), remap[F]
+
 
 def shadow_casters(pose: Dict[str, Any], R_cam_from_block: Optional[np.ndarray] = None, eye: Optional[str] = None,
                    static_parts: Optional[Sequence[str]] = ("mast",), head: bool = True,

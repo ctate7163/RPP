@@ -32,6 +32,12 @@ PathLike = Union[str, Path]
 MODEL_SUFFIX = "_render.jpg"     # Christian, 2 Dec 22:11: "rename _rad_render with just _render" (20:54: _rad_render)
 RECORD = "frame_views.json"
 SKY_RANGE_M = 1.0e4
+# 3 Dec 2026 (Christian: "Include the wind sensor boom in the photometry renderings so that we accurately account for
+# that shape instead of just letting it fade in and out"): the renders draw the mast's wind-sensor booms
+# (rpp.ibr.rover_model.booms_in_block, at the station's fitted rover pose) in front of whatever the ray meets behind
+# them, in a flat white - they are not in the full 3D model, whose texture had them blended away
+RENDER_BOOMS = True
+BOOM_BGR = (205, 205, 210)
 BILINEAR = True                 # 3 Dec 2026 (deferred item 2 of the frame-vs-render study, after the eye parallax): texels
 #                                 read between texel centers (model_check.sample_texture); the model check stays nearest
 
@@ -71,6 +77,24 @@ class Model:
                 self.casters["rover"] = Caster({"name": "rover", "V": z["V"].astype(np.float32), "F": z["F"].astype(np.uint32),
                                                 "uv": z["uv"].astype(np.float32), "tex": tex}, bilinear=BILINEAR)
         self.frame = station_frame(d)
+        self.booms = None
+        if RENDER_BOOMS:                                         # 3 Dec 2026: the mast's wind-sensor booms as geometry
+            try:
+                from . import rover_model
+                from .cli import fitted_rover_pose
+                from .station_mesh import page_frame
+                pose = fitted_rover_pose(d)
+                if pose is not None and rover_model.available():
+                    Vb, Fb = rover_model.booms_in_block(pose)
+                    if len(Fb):
+                        fr = self.frame
+                        Vv = page_frame(np.asarray(Vb, float), fr["pivot"], fr["east"], fr["up"], fr["north"])
+                        self.casters["booms"] = Caster({"name": "booms", "V": Vv.astype(np.float32), "F": Fb.astype(np.uint32),
+                                                        "uv": np.zeros((len(Vv), 2), np.float32),
+                                                        "tex": np.full((1, 1, 3), BOOM_BGR, np.uint8)})
+                        self.booms = int(len(Fb))
+            except Exception as e:                               # noqa: BLE001 - the renders without them, as before
+                log.warning("frame views: the wind-sensor booms not drawn (%s: %s)", type(e).__name__, e)
         self.pano, self.az0 = None, 0.0
         try:
             from .shell import _left_eye
@@ -117,6 +141,12 @@ class Model:
             front = r["hit"] & (r["t"] < t_front)
             out[front] = r["rgb"][front]
             have |= r["hit"]
+            t_show = np.where(front, r["t"], t_show)
+        if "booms" in self.casters:                              # nearer than whatever the ray shows: in front
+            r = self.casters["booms"].cast(o[None], dv)
+            front = r["hit"] & (r["t"] < np.minimum(t_front, np.where(have, t_show, np.inf)))
+            out[front] = r["rgb"][front]
+            have |= front
             t_show = np.where(front, r["t"], t_show)
         if self.pano is not None and (~have).any():
             out[~have] = self.sky(dv[~have])
@@ -189,7 +219,7 @@ def frame_model_views(folder: PathLike, prefix: str, frames: Optional[Sequence[s
         if rad.is_file():
             row["levels_off_frame"] = levels_off(cv2.imread(str(rad), cv2.IMREAD_COLOR), pic)
         rows.append(row)
-    rec = {"station": prefix, "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "parts": model.parts(),
+    rec = {"station": prefix, "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "parts": model.parts(), "boom_faces": model.booms,
            "fade_m": list(model.fade_m), "seconds": round(time.time() - t0, 1), "frames": rows}
     rec["pairs"] = pair_pictures(d, [r["image"] for r in rows if "picture" in r])
     (d / RECORD).write_text(json.dumps(rec, indent=1), encoding="utf-8")

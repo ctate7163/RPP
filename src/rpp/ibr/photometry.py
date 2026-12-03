@@ -156,6 +156,7 @@ def photometric_maps(scene: Scene, maps: Dict[str, np.ndarray], R: np.ndarray, C
 SURFACE_NONE, SURFACE_TERRAIN, SURFACE_PLANE, SURFACE_ROVER = 0, 1, 2, 3
 ALL_SURFACES = True
 SEEN_WITHOUT = ("mast",)     # rover parts the frames do not see (the head is never in the seen model)
+SEEN_BOOMS = True             # 3 Dec 2026: the mast's wind-sensor booms ARE seen (rpp.ibr.rover_model.boom_faces)
 ROVER_RAYS_FROM_M = 0.12      # a camera's rays meet the rover model from this far out (the head holds the cameras)
 FRAME_STATES_FILE = "frame_states.json"
 
@@ -178,6 +179,10 @@ def all_surfaces_shadow(scene: Scene, camera, R: np.ndarray, C: np.ndarray, scal
     surf_all = np.zeros(len(dw_all), np.uint8)
     sh_all = np.zeros(len(dw_all), np.uint8)
     inc_all = np.full(len(dw_all), np.nan, np.float32)
+    emi_all = np.full(len(dw_all), np.nan, np.float32)          # 3 Dec 2026: every map with the rover in it (below)
+    pha_all = np.full(len(dw_all), np.nan, np.float32)
+    rng_all = np.full(len(dw_all), np.nan, np.float32)
+    nrm_all = np.zeros((len(dw_all), 3), np.float32)
     Cf = np.asarray(C, np.float32)
     for a in range(0, len(dw_all), chunk):
         dw = dw_all[a:a + chunk]
@@ -205,11 +210,21 @@ def all_surfaces_shadow(scene: Scene, camera, R: np.ndarray, C: np.ndarray, scal
         X = np.asarray(C, float) + np.where(ok, t, 0.0)[:, None] * dw
         inc = np.degrees(np.arccos(np.clip(nrm @ s, -1, 1)))
         inc[~ok] = np.nan
+        emi = np.degrees(np.arccos(np.clip(np.sum(nrm * -dw, axis=1), -1, 1)))
+        emi[~ok] = np.nan
+        pha = np.degrees(np.arccos(np.clip(-dw @ s, -1, 1)))
+        pha[~ok] = np.nan
         sh_all[a:a + chunk] = shadow_map(scene, X, s, ok, extra=rover, normal_world=nrm)
         surf_all[a:a + chunk] = surf
         inc_all[a:a + chunk] = inc
+        emi_all[a:a + chunk] = emi
+        pha_all[a:a + chunk] = pha
+        rng_all[a:a + chunk] = np.where(ok, t, np.nan)
+        nrm_all[a:a + chunk] = np.where(ok[:, None], nrm @ R.T, 0.0)       # the camera frame, as the maps' normals
     sh = finish_shadow(sh_all.reshape(H, W), inc_all.reshape(H, W))
-    return {"shadow_all": sh, "surface": surf_all.reshape(H, W), "incidence_all": inc_all.reshape(H, W)}
+    return {"shadow_all": sh, "surface": surf_all.reshape(H, W), "incidence_all": inc_all.reshape(H, W),
+            "emission_all": emi_all.reshape(H, W), "phase_all": pha_all.reshape(H, W), "range_all": rng_all.reshape(H, W),
+            "normal_all": nrm_all.reshape(H, W, 3), "ray_valid": valid}
 
 
 def sun_for_image(row: Dict[str, Any], R_block_from_enu: Optional[np.ndarray]) -> Optional[np.ndarray]:
@@ -248,6 +263,9 @@ def save_photometry(path: PathLike, pm: Dict[str, np.ndarray], **meta) -> Path:
                         shadow=pm.get("shadow", np.zeros(pm["phase"].shape, np.uint8)).astype(np.uint8),
                         **({"shadow_all": pm["shadow_all"].astype(np.uint8), "surface": pm["surface"].astype(np.uint8)}
                            if "shadow_all" in pm else {}),
+                        **({k: np.nan_to_num(pm[k], nan=-1).astype(np.float16) for k in ("incidence_all", "emission_all", "phase_all")
+                            if k in pm}),
+                        **({"range_all": np.nan_to_num(pm["range_all"], nan=-1).astype(np.float32)} if "range_all" in pm else {}),
                         meta=np.array(json.dumps(meta, default=float)))
     return p
 
@@ -261,6 +279,10 @@ def load_photometry(path: PathLike) -> Dict[str, Any]:
     for k in ("shadow_all", "surface"):                  # 1.1.0
         if k in z:
             out[k] = z[k]
+    for k in ("incidence_all", "emission_all", "phase_all", "range_all"):      # 3 Dec 2026: with the rover in them
+        if k in z:
+            out[k] = z[k].astype(np.float32)
+            out[k][out[k] < 0] = np.nan
     out["meta"] = json.loads(str(z["meta"])) if "meta" in z else {}
     return out
 
@@ -289,12 +311,65 @@ def preview_png(pm: Dict[str, np.ndarray], out_prefix: PathLike) -> list:
     return outs
 
 
+ALL_SURFACE_PICTURES = True                # 3 Dec 2026: the pictures from the maps of every surface (see below)
 SHADOW_PICTURE_LIT = (90, 200, 255)        # BGR: the lit surface yellow
 SHADOW_PICTURE_SHADOW = (120, 40, 20)      # BGR: shadow blue
 
 
+# 3 Dec 2026 (Christian: "For the photometry rendering include rover geometry in the range, normal, incidences,
+# emission, phase, and other maps. Include a another map for the rover mask. The the black should only be for the
+# invalid pixels. The shadow mask should have a white sky like the others"): where the frame's maps of every surface
+# are there (all_surfaces_shadow: the terrain, the ground plane and the rover model posed for the frame, its booms
+# included), the pictures show them - the depth, normal, incidence, emission and phase pictures with the rover in
+# them, the sky white in all of them and in the shadow picture, black only where the frame has no data or the camera
+# model no ray.  ``<prefix>_rover_mask.jpg``: the frame's own rover mask (hardware white, the rest gray) with the
+# outline of the rover model as the maps place it in red - where the two disagree is where the model's shape or
+# placement is off.  The terrain-only maps of before stay in the cube's npz (incidence, emission, phase, shadow).
+ROVER_MASK_HARDWARE = 255
+ROVER_MASK_OTHER = 96
+ROVER_MASK_MODEL_EDGE_BGR = (40, 40, 230)
+
+
+def _all_surface_label(pm: Dict[str, np.ndarray]) -> Optional[np.ndarray]:
+    """The raycast labels of the every-surface maps: mesh (terrain or rover), plane, far (a valid ray that met
+    nothing), none (no ray); None without them."""
+    from .raycast import LABEL_FAR, LABEL_MESH, LABEL_NONE, LABEL_PLANE
+    if "surface" not in pm or "ray_valid" not in pm:
+        return None
+    sf = np.asarray(pm["surface"])
+    lab = np.full(sf.shape, LABEL_NONE, np.uint8)
+    lab[np.asarray(pm["ray_valid"], bool)] = LABEL_FAR
+    lab[(sf == SURFACE_TERRAIN) | (sf == SURFACE_ROVER)] = LABEL_MESH
+    lab[sf == SURFACE_PLANE] = LABEL_PLANE
+    return lab
+
+
+def rover_mask_picture(pm: Dict[str, np.ndarray], mask_file: Optional[PathLike], no_data: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    """BGR picture of the frame's rover mask (see above), or None without a mask file."""
+    import cv2
+    shape = np.asarray(pm["phase"]).shape[:2]
+    if mask_file is None or not Path(mask_file).is_file():
+        return None
+    m = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE)
+    if m is None:
+        return None
+    if m.shape[:2] != shape:
+        m = cv2.resize(m, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST)
+    img = np.full(shape + (3,), ROVER_MASK_OTHER, np.uint8)
+    img[m == 0] = ROVER_MASK_HARDWARE                              # the mask: 0 = hardware (or no data), 255 = terrain
+    if "surface" in pm:
+        rov = (np.asarray(pm["surface"]) == SURFACE_ROVER).astype(np.uint8)
+        edge = cv2.morphologyEx(rov, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+        img[edge] = ROVER_MASK_MODEL_EDGE_BGR
+    if no_data is not None:
+        img[no_data] = 0
+    if "ray_valid" in pm:
+        img[~np.asarray(pm["ray_valid"], bool)] = 0
+    return img
+
+
 def preview_jpg(pm: Dict[str, np.ndarray], out_prefix: PathLike, rad_image: Optional[PathLike] = None,
-                label: Optional[np.ndarray] = None) -> list:
+                label: Optional[np.ndarray] = None, rover_mask_file: Optional[PathLike] = None) -> list:
     """0.97.0 (Christian, 12 Nov 2026: "In the photometry outputs, change png to jpg to save space and include an 8bit
     rad version of the other products for easy comparison"): ``<prefix>_incidence.jpg`` (0-90 degrees),
     ``_emission.jpg`` (0-90), ``_phase.jpg`` (0-180), ``_shadow.jpg`` and ``<prefix>_rad.jpg`` - the block's 8-bit RAD
@@ -317,28 +392,42 @@ def preview_jpg(pm: Dict[str, np.ndarray], out_prefix: PathLike, rad_image: Opti
             p = Path(str(out_prefix) + "_rad.jpg")
             cv2.imwrite(str(p), im, q)
             outs.append(p)
+    from .raycast import LABEL_FAR
+    lab_all = _all_surface_label(pm) if ALL_SURFACE_PICTURES else None
+    if lab_all is not None:                          # 3 Dec 2026: every surface - the rover too - in the pictures
+        label = lab_all
     for k, vmax in (("incidence", 90.0), ("emission", 90.0), ("phase", 180.0)):
-        a = pm[k]
+        a = pm[k + "_all"] if (lab_all is not None and k + "_all" in pm) else pm[k]
         v = np.clip(np.nan_to_num(a, nan=0.0) / vmax, 0, 1)
         img = cv2.applyColorMap((v * 255).astype(np.uint8), cv2.COLORMAP_VIRIDIS)
         img[~np.isfinite(a)] = 0
         if label is not None:                        # 0.97.8 (Christian, 13 Nov 2026: "make the sky white")
-            from .raycast import LABEL_FAR
             img[np.asarray(label) == LABEL_FAR] = 255
         if no_data is not None:
             img[no_data] = 0
         p = Path(str(out_prefix) + f"_{k}.jpg")
         cv2.imwrite(str(p), img, q)
         outs.append(p)
+    if lab_all is not None and "range_all" in pm:    # the depth and normal pictures of the maps step, now with the rover
+        from .raycast import preview_jpg as _maps_pictures
+        outs += _maps_pictures({"range": pm["range_all"], "label": lab_all, "normal": pm["normal_all"]}, out_prefix,
+                               no_data=no_data)
     if "shadow" in pm:
         sh = pm.get("shadow_all", pm["shadow"])       # 1.1.0: every surface, the rover's too - no hardware mask
         img = np.zeros(sh.shape + (3,), np.uint8)
         img[sh == SHADOW_LIT] = SHADOW_PICTURE_LIT
         img[sh == SHADOW_SHADOW] = SHADOW_PICTURE_SHADOW
+        if label is not None:                        # 3 Dec 2026: the sky white, as in the other pictures
+            img[np.asarray(label) == LABEL_FAR] = 255
         if no_data is not None:
             img[no_data] = 0
         p = Path(str(out_prefix) + "_shadow.jpg")
         cv2.imwrite(str(p), img, q)
+        outs.append(p)
+    rm = rover_mask_picture(pm, rover_mask_file, no_data) if lab_all is not None else None
+    if rm is not None:
+        p = Path(str(out_prefix) + "_rover_mask.jpg")
+        cv2.imwrite(str(p), rm, q)
         outs.append(p)
     from .scales import tag                         # 0.97.7: each picture carries its value scale (XMP rpp:Scale)
     for g in outs:
@@ -424,9 +513,16 @@ def photometric_cube(project, rec, station, scene: Scene, maps_dir: PathLike, ou
                 cast_info = {"rover_parts": list(static), "head": hinfo or None, "triangles": int(len(Fx)),
                              "arm_label_deg": st_.get("arm_deg")}
                 vis_parts = tuple(q for q in static if q not in SEEN_WITHOUT)   # 1.1.0: what the frame can see of the rover:
-                if vis_parts:                                                   # not the mast and head that hold the cameras
+                Vs_, Fs_ = np.zeros((0, 3)), np.zeros((0, 3), np.int64)         # not the mast and head that hold the cameras
+                if vis_parts:
                     Vs_, Fs_, _ = rover_model.shadow_casters(rover_pose, None, static_parts=vis_parts, head=False,
                                                              arm_label_deg=st_.get("arm_deg"))
+                if SEEN_BOOMS and "mast" in static:     # 3 Dec 2026: ... but the wind-sensor booms on the mast, which they do
+                    Vb, Fb = rover_model.booms_in_block(rover_pose)
+                    Fs_ = np.vstack([Fs_, Fb + len(Vs_)]) if len(Fb) else Fs_
+                    Vs_ = np.vstack([Vs_, Vb]) if len(Fb) else Vs_
+                    cast_info["booms_seen"] = int(len(Fb))
+                if len(Fs_):
                     seen = occluder(Vs_, Fs_)
         pm = photometric_maps(scene, m, R, C, sun, with_shadow=with_shadow, extra=extra)
         if with_shadow and ALL_SURFACES:                 # 1.1.0: every surface, without the rover mask
@@ -445,7 +541,9 @@ def photometric_cube(project, rec, station, scene: Scene, maps_dir: PathLike, ou
                 write_colmap_array(out / "photometry_maps" / f"{name}.{k}.bin", pm[k])
         if previews:                                 # 0.97.0: jpg, beside the depth and normal pictures
             from .raycast import PREVIEW_DIR
-            preview_jpg(pm, out / PREVIEW_DIR / stem, rad_image=Path(project.root) / "images" / name, label=m.get("label"))
+            from .rover_masks import mask_file as _mask_file
+            preview_jpg(pm, out / PREVIEW_DIR / stem, rad_image=Path(project.root) / "images" / name, label=m.get("label"),
+                        rover_mask_file=_mask_file(project.root, name))
         ok = np.isfinite(pm["emission"])
         rows.append({"image": name, "sol": row.get("sol"), "lmst": row.get("lmst"), "sun_block": [round(float(v), 4) for v in sun],
                      "pixels": int(ok.sum()),

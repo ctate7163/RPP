@@ -139,3 +139,55 @@ def test_a_jpeg_frames_padding_takes_its_ringing_edge(tmp_path):
     assert (nd & ~pad).sum() < 3 * H                           # it grows only over the edge
     small = no_data_mask(f, (H // 4, W // 4))
     assert small.shape == (H // 4, W // 4) and small.mean() >= pad.mean()
+
+
+def test_maps_of_every_surface_hold_the_rover_and_a_white_sky(tmp_path):
+    """3 Dec 2026 (Christian: "include rover geometry in the range, normal, incidences, emission, phase, and other maps.
+    Include a another map for the rover mask. The the black should only be for the invalid pixels. The shadow mask
+    should have a white sky like the others"): the box (the rover) has range, normals and angles; the pictures show
+    it, the sky white (shadow too), black only where the camera has no ray; the rover-mask picture marks the frame's
+    hardware white and the model's outline red."""
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    cv2 = pytest.importorskip("cv2")
+    from rpp.ibr.photometry import (ROVER_MASK_HARDWARE, SURFACE_ROVER, all_surfaces_shadow, preview_jpg)
+    scene, box = _ground_and_box()
+    cam = pycolmap.Camera(model="PINHOLE", width=200, height=200, params=[100.0, 100.0, 100.0, 100.0])
+    dn = np.radians(10.0)                                  # looking along +x, 10 deg down: some sky in the top rows
+    z_c = np.array([np.cos(dn), 0.0, -np.sin(dn)])         # (rows of R: the camera's x right, y down, z forward)
+    x_c = np.array([0.0, -1.0, 0.0])
+    R = np.array([x_c, np.cross(z_c, x_c), z_c])
+    C = np.array([-3.0, 0.0, 2.5])
+    out = all_surfaces_shadow(scene, cam, R, C, 1.0, [0.2, 0.1, 1.0], rover=box)
+    rov = out["surface"] == SURFACE_ROVER
+    assert rov.any() and np.isfinite(out["range_all"][rov]).all() and np.isfinite(out["emission_all"][rov]).all()
+    sky = out["ray_valid"] & (out["surface"] == 0)
+    assert sky.any()
+    pm = dict(out)
+    pm.update({k: np.full(rov.shape, np.nan, np.float32) for k in ("incidence", "emission", "phase")})   # terrain-only: none
+    pm["shadow"] = np.zeros(rov.shape, np.uint8)
+    mask = np.full(rov.shape, 255, np.uint8)
+    mask[rov] = 0                                          # the frame's own mask: hardware 0
+    cv2.imwrite(str(tmp_path / "m.png"), mask)
+    preview_jpg(pm, tmp_path / "f", rover_mask_file=tmp_path / "m.png")
+    for k in ("incidence", "emission", "phase", "depth_log", "normal", "shadow"):
+        img = cv2.imread(str(tmp_path / f"f_{k}.jpg")).astype(int)
+        assert img[sky].mean() > 240, k                    # the sky white
+        assert img[rov].max(axis=1).mean() > 20, k         # the rover drawn, not black
+    rm = cv2.imread(str(tmp_path / "f_rover_mask.jpg")).astype(int)
+    inner = cv2.erode(rov.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    assert np.abs(rm[inner] - ROVER_MASK_HARDWARE).max(axis=1).mean() < 15
+    assert (rm[..., 2] > 180).sum() > 20 and ((rm[..., 2] > 180) & (rm[..., 0] < 100)).sum() > 20     # the red outline
+
+
+def test_the_mast_booms_are_found_in_the_rover_model():
+    """3 Dec 2026: the wind-sensor booms (faces of the part "mast" off its axis at their height) - two booms reaching
+    about 0.43 m out; at Van Zyl their outline lies on the white boom of NLF_0052_0671564415 within a few pixels."""
+    from rpp.ibr import rover_model as M
+    if not M.available():
+        pytest.skip("no rover model")
+    V, F, P, meta = M.load_with_parts(("mast",))
+    b = M.boom_faces(V, F, meta)
+    C = V[F[b]].mean(axis=1)
+    r = np.linalg.norm(C[:, :2] - np.asarray(meta["mast_axis_xy_m"][:2]), axis=1)
+    assert 300 < b.sum() < 0.3 * len(F) and r.max() > 0.38
