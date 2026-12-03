@@ -479,7 +479,96 @@ TOP_SYNTH_SLOPE = False         # 3 Dec 2026 (Christian: "If they aren't in the 
 #                                 measured surface gave (the mesh's fill) are kept within a cone of slope
 #                                 SYNTH_SLOPE about the measured cells - no cliff between a measured crest and the fill
 SYNTH_SLOPE = 0.75              # rise over run (37 deg, about the angle of repose of loose sand)
+# 3 Dec 2026 (Christian, 08:33: "If they aren't in the original mvs mesh, then they are not real and should NOT be added
+# by any subsequent processing step"): the sheet's cells are judged by the MVS points themselves (the block's fused
+# cloud, rpp.ibr.station_mesh.load_support), not by which surface of the mesh lies under them.  A cell is SUPPORTED
+# when a fused point lies in its column within SUPPORT_TOL of its height (the column grown by SUPPORT_GROW_FRAC of the
+# range: the points thin out with range); every other cell - fill, Poisson surface beyond the points, a raised pit -
+# is synthetic and kept within the slope cone of the supported cells (slope_limit_synthetic); the carving takes no mesh
+# triangle without a fused point near it.  Sol0477: 2,031 of its 2,074 spike-like triangles had no MVS depth behind
+# them - walls between a Poisson slab at +5 m (30-37 m out, behind the crest, seen by none of the station's frames)
+# and the fill bowl beside it.
+SUPPORT_GATE = True
+SUPPORT_TOL = (0.05, 0.01)      # a point supports a cell within this of its height (m, + x the range)
+SUPPORT_GROW_FRAC = 0.004       # the column a point supports: its cell and the cells within this x the range (>= 1 cell)
+SUPPORT_MAX_POINTS = 12_000_000 # the support points kept (every n-th beyond this)
+
+
+def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optional[np.ndarray]:
+    """The fused MVS points (block frame, float32 (n, 3)) within ``radius_m`` of the mast axis, from the cloud the
+    station's mesh was made of (``mesh_report.json``: ``points_file``, a COLMAP fused.ply); None when it is not there."""
+    import json as _json
+    d = Path(folder)
+    for mr in (d / "mesh_report.json", d / "with_rover" / "mesh_report.json"):
+        if not mr.is_file():
+            continue
+        try:
+            pf = Path(_json.loads(mr.read_text(encoding="utf-8")).get("points_file") or "")
+        except (ValueError, OSError):
+            continue
+        if not pf.is_file():
+            continue
+        try:
+            with open(pf, "rb") as f:
+                hdr = b""
+                while not hdr.endswith(b"end_header\n"):
+                    line = f.readline()
+                    if not line:
+                        raise ValueError("no ply header")
+                    hdr += line
+                props, n = [], 0
+                for ln in hdr.decode("ascii", "replace").splitlines():
+                    q = ln.split()
+                    if q[:2] == ["element", "vertex"]:
+                        n = int(q[2])
+                    elif q[:1] == ["property"] and len(q) == 3:
+                        props.append((q[2], {"float": "<f4", "double": "<f8", "uchar": "u1", "int": "<i4",
+                                             "float32": "<f4", "uint8": "u1"}[q[1]]))
+                a = np.fromfile(f, dtype=np.dtype(props), count=n)
+            X = np.stack([a["x"], a["y"], a["z"]], 1).astype(np.float32)
+            del a
+            P, u = np.asarray(pivot, np.float32), _unit(up).astype(np.float32)
+            v = X - P
+            h = np.linalg.norm(v - (v @ u)[:, None] * u, axis=1)
+            X = X[h <= float(radius_m)]
+            if len(X) > SUPPORT_MAX_POINTS:
+                X = X[:: len(X) // SUPPORT_MAX_POINTS + 1]
+            log.info("station mesh: %d fused MVS points within %.0f m from %s (the sheet's support)", len(X), radius_m, pf.name)
+            return X
+        except Exception as e:                                  # noqa: BLE001 - no support: the sheet as before
+            log.warning("station mesh: the fused points were not read (%s)", e)
+    return None
+
+
+def support_grid(support: np.ndarray, H: np.ndarray, ok: np.ndarray, P, u, e1, e2, R: float, g: float) -> np.ndarray:
+    """(n, n) bool: the sheet's cells (heights ``H``, step ``g``, centered on P) with a fused point in their column
+    within SUPPORT_TOL of their height, grown by SUPPORT_GROW_FRAC of the range."""
+    from scipy import ndimage as ndi
+    n = H.shape[0]
+    v = np.asarray(support, np.float64) - np.asarray(P, float)
+    a, b, hh = v @ e1, v @ e2, v @ u
+    ia = np.rint((a + R) / g).astype(np.int64)
+    ib = np.rint((b + R) / g).astype(np.int64)
+    inb = (ia >= 0) & (ib >= 0) & (ia < n) & (ib < n)
+    ia, ib, hh, rr = ia[inb], ib[inb], hh[inb], np.hypot(a[inb], b[inb])
+    Hc = H[ib, ia]
+    near = np.abs(hh - Hc) <= SUPPORT_TOL[0] + SUPPORT_TOL[1] * rr
+    sup = np.zeros(H.shape, bool)
+    sup[ib[near], ia[near]] = True
+    # grown with the range: rings of the disc, each dilated by its own radius
+    ax = -R + g * np.arange(n)
+    A, B = np.meshgrid(ax, ax)
+    rad = np.hypot(A, B)
+    out = sup.copy()
+    for r0, r1 in ((0, 5), (5, 10), (10, 20), (20, 30), (30, R + 1)):
+        k = max(1, int(round(SUPPORT_GROW_FRAC * r1 / g)))
+        if k > 1:
+            band = (rad >= r0) & (rad < r1)
+            grown = ndi.binary_dilation(sup, structure=np.ones((3, 3), bool), iterations=k)
+            out |= grown & band
+    return out & ok
 SYNTH_STEP_M = 0.10             # the cones are worked out on a grid of this step
+SYNTH_CUT_PEAKS = True          # 3 Dec 2026: synthetic peaks cut to the slope from their lower neighbors (see below)
 
 
 def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float, slope: float = SYNTH_SLOPE,
@@ -522,6 +611,26 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
     cef = np.repeat(np.repeat(ce, c, 0), c, 1)[:n0, :n1]
     sel = ok & synth
     newH = np.minimum(np.maximum(H, flf), np.maximum(cef, flf))
+    # 3 Dec 2026: and no wall between two synthetic cells either (Sol0477: a Poisson slab at +5 m beside the fill
+    # bowl at 0, neither with a fused point) - the synthetic cells are cut down to the lower envelope of every cell,
+    # min over c (H_c + slope |x - c|): a peak of synthetic surface comes down to the slope from its lower neighbors;
+    # a valley stays (it hides nothing that was seen)
+    if SYNTH_CUT_PEAKS:
+        hv = np.where(ok, newH, np.nan).astype(np.float32)
+        padv = np.full((m0 * c, m1 * c), np.nan, np.float32)
+        padv[:n0, :n1] = hv
+        with np.errstate(all="ignore"):
+            env = np.nanmin(padv.reshape(m0, c, m1, c), axis=(1, 3))
+        env = np.where(np.isfinite(env), env, 1e9).astype(np.float32)
+        for it2 in range(int(2 * max(m0, m1))):
+            e2 = np.minimum(env, ndi.minimum_filter(env, footprint=foot) + d)
+            if np.array_equal(e2, env):
+                break
+            env = e2
+        envf = np.repeat(np.repeat(env, c, 0), c, 1)[:n0, :n1] + np.float32(slope * gc)   # (a coarse cell's spread)
+        cut = sel & (newH > envf)
+        rec["peaks_cut_cells"] = int(cut.sum())
+        newH = np.where(cut, envf, newH)
     dh = (newH - H)[sel]
     rec["raised_cells"] = int((dh > 1e-3).sum())
     rec["lowered_cells"] = int((dh < -1e-3).sum())
@@ -532,7 +641,8 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
 
 
 def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: int, fill: Optional[np.ndarray] = None,
-              step_m: Optional[float] = None, ceiling=None, max_triangles: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+              step_m: Optional[float] = None, ceiling=None, max_triangles: Optional[int] = None,
+              support: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """1.0.5 (Christian, 21 and 22 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; "Van zyl looks a lot
     better. There are still some holes though"): the viewer's terrain as ONE sheet - the top surface of the mesh
     (V, F), sampled straight down on a grid of ``step_m`` and simplified to ``target`` triangles.
@@ -608,7 +718,17 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
     del H_before_pits                                            # (a raised pit is a crack closed to its rim - no
     #                                                              wall; tried as synthetic: its ceiling opened the
     #                                                              cracks again and the carving put in 347k triangles)
-    if TOP_SYNTH_SLOPE:                                          # 3 Dec 2026: no wall the measured surface lacks
+    if SUPPORT_GATE and support is not None and len(support):    # 3 Dec 2026: synthetic = no fused MVS point there
+        try:
+            okc = inside & (H > -5e3)
+            supc = support_grid(support, H, okc, P, u, e1, e2, R, g)
+            synth = okc & ~supc
+            rec["mvs_support"] = {"points": int(len(support)), "cells": int(okc.sum()), "supported": int(supc.sum()),
+                                  "tol": list(SUPPORT_TOL), "grow_frac": SUPPORT_GROW_FRAC}
+            H, rec["synthetic_slope"] = slope_limit_synthetic(H, synth, okc, g)
+        except Exception as e:                                  # noqa: BLE001 - the sheet as it is
+            log.warning("station mesh: the MVS support gate failed (%s) - the sheet as it is", e)
+    elif TOP_SYNTH_SLOPE:                                        # 3 Dec 2026: no wall the measured surface lacks
         try:
             H, rec["synthetic_slope"] = slope_limit_synthetic(H, synth, inside & (H > -5e3), g)
         except Exception as e:                                  # noqa: BLE001 - the sheet as it is
@@ -686,7 +806,7 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
         Vn, Fn = Vs, Fs
         if TOP_CARVE_SEEN:
             try:
-                Vn, Fn, rec["seen_concave"] = carve_seen(Vs, Fs, V, F, P, u, R, fill=fill, cleaned=cleaned)
+                Vn, Fn, rec["seen_concave"] = carve_seen(Vs, Fs, V, F, P, u, R, fill=fill, cleaned=cleaned, support=support)
             except Exception as e:                              # noqa: BLE001 - the one sheet as it is
                 log.warning("station mesh: the sheet was not carved where the mast saw past it (%s)", e)
         added = int(len(Fn)) - int(len(Fs))
@@ -769,7 +889,8 @@ _CARVE_DEBUG: Dict[str, Any] = {}      # the last carving's masks, for the tests
 
 
 def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float,
-               fill: Optional[np.ndarray] = None, cleaned=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+               fill: Optional[np.ndarray] = None, cleaned=None, support: Optional[np.ndarray] = None
+               ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """1.0.8 (Christian, 25 Nov 2026: "It looks like overhanging rock surfaces are filled in ... We definitely want
     to keep real overhangs"; "the top should not be sampled straight down.  Still fill holes, but let rocks be
     concave.  It should be one sheet for the most part, but make sure the holes we saw at Van Zyl are still fixed"):
@@ -814,6 +935,19 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     allowed = (hor < float(radius_m)) & (edge <= CARVE_MAX_EDGE[0] + CARVE_MAX_EDGE[1] * rng_c)
     if fill is not None and len(fill) == len(F):
         allowed &= ~np.asarray(fill, bool)
+    unsupported = 0
+    if SUPPORT_GATE and support is not None and len(support) and allowed.any():   # 3 Dec 2026: only mesh triangles
+        try:                                                                         # with a fused point near them
+            from scipy.spatial import cKDTree
+            idx_a = np.flatnonzero(allowed)
+            dd, _ = cKDTree(np.asarray(support, np.float32)).query((cen[idx_a] + P).astype(np.float32), k=1,
+                                                                   distance_upper_bound=0.5)
+            tol_a = SUPPORT_TOL[0] + SUPPORT_TOL[1] * rng_c[idx_a]
+            bad = ~(dd <= tol_a)
+            allowed[idx_a[bad]] = False
+            unsupported = int(bad.sum())
+        except Exception as e:                                  # noqa: BLE001 - the carving as before
+            log.warning("station mesh: the carving's MVS support check failed (%s)", e)
     above_cleaned = 0
     if cleaned is not None:
         lim, hh = cleaned(cen + P)
@@ -828,7 +962,8 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
         sel = np.flatnonzero(keepS)
         return (np.vstack([Vs, V[vids]]), np.vstack([Fs[sel], inv.reshape(-1, 3) + len(Vs)]), sel)
     rec: Dict[str, Any] = {"step_deg": CARVE_STEP_DEG, "tol": list(CARVE_TOL), "min_m2": CARVE_MIN_M2, "eyes": len(CARVE_EYES), "rounds": [],
-                           "mesh_triangles_above_the_cleaned_sheet": above_cleaned}
+                           "mesh_triangles_above_the_cleaned_sheet": above_cleaned,
+                           "mesh_triangles_without_mvs_support": unsupported}
     for _r in range(CARVE_ROUNDS):
         Vc, Fc, sel = combined()
         rcs = _raycaster(Vc, Fc)
@@ -1070,7 +1205,7 @@ def simplify_in_steps(V: np.ndarray, F: np.ndarray, target: int, pivot, up, step
 
 
 def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TARGET_TRIANGLES, ceiling=None,
-                 ceiling_key=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+                 ceiling_key=None, support: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """(V, F, record) of the scene's mesh within ``radius_m`` of the mast axis, without the rover model, simplified:
     as one sheet (1.0.5, :func:`top_sheet`), or - ``TOP_SHEET`` off, or the sheet failed - its triangles simplified."""
     from .mesh import decimate_and_smooth, horizontal_distance, keep_triangles
@@ -1095,13 +1230,13 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
             if rt is not None:
                 kw[rt[0]:rt[1]] = False
             key = (float(radius_m), int(target), TOP_STEP_M, TOP_RANGE_POWER, tuple(np.round(np.asarray(pivot, float), 6)),
-                   ceiling_key)
+                   ceiling_key, None if support is None else int(len(support)))
             cache = getattr(scene, "_top_sheet", None)
             if cache is not None and cache[0] == key:           # the terrain and the scape parts ask for the same sheet
                 Vt, Ft, top = cache[1]
             else:
                 Vt, Ft, top = top_sheet(V, F[kw], pivot, up, radius_m, target, fill=None if fill is None else fill[kw],
-                                        ceiling=ceiling)
+                                        ceiling=ceiling, support=support)
                 try:
                     scene._top_sheet = (key, (Vt, Ft, top))
                 except Exception:                               # noqa: BLE001 - a scene that takes no attribute
@@ -2283,7 +2418,11 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
                 ceiling_key = ("sky", round(float(np.sum(sk)), 3), float(sky_pano[1]))
         except Exception as e:                                  # noqa: BLE001 - the terrain as the mesh has it
             log.warning("station mesh: no skyline from the panorama (%s) - the terrain is not held under it", e)
-    V, F, rec = terrain_mesh(scene, P, up, radius_m, target, ceiling=ceiling, ceiling_key=ceiling_key)
+    support = None                                               # 3 Dec 2026: the fused MVS points (SUPPORT_GATE)
+    if SUPPORT_GATE and photometry_dir is not None:
+        support = load_support(Path(photometry_dir).parent, P, up, float(radius_m) + 1.0)
+    V, F, rec = terrain_mesh(scene, P, up, radius_m, target, ceiling=ceiling, ceiling_key=ceiling_key, support=support)
+    rec["mvs_support_points"] = None if support is None else int(len(support))
     C = P + float(center_above_m) * up
     nrm, area = triangle_normals(V, F)
     rc = _raycaster(V, F)
