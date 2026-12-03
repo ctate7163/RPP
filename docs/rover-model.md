@@ -85,6 +85,24 @@ the builder's changes):
 | Stern cross piece 1 cm down, 2 degrees clockwise; pole at the back right 1 cm down | `PART_NUDGE` | remove the entry |
 | Two deck cylinders that are not on the rover removed | `PART_REMOVE` | remove the entry |
 | Refined model (pieces moved on five stations' frames) | `perseverance_rmech_refined.npz`, taken only when its "base" key matches | it is not in use (no gain shown); delete the file to be sure |
+| Pieces NASA's model lacks: the front Hazcams' sunshade, the tube by the right Hazcam (1.1.1) | `PART_ADD` (kinds visor, box, cylinder, tube, frame) | remove the entry |
+| Deck cables and connectors measured by stereo (1.1.1) | `PART_ADD` kind "mesh", `ADDED_KEYS`, `perseverance_added_hardware.npz` | remove the key from `ADDED_KEYS` |
+
+**The measured deck hardware (1.1.1).** The cables and connectors circled on Sol1965's deck view are closed meshes
+from the Navcam stereo of several stations' deck pairs, made by `scripts/dev/rover_model_study/added_hardware.py`:
+each pair rectified by rays from its own cameras in RMECH, SGBM with a left-right check, each station put on the
+model's body by ICP (1-2 mm), the points in front of the model that two stations agree on kept, thickened away from
+the mast, and carved by every station's sight lines to what it sees on the model. The first build used Sol0052,
+Sol0477 and Sol1965; built without Sol0477 and checked on it, 65-87 % of its points in front of the model fall on the
+shapes at eight of the ten places, a third at the big harness on the left front. To rebuild from every station
+(more views, more sun angles):
+
+```
+python scripts/dev/rover_model_study/added_hardware.py D:\rover_blocks_f3\single_sites --out added.npz --hold-out Sol0477
+```
+
+and copy `added.npz` over `src/rpp/data/rover/perseverance_added_hardware.npz`. `--all` writes every cluster of
+measured hardware away from the moving parts, for review.
 
 **To go back to an earlier model whole:** `git log -- src/rpp/data/rover/perseverance_rmech.npz` lists its versions;
 `git checkout <commit> -- src/rpp/data/rover/perseverance_rmech.npz scripts/build_rover_model.py` restores one.

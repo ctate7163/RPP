@@ -73,7 +73,8 @@ PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.
 #            the arc angles "phi_deg"; from the edge it runs "depth_m" back toward the center, rising "rise_m" on a
 #            quarter-sine (steep at the edge); a closed sheet "thick_m" thick
 #   "box": "min", "max" corners;  "cylinder": "a", "b" (axis end points), "radius_m";  "tube": a polyline "points"
-#   with "radius_m" (cables);  "frame": an open rectangular frame - "corner", "u", "v" (edge vectors), "bar_m".
+#   with "radius_m" (cables);  "frame": an open rectangular frame - "corner", "u", "v" (edge vectors), "bar_m";
+#   "mesh": a measured shape, the arrays "v_<key>", "f_<key>" of the file "file" in data/rover (see ADDED_FILE).
 # The front Hazcam sunshade (Christian, 3 Dec 13:50: "The dark band across the top is a sun shade added late.  Put a
 # curved privative just Infront and above of the camera lens that matches the shape in the images"; 13:55: "The sun
 # shade is something simpler above the visible arm, so don't conflate the two"): fitted to the lower edge of the dark
@@ -94,6 +95,27 @@ PART_ADD = [{"name": "front Hazcam sunshade", "part": "body", "kind": "visor", "
             # Body-fixed here; if it is the arm's, it moves to the part "arm" (then it follows the arm's pose)
             {"name": "tube right of the right front Hazcam", "part": "body", "kind": "tube",
              "points": [(1.08, 0.58, 0.375), (1.20, 0.535, 0.355), (1.34, 0.525, 0.345)], "radius_m": 0.025}]
+
+# 3 Dec 2026 (Christian's circles on Sol1965's NRF_0841394485: the deck's cables and connectors NASA's model lacks;
+# 15:02: "align many sations rover deck images together because the deck does not move"): measured shapes, not
+# primitives - the Navcam stereo of the deck pairs of Sol0052, Sol0477 and Sol1965 (rectified by rays from each
+# station's own cameras, SGBM with a left-right check), each station's points put on the model by ICP (1-2 mm,
+# 0.06-0.13 deg), the points in front of the model that two stations agree on (or the only station that saw the
+# spot) voxelized at 6 mm, thickened up to 2 cm away from the mast but never past the model behind them, and carved
+# by every station's sight lines to surfaces seen on the model (so they hide nothing the frames show); marching cubes
+# (scripts/dev/rover_model_study/added_hardware.py).  Built without Sol0477 and checked on it: 65-87 % of its points
+# in front of the model at circles 0, 1, 2, 4, 5, 6 and 11 fall on them, hiding at most 0.6 % of what it sees on the
+# model; the big harness (9) only a third, hiding 6 % (one other station sees it) - rebuild it from every station.  Not here: circle 7 (the cables on the right rocker:
+# the rocker turns from station to station, which the model does not follow yet), 3 (the stereo puts that spot
+# behind the model's bracket, not in front), 8 and 10 (the open frames: within 1 cm of the stereo on 90-93 % of
+# their pixels).  Body-fixed; c01 sits by the high-gain antenna's gimbal, which the model keeps fixed too.
+ADDED_FILE = "perseverance_added_hardware.npz"
+ADDED_KEYS = [("c00", "connector on a post top, back left"), ("c01", "connector by the high-gain antenna's gimbal"),
+              ("c02", "cables with connectors, middle of the deck"), ("c04", "cable loop, middle of the deck"),
+              ("c05", "small connector, left side below the deck"), ("c06", "connector cluster, front left of the deck"),
+              ("c09", "cable harness, left front"), ("c11", "connector and cable, right front of the deck"),
+              ("c12", "connectors, right front edge of the deck"), ("c13", "connector, right side below the deck edge")]
+PART_ADD += [{"name": name, "part": "body", "kind": "mesh", "file": ADDED_FILE, "key": key} for key, name in ADDED_KEYS]
 
 
 def _quad_grid(P: np.ndarray) -> np.ndarray:
@@ -119,6 +141,15 @@ def _closed_sheet(P: np.ndarray, n: np.ndarray, thick: float) -> Tuple[np.ndarra
         a, b = i0 * nv + j0, i1 * nv + j1
         rim += [[a, b, b + nu * nv], [a, b + nu * nv, a + nu * nv]]
     return V, np.concatenate([Ft, Fb, np.asarray(rim, np.int64)])
+
+
+def _added_file(name: str) -> Dict[str, np.ndarray]:
+    """The arrays of a measured-shape file in data/rover (PART_ADD kind "mesh"), read once."""
+    key = ("added", name)
+    if key not in _cache:
+        with np.load(FILE.with_name(name)) as z:
+            _cache[key] = {k: z[k] for k in z.files}
+    return _cache[key]
 
 
 def _primitive(spec: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
@@ -167,6 +198,9 @@ def _primitive(spec: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
             Fs.append(np.asarray(F) + off)
             off += len(V)
         return np.concatenate(Vs), np.concatenate(Fs)
+    if k == "mesh":
+        z = _added_file(spec["file"])
+        return z["v_" + spec["key"]].astype(float), z["f_" + spec["key"]].astype(np.int64)
     if k == "frame":
         c0, u, v, bar = np.asarray(spec["corner"], float), np.asarray(spec["u"], float), np.asarray(spec["v"], float), float(spec["bar_m"])
         corners = [c0, c0 + u, c0 + u + v, c0 + v, c0]
@@ -285,6 +319,8 @@ def base_key() -> str:
     h.update(json.dumps([PART_NUDGE, PART_REMOVE], sort_keys=True, default=str).encode())
     if PART_ADD:                                             # (no change to the key while there are none)
         h.update(json.dumps(PART_ADD, sort_keys=True, default=str).encode())
+        for name in sorted({spec["file"] for spec in PART_ADD if spec.get("kind") == "mesh"}):
+            h.update(FILE.with_name(name).read_bytes())     # the measured shapes themselves
     return h.hexdigest()[:16]
 
 

@@ -1,0 +1,409 @@
+"""Measure the rover hardware NASA's model lacks (cables, connectors) from the Navcam deck pairs of many stations, and
+write it as closed meshes for rpp.ibr.rover_model (data/rover/perseverance_added_hardware.npz, PART_ADD kind "mesh").
+
+3 Dec 2026.  Christian circled the deck's cables, connectors and open frames on Sol1965's NRF_0841394485; 15:02:
+"you could align many sations rover deck images together because the deck does not move. that would improve the
+stereo reconstruction quality".  Steps:
+
+1. every station with with_rover/rover_deck.json: its Navcam pairs (photometry/N?F_*.npz with photometry_jpg/*_rad.jpg)
+   in which the posed rover model fills at least --min-share of the picture;
+2. each pair rectified by rays from the station's own cameras in RMECH (the photometry meta's camera and pose, the
+   station's rover pose), SGBM with a left-right check, the points in RMECH with their distance along the left ray
+   to the posed model *without* the measured shapes (negative: in front of the model);
+3. each station's points put on the model's body by point-to-plane ICP (a few mm; printed);
+4. candidates: points 1.2-25 cm in front of the model, and points with no model behind them within 25 cm of it;
+   a 6 mm voxel keeps them when two stations agree there (or only one station saw it);
+5. per region (REGIONS, Christian's circles; or --all: every cluster of candidates away from
+   the moving parts, written as a list to review): voxelized, thickened up to 2 cm away from the mast but not past the
+   model behind, carved by every station's sight lines to surfaces seen on the model, marching cubes, <= 3000 faces.
+
+--hold-out STATION builds without that station and reports how much of its candidates the shapes explain and how
+much of what it sees on the model they hide (the check in rover_model.py's comment).
+
+    python added_hardware.py D:\\rover_blocks_f3\\single_sites --out added.npz [--stations Sol0052 Sol0477 ...]
+                             [--hold-out Sol0477] [--all] [--work D:\\rover_blocks_f3\\rover_hardware]
+"""
+import argparse
+import glob
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+VOX = 0.006
+GRID_LO, GRID_SIZE = np.array([-1.8, -1.5, -1.2]), np.array([3.4, 3.0, 2.2])
+FRONT_M = (0.012, 0.25)
+MISS_NEAR_M = 0.25
+MOVING = ("arm", "wheels", "suspension", "mast", "head", "antenna")
+# The regions of Christian's circles in RMECH (min, max corners; the first build's shapes + 3 cm), fixed so that a
+# rebuild from more stations measures the same places.  Circle numbers as in the keys (c07: the right rocker's cables,
+# left out while the rocker's turn per station is not modeled; c03: behind the model's bracket; c08, c10: the open
+# frames, on the model within 1 cm).
+REGIONS = {
+    "c00": ((-1.195, -0.598, -0.444), (-1.061, -0.468, -0.324)),
+    "c01": ((-0.538, -0.715, -0.319), (-0.403, -0.606, -0.213)),
+    "c02": ((-0.538, -0.046, -0.244), (-0.334, 0.093, -0.039)),
+    "c04": ((-0.766, -0.059, -0.176), (-0.257, 0.311, 0.028)),
+    "c05": ((-0.038, -1.045, 0.096), (0.057, -0.941, 0.191)),
+    "c06": ((0.153, -0.426, -0.204), (0.259, -0.311, -0.095)),
+    "c09": ((0.372, -0.733, -0.176), (0.597, -0.450, 0.049)),
+    "c11": ((0.004, 0.292, -0.200), (0.238, 0.453, 0.031)),
+    "c12": ((-0.032, 0.456, -0.103), (0.138, 0.621, 0.043)),
+    "c13": ((-0.068, 0.897, 0.095), (0.068, 1.037, 0.215)),
+}
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ------------------------------------------------------------------------------------------------- the model
+def base_model(pose, without_measured=True):
+    """(V RMECH, F, P, meta) of the rover at the station (wheel moves), the camera head left out; the measured shapes
+    left out when asked (they are what is being measured)."""
+    from rpp.ibr import rover_model as RM
+    if without_measured:
+        keep = [s for s in RM.PART_ADD if s.get("kind") != "mesh"]
+        if len(keep) != len(RM.PART_ADD):
+            RM.PART_ADD[:] = keep
+            RM._cache.clear()
+    V, F, P, meta = RM.load_with_parts()
+    V = np.asarray(V, float)
+    if pose.get("moves"):
+        V = RM.apply_moves(V, F, P, meta, pose["moves"])
+    keep = P != meta["parts"].index("head")
+    return V, F[keep], P[keep], meta
+
+
+def scene(V, F):
+    import open3d as o3d
+    sc = o3d.t.geometry.RaycastingScene()
+    sc.add_triangles(o3d.core.Tensor(V.astype(np.float32)), o3d.core.Tensor(F.astype(np.uint32)))
+    return sc
+
+
+def cast(sc, C, X):
+    """Distance along the ray from C to each point X minus the model's first hit (inf where none)."""
+    import open3d as o3d
+    rng = np.linalg.norm(X - C, axis=1)
+    d = (X - C) / rng[:, None]
+    r = sc.cast_rays(o3d.core.Tensor(np.concatenate([C[None] + 0.12 * d, d], 1).astype(np.float32)))
+    return rng - (r["t_hit"].numpy() + 0.12)
+
+
+# ------------------------------------------------------------------------------------------------- stereo
+def cam_mech(folder, name, pose):
+    from rpp.ibr.photometry import load_photometry
+    from rpp.ibr.frame_views import camera_of
+    from rpp.ibr.rover_deck import block_to_mech
+    m = load_photometry(folder / "photometry" / (name + ".npz"))["meta"]
+    R = np.array(m["R_cam_from_block"]) @ np.array(pose["R_block_from_rnav"])
+    return camera_of(m["camera"]), R, block_to_mech(np.array(m["C_block"])[None], pose)[0]
+
+
+def model_share(cam, R, C, sc, scale=0.125):
+    import open3d as o3d
+    W, H = int(cam.width * scale), int(cam.height * scale)
+    u, v = np.meshgrid((np.arange(W) + 0.5) / scale, (np.arange(H) + 0.5) / scale)
+    xy = np.asarray(cam.cam_from_img(np.stack([u.ravel(), v.ravel()], 1)))
+    d = np.hstack([xy, np.ones((len(xy), 1))]) @ R
+    ok = np.isfinite(d).all(1)
+    d[~ok] = [0, 0, 1]
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    r = sc.cast_rays(o3d.core.Tensor(np.concatenate([np.broadcast_to(C, d.shape) + 0.12 * d, d], 1).astype(np.float32)))
+    return float((np.isfinite(r["t_hit"].numpy()) & ok).mean())
+
+
+def rect_maps(cam, R, Rr, f, W, H):
+    u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
+    d = np.stack([(u - W / 2) / f, (v - H / 2) / f, np.ones_like(u)], -1).reshape(-1, 3) @ Rr    # rect -> RMECH
+    dc = d @ R.T                                                                                  # -> camera
+    ok = dc[:, 2] > 0.05
+    uv = np.full((len(dc), 2), -1e4, np.float32)
+    uv[ok] = np.asarray(cam.img_from_cam(np.ascontiguousarray(dc[ok] / dc[ok, 2:3]))) - 0.5
+    return uv[:, 0].reshape(H, W).astype(np.float32), uv[:, 1].reshape(H, W).astype(np.float32)
+
+
+def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44, block=5, max_range=4.0):
+    """RMECH points of one Navcam pair, their signed distance to the model, both eyes' centers."""
+    import cv2
+    cL, RL, CL = cam_mech(folder, nL, pose)
+    cR, RR, CR = cam_mech(folder, nR, pose)
+    b = CR - CL
+    x = b / np.linalg.norm(b)
+    z = RL[2] + RR[2]
+    z -= x * (z @ x)
+    z /= np.linalg.norm(z)
+    Rr = np.stack([x, np.cross(z, x), z])
+    jl, jr = folder / "photometry_jpg" / (nL + "_rad.jpg"), folder / "photometry_jpg" / (nR + "_rad.jpg")
+    gl, gr = cv2.imread(str(jl), 0), cv2.imread(str(jr), 0)
+    sl, sr = gl.shape[1] / cL.width, gr.shape[1] / cR.width
+    mxl, myl = rect_maps(cL, RL, Rr, f, W, H)
+    mxr, myr = rect_maps(cR, RR, Rr, f, W, H)
+    L = cv2.remap(gl, mxl * sl, myl * sl, cv2.INTER_LINEAR)
+    Rg = cv2.remap(gr, mxr * sr, myr * sr, cv2.INTER_LINEAR)
+    mk = lambda lo: cv2.StereoSGBM_create(minDisparity=lo, numDisparities=ndisp, blockSize=block, P1=8 * block * block,
+                                          P2=32 * block * block, disp12MaxDiff=1, uniquenessRatio=10,
+                                          speckleWindowSize=100, speckleRange=2, mode=cv2.STEREO_SGBM_MODE_SGBM_3WAY)
+    dl = mk(0).compute(L, Rg).astype(np.float32) / 16
+    dr = -mk(-ndisp).compute(Rg, L).astype(np.float32) / 16
+    xx = np.arange(W)[None].repeat(H, 0)
+    xr = np.clip(np.rint(xx - dl).astype(int), 0, W - 1)
+    ok = (dl > 0.5) & (np.abs(dl - dr[np.arange(H)[:, None], xr]) <= 1.0) & (L > 3)
+    Z = f * np.linalg.norm(b) / np.maximum(dl, 1e-3)
+    u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
+    X = CL + np.stack([(u - W / 2) / f * Z, (v - H / 2) / f * Z, Z], -1)[ok] @ Rr
+    near = np.linalg.norm(X - CL, axis=1) < max_range
+    X = X[near]
+    return X, cast(sc, CL, X), np.stack([CL, CR])
+
+
+def station_points(folder, min_share, work):
+    """All deck pairs of one station: [(X, s, eyes)], cached in work/<station>.npz."""
+    cache = work / (folder.name + ".npz")
+    pose = json.loads((folder / "with_rover" / "rover_deck.json").read_text(encoding="utf-8"))
+    if cache.is_file():
+        z = np.load(cache, allow_pickle=False)
+        n = int(z["n"])
+        return [(z[f"X{i}"].astype(float), z[f"s{i}"], z[f"e{i}"]) for i in range(n)], pose
+    V, F, P, meta = base_model(pose)
+    sc = scene(V, F)
+    out = []
+    for fl in sorted(glob.glob(str(folder / "photometry" / "NLF_*.npz"))):
+        nL = Path(fl).stem
+        nR = "NRF" + nL[3:]
+        cand = [Path(p).stem for p in glob.glob(str(folder / "photometry" / ("NRF" + nL[3:19] + "*.npz")))]
+        if not cand:
+            continue
+        nR = cand[0]
+        if not all((folder / "photometry_jpg" / (n + "_rad.jpg")).is_file() for n in (nL, nR)):
+            continue
+        cL, RL, CL = cam_mech(folder, nL, pose)
+        share = model_share(cL, RL, CL, sc)
+        if share < min_share:
+            continue
+        t0 = time.time()
+        X, s, eyes = pair_points(folder, nL, nR, pose, sc)
+        h = np.isfinite(s)
+        log(f"  {folder.name} {nL[:19]}: rover {share:.2f} of the picture, {len(X)} points, "
+            f"{(np.abs(s[h]) < 0.01).mean():.2f} within 1 cm of the model ({time.time() - t0:.0f} s)")
+        out.append((X, s, eyes))
+    np.savez_compressed(cache, n=len(out), **{f"X{i}": o[0].astype(np.float32) for i, o in enumerate(out)},
+                        **{f"s{i}": o[1].astype(np.float32) for i, o in enumerate(out)},
+                        **{f"e{i}": o[2] for i, o in enumerate(out)})
+    return out, pose
+
+
+def icp_to_body(pairs):
+    """The rigid correction (4x4) that puts the station's points seen on the model onto its body."""
+    import open3d as o3d
+    from rpp.ibr import rover_model as RM
+    V, F, P, meta = RM.load_with_parts()
+    bi = meta["parts"].index("body")
+    m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.asarray(V, float)), o3d.utility.Vector3iVector(F[P == bi]))
+    m.compute_triangle_normals()
+    tgt = m.sample_points_uniformly(400000, use_triangle_normal=True)
+    X = np.concatenate([p[0][np.isfinite(p[1]) & (np.abs(p[1]) < 0.03)] for p in pairs])
+    X = X[(X[:, 0] > -1.5) & (X[:, 0] < 0.9) & (np.abs(X[:, 1]) < 0.9) & (X[:, 2] > -0.8) & (X[:, 2] < 0.05)]
+    if len(X) < 1000:
+        return np.eye(4)
+    src = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(X)).voxel_down_sample(0.004)
+    r = o3d.pipelines.registration.registration_icp(src, tgt, 0.015, np.eye(4),
+                                                    o3d.pipelines.registration.TransformationEstimationPointToPlane(),
+                                                    o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=60))
+    return np.asarray(r.transformation)
+
+
+# ------------------------------------------------------------------------------------------------- shapes
+def blob(M, s, cm, free_groups, min_pts=3, min_vox=20, thick=0.02, max_tris=3000, vox=0.005):
+    """A closed mesh around the points M (signed distances s to the model), thickened away from cm, carved by the
+    sight lines (eyes -> points seen on the model) of free_groups [(points, eyes (n, 2, 3))]."""
+    from scipy import ndimage
+    from skimage.measure import marching_cubes
+    import open3d as o3d
+    if len(M) < min_pts * min_vox:
+        return None
+    lo = M.min(0) - 0.04
+    k = np.floor((M - lo) / vox).astype(int)
+    shape = k.max(0) + 10
+    cnt = np.zeros(shape, np.int32)
+    np.add.at(cnt, tuple(k.T), 1)
+    ssum = np.zeros(shape)
+    np.add.at(ssum, tuple(k.T), np.where(np.isfinite(s), s, -0.05))
+    occ = cnt >= min_pts
+
+    def prune(v):
+        lab, n = ndimage.label(v, structure=np.ones((3, 3, 3)))
+        if n == 0:
+            return None
+        sizes = ndimage.sum(v, lab, range(1, n + 1))
+        v &= np.isin(lab, 1 + np.flatnonzero(sizes >= min_vox))
+        return v if v.any() else None
+    occ = prune(occ)
+    if occ is None:
+        return None
+    idx = np.argwhere(occ)
+    c = lo + (idx + 0.5) * vox
+    sm = ssum[occ] / cnt[occ]
+    d = c - cm
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    T = np.clip(np.abs(sm) - 0.003, vox, thick)
+    vol = occ.copy()
+    for st in np.arange(0.5 * vox, thick + 1e-9, 0.5 * vox):
+        sel = st <= T
+        kk = np.floor((c[sel] + st * d[sel] - lo) / vox).astype(int)
+        ok = (kk >= 0).all(1) & (kk < shape).all(1)
+        vol[tuple(kk[ok].T)] = True
+    vol = ndimage.binary_closing(vol, structure=np.ones((3, 3, 3)))
+    for X, E in free_groups:
+        for e in range(E.shape[1]):
+            dv = X - E[:, e]
+            dv /= np.linalg.norm(dv, axis=1)[:, None]
+            for st in np.arange(0.010, 0.6, 0.5 * vox):
+                kk = np.floor((X - st * dv - lo) / vox).astype(int)
+                ok = (kk >= 0).all(1) & (kk < shape).all(1)
+                if ok.any():
+                    vol[tuple(kk[ok].T)] = False
+    vol = prune(vol)
+    if vol is None:
+        return None
+    verts, faces, _, _ = marching_cubes(np.pad(vol, 2).astype(np.float32), 0.5)
+    m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(lo + (verts - 2) * vox), o3d.utility.Vector3iVector(faces))
+    m = m.filter_smooth_taubin(3)
+    if len(faces) > max_tris:
+        m = m.simplify_quadric_decimation(max_tris)
+    m.remove_degenerate_triangles()
+    m.remove_unreferenced_vertices()
+    return np.asarray(m.vertices), np.asarray(m.triangles)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("root", type=Path, help="single_sites folder")
+    ap.add_argument("--stations", nargs="*", help="default: every station with with_rover/rover_deck.json")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--work", type=Path, help="cache of each station's points (default: <out folder>/stereo)")
+    ap.add_argument("--min-share", type=float, default=0.2)
+    ap.add_argument("--hold-out", default="")
+    ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
+    a = ap.parse_args()
+    from scipy import ndimage
+    import open3d as o3d
+    from rpp.ibr import rover_model as RM
+    work = a.work or a.out.parent / "stereo"
+    work.mkdir(parents=True, exist_ok=True)
+    names = dict(RM.ADDED_KEYS)
+    regions = [(k, names.get(k, k), np.array(lo), np.array(hi)) for k, (lo, hi) in REGIONS.items()]
+    stations = a.stations or sorted(p.parent.parent.name for p in a.root.glob("*/with_rover/rover_deck.json"))
+    log(f"{len(stations)} stations: {' '.join(stations)}")
+    data = {}
+    for st in stations:
+        pairs, pose = station_points(a.root / st, a.min_share, work)
+        if not pairs:
+            continue
+        T = icp_to_body(pairs)
+        ang = np.degrees(np.arccos(np.clip((np.trace(T[:3, :3]) - 1) / 2, -1, 1)))
+        log(f"{st}: {len(pairs)} pairs; on the body by {np.round(T[:3, 3] * 1000, 1)} mm, {ang:.3f} deg")
+        data[st] = [(X @ T[:3, :3].T + T[:3, 3], s, e @ T[:3, :3].T + T[:3, 3]) for X, s, e in pairs]
+    V0, F0, P0, meta0 = base_model({})
+    near = o3d.t.geometry.RaycastingScene()
+    near.add_triangles(o3d.core.Tensor(V0.astype(np.float32)), o3d.core.Tensor(F0.astype(np.uint32)))
+    shape = np.ceil(GRID_SIZE / VOX).astype(int)
+
+    def keys(X):
+        k = np.floor((X - GRID_LO) / VOX).astype(int)
+        return k, (k >= 0).all(1) & (k < shape).all(1)
+    cand_st, seen_st, cand = {}, {}, []
+    for st, pairs in data.items():
+        fr, sn = np.zeros(shape, bool), np.zeros(shape, bool)
+        for X, s, e in pairs:
+            k, ok = keys(X)
+            sn[tuple(k[ok].T)] = True
+            c = ok & ((np.isfinite(s) & (s < -FRONT_M[0]) & (s > -FRONT_M[1])) | ~np.isfinite(s))
+            if (~np.isfinite(s) & c).any():
+                m = ~np.isfinite(s) & c
+                dist = near.compute_distance(o3d.core.Tensor(X[m].astype(np.float32))).numpy()
+                c[np.flatnonzero(m)[dist > MISS_NEAR_M]] = False
+            fr[tuple(k[c].T)] = True
+            cand.append((st, X[c], s[c]))
+        cand_st[st] = ndimage.binary_dilation(fr, iterations=1)
+        seen_st[st] = ndimage.binary_dilation(sn, iterations=2)
+
+    def support(X, exclude=""):
+        k, ok = keys(X)
+        k = np.clip(k, 0, shape - 1)
+        nf = sum(v[tuple(k.T)].astype(int) for s_, v in cand_st.items() if s_ != exclude)
+        ns = sum(v[tuple(k.T)].astype(int) for s_, v in seen_st.items() if s_ != exclude)
+        return ok & ((nf >= 2) | ((ns == 1) & (nf == 1)))
+    pts = [(st, X[support(X, a.hold_out)], s[support(X, a.hold_out)]) for st, X, s in cand if st != a.hold_out]
+    M = np.concatenate([p[1] for p in pts]) if pts else np.zeros((0, 3))
+    S = np.concatenate([p[2] for p in pts]) if pts else np.zeros(0)
+    eyes_mid = np.mean([e.mean(0) for st, pairs in data.items() for _, _, e in pairs], axis=0)
+    log(f"{len(M)} supported candidate points from {len(data) - bool(a.hold_out)} stations")
+    if a.all:                                   # clusters away from the moving parts: a list to review
+        mv = np.isin(P0, [meta0["parts"].index(p) for p in MOVING if p in meta0["parts"]])
+        ms = o3d.t.geometry.RaycastingScene()
+        ms.add_triangles(o3d.core.Tensor(V0.astype(np.float32)), o3d.core.Tensor(F0[mv].astype(np.uint32)))
+        far = ms.compute_distance(o3d.core.Tensor(M.astype(np.float32))).numpy() > 0.05
+        k, ok = keys(M[far])
+        g = np.zeros(shape, bool)
+        g[tuple(k[ok].T)] = True
+        lab, n = ndimage.label(g, structure=np.ones((3, 3, 3)))
+        sizes = ndimage.sum(g, lab, range(1, n + 1))
+        regions = []
+        for j in np.flatnonzero(sizes >= 40):
+            idx = np.argwhere(lab == j + 1)
+            regions.append((f"a{j:03d}", f"cluster of {int(sizes[j])} voxels", GRID_LO + idx.min(0) * VOX - 0.01,
+                            GRID_LO + (idx.max(0) + 1) * VOX + 0.01))
+        log(f"--all: {len(regions)} clusters of >= 40 voxels")
+    out, items = {}, []
+    for key, name, lo, hi in regions:
+        inb = (M > lo).all(1) & (M < hi).all(1)
+        free = []
+        for st, pairs in data.items():
+            if st == a.hold_out:
+                continue
+            for X, s, e in pairs:
+                on = np.isfinite(s) & (np.abs(s) < 0.008) & (X > lo - 0.3).all(1) & (X < hi + 0.3).all(1)
+                if on.any():
+                    free.append((X[on], np.repeat(e[None], on.sum(), 0)))
+        r = blob(M[inb], S[inb], eyes_mid, free)
+        log(f"{key} {name}: {int(inb.sum())} points -> {'nothing' if r is None else f'{len(r[1])} faces'}")
+        if r is None:
+            continue
+        out["v_" + key], out["f_" + key] = np.round(r[0], 4).astype(np.float32), r[1].astype(np.int32)
+        items.append(dict(key=key, name=name, points=int(inb.sum()), faces=int(len(r[1])),
+                          min=np.round(r[0].min(0), 3).tolist(), max=np.round(r[0].max(0), 3).tolist()))
+    if a.hold_out and a.hold_out in data:        # the held-out station's view of the shapes
+        V, F, P, meta = base_model({})
+        Vs, Fs, n = [V], [F], len(V)
+        for it in items:
+            Vs.append(out["v_" + it["key"]].astype(float))
+            Fs.append(out["f_" + it["key"]] + n)
+            n += len(Vs[-1])
+        sc = scene(np.concatenate(Vs), np.concatenate(Fs))
+        for it in items:
+            lo, hi = np.array(it["min"]) - 0.03, np.array(it["max"]) + 0.03
+            tot = np.zeros(4, int)
+            for X, s, e in data[a.hold_out]:
+                b = (X > lo).all(1) & (X < hi).all(1)
+                if not b.any():
+                    continue
+                s1 = cast(sc, e[0], X[b])
+                s0 = s[b]
+                c = (np.isfinite(s0) & (s0 < -0.015) & (s0 > -0.25)) | ~np.isfinite(s0)
+                on = np.isfinite(s0) & (np.abs(s0) < 0.01)
+                tot += [c.sum(), (c & np.isfinite(s1) & (np.abs(s1) < 0.015)).sum(), on.sum(), (on & (s1 > 0.015)).sum()]
+            log(f"held-out {a.hold_out} {it['key']}: {tot[1] / max(tot[0], 1):.2f} of {tot[0]} candidates explained; "
+                f"{tot[3] / max(tot[2], 1):.3f} of {tot[2]} points seen on the model hidden")
+    out["meta"] = np.array(json.dumps(dict(made=time.strftime("%d %b %Y") + ", Navcam stereo of " + ", ".join(
+        s for s in data if s != a.hold_out) + " (scripts/dev/rover_model_study/added_hardware.py)",
+        frame="RMECH meters (x forward, y right, z down, z 0 at the deck top)", items=items)))
+    np.savez_compressed(a.out, **out)
+    log(f"{a.out}: {len(items)} shapes, {sum(i['faces'] for i in items)} faces")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

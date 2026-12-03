@@ -31,6 +31,10 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
   frame (the arm at its label's joint angles, the camera head at its RSM angles) and the booms as seen surfaces.
 - The rover model's added pieces (`rover_model.PART_ADD`: visor, box, cylinder, tube, open frame), the first being the
   front Hazcams' curved sunshade, fitted to the dark band's edge in both Hazcam frames (0.2-0.6 deg rms).
+- Ten of the deck's cables and connectors that NASA's model lacks, as measured meshes (`PART_ADD` kind "mesh",
+  `data/rover/perseverance_added_hardware.npz`): Navcam stereo of three stations' deck pairs in the rover frame,
+  carved so they hide nothing the frames see on the model; `scripts/dev/rover_model_study/added_hardware.py`
+  rebuilds them from every station.
 - The front Hazcam pair in the rover fit (`rover_fit.FIT_HAZCAM`: its points move the stowed arm and the wheels; the
   body stays placed on the Navcams, fiducials and targets) and in the rover's texture (`station_mesh.ROVER_HAZCAM`).
 - Mask training: the Sun's direction as an input (FiLM on the decoder), a stride-2 refinement, gradient accumulation,

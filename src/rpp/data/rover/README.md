@@ -30,3 +30,10 @@ The arm's joint chain from NASA's model (`scripts/build_arm_chain.py`): the five
 transform to RMECH and points of each link in the stow pose. `rpp.ibr.rover_model.arm_posed` gives the arm faces
 of `perseverance_rmech.npz` to their links by nearest point and turns them to the joint angles of a frame's label
 (for the frame's shadows and its rover pictures). Credit: NASA/JPL-Caltech.
+
+# perseverance_added_hardware.npz (1.1.1)
+
+Deck cables and connectors that NASA's model lacks, as closed meshes in RMECH (`v_<key>`, `f_<key>`; "meta" lists
+the items), measured from the Navcam stereo of several stations' deck pairs by
+`scripts/dev/rover_model_study/added_hardware.py`; joined to the body by `rpp.ibr.rover_model` (`PART_ADD` kind
+"mesh", `ADDED_KEYS`). Derived from NASA/JPL-Caltech images.

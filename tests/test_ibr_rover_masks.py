@@ -111,6 +111,36 @@ def test_the_hazcam_sunshade_is_added_in_front_of_and_above_the_lenses():
     assert "tube right of the right front Hazcam" in add
 
 
+def test_the_measured_deck_hardware_joins_the_body_on_or_above_the_deck():
+    """3 Dec 2026: the circled cables and connectors (PART_ADD kind "mesh", from the deck stereo of three stations)
+    are closed shapes of the body, each within its recorded bounds; those on the deck sit at or above its top
+    (RMECH z <= 0 plus a little), and the base key follows the file."""
+    import json
+    from rpp.ibr import rover_model as RM
+    if not RM.available():
+        pytest.skip("the rover model file is not in this installation")
+    V, F, P, meta = RM.load_with_parts(None)
+    rec = json.loads(str(RM._added_file(RM.ADDED_FILE)["meta"]))
+    bounds = {it["key"]: it for it in rec["items"]}
+    added = meta["added"]
+    end = len(F)
+    spans = {}
+    for a in reversed(added):
+        spans[a["name"]] = slice(end - a["faces"], end)
+        end -= a["faces"]
+    for key, name in RM.ADDED_KEYS:
+        sl = spans[name]
+        assert P[sl].tolist() == [meta["parts"].index("body")] * (sl.stop - sl.start)
+        Vs = V[np.unique(F[sl])]
+        lo, hi = np.array(bounds[key]["min"]), np.array(bounds[key]["max"])
+        assert (Vs.min(0) > lo - 0.002).all() and (Vs.max(0) < hi + 0.002).all()
+        tri = F[sl]
+        edges = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+        _, cnt = np.unique(edges, axis=0, return_counts=True)
+        assert (cnt == 2).mean() > 0.99                               # closed (watertight but for a few seams)
+        if key in ("c02", "c04", "c06", "c11", "c12"):                # on the deck: not below its top
+            assert Vs[:, 2].max() < 0.02
+    assert len(RM.base_key()) == 16
 def test_dark_hardware_touching_the_padding_is_not_no_data(tmp_path):
     """3 Dec 2026: near-black pixels count as padding only within NO_DATA_EDGE_REACH_PX of it (the JPEG's ringing),
     not a dark shade or tire that touches it."""
