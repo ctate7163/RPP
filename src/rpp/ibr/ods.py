@@ -2662,7 +2662,12 @@ def _pano_of_folder(out: PathLike, prefix: Optional[str], k16_of, azimuth0_deg: 
         if im is None or im.ndim != 3:
             return None
         k16 = float(k16_of(None))
-        return np.ascontiguousarray(im[..., ::-1]).astype(np.float32) / np.float32(k16), float(azimuth0_deg)
+        ipd = DEFAULT_IPD_M
+        try:
+            ipd = float(json.loads((Path(out) / "ods.json").read_text(encoding="utf-8")).get("ipd_m") or DEFAULT_IPD_M)
+        except (OSError, ValueError):
+            pass
+        return np.ascontiguousarray(im[..., ::-1]).astype(np.float32) / np.float32(k16), float(azimuth0_deg), -0.5 * ipd
     except Exception as e:                                       # noqa: BLE001 - the texture's own sky, smoothed
         log.warning("ods: the panorama %s could not serve the full 3D sky (%s)", f.name, e)
         return None
@@ -3023,7 +3028,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
             if use_masks and _sm.SCAPE:                  # 0.99.51 (Christian, 20 Nov 2026: "The ..._station_mesh_terrain
                 try:                                     # should use the same texture as the ..._station_scape_terrain just
                     try:                                 # 1.0.2: the sky of the full 3D texture is the panorama's (the
-                        sky_pano = (res["rgb"], float(azimuth0_deg))     # eye rendered last: the sky is far, either serves)
+                        sky_pano = (res["rgb"], float(azimuth0_deg),     # eye rendered last: the sky is far, either serves;
+                                    {"left": -0.5, "right": 0.5}.get(eye, 0.0) * float(ipd_m))   # 1.1.0: the land is not - its offset
                     except Exception:                    # noqa: BLE001 - no eye in reach: the texture's own, smoothed
                         sky_pano = None
                     if sky_pano is None and station_mesh == "only":      # 1.0.5: the model alone - the panorama of the

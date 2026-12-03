@@ -1491,11 +1491,25 @@ def sky_model(pano: np.ndarray, circle_el_deg: float) -> np.ndarray:
     return np.maximum(out, 0.0).astype(np.float32)
 
 
+def eye_directions(d: np.ndarray, range_m: np.ndarray, eye_offset_m: float, up, north, east) -> np.ndarray:
+    """1.1.0: the directions (n, 3) in which an ODS eye (its rays ``eye_offset_m`` to the side of the pivot: - left,
+    + right) shows the points ``range_m`` along the unit directions ``d`` from the pivot (rpp.ibr.shell.eye_azimuth_shift_deg)."""
+    from .shell import eye_azimuth_shift_deg
+    u, n_, e = _unit(up), _unit(north), _unit(east)
+    d = np.asarray(d, float)
+    el = np.arcsin(np.clip(d @ u, -1.0, 1.0))
+    az = np.arctan2(d @ e, d @ n_) + np.radians(eye_azimuth_shift_deg(range_m, eye_offset_m))
+    return (np.cos(el) * np.sin(az))[:, None] * e + (np.cos(el) * np.cos(az))[:, None] * n_ + np.sin(el)[:, None] * u
+
+
 def pano_fill(rgb: np.ndarray, have: np.ndarray, gap: np.ndarray, size: int, rpx: float, theta_max: float, knee,
-              pano, frame) -> int:
+              pano, frame, C=None, rc=None) -> int:
     """1.1.0 (see PANO_FILL): the ``gap`` texels (the disc's ground no frame colored) take the colors the panorama
-    ``pano`` = (an eye, linear, in the texture's units; its azimuth0_deg) shows in their directions from C; ``have`` is
-    set where they did, so the smearing fill leaves them.  ``frame`` = (up, north, east).  Returns the texels filled."""
+    ``pano`` = (an eye, linear, in the texture's units; its azimuth0_deg[, the eye's offset from the pivot, m]) shows in
+    their directions from C; ``have`` is set where they did, so the smearing fill leaves them.  ``frame`` = (up, north,
+    east).  With the eye's offset, the terrain ``rc`` and C, each texel reads the eye where it shows the texel's ground
+    point, not along the direction from C (the eye looks from beside the pivot: rpp.ibr.shell.EYE_PARALLAX).  Returns
+    the texels filled."""
     ys_all, xs_all = np.nonzero(gap)
     n = 0
     img = np.asarray(pano[0])
@@ -1503,7 +1517,12 @@ def pano_fill(rgb: np.ndarray, have: np.ndarray, gap: np.ndarray, size: int, rpx
         ys, xs = ys_all[k:k + PANO_FILL_CHUNK], xs_all[k:k + PANO_FILL_CHUNK]
         try:
             d, _ = disc_dirs(ys, xs, size, rpx, theta_max, frame[0], frame[1], frame[2], knee=knee)
-            col = pano_sky(img, float(pano[1]), np.asarray(d, float), *frame)
+            d = np.asarray(d, float)
+            off = float(pano[2]) if len(pano) > 2 and pano[2] else 0.0
+            if off and rc is not None and C is not None:
+                t, _ = _cast(rc, np.asarray(C, float), d)
+                d = eye_directions(d, t, off, *frame)
+            col = pano_sky(img, float(pano[1]), d, *frame)
         except Exception as e:                                   # noqa: BLE001 - then the smearing fill, as before
             log.warning("station mesh: the panorama did not fill the unseen ground (%s: %s)", type(e).__name__, e)
             return n
@@ -2210,7 +2229,7 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     pano_filled = 0
     if PANO_FILL and full and sky_pano is not None:
         pano_filled = pano_fill(rgb, have, in_disc & ~have & (~sky if sky is not None else True), size, rpx,
-                                theta_max, knee, sky_pano, (up, north, east))
+                                theta_max, knee, sky_pano, (up, north, east), C=C, rc=rc)
     if full and sky is not None and (sky & have & in_disc).any():
         # the sky's unseen texels from the seen sky, the ground's from the ground: no terrain color runs up the sky
         ground = in_disc & ~sky

@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 8               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc; 8 (1.1.0): from 35 m, within its share of the model's triangles
+SHELL_VERSION = 9               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc; 8 (1.1.0): from 35 m, within its share of the model's triangles; 9 (1.1.0, 2 Dec): the land read from the left eye where it shows each point (EYE_PARALLAX)
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5
@@ -550,14 +550,37 @@ def pano_gain(old: np.ndarray, pano: np.ndarray, rpx: float, tk_old: float, fr: 
     return np.clip(g, 0.8, 1.25)
 
 
+def eye_azimuth_shift_deg(range_m: np.ndarray, eye_offset_m: float) -> np.ndarray:
+    """1.1.0: how far (deg, + clockwise from above) an ODS eye's pixel lies from a point's direction seen from the pivot.
+    The eye's rays start ``eye_offset_m`` to the side of the pivot (- left, + right: :func:`rpp.ibr.ods.ods_rays`, the
+    separation times cos(elevation)) and look along the column's azimuth; the point at ``range_m`` from the pivot is in
+    the eye's column azimuth + asin(-offset / range) - elevation drops out, as the horizontal range and the offset
+    both scale with cos(elevation).  0 where the range is not finite or not positive (the sky)."""
+    r = np.asarray(range_m, np.float64)
+    ok = np.isfinite(r) & (r > abs(eye_offset_m))
+    return np.where(ok, np.degrees(np.arcsin(np.clip(-float(eye_offset_m) / np.where(ok, r, 1.0), -1.0, 1.0))), 0.0)
+
+
+# 1.1.0 (Christian, 2 Dec 2026, the frames against the model through their cameras): above the old circle the disc took
+# the LEFT EYE's color of each direction from the pivot, but the left eye looks from 3.2 cm to the side of the pivot
+# (half the ODS separation): every land texel came from a point 3.2 cm / range off - in the renders the land beyond
+# about 5 m stood shifted (Van Zyl: 7 px at 5-10 m, 3.8 px at 10-20 m, 1.2 px at 36-60 m on a 2560-px Navcam frame,
+# 3.2-3.6 cm times the range in every frame, both eyes alike).  The eye is now read where it shows the point: its
+# column moved by eye_azimuth_shift_deg at the panorama's center range.
+EYE_PARALLAX = True
+
+
 def disc_texture(old: np.ndarray, pano: np.ndarray, sky: np.ndarray, rpx: float, tk_old: float, fr: float, table: np.ndarray,
-                 azimuth0_deg: float = 0.0, far: Optional[np.ndarray] = None, gain=None) -> np.ndarray:
+                 azimuth0_deg: float = 0.0, far: Optional[np.ndarray] = None, gain=None, rng: Optional[np.ndarray] = None,
+                 eye_offset_m: float = 0.0) -> np.ndarray:
     """The new disc (same size as ``old``, BGR uint8): in the disc, below the old circle the old texel of the same
     direction, above it the panorama's (``pano``, an equirectangular eye, row 0 the zenith), mixed over
     ``DISC_FEATHER_DEG``; the panorama's sky wherever ``sky`` (a float mask, any size, the panorama's frame) says sky
     above ``DISC_SKY_FROM_DEG``.  ``far`` (a mask like ``sky``: no depth - the sky and the land beyond the far field's
     300 m) is the panorama's too: the old disc's far texels took the sky's model near its circle and are pale at the
-    horizon (Enchanted Lake, az 90).  Outside the disc (the cells, the border) the old texels."""
+    horizon (Enchanted Lake, az 90).  Outside the disc (the cells, the border) the old texels.  ``rng`` (the panorama's
+    center range, any size, its frame) and ``eye_offset_m`` (- ipd / 2 for the left eye): the eye is read where it
+    shows the point of each direction (:func:`eye_azimuth_shift_deg`, :data:`EYE_PARALLAX`)."""
     import cv2
     from .station_mesh import GUTTER_PX
     S = old.shape[0]
@@ -584,7 +607,13 @@ def disc_texture(old: np.ndarray, pano: np.ndarray, sky: np.ndarray, rpx: float,
         # the panorama's
         az = (np.degrees(ph) - azimuth0_deg) % 360.0
         el = np.degrees(th) - 90.0
-        b = _remap_wide(pano, az / 360.0 * W - 0.5, (90.0 - el) / 180.0 * H - 0.5, cv2.BORDER_WRAP, cv2.INTER_CUBIC).astype(np.float32)
+        az_eye = az
+        if EYE_PARALLAX and rng is not None and eye_offset_m:
+            hr, wr = rng.shape[:2]
+            rx = np.clip((az / 360.0 * wr).astype(np.int64), 0, wr - 1)
+            ry = np.clip(((90.0 - el) / 180.0 * hr).astype(np.int64), 0, hr - 1)
+            az_eye = (az + eye_azimuth_shift_deg(rng[ry, rx], eye_offset_m)) % 360.0
+        b = _remap_wide(pano, az_eye / 360.0 * W - 0.5, (90.0 - el) / 180.0 * H - 0.5, cv2.BORDER_WRAP, cv2.INTER_CUBIC).astype(np.float32)
         if gain is not None:
             b *= np.asarray(gain, np.float32)
         w = np.clip((th - (tk_old - fe)) / fe, 0.0, 1.0)         # above the old circle: the panorama
@@ -705,8 +734,12 @@ def write_disc(d: Path, p: str, sh: Dict[str, Any], rng: np.ndarray, eye: np.nda
         except Exception as e:                                   # noqa: BLE001 - the depth's sky alone
             log.warning("shell: %s - the clean sky's alpha was not read (%s)", d.name, e)
     stem = f"{p}{DISC_SUFFIX}"
+    try:                                                         # the left eye looks from half the separation to the left
+        eye_off = -0.5 * float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("ipd_m") or 0.0)
+    except (OSError, ValueError):
+        eye_off = 0.0
     gains = {"standard": pano_gain(old, eye, rpx, tk_old, fr, azimuth0_deg, far)}
-    tex = disc_texture(old, eye, sky, rpx, tk_old, fr, table, azimuth0_deg, far, gains["standard"])
+    tex = disc_texture(old, eye, sky, rpx, tk_old, fr, table, azimuth0_deg, far, gains["standard"], rng, eye_off)
     del old
     cv2.imwrite(str(d / (stem + ".jpg")), tex, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
     del tex
@@ -723,7 +756,7 @@ def write_disc(d: Path, p: str, sh: Dict[str, Any], rng: np.ndarray, eye: np.nda
         if o is None or left is None or o.shape != (S, S, 3):
             continue
         gains[tag] = pano_gain(o, left, rpx, tk_old, fr, azimuth0_deg, far)
-        cv2.imwrite(str(d / f"{stem}_{tag}.jpg"), disc_texture(o, left, sky, rpx, tk_old, fr, table, azimuth0_deg, far, gains[tag]),
+        cv2.imwrite(str(d / f"{stem}_{tag}.jpg"), disc_texture(o, left, sky, rpx, tk_old, fr, table, azimuth0_deg, far, gains[tag], rng, eye_off),
                     [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         skins[key] = f"{stem}_{tag}.jpg"
         del o, left
@@ -737,6 +770,7 @@ def write_disc(d: Path, p: str, sh: Dict[str, Any], rng: np.ndarray, eye: np.nda
            "texels_per_deg_around_horizon": round(float(2 * np.pi * np.median(rho_of_theta(np.full(360, np.pi / 2), np.radians(np.arange(360)), rpx, table, fr)) / 360.0), 1),
            "terrain_fit_px": round(fit_px, 3), "skins": skins, "panorama_gain_bgr": {k: [round(float(x), 4) for x in g] for k, g in gains.items()}, "knee_table_deg": [round(float(x), 3) for x in kd[::4]],
            "colored_by": "below the old circle the terrain's disc (the frames); above it and in the sky the panorama",
+           "eye_parallax_m": (eye_off if EYE_PARALLAX else 0.0),
            "seconds": round(time.time() - t0, 1)}
     # 1.0.9 (29 Nov): the shell's vertices take the picture of the direction they are COLORED by (sh["el"], sh["az"]) -
     # a back-layer vertex the far side's beyond its step - not of the direction they stand in: a back vertex stands

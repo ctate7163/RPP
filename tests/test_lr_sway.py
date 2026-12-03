@@ -145,3 +145,4 @@ def test_a_diagonal_padding_edge_moves_as_one_straight_line():
     s = xx + yy + 1.0                                       # pixel centers: x + y + 1
     assert pad[s < 49].all() and not pad[(s > 52) & (xx < W - 21)].any()
     assert pad[:, W - 19:].all()
+
