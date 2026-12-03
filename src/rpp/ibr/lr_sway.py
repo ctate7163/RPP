@@ -21,13 +21,13 @@ their neighbors; what neither frame sees is taken from the model (way 1) for tho
 twice per pair, not once per video frame - the warping is what makes way 3 cheaper than ways 1 and 2, which cast every
 pixel of every frame.  At s = 0 and s = 1 the frame is the eye's own picture (downsampled), exactly.  The frames'
 black padding (subframes, reduced frames) stays black, its edge moving in a straight line from the left frame's place to
-the right frame's (Christian, 2 Dec 21:17; :func:`padding_at`).
+the right frame's (Christian, 2 Dec 21:17 / 21:37; :func:`padding_at`: the frames' data regions as convex polygons).
 
 **Brightness.**  The eyes' levels can differ (their exposures and the radiance scaling); a ratio k per channel (right
 over left, from the pixels both frames see) brings both to a common level that moves from the left's at s = 0 to the
 right's at s = 1, so the video does not flicker and the ends stay the frames' own colors.
 
-    python -m rpp.ibr.lr_sway STATION_FOLDER [PREFIX] [--frames 72] [--fps 24] [--shrink 2] [--loops 1] [--only LEFT_STEM]
+    python -m rpp.ibr.lr_sway STATION_FOLDER [PREFIX] [--frames 96] [--fps 24] [--shrink 2] [--loops 1] [--only LEFT_STEM]
 
 writes ``photometry_jpg/<left frame>_lr_sway.mp4`` for every stereo pair of the station's photometric cube (the cube's
 cameras, 1.1.0) and the record ``lr_sway.json``.
@@ -49,8 +49,8 @@ PathLike = Union[str, Path]
 
 SWAY_SUFFIX = "_lr_sway.mp4"
 RECORD = "lr_sway.json"
-FRAMES = 72                     # video frames in one period (one swing out and back) ...
-FPS = 24                        # ... at this rate: a 3 s period (Christian, 2 Dec 21:25)
+FRAMES = 96                     # video frames in one period (one swing out and back) ...
+FPS = 24                        # ... at this rate: a 4 s period (Christian, 2 Dec 21:38; 3 s at 21:25)
 SHRINK = 2                      # the video at 1/SHRINK of the frame's size (Christian: "2x downsampled")
 # An MP4 has no "loop forever" flag (a GIF or animated WebP has): looping is the player's (VLC's repeat, the Windows
 # player's repeat, <video loop> in a page).  The file holds one period, seamless: its last frame leads into its first.
@@ -129,13 +129,9 @@ class Eye:
             ok[:b] = ok[-b:] = False
             ok[:, :b] = ok[:, -b:] = False
         self.ok = ok
-        # the signed distance (px) to the edge of the frame's padding, + in the data: blended (1 - s) : s between the
-        # eyes, its zero line moves straight from the left frame's padding edge to the right frame's
-        if nd.any():
-            a = nd.astype(np.uint8)
-            self.pad_distance = (cv2.distanceTransform(1 - a, cv2.DIST_L2, 5) - cv2.distanceTransform(a, cv2.DIST_L2, 5)).astype(np.float32)
-        else:
-            self.pad_distance = None
+        # the frame's data region as a convex polygon (its padding cuts straight edges off the frame): the sway's
+        # padding is drawn from the two polygons, its edges moving as straight lines (Christian, 2 Dec 21:37)
+        self.data_polygon = data_polygon(~nd) if nd.any() else None
         dw = d_world.reshape(-1, 3)
         rng = np.zeros(len(dw), np.float32)
         for a in range(0, len(dw), chunk):
@@ -281,16 +277,63 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
     return np.clip(np.rint(img), 0, 255).astype(np.uint8), shares
 
 
+def data_polygon(data: np.ndarray, tol_px: float = 1.5) -> Optional[np.ndarray]:
+    """The convex polygon (n, 2) of x, y pixel corners around the largest data region of a frame (True = data)."""
+    import cv2
+    cnts, _ = cv2.findContours(data.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return None
+    hull = cv2.convexHull(max(cnts, key=cv2.contourArea))
+    poly = cv2.approxPolyDP(hull, tol_px, True).reshape(-1, 2).astype(np.float64)
+    H, W = data.shape
+    poly[:, 0] = np.where(poly[:, 0] <= 3, 0.0, np.where(poly[:, 0] >= W - 4, float(W), poly[:, 0] + 0.5))
+    poly[:, 1] = np.where(poly[:, 1] <= 3, 0.0, np.where(poly[:, 1] >= H - 4, float(H), poly[:, 1] + 0.5))
+    return poly                                         # corners on the frame's border snapped to it
+
+
+def _edge_normals(poly: np.ndarray) -> np.ndarray:
+    e = np.roll(poly, -1, axis=0) - poly
+    n = np.stack([e[:, 1], -e[:, 0]], axis=1)
+    L = np.linalg.norm(n, axis=1)
+    return n[L > 1e-9] / L[L > 1e-9, None]
+
+
 def padding_at(left: Eye, right: Eye, s: float) -> np.ndarray:
-    """The video frame's padding (black) at ``s``: where (1 - s) d_L + s d_R < 0, d the signed distance to each frame's
-    padding edge - the edge moves in a straight line from the left frame's place (s = 0) to the right frame's (s = 1)."""
-    dl, dr = left.pad_distance, right.pad_distance
-    if dl is None and dr is None:
-        return np.zeros(left.shape, bool)
-    big = float(max(left.shape))                        # an eye without padding: its edge far outside the frame
-    dl = np.full(left.shape, big, np.float32) if dl is None else dl
-    dr = np.full(right.shape, big, np.float32) if dr is None else dr
-    return (1.0 - s) * dl + s * dr < 0.0
+    """The video frame's padding (black) at ``s``.  Each frame's data region is a convex polygon; the region at ``s`` is
+    the one whose support (its farthest reach in each direction) is (1 - s) of the left's + s of the right's, in the
+    directions of both polygons' edges - so each straight padding edge moves as a straight line from the left frame's
+    place (s = 0) to the right frame's (s = 1).  When the two polygons have the same corners, the corners themselves
+    move in straight lines (one straight edge between two corners, Christian 21:37).  An eye without padding counts as
+    the whole frame."""
+    import cv2
+    H, W = left.shape
+    pl, pr = left.data_polygon, right.data_polygon
+    if pl is None and pr is None:
+        return np.zeros((H, W), bool)
+    rect = np.array([[0.0, 0.0], [W, 0.0], [W, H], [0.0, H]])
+    pl = rect if pl is None else pl
+    pr = rect if pr is None else pr
+    if len(pl) == len(pr):
+        # the same corners in both frames: each corner moves straight, so does each edge between two corners
+        shifts = [np.roll(pr, -k, axis=0) for k in range(len(pr))]
+        cost = [float(np.linalg.norm(pl - q, axis=1).mean()) for q in shifts]
+        k = int(np.argmin(cost))
+        if cost[k] < 0.1 * float(np.hypot(H, W)):
+            poly = (1.0 - s) * pl + s * shifts[k]
+            data = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(data, [np.rint((poly - 0.5) * 16).astype(np.int32)], 1, lineType=cv2.LINE_8, shift=4)   # to pixel centers
+            return data == 0
+    dirs = []
+    for n in np.concatenate([_edge_normals(pl), _edge_normals(pr)]):
+        if all(float(n @ m) < np.cos(np.radians(0.5)) for m in dirs):
+            dirs.append(n)
+    xs = np.arange(W) + 0.5
+    ys = np.arange(H) + 0.5
+    pad = np.zeros((H, W), bool)
+    for n in dirs:
+        h = (1.0 - s) * float((pl @ n).max()) + s * float((pr @ n).max())
+        pad |= (xs[None, :] * n[0] + ys[:, None] * n[1]) > h
+    return pad
 
 
 def _model_fill(model, cam, R: np.ndarray, C: np.ndarray, scale: float, idx: np.ndarray, W: int) -> np.ndarray:
@@ -319,52 +362,90 @@ def ffmpeg_exe() -> Optional[str]:
         return None
 
 
+class Mp4Writer:
+    """Frames (BGR) streamed into an MP4 as they are drawn - none kept in memory: H.264 with ffmpeg when there is one
+    (plays in any browser), else OpenCV's MPEG-4 part 2.  ``close(loops)`` repeats the finished period ``loops`` times
+    by copying it (no new encoding: N periods are N times the size of one)."""
+
+    def __init__(self, path: PathLike, width: int, height: int, fps: int = FPS):
+        import cv2
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.W, self.H, self.fps = width - width % 2, height - height % 2, int(fps)   # yuv420p needs even sizes
+        self.exe = ffmpeg_exe()
+        self.p = self.vw = None
+        if self.exe:
+            self.tmp = self.path.with_name(self.path.stem + ".period.mp4")
+            cmd = [self.exe, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{self.W}x{self.H}",
+                   "-r", str(self.fps), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CRF),
+                   "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(self.tmp)]
+            self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+            self.codec = "h264"
+        else:
+            self.tmp = self.path
+            self.vw = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), float(self.fps), (self.W, self.H))
+            self.codec = "mp4v"
+        self.frames: List[np.ndarray] = []              # kept only for OpenCV's writer, which cannot copy a period
+
+    def write(self, frame: np.ndarray) -> None:
+        f = np.ascontiguousarray(frame[:self.H, :self.W])
+        if self.p is not None:
+            self.p.stdin.write(f.tobytes())
+        else:
+            self.vw.write(f)
+
+    def close(self, loops: int = 1) -> str:
+        loops = max(1, int(loops))
+        if self.p is not None:
+            self.p.stdin.close()
+            if self.p.wait() != 0:
+                raise RuntimeError(f"ffmpeg failed writing {self.tmp}")
+            if loops == 1:
+                self.tmp.replace(self.path)
+            else:
+                cmd = [self.exe, "-y", "-loglevel", "error", "-stream_loop", str(loops - 1), "-i", str(self.tmp),
+                       "-c", "copy", "-movflags", "+faststart", str(self.path)]
+                rc = subprocess.run(cmd).returncode
+                self.tmp.unlink(missing_ok=True)
+                if rc != 0:
+                    raise RuntimeError(f"ffmpeg failed repeating the period into {self.path}")
+        else:
+            self.vw.release()
+        return self.codec
+
+
 def write_mp4(frames: Sequence[np.ndarray], path: PathLike, fps: int = FPS, loops: int = LOOPS) -> str:
-    """Write the BGR frames (the loop, ``loops`` times) as an MP4: H.264 with ffmpeg when there is one (plays in any
-    browser), else OpenCV's MPEG-4 part 2.  Returns the codec used."""
-    import cv2
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    H, W = frames[0].shape[:2]
-    H2, W2 = H - H % 2, W - W % 2                                # yuv420p needs even sizes
-    exe = ffmpeg_exe()
-    if exe:
-        cmd = [exe, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W2}x{H2}", "-r", str(fps),
-               "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CRF), "-pix_fmt", "yuv420p",
-               "-movflags", "+faststart", str(path)]
-        p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-        try:
-            for _ in range(max(1, loops)):
-                for f in frames:
-                    p.stdin.write(np.ascontiguousarray(f[:H2, :W2]).tobytes())
-        finally:
-            p.stdin.close()
-        if p.wait() == 0:
-            return "h264"
-        log.warning("ffmpeg failed; writing MPEG-4 part 2 with OpenCV")
-    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), float(fps), (W2, H2))
-    for _ in range(max(1, loops)):
+    """Write the BGR frames (one period) as an MP4, the period ``loops`` times.  Returns the codec used."""
+    w = Mp4Writer(path, frames[0].shape[1], frames[0].shape[0], fps)
+    reps = 1 if w.p is not None else max(1, int(loops))
+    for _ in range(reps):
         for f in frames:
-            vw.write(np.ascontiguousarray(f[:H2, :W2]))
-    vw.release()
-    return "mp4v"
+            w.write(f)
+    return w.close(loops if w.p is not None else 1)
 
 
-def sway(model, left: Eye, right: Eye, n: int = FRAMES) -> Tuple[List[np.ndarray], Dict[str, Any]]:
-    """The loop's frames and a record (level ratio, shares, the ends against the frames, seconds per frame)."""
+def sway(model, left: Eye, right: Eye, n: int = FRAMES, writer: Optional["Mp4Writer"] = None,
+         keep: bool = False) -> Tuple[List[np.ndarray], Dict[str, Any]]:
+    """The period's frames - streamed into ``writer`` as they are drawn, kept only with ``keep`` - and a record (level
+    ratio, shares, the ends against the frames, seconds per frame)."""
     from .frame_views import levels_off
     t0 = time.time()
     k = level_ratio(left, right)
-    frames, shares = [], []
+    frames, shares, ends = [], [], {}
     for i in range(n):
         img, sh = draw(model, left, right, sway_s(i, n), k)
-        frames.append(img)
+        if writer is not None:
+            writer.write(img)
+        if keep:
+            frames.append(img)
+        if i in (0, n // 2):
+            ends[i] = img
         shares.append(sh)
     mid = shares[1:n // 2] + shares[n // 2 + 1:]
     rec = {"frames": n, "level_ratio_right_over_left": [round(float(x), 4) for x in k],
            "share_mean": {key: round(float(np.mean([q[key] for q in mid])), 4) for key in mid[0]} if mid else {},
            "model_share_max": round(float(max(q["model"] for q in shares)), 4),
-           "end_levels_off": [levels_off(left.image, frames[0]), levels_off(right.image, frames[n // 2])],
+           "end_levels_off": [levels_off(left.image, ends[0]), levels_off(right.image, ends[n // 2])],
            "seconds_per_frame": round((time.time() - t0) / n, 2)}
     return frames, rec
 
@@ -382,8 +463,16 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
     if built["L"].shape != built["R"].shape:
         raise ValueError(f"the eyes differ in size: {built['L'].shape} and {built['R'].shape}")
     cast_s = time.time() - t0
-    frames, rec = sway(model, built["L"], built["R"], n)
-    rec["codec"] = write_mp4(frames, out, fps, loops)
+    w = Mp4Writer(out, built["L"].shape[1], built["L"].shape[0], fps)
+    if w.p is None:                                 # OpenCV cannot copy a period: keep the frames to write it again
+        frames, rec = sway(model, built["L"], built["R"], n, w, keep=loops > 1)
+        for _ in range(max(1, loops) - 1):
+            for f in frames:
+                w.write(f)
+        rec["codec"] = w.close(1)
+    else:
+        _, rec = sway(model, built["L"], built["R"], n, w)
+        rec["codec"] = w.close(loops)
     rec.update({"video": Path(out).name, "size": [built["L"].shape[1], built["L"].shape[0]], "fps": fps, "loops": loops,
                 "period_s": round(n / float(fps), 3),
                 "cast_seconds": round(cast_s, 1), "seconds": round(time.time() - t0, 1),
@@ -450,7 +539,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="The left-right sway (MP4) of every stereo pair of a station's photometric cube.")
     ap.add_argument("folder")
     ap.add_argument("prefix", nargs="?", default=None)
-    ap.add_argument("--frames", type=int, default=FRAMES, help="frames in one period (default %(default)s: 3 s at 24 fps)")
+    ap.add_argument("--frames", type=int, default=FRAMES, help="frames in one period (default %(default)s: 4 s at 24 fps)")
     ap.add_argument("--fps", type=int, default=FPS)
     ap.add_argument("--shrink", type=int, default=SHRINK, help="the video at 1/SHRINK of the frame's size")
     ap.add_argument("--loops", type=int, default=LOOPS, help="periods written into the file (default %(default)s; players repeat it)")

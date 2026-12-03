@@ -71,7 +71,7 @@ def test_the_sway_ends_on_the_frames_and_matches_the_scene_between(tmp_path):
     truth = (render(m, cam5, R5, C5).astype(np.float32) * 0.9).astype(np.uint8)   # halfway between the eyes' levels
     assert levels_off(truth, mid) < 6.0
     assert sh["model"] < 0.05
-    frames, rec = LS.sway(m, left, right, n=8)
+    frames, rec = LS.sway(m, left, right, n=8, keep=True)
     assert rec["end_levels_off"] == [0.0, 0.0] and len(frames) == 8
     out = tmp_path / "x_lr_sway.mp4"
     codec = LS.write_mp4(frames, out, fps=8, loops=1)
@@ -126,3 +126,22 @@ def test_a_station_gets_one_sway_per_stereo_pair_of_its_cube(tmp_path):
     assert len(done) == 1 and done[0]["size"] == [80, 60]   # half the frame's size
     assert (tmp_path / "photometry_jpg" / done[0]["video"]).is_file()
     assert json.loads((tmp_path / LS.RECORD).read_text())["pairs"][0]["left"].startswith("NLF")
+
+
+def test_a_diagonal_padding_edge_moves_as_one_straight_line():
+    from rpp.ibr import lr_sway as LS
+
+    class E:                                                # just what padding_at reads
+        pass
+    H, W = 120, 160
+    yy, xx = np.mgrid[0:H, 0:W]
+    eyes = []
+    for c in (40, 60):                                      # the corner cut along x + y = 40 (left), 60 (right)
+        e = E()
+        e.shape = (H, W)
+        e.data_polygon = LS.data_polygon(~((xx + yy) < c) & ~(xx > W - 20))   # and a band on the right in both
+        eyes.append(e)
+    pad = LS.padding_at(eyes[0], eyes[1], 0.5)
+    s = xx + yy + 1.0                                       # pixel centers: x + y + 1
+    assert pad[s < 49].all() and not pad[(s > 52) & (xx < W - 21)].any()
+    assert pad[:, W - 19:].all()
