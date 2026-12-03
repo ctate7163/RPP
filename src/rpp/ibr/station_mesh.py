@@ -2457,9 +2457,12 @@ def model_current(folder: PathLike, kinds: Sequence[str]) -> bool:
 
 ROVER_KNEE_8BIT = 200      # 1.1.0: the rover texture's highlights roll off from where the terrain's conversion gives 200 ...
 ROVER_HEADROOM = 8.0       # ... and reach white only at this many times the white of the terrain's conversion
+ROVER_WHITE_FROM = 0.8     # 1.1.0 (2 Dec): from this share of the roll-off on, a texel's color fades to white - neutral at
+#                            the top - so a highlight ends in white, not in the white balance's tint, and meets the
+#                            saturated pixels (white, ods.SourceImage.rgb) without a colored rim
 
 
-def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER_HEADROOM):
+def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER_HEADROOM, white_from: float = ROVER_WHITE_FROM):
     """1.1.0 (Christian, 30 Nov 2026, Sol 1965: the washed-out white on the rover deck - "fix both"): the rover
     texture's own highlight roll-off.  The 8-bit conversion of the panoramas (``to8``) is set for the terrain, so the
     sunlit deck, much brighter than the ground, clipped: about 9 % of the rover texture had all three channels above
@@ -2470,6 +2473,10 @@ def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER
     200-254 instead of all landing on 253-255.  The texel's three channels are scaled together to the Y that ``to8``
     turns into that level (its curve read back from a probe), so the hue stays.  The terrain, the panoramas and the
     shell keep ``to8`` as it is.
+
+    1.1.0 (Christian, 2 Dec 2026, Sol0052: "Please make that white if it is saturated"): over the last part of the
+    roll-off (u from ``white_from`` to 1) the three channels are drawn together to their mean, so the brightest
+    highlights end neutral white (u: how far along the logarithmic roll-off the texel is).
 
     ``to8`` is first called on the whole texture as before - so the station's shared levels and exposure, where not
     set yet, come from the real texture and not from the probe - and only the texels above K are converted again."""
@@ -2498,8 +2505,12 @@ def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER
         keep = np.concatenate([[True], np.diff(gm) > 0])
         yn = np.interp(level, gm[keep], probe[keep].astype(np.float64))
         xs = x[sel] * (yn / np.maximum(y, 1e-9)).astype(np.float32)[:, None]
+        if white_from < 1.0:                     # the top of the roll-off fades to white (equal channels at that Y)
+            fade = np.clip((u - white_from) / (1.0 - white_from), 0.0, 1.0).astype(np.float32)[:, None]
+            m = xs.mean(axis=1, keepdims=True)
+            xs = xs + fade * (m - xs)
         out[sel] = to8(xs.reshape(-1, 1, 3)).reshape(-1, 3)
-        tone.record = {"white": W, "knee": K, "top": top, "texels_rolled_off": int(sel.sum())}
+        tone.record = {"white": W, "knee": K, "top": top, "texels_rolled_off": int(sel.sum()), "white_from": white_from}
         return out
     tone.record = {}
     return tone

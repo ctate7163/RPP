@@ -266,14 +266,25 @@ class SourceImage:
 
     def rgb(self) -> np.ndarray:
         """The color image at scale: uint8, or - from the 16-bit linear image - float32 in the 8-bit image's units
-        (the 16-bit value / 64: up to 1024, not clipped at 255), saturated pixels made neutral."""
+        (the 16-bit value / 64: up to 1024, not clipped at 255), saturated pixels made neutral.
+
+        1.1.0 (Christian, 2 Dec 2026, Sol0052's rover deck: "why is the blue saturation showing up like this? Please
+        make that white if it is saturated"): a pixel with any channel at the 16-bit top (65535) is saturated as well
+        (CLIPPED16_IS_SATURATED) - made white at its brightness and given the saturated share that lowers its weight.
+        The ``.sat.png`` marks only where the DETECTOR saturated (a plateau in the raw values, before the white
+        balance); where the white balance's blue gain carried an unsaturated raw value past 65535, the blue channel
+        was cut and the red and green were not, so the pixel kept a blue tint (NRF_0052_0671564560: 29,291 such
+        pixels outside the .sat.png's 7,613, median R, G, B 48285, 51177, 65535)."""
         if self._rgb is None and self.linear_file is not None:
             import cv2
             img = cv2.imread(str(self.linear_file), cv2.IMREAD_UNCHANGED)
             if img is None or img.dtype != np.uint16:
                 raise FileNotFoundError(f"{self.linear_file}: not a 16-bit image")
+            top16 = (img[..., :3] >= LINEAR16_CLIP).any(axis=2)
             img = img[..., :3][..., ::-1].astype(np.float32) / 64.0
             sat = cv2.imread(str(self.sat_file), cv2.IMREAD_GRAYSCALE) if self.sat_file and Path(self.sat_file).is_file() else None
+            if CLIPPED16_IS_SATURATED and top16.any():                # 1.1.0: a channel at the 16-bit top is saturated too
+                sat = np.where(top16, np.uint8(255), sat if sat is not None and sat.shape == top16.shape else np.uint8(0)).astype(np.uint8)
             if sat is not None and sat.any():
                 m = sat > 0
                 img[m] = img[m].max(axis=1, keepdims=True)          # white at its brightness, not the white balance's tint
@@ -2020,6 +2031,8 @@ def fill_sky(rgb: np.ndarray, source: np.ndarray, label: np.ndarray) -> np.ndarr
     return changed
 
 
+LINEAR16_CLIP = 65535            # the 16-bit linear images' top value
+CLIPPED16_IS_SATURATED = True    # 1.1.0: a pixel with a channel at LINEAR16_CLIP counts as saturated (SourceImage.rgb)
 GAIN_MAX_SATURATED = 0.02        # gain pairs leave out samples within reach of a saturated pixel (its blurred share)
 SKY_EVEN_WIDTH = 1024            # the sky is evened on a panorama of this width ...
 SKY_EVEN_AZ_FRAC = 0.30          # dark patches narrower than this share of the panorama's width,

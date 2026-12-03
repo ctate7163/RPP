@@ -1536,3 +1536,41 @@ def test_unseen_disc_ground_takes_the_panoramas_pixel_not_a_smear():
     az = np.degrees(np.arctan2(d[:, 0], d[:, 1])) % 360.0
     assert np.allclose(rgb[ys, xs, 1], el + 100.0, atol=1.0) and np.allclose(rgb[ys, xs, 0], az, atol=1.0)
     assert (el < 0).all()                                           # below the horizon: ground, filled all the same
+
+
+def test_rover_highlights_end_in_white():
+    """1.1.0 (Christian, 2 Dec 2026, Sol0052: "Please make that white if it is saturated"): the top of the rover's
+    roll-off fades a bluish highlight to white; below ROVER_WHITE_FROM the hue is as before."""
+    from rpp.ibr.linear16 import tone_levels
+    from rpp.ibr.station_mesh import rover_rolloff
+
+    def to8(rgb):
+        return np.clip(np.rint(tone_levels(np.clip(rgb, 0, None), 5.0, 160.0)), 0, 255).astype(np.uint8)
+    x = np.array([[[0.75 * v, 0.8 * v, v]] for v in (300.0, 40000.0)], np.float32)     # bluish, like the deck
+    a = rover_rolloff(to8, white_from=1.0)(x)[:, 0].astype(int)
+    b = rover_rolloff(to8)(x)[:, 0].astype(int)
+    assert a[1, 2] - a[1, 0] >= 3                                   # without the fade: still blue at the top
+    assert abs(int(b[1, 2]) - int(b[1, 0])) <= 1                    # with it: white
+    assert abs(int(b[0, 2]) - int(a[0, 2])) <= 1 and abs(int(b[0, 0]) - int(a[0, 0])) <= 1   # lower: unchanged
+
+
+def test_a_channel_cut_at_the_16bit_top_counts_as_saturated(tmp_path):
+    """1.1.0 (Sol0052's deck frames): a pixel whose blue channel the white balance carried to 65535 is white and
+    down-weighted, though the detector's .sat.png does not mark it."""
+    import cv2
+    from rpp.ibr.ods import SourceImage
+
+    class Cam:
+        width, height = 8, 6
+    img = np.full((6, 8, 3), 20000, np.uint16)
+    img[2, 3] = (65535, 51000, 48000)                              # B, G, R as cv2 writes them: blue cut
+    f = tmp_path / "a.png"
+    cv2.imwrite(str(f), img)
+    satf = tmp_path / "a.sat.png"
+    cv2.imwrite(str(satf), np.zeros((6, 8), np.uint8))
+    s = SourceImage("a", Cam(), np.eye(3), np.zeros(3), f, None, 1.0)
+    s.linear_file, s.sat_file = f, satf
+    rgb = s.rgb()
+    assert np.allclose(rgb[2, 3], 65535 / 64.0)                     # white at the top
+    assert np.allclose(rgb[0, 0], 20000 / 64.0)
+    assert s._sat is not None and s._sat[2, 3] > 0.05
