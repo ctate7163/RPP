@@ -491,7 +491,8 @@ SYNTH_SLOPE = 0.75              # rise over run (37 deg, about the angle of repo
 SUPPORT_GATE = True
 SUPPORT_TOL = (0.05, 0.01)      # a point supports a cell within this of its height (m, + x the range)
 SUPPORT_GROW_FRAC = 0.004       # the column a point supports: its cell and the cells within this x the range (>= 1 cell)
-SUPPORT_MAX_POINTS = 12_000_000 # the support points kept (every n-th beyond this)
+SUPPORT_MAX_POINTS = 12_000_000
+SUPPORT_READ_CHUNK = 2_000_000   # fused points read at a time (load_support) # the support points kept (every n-th beyond this)
 
 
 def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optional[np.ndarray]:
@@ -509,28 +510,33 @@ def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optiona
         if not pf.is_file():
             continue
         try:
+            # 3 Dec 2026: the package's one header reader (COLMAP on Windows ends the header lines with \r\n - a
+            # test for b"end_header\n" read the whole 970 MB cloud one "line" at a time), then the vertices through a
+            # memory map in chunks: about 100 MB at a time, not the whole cloud and its copies
+            from ..sfm.dense import _PLY_TYPES, read_ply_header
             with open(pf, "rb") as f:
-                hdr = b""
-                while not hdr.endswith(b"end_header\n"):
-                    line = f.readline()
-                    if not line:
-                        raise ValueError("no ply header")
-                    hdr += line
-                props, n = [], 0
-                for ln in hdr.decode("ascii", "replace").splitlines():
-                    q = ln.split()
-                    if q[:2] == ["element", "vertex"]:
-                        n = int(q[2])
-                    elif q[:1] == ["property"] and len(q) == 3:
-                        props.append((q[2], {"float": "<f4", "double": "<f8", "uchar": "u1", "int": "<i4",
-                                             "float32": "<f4", "uint8": "u1"}[q[1]]))
-                a = np.fromfile(f, dtype=np.dtype(props), count=n)
-            X = np.stack([a["x"], a["y"], a["z"]], 1).astype(np.float32)
-            del a
-            P, u = np.asarray(pivot, np.float32), _unit(up).astype(np.float32)
-            v = X - P
-            h = np.linalg.norm(v - (v @ u)[:, None] * u, axis=1)
-            X = X[h <= float(radius_m)]
+                hdr = read_ply_header(f, pf)
+            props, n, inside = [], 0, False
+            for ln in hdr.decode("ascii", "replace").splitlines():
+                q = ln.split()
+                if q[:2] == ["element", "vertex"]:
+                    n, inside = int(q[2]), True
+                elif q[:1] == ["element"]:
+                    inside = False
+                elif inside and q[:1] == ["property"] and len(q) == 3:
+                    props.append((q[2], _PLY_TYPES[q[1]]))
+            a = np.memmap(pf, dtype=np.dtype(props), mode="r", offset=len(hdr), shape=(n,))
+            P, u = np.asarray(pivot, np.float64), _unit(up).astype(np.float64)
+            parts = []
+            for i0 in range(0, n, SUPPORT_READ_CHUNK):
+                b = a[i0:i0 + SUPPORT_READ_CHUNK]
+                Xc = np.stack([b["x"], b["y"], b["z"]], 1).astype(np.float64)
+                v = Xc - P
+                h = np.linalg.norm(v - (v @ u)[:, None] * u, axis=1)
+                parts.append(Xc[h <= float(radius_m)].astype(np.float32))
+                del b
+            del a                                                # (the map's file handle closes with it)
+            X = np.concatenate(parts) if parts else np.zeros((0, 3), np.float32)
             if len(X) > SUPPORT_MAX_POINTS:
                 X = X[:: len(X) // SUPPORT_MAX_POINTS + 1]
             log.info("station mesh: %d fused MVS points within %.0f m from %s (the sheet's support)", len(X), radius_m, pf.name)

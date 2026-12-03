@@ -1593,3 +1593,28 @@ def test_wall_gate_drops_steep_walls_no_fused_point_holds():
     share = M.wall_support(V, F, idx, pts, (0, 0, 0))
     assert share[:2].max() < M.WALL_SUPPORT_SHARE <= share[2:].min()
     assert M.wall_candidates(V, F, (0, 0, 0), (0, 0, 1), skip=(2, 4)).tolist() == [4, 5]
+
+
+def test_load_support_reads_a_windows_colmap_ply(tmp_path):
+    """3 Dec 2026: COLMAP on Windows ends the PLY header lines with \\r\\n; load_support must find the header's end
+    (it read the whole cloud one "line" at a time before) and crop the vertices about the mast axis."""
+    import json
+    from rpp.ibr import station_mesh as SM
+    dt = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("nx", "<f4"), ("ny", "<f4"), ("nz", "<f4"),
+                   ("red", "u1"), ("green", "u1"), ("blue", "u1")])
+    a = np.zeros(1000, dt)
+    a["x"] = np.linspace(-100, 100, 1000)
+    a["z"] = 1.0
+    a["red"] = 10                                                # a \n byte value (10) inside the binary data
+    head = ("ply\r\nformat binary_little_endian 1.0\r\nelement vertex 1000\r\n" + "".join(
+        f"property {'float' if k[0] in 'xyzn' else 'uchar'} {k}\r\n" for k in dt.names) + "end_header\r\n").encode()
+    pf = tmp_path / "fused.ply"
+    pf.write_bytes(head + a.tobytes())
+    (tmp_path / "mesh_report.json").write_text(json.dumps({"points_file": str(pf)}), encoding="utf-8")
+    old = SM.SUPPORT_READ_CHUNK
+    SM.SUPPORT_READ_CHUNK = 300                                  # several chunks
+    try:
+        X = SM.load_support(tmp_path, (0, 0, 0), (0, 0, 1), 41.0)
+    finally:
+        SM.SUPPORT_READ_CHUNK = old
+    assert X is not None and len(X) == int((np.abs(a["x"]) <= 41.0).sum()) and np.allclose(X[:, 2], 1.0)
