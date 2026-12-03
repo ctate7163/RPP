@@ -69,6 +69,11 @@ CENTER_ABOVE_M = 0.0            # the terrain texture's projection center above 
 # hold at most MODEL_TRIANGLES together, on the one disc texture (TEXTURE_PX, 16384 at the Mastcam-Z and full-resolution
 # Navcam stations); the rover is apart (its own triangles and picture)
 MODEL_TRIANGLES = 700_000
+SHELL_MIN_TRIANGLES = 80_000    # the shell's least share (rpp.ibr.shell.shell_share)
+TERRAIN_MAX_TRIANGLES = MODEL_TRIANGLES - SHELL_MIN_TRIANGLES   # 3 Dec 2026 (Christian: "Triangle budget should be
+#                                 simplified to under 700k"): the terrain part's ceiling AFTER the rocks and the carving
+#                                 (Sol0474/0477: 686k with the sheet at 544k - the carving put in 148k mesh triangles)
+TERRAIN_BUDGET_ROUNDS = 2       # the sheet simplified further (from its simplified self) at most this many times
 SHELL_TRIANGLES = 150_000       # the shell's share (rpp.ibr.shell: a coarser azimuth step when it would hold more)
 TARGET_TRIANGLES = MODEL_TRIANGLES - SHELL_TRIANGLES   # the simplified near terrain, within RADIUS_M ("medium poly";
 #                                 300,000 within 10 m until 0.99.39; 500,000 within 20 m until 1.1.0)
@@ -470,7 +475,7 @@ def deep_pits(rc, H: np.ndarray, inside: np.ndarray, A: np.ndarray, B: np.ndarra
 
 
 def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: int, fill: Optional[np.ndarray] = None,
-              step_m: Optional[float] = None, ceiling=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+              step_m: Optional[float] = None, ceiling=None, max_triangles: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """1.0.5 (Christian, 21 and 22 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; "Van zyl looks a lot
     better. There are still some holes though"): the viewer's terrain as ONE sheet - the top surface of the mesh
     (V, F), sampled straight down on a grid of ``step_m`` and simplified to ``target`` triangles.
@@ -594,19 +599,54 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
         goal = int(goal * TOP_ROCK_MORE)
         log.info("station mesh: the rocks by the rover are %.1f mm off at 95 %% of places (limit %.1f) - simplified again to %d triangles",
                  rec["near_rocks"]["p95_mm"], TOP_ROCK_P95_MM, goal)
-    if TOP_CARVE_SEEN:
-        try:
-            Hlim = np.where(ok, H, -1e4).astype(np.float32)
-            Hlim = ndi.maximum_filter(Hlim, size=3)              # (a rock's rim between two grid places)
+    Hlim = np.where(ok, H, -1e4).astype(np.float32)
+    Hlim = ndi.maximum_filter(Hlim, size=3)                      # (a rock's rim between two grid places)
 
-            def cleaned(X):                                      # the cleaned sheet's height at points (n, 3)
-                v = np.asarray(X, float) - P
-                ia = np.clip(np.rint((v @ e1 + R) / g).astype(np.int64), 0, n - 1)
-                ib = np.clip(np.rint((v @ e2 + R) / g).astype(np.int64), 0, n - 1)
-                return Hlim[ib, ia].astype(float), v @ u
-            Vn, Fn, rec["seen_concave"] = carve_seen(Vn, np.asarray(Fn, np.int64), V, F, P, u, R, fill=fill, cleaned=cleaned)
-        except Exception as e:                                  # noqa: BLE001 - the one sheet as it is
-            log.warning("station mesh: the sheet was not carved where the mast saw past it (%s)", e)
+    def cleaned(X):                                              # the cleaned sheet's height at points (n, 3)
+        v = np.asarray(X, float) - P
+        ia = np.clip(np.rint((v @ e1 + R) / g).astype(np.int64), 0, n - 1)
+        ib = np.clip(np.rint((v @ e2 + R) / g).astype(np.int64), 0, n - 1)
+        return Hlim[ib, ia].astype(float), v @ u
+
+    cap = TERRAIN_MAX_TRIANGLES if max_triangles is None else int(max_triangles)
+    Vs, Fs = Vn, np.asarray(Fn, np.int64)                        # the simplified sheet before the carving
+    budget = []
+    for rnd in range(TERRAIN_BUDGET_ROUNDS + 1):
+        Vn, Fn = Vs, Fs
+        if TOP_CARVE_SEEN:
+            try:
+                Vn, Fn, rec["seen_concave"] = carve_seen(Vs, Fs, V, F, P, u, R, fill=fill, cleaned=cleaned)
+            except Exception as e:                              # noqa: BLE001 - the one sheet as it is
+                log.warning("station mesh: the sheet was not carved where the mast saw past it (%s)", e)
+        added = int(len(Fn)) - int(len(Fs))
+        budget.append({"sheet": int(len(Fs)), "after_carving": int(len(Fn)), "added": added})
+        if len(Fn) <= cap or rnd == TERRAIN_BUDGET_ROUNDS:
+            break
+        # the sheet takes what is over: simplified again from itself (one more "reduce, repair" pass, as
+        # simplify_in_steps does), so the carving's mesh triangles - the seen undersides - are kept whole
+        goal2 = int(len(Fs) - (len(Fn) - cap) * 1.03 - 1000)
+        if goal2 < 0.5 * len(Fs):
+            budget[-1]["stopped"] = "the sheet would lose more than half its triangles"
+            break
+        Vs, Fs, more = simplify_in_steps(Vs, Fs, goal2, P, u)
+        Fs = np.asarray(Fs, np.int64)
+        rec["passes"] = list(rec.get("passes") or []) + [dict(p, budget=True) for p in more]
+        log.info("station mesh: the terrain holds %d triangles with the carving (over its %d) - the sheet simplified to %d",
+                 len(Fn), cap, len(Fs))
+    rec["budget"] = {"cap": int(cap), "rounds": budget}
+    if len(rk) and budget and len(budget) > 1:                   # the rocks by the rover on the final sheet
+        try:
+            pts2 = P + A.ravel()[rk][:, None] * e1 + B.ravel()[rk][:, None] * e2 + H.ravel()[rk].astype(float)[:, None] * u
+            err = _raycaster(Vs, Fs).compute_distance(o3d.core.Tensor(np.ascontiguousarray(pts2, np.float32))).numpy().astype(float)
+            err = err[np.isfinite(err)]
+            if len(err):
+                rec["near_rocks_final"] = {"p95_mm": round(1000 * float(np.percentile(err, 95)), 2),
+                                           "p99_mm": round(1000 * float(np.percentile(err, 99)), 2),
+                                           "max_mm": round(1000 * float(err.max()), 1), "triangles": int(len(Fs))}
+        except Exception:                                       # noqa: BLE001 - reported only
+            pass
+    if len(Fn) > cap:
+        log.warning("station mesh: the terrain holds %d triangles, over its %d (budget rounds %s)", len(Fn), cap, budget)
     rec.update(triangles=int(len(Fn)), near_m=TOP_NEAR_M, range_power=TOP_RANGE_POWER)
     return Vn, np.asarray(Fn, np.int64), rec
 
@@ -1273,6 +1313,11 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
     if flat:
         idx = np.concatenate(flat)
         o, d = np.concatenate(O).astype(float), np.concatenate(D).astype(float)
+        fcs = np.concatenate(FC)
+        only = args.get("only")
+        if only is not None:                                     # 3 Dec 2026: only these texels (the shadow fill)
+            sel = np.asarray(only, bool).ravel()[idx]
+            idx, o, d, fcs = idx[sel], o[sel], d[sel], fcs[sel]
         fam = args.get("families")
         srcs = [s for s in sources if s.name[:1] in fam] if fam else list(sources)
         fallback = bool(args.get("rover_fallback"))
@@ -1288,7 +1333,7 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
                 wm = args.get("wall_min_cos", WALL_MIN_COS)
                 res = shade_rays(scene, srcs, o, d, up=args.get("up", (0, 0, 1)), linear=linear,
                                  detail_one_frame=args.get("detail_one_frame", TERRAIN_DETAIL_ONE_FRAME),
-                                 facing=np.concatenate(FC) if wm else None, facing_min_cos=wm)
+                                 facing=fcs if wm else None, facing_min_cos=wm)
             finally:
                 _ods.SURFACE_CHECK = keep_check
             for k in BAND_FIELDS:
@@ -1304,11 +1349,16 @@ def render_texture(scene, sources: Sequence[Any], args: Dict[str, Any], pool=Non
     "cells": ``args["all_cells"]`` and ``args["normals"]``)."""
     S = int(args["size"])
     spans = [(r0, min(S, r0 + rows_per_chunk)) for r0 in range(0, S, rows_per_chunk)]
-    base = {k: v for k, v in args.items() if k not in ("all_cells", "normals", "want_sky")}
-    per = [dict(base, cells=band_cells(args["all_cells"], args["normals"], r0, r1)) for r0, r1 in spans]
+    only = args.get("only")
+    if only is not None:                                         # 3 Dec 2026: the rows holding wanted texels only
+        spans = [(r0, r1) for r0, r1 in spans if np.asarray(only[r0:r1]).any()]
+    base = {k: v for k, v in args.items() if k not in ("all_cells", "normals", "want_sky", "only")}
+    per = [dict(base, cells=band_cells(args["all_cells"], args["normals"], r0, r1),
+                **({"only": np.asarray(only[r0:r1], bool)} if only is not None else {})) for r0, r1 in spans]
     rgb = np.zeros((S, S, 3), np.float32 if args.get("linear") else np.uint8)
     src = np.full((S, S), -1, np.int16)
     sky = np.zeros((S, S), bool) if args.get("want_sky") else None      # 0.99.32: the far surface's texels
+    hidden = np.zeros((S, S), bool) if only is not None else None       # the shadow fill: hidden views left out
 
     def here(todo):
         for r0, r1 in todo:
@@ -1318,11 +1368,16 @@ def render_texture(scene, sources: Sequence[Any], args: Dict[str, Any], pool=Non
     for r0, r1, band in bands:
         rgb[r0:r1] = band["rgb"]
         src[r0:r1] = band["source"]
+        if hidden is not None:
+            hidden[r0:r1] = band["hidden"]
         if sky is not None:                                      # 0.99.32: the sky's texels (not the far terrain's)
             from .raycast import LABEL_FAR                       # beyond the mesh and the plane: the sky and the far hills
             sky[r0:r1] = band["label"] == LABEL_FAR
     band = bands = None
-    return {"rgb": rgb, "source": src, "sky": sky}
+    out = {"rgb": rgb, "source": src, "sky": sky}
+    if hidden is not None:
+        out["hidden"] = hidden
+    return out
 
 
 SKY_REF_EL_DEG = 15.0           # the sky's brightness: the far texels the frames colored above this elevation
@@ -2138,7 +2193,7 @@ def border_fill(rgb: np.ndarray, used: np.ndarray, border_px: int = BORDER_PX) -
 # ------------------------------------------------------------------------------------------- the two parts
 def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, radius_m: float = RADIUS_M,
                  center_above_m: float = CENTER_ABOVE_M, target: int = TARGET_TRIANGLES, linear: bool = False,
-                 rows_per_chunk: int = 128, full: bool = False, sky_pano=None) -> Dict[str, Any]:
+                 rows_per_chunk: int = 128, full: bool = False, sky_pano=None, photometry_dir=None) -> Dict[str, Any]:
     """The terrain mesh and its texture (see the module): {"V" block (n, 3), "F", "uv" (n, 2), "texture" (S, S, 3)
     float or uint8 as the sources, "record"}.
 
@@ -2222,6 +2277,17 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     tex = render_texture(scene, sources, args, pool, rows_per_chunk)
     rgb, have = np.asarray(tex.pop("rgb"), np.float32), tex.pop("source") >= 0
     sky = tex.pop("sky", None)
+    shadow_rec = None
+    from . import shadow_fill as _sf
+    if _sf.SHADOW_FILL and photometry_dir is not None:          # 3 Dec 2026: the rover's shadow, relit (rpp.ibr.shadow_fill)
+        try:
+            want = _sf.near_texels(size, rpx, theta_max, knee, C, P, up, cells)
+            if sky is not None:
+                want &= ~sky
+            shadow_rec = _sf.shadow_fill(scene, sources, args, rgb, have, want, photometry_dir, rows_per_chunk)
+        except Exception as e:                                  # noqa: BLE001 - the texture as it was
+            log.warning("station mesh: the rover's shadow was not filled (%s: %s)", type(e).__name__, e)
+            shadow_rec = {"failed": f"{type(e).__name__}: {e}"}
     ax = (np.arange(size, dtype=np.float32) + 0.5 - size / 2.0) ** 2
     in_disc = (ax[None, :] + ax[:, None]) <= np.float32((rpx + GUTTER_PX) ** 2)
     del ax
@@ -2286,6 +2352,8 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
                cell_fill="grown in from the patch's seen edges" if cell_grown else "one color per cell",
                border_texels_filled=int(border_filled), warped=warp,
                mrad_per_texel=round(1000 * (knee[0] / (knee[1] * rpx) if knee else theta_max / rpx), 4))
+    if shadow_rec is not None:
+        rec["rover_shadow_fill"] = shadow_rec
     out_shell = None
     if shell is not None:
         out_shell = {"V": shell["V"], "F": shell["F"], "uv": disc_uv(shell["V"], C, size, rpx, theta_max, up, north, east, knee=knee)}

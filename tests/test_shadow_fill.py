@@ -1,0 +1,71 @@
+"""3 Dec 2026: the ground in the rover's shadow, given back by the frames and relit (rpp.ibr.shadow_fill)."""
+import numpy as np
+import pytest
+
+
+def _scene(gain=(2.0, 2.5, 3.0), H=400, W=600):
+    rng = np.random.default_rng(1)
+    albedo = 0.6 + 0.4 * rng.random((H, W, 1))
+    lit_rgb = np.array([180.0, 120.0, 80.0]) * albedo
+    yy, xx = np.mgrid[0:H, 0:W]
+    shadow = (xx > 200) & (xx < 450) & (yy > 150)              # the rover's shadow
+    img = np.where(shadow[..., None], lit_rgb / np.asarray(gain), lit_rgb).astype(np.float32)
+    return img, shadow
+
+
+def test_the_gain_across_the_shadow_outline_is_recovered_per_channel():
+    from rpp.ibr.shadow_fill import shadow_gain
+    img, shadow = _scene()
+    g, rec = shadow_gain(img, shadow, ~shadow, np.zeros_like(shadow), scale=0.25)
+    assert g is not None and rec["tiles"] >= 6
+    assert g == pytest.approx([2.0, 2.5, 3.0], rel=0.03)
+
+
+def test_no_gain_without_enough_ground_on_both_sides():
+    from rpp.ibr.shadow_fill import shadow_gain
+    img, shadow = _scene()
+    g, rec = shadow_gain(img, np.zeros_like(shadow), ~shadow, np.zeros_like(shadow), scale=0.25)
+    assert g is None
+
+
+class _Src:
+    def __init__(self, img, mask):
+        self.name, self.W, self.H, self._img, self._m = "FLF_test.png", img.shape[1], img.shape[0], img, mask
+        self.extra_mask, self._rgb, self._low, self._dist, self._adopted = None, None, None, None, False
+
+    def mask(self):
+        return self._m
+
+    def padding(self):
+        return np.zeros(self._m.shape, bool)
+
+    def rgb(self):
+        return self._img
+
+
+def test_a_relit_frame_gives_back_the_masked_shadow_but_not_the_rover():
+    from rpp.ibr import shadow_fill as SF
+    from rpp.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_ROVER, SURFACE_TERRAIN
+    img, shadow = _scene()
+    H, W = shadow.shape
+    rover = np.zeros_like(shadow)
+    rover[300:, 0:120] = True                                  # a wheel
+    mask = ~(shadow | rover)                                   # the mask model: neither the shadow nor the rover is terrain
+    surf = np.where(rover, SURFACE_ROVER, SURFACE_TERRAIN).astype(np.uint8)
+    pm = {"surface": surf, "shadow_all": np.where(shadow, SHADOW_SHADOW, SHADOW_LIT).astype(np.uint8),
+          "shadow": np.full((H, W), SHADOW_LIT, np.uint8)}
+    old = SF.RING_PX, SF.TILE_PX, SF.TILE_MIN_PX, SF.ROVER_GROW_PX, SF.EDGE_PX
+    SF.RING_PX, SF.TILE_PX, SF.TILE_MIN_PX, SF.ROVER_GROW_PX, SF.EDGE_PX = (5, 20), 40, 75, 5, 6
+    try:
+        s2, rec = SF.relit_source(_Src(img, mask), pm)
+    finally:
+        SF.RING_PX, SF.TILE_PX, SF.TILE_MIN_PX, SF.ROVER_GROW_PX, SF.EDGE_PX = old
+    assert s2 is not None, rec
+    assert rec["gain_rgb"] == pytest.approx([2.0, 2.5, 3.0], rel=0.05)
+    deep = shadow.copy()
+    deep[:, :215] = deep[:, 435:] = False
+    deep[:165] = False
+    lit_mean = img[~shadow & ~rover].mean(axis=0)
+    assert s2._rgb[deep].mean(axis=0) == pytest.approx(lit_mean, rel=0.05)      # the shadow relit to the lit ground
+    assert (s2._dist[shadow & (np.indices(shadow.shape)[1] > 230)] > 0).all()   # given back
+    assert (s2._dist[300:, 0:120] == 0).all()                                     # the rover stays out

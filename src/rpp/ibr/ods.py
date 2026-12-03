@@ -3036,7 +3036,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                         sky_pano = _pano_of_folder(out, prefix, k16_of, azimuth0_deg)      # run before, from its file
                     part = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources),    # with a smaller mesh"):
                                             target=_sm.TARGET_TRIANGLES, linear=linear,            # the full 3D part
-                                            rows_per_chunk=rows_per_chunk, full=True, sky_pano=sky_pano)   # first; the local 3D
+                                            rows_per_chunk=rows_per_chunk, full=True, sky_pano=sky_pano,
+                                            photometry_dir=Path(out) / "photometry")   # first; the local 3D
                     rec_out["station_scape"] = _sm.write_part(out, pf, "scape", part, station, to8, to16)   # terrain is its
                     local = dict(part, shell=None, record=dict(part["record"], texture_of="station_scape_terrain",  # mesh
                                                                shell=None))                                       # without
@@ -3051,7 +3052,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     pass
                 elif use_masks:
                     part, kind = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources), target=_sm.TARGET_TRIANGLES, linear=linear,
-                                                     rows_per_chunk=rows_per_chunk), "terrain"
+                                                     rows_per_chunk=rows_per_chunk, photometry_dir=Path(out) / "photometry"), "terrain"
                 elif rover_part_from and _sm.copy_part(rover_part_from, out, pf, "rover") is not None:
                     # 1.0.6: the Navcam run's rover for a Mastcam-Z version (Christian, 22 Nov 2026: "The z34 full 3d
                     # should use the ncam rover texture")
@@ -3070,7 +3071,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
             if use_masks and _sm.SCAPE and not scape_done and "station_scape" not in rec_out:   # 0.99.32: the fifth mode
                 try:                                     # 0.99.34: its own record - a failure here is not the station mesh's
                     part = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources), target=_sm.TARGET_TRIANGLES,
-                                            linear=linear, rows_per_chunk=rows_per_chunk, full=True)
+                                            linear=linear, rows_per_chunk=rows_per_chunk, full=True,
+                                            photometry_dir=Path(out) / "photometry")
                     rec_out["station_scape"] = _sm.write_part(out, pf, "scape", part, station, to8, to16)
                     del part
                 except Exception as e:                   # noqa: BLE001

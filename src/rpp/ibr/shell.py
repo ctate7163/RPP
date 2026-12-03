@@ -904,7 +904,7 @@ def shell_from_m(d: Path, p: str) -> float:
     return FROM_M
 
 
-SHELL_MIN_TRIANGLES = 80_000     # 1.1.0: the shell's share is never less (a terrain part over its own share: the model goes over)
+SHELL_MIN_TRIANGLES = 80_000     # (= station_mesh.SHELL_MIN_TRIANGLES) 1.1.0: the shell's share is never less (a terrain part over its own share: the model goes over)
 
 
 def shell_share(d: Path, p: str) -> Optional[int]:
