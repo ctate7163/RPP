@@ -8,7 +8,7 @@ camera, rotation and center): the model as the viewer puts it together - the hor
 fading out between :data:`rpp.ibr.station_mesh.FADE_M`, the rover model in front where it is nearer - drawn by casting
 the frame's own pixel rays (its camera model, distortion included, at the maps' scale), so that the picture lies pixel
 for pixel on ``<frame>_rad.jpg``.  Rays that meet nothing take the station's panorama (left eye) in their direction.
-Written as ``photometry_jpg/<frame>_model.jpg``, with the mean color difference from the frame in ``frame_views.json``,
+Written as ``photometry_jpg/<frame>_rad_render.jpg``, with the mean color difference from the frame in ``frame_views.json``,
 and for every stereo pair ``photometry_jpg/<left frame>_pair_vs_model.jpg``: the two frames above, the model through
 the same two cameras below (half size) - the before and after of the blended, projected reconstruction.
 
@@ -29,8 +29,9 @@ import numpy as np
 
 log = logging.getLogger("rpp.ibr")
 PathLike = Union[str, Path]
-MODEL_SUFFIX = "_model.jpg"
+MODEL_SUFFIX = "_rad_render.jpg"     # Christian, 2 Dec 20:54: "suffix the _image renders _rad_render"
 RECORD = "frame_views.json"
+SKY_RANGE_M = 1.0e4
 
 
 def station_frame(folder: PathLike) -> Dict[str, np.ndarray]:
@@ -80,8 +81,10 @@ class Model:
     def parts(self) -> List[str]:
         return sorted(self.casters)
 
-    def draw_rays(self, origin_block: np.ndarray, dirs_block: np.ndarray) -> np.ndarray:
-        """BGR float colors (n, 3) of the unit rays ``dirs_block`` from ``origin_block`` (block frame)."""
+    def draw_rays(self, origin_block: np.ndarray, dirs_block: np.ndarray, with_range: bool = False):
+        """BGR float colors (n, 3) of the unit rays ``dirs_block`` from ``origin_block`` (block frame).  ``with_range``:
+        also the range along each ray (m, block frame) of the surface whose color it shows (:data:`SKY_RANGE_M` for a
+        ray that meets nothing) - (colors, range)."""
         from .station_mesh import page_frame
         fr = self.frame
         o = page_frame(np.asarray(origin_block, float)[None], fr["pivot"], fr["east"], fr["up"], fr["north"])[0].astype(np.float32)
@@ -90,10 +93,12 @@ class Model:
         out = np.zeros((n, 3), np.float32)
         have = np.zeros(n, bool)
         t_front = np.full(n, np.inf, np.float32)
+        t_show = np.full(n, np.inf, np.float32)
         if "horizon" in self.casters:
             r = self.casters["horizon"].cast(o[None], dv)
             out[r["hit"]] = r["rgb"][r["hit"]]
             have |= r["hit"]
+            t_show = np.where(r["hit"], r["t"], t_show)
         if "terrain" in self.casters:
             r = self.casters["terrain"].cast(o[None], dv)
             X = o + dv * np.where(r["hit"], r["t"], 0.0)[:, None]
@@ -103,13 +108,18 @@ class Model:
             out = np.where(have[:, None], out * (1.0 - a[:, None]) + r["rgb"] * a[:, None], r["rgb"])
             have |= r["hit"]
             t_front = np.where(a > 0.5, r["t"], t_front)
+            t_show = np.where((a > 0.5) | (r["hit"] & ~np.isfinite(t_show)), r["t"], t_show)
         if "rover" in self.casters:
             r = self.casters["rover"].cast(o[None], dv)
             front = r["hit"] & (r["t"] < t_front)
             out[front] = r["rgb"][front]
             have |= r["hit"]
+            t_show = np.where(front, r["t"], t_show)
         if self.pano is not None and (~have).any():
             out[~have] = self.sky(dv[~have])
+        if with_range:
+            # the viewer's frame is the block frame turned about the pivot (station_mesh.page_frame): ranges are the same
+            return out, np.where(np.isfinite(t_show), t_show, SKY_RANGE_M).astype(np.float32)
         return out
 
     def sky(self, dv: np.ndarray) -> np.ndarray:
@@ -144,7 +154,7 @@ def render(model: Model, camera, R_cam_from_block: np.ndarray, C_block: np.ndarr
 
 
 def frame_model_views(folder: PathLike, prefix: str, frames: Optional[Sequence[str]] = None) -> Dict[str, Any]:
-    """``photometry_jpg/<frame>_model.jpg`` for the frames of the station's photometric cube; the record."""
+    """``photometry_jpg/<frame>_rad_render.jpg`` for the frames of the station's photometric cube; the record."""
     import cv2
     from .photometry import load_photometry
     from .raycast import JPEG_QUALITY, PREVIEW_DIR, no_data_mask

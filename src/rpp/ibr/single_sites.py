@@ -1992,6 +1992,19 @@ def frame_views(folder: Path) -> None:
         print(f"######## {folder.name}: the full 3D model through {n} frames' cameras in {rec['seconds']:.0f} s", flush=True)
     except Exception as e:                                       # noqa: BLE001
         print(f"######## {folder.name}: the model through the frames' cameras was not drawn ({type(e).__name__}: {e})", flush=True)
+    if LR_SWAY_IN_STATION_RUN:
+        try:
+            from .lr_sway import station_sways
+            rec = station_sways(folder, prefix)
+            n = sum(1 for r in rec["pairs"] if "video" in r)
+            print(f"######## {folder.name}: {n} left-right sway videos in {rec['seconds']:.0f} s", flush=True)
+        except Exception as e:                                   # noqa: BLE001
+            print(f"######## {folder.name}: the left-right sway was not made ({type(e).__name__}: {e})", flush=True)
+
+
+# 1.1.0 (Christian, 2 Dec 2026): the left-right sway (rpp.ibr.lr_sway) of every stereo pair takes about 2 minutes a
+# pair, some 10-20 minutes a station: off in the station run until Christian asks for it; python -m rpp.ibr.lr_sway makes it.
+LR_SWAY_IN_STATION_RUN = False
 
 
 def check_model(folder: Path, out_root: PathLike, label: str) -> None:

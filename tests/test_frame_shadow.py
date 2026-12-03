@@ -117,3 +117,25 @@ def test_pair_picture_puts_the_frames_over_the_model(tmp_path):
     pic = cv2.imread(str(d / f"{names[0][:-4]}{PAIR_SUFFIX}"))
     assert pic.shape == (20 + 8 + 20, 30 + 8 + 30, 3)
     assert levels_off(np.full((4, 4, 3), 100, np.uint8), np.full((4, 4, 3), 110, np.uint8)) == 10.0
+
+
+def test_a_jpeg_frames_padding_takes_its_ringing_edge(tmp_path):
+    """1.1.0 (Christian, 2 Dec 2026): invalid pixels drawn at the padding's edge of the _rad_render pictures - the JPEG
+    rings there, near-black pixels a few levels over the padding's threshold."""
+    import cv2
+    from rpp.ibr.raycast import no_data_mask
+    H, W = 240, 320
+    yy, xx = np.mgrid[0:H, 0:W]
+    frame = np.full((H, W, 3), 150, np.uint8)
+    frame += (np.random.default_rng(1).integers(0, 60, (H, W, 1))).astype(np.uint8)
+    pad = xx < (W - yy) * 0.6                                  # a diagonal edge, as a reduced frame's corner
+    frame[pad] = 0
+    f = tmp_path / "x_rad.jpg"
+    cv2.imwrite(str(f), frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    nd = no_data_mask(f)
+    back = cv2.imread(str(f))
+    assert nd[pad].all()
+    assert not (back.max(axis=2)[~nd] <= 24).any()             # no near-black ringing left outside the padding
+    assert (nd & ~pad).sum() < 3 * H                           # it grows only over the edge
+    small = no_data_mask(f, (H // 4, W // 4))
+    assert small.shape == (H // 4, W // 4) and small.mean() >= pad.mean()

@@ -1,0 +1,100 @@
+"""1.1.0 (Christian, 2 Dec 2026): the left-right sway of a stereo pair - a looping MP4 whose camera swings from the left
+frame to the right frame and back, simple harmonic, the camera's parameters interpolated."""
+import numpy as np
+import pytest
+
+
+def test_the_swing_is_simple_harmonic_left_to_right_and_back():
+    from rpp.ibr.lr_sway import sway_s
+    n = 48
+    s = [sway_s(k, n) for k in range(n)]
+    assert s[0] == 0.0 and s[n // 2] == pytest.approx(1.0)
+    assert s[n // 4] == pytest.approx(0.5)
+    assert all(abs(s[k] - s[n - k]) < 1e-12 for k in range(1, n))
+
+
+def test_the_virtual_camera_is_each_eye_at_the_ends_and_between_them_inside():
+    pycolmap = pytest.importorskip("pycolmap")
+    from rpp.ibr.lr_sway import virtual_camera
+    cl = pycolmap.Camera(model="PINHOLE", width=40, height=30, params=[30.0, 30.0, 20.0, 15.0])
+    cr = pycolmap.Camera(model="PINHOLE", width=40, height=30, params=[32.0, 31.0, 21.0, 14.0])
+    a = np.radians(2.0)
+    Rl, Rr = np.eye(3), np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    Cl, Cr = np.zeros(3), np.array([0.4, 0.0, 0.0])
+    cam, R, C = virtual_camera(cl, Rl, Cl, cr, Rr, Cr, 0.0)
+    assert np.allclose(cam.params, cl.params) and np.allclose(R, Rl) and np.allclose(C, Cl)
+    cam, R, C = virtual_camera(cl, Rl, Cl, cr, Rr, Cr, 1.0)
+    assert np.allclose(cam.params, cr.params) and np.allclose(R, Rr) and np.allclose(C, Cr)
+    cam, R, C = virtual_camera(cl, Rl, Cl, cr, Rr, Cr, 0.5)
+    assert np.allclose(cam.params, [31.0, 30.5, 20.5, 14.5]) and np.allclose(C, [0.2, 0, 0])
+    assert np.degrees(np.arccos((np.trace(R.T @ Rr) - 1) / 2)) == pytest.approx(1.0, abs=1e-6)
+
+
+def _ground_model():
+    """A flat, textured ground 1.5 m below the camera, as the frame_views model."""
+    from rpp.ibr.frame_views import Model
+    from rpp.ibr.model_check import Caster
+    m = Model.__new__(Model)
+    V = np.array([[-20, -1.5, -20], [20, -1.5, -20], [20, -1.5, 20], [-20, -1.5, 20]], np.float32)
+    uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], np.float32)
+    rng = np.random.default_rng(3)
+    tex = np.kron(rng.integers(40, 220, (64, 64, 3)), np.ones((8, 8, 1))).astype(np.uint8)
+    m.casters = {"terrain": Caster({"name": "terrain", "V": V, "F": np.array([[0, 1, 2], [0, 2, 3]], np.uint32), "uv": uv, "tex": tex})}
+    m.fade_m = (36.0, 40.0)
+    m.frame = {"pivot": np.zeros(3), "up": np.array([0, 0, 1.0]), "north": np.array([0, 1.0, 0]), "east": np.array([1.0, 0, 0])}
+    m.pano, m.az0 = None, 0.0
+    return m
+
+
+def test_the_sway_ends_on_the_frames_and_matches_the_scene_between(tmp_path):
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    from rpp.ibr import lr_sway as LS
+    from rpp.ibr.frame_views import levels_off, render
+    m = _ground_model()
+    cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
+    t = np.radians(35.0)                                    # looking north and down
+    R = np.array([[1.0, 0, 0], [0, -np.sin(t), -np.cos(t)], [0, np.cos(t), -np.sin(t)]])
+    Cl, Cr = np.zeros(3), np.array([0.4, 0.0, 0.0])
+    img_l, img_r = render(m, cam, R, Cl), render(m, cam, R, Cr)
+    dark_r = (img_r.astype(np.float32) * 0.8).astype(np.uint8)  # the right eye 20 % darker
+    left = LS.Eye(m, cam, R, Cl, img_l, 1.0)
+    right = LS.Eye(m, cam, R, Cr, dark_r, 1.0)
+    k = LS.level_ratio(left, right)
+    assert np.allclose(k, 0.8, atol=0.02)
+    f0, _ = LS.draw(m, left, right, 0.0, k)
+    assert np.array_equal(f0, img_l)                        # the left end is the left frame itself
+    f1, _ = LS.draw(m, left, right, 1.0, k)
+    assert np.array_equal(f1, dark_r)
+    mid, sh = LS.draw(m, left, right, 0.5, k)
+    cam5, R5, C5 = LS.virtual_camera(cam, R, Cl, cam, R, Cr, 0.5)
+    truth = (render(m, cam5, R5, C5).astype(np.float32) * 0.9).astype(np.uint8)   # halfway between the eyes' levels
+    assert levels_off(truth, mid) < 6.0
+    assert sh["model"] < 0.05
+    frames, rec = LS.sway(m, left, right, n=8)
+    assert rec["end_levels_off"] == [0.0, 0.0] and len(frames) == 8
+    out = tmp_path / "x_lr_sway.mp4"
+    codec = LS.write_mp4(frames, out, fps=8, loops=1)
+    assert out.is_file() and out.stat().st_size > 1000 and codec in ("h264", "mp4v")
+
+
+def test_the_padding_stays_black_its_edge_moving_straight_between_the_frames():
+    pytest.importorskip("open3d")
+    pycolmap = pytest.importorskip("pycolmap")
+    from rpp.ibr import lr_sway as LS
+    from rpp.ibr.frame_views import render
+    m = _ground_model()
+    cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
+    t = np.radians(35.0)
+    R = np.array([[1.0, 0, 0], [0, -np.sin(t), -np.cos(t)], [0, np.cos(t), -np.sin(t)]])
+    Cl, Cr = np.zeros(3), np.array([0.4, 0.0, 0.0])
+    yy, xx = np.mgrid[0:120, 0:160]
+    nd_l, nd_r = xx < 40, xx < 60                           # the padding's edge at column 40 in the left frame, 60 in the right
+    left = LS.Eye(m, cam, R, Cl, render(m, cam, R, Cl), 1.0, nd_l)
+    right = LS.Eye(m, cam, R, Cr, render(m, cam, R, Cr), 1.0, nd_r)
+    f0, _ = LS.draw(m, left, right, 0.0)
+    assert (f0[nd_l] == 0).all() and (f0[~nd_l].max(axis=1) > 0).mean() > 0.95
+    mid, sh = LS.draw(m, left, right, 0.5)
+    pad = LS.padding_at(left, right, 0.5)
+    assert pad[:, :49].all() and not pad[:, 51:].any()     # halfway: column 50
+    assert (mid[pad] == 0).all() and sh["padding"] == pytest.approx(pad.mean(), abs=1e-3)

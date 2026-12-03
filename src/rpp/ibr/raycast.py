@@ -340,6 +340,8 @@ def depth_rgb(rng: np.ndarray, lab: np.ndarray, mode: str = "log") -> np.ndarray
 
 NO_DATA_MAX_VALUE = 1            # a frame pixel at most this in every channel, in a region touching the border ...
 NO_DATA_MIN_FRAC = 0.002         # ... of at least this share of the frame, is the frame's black padding: no data
+NO_DATA_EDGE_VALUE = 24          # 1.1.0: near-black pixels (at most this in every channel) joined to the padding are padding
+NO_DATA_GROW_PX = 1              # ... and the padding grows this much over the frame's blurred edge
 
 
 def no_data_mask(image_file: PathLike, shape: Optional[Tuple[int, int]] = None) -> Optional[np.ndarray]:
@@ -358,8 +360,21 @@ def no_data_mask(image_file: PathLike, shape: Optional[Tuple[int, int]] = None) 
         for k in np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]]):
             if k and stats[k, cv2.CC_STAT_AREA] >= NO_DATA_MIN_FRAC * z.size:
                 pad |= lab == k
+    if pad.any() and Path(str(image_file)).suffix.lower() in (".jpg", ".jpeg"):
+        # 1.1.0 (Christian, 2 Dec 2026: invalid pixels rendered at the padding's edge): a JPEG of the frame rings at the
+        # padding's edge - near-black pixels a few levels over NO_DATA_MAX_VALUE.  The padding takes the near-black
+        # pixels connected to it, its pinholes are closed, and it grows by NO_DATA_GROW_PX over the blurred edge.
+        near = (im.max(axis=2) <= NO_DATA_EDGE_VALUE) | pad
+        n, lab = cv2.connectedComponents(near.astype(np.uint8), connectivity=8)
+        keep = np.zeros(n, bool)
+        keep[np.unique(lab[pad])] = True
+        keep[0] = False
+        pad = keep[lab]
+        ker = np.ones((2 * NO_DATA_GROW_PX + 1, 2 * NO_DATA_GROW_PX + 1), np.uint8)
+        pad = cv2.dilate(cv2.morphologyEx(pad.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), ker) > 0
     if shape is not None and tuple(shape) != pad.shape:
-        pad = cv2.resize(pad.astype(np.uint8), (int(shape[1]), int(shape[0])), interpolation=cv2.INTER_NEAREST) > 0
+        # a pixel of the smaller mask with any padding in it is padding
+        pad = cv2.resize(pad.astype(np.float32), (int(shape[1]), int(shape[0])), interpolation=cv2.INTER_AREA) > 1e-3
     return pad
 
 

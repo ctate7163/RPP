@@ -550,6 +550,10 @@ class TrainConfig:
     # decay 5e-3 (AdamW decays by lr*wd per step, so 5e-4 was effectively off), hflip on.
     epochs: int = 6
     batch_size: int = 4
+    # 1.1.0 (Christian, 2 Dec 2026, after run 3's stride-2 run spilled out of the GPU's memory): the gradients of this
+    # many batches are summed before each optimizer step - batch 4 x 2 steps is the update of batch 8 at about half
+    # the memory (BatchNorm still sees batches of batch_size).
+    accum_steps: int = 1
     lr: float = 5e-5
     weight_decay: float = 5e-3
     warmup_fraction: float = 0.05
@@ -957,7 +961,9 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         log.info(f"[mask.train] new layers (stride 2 / Sun input): {len(new2)} tensors at lr {cfg.lr * cfg.stride2_lr_mult:g} (the rest {cfg.lr:g})")
     else:
         opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
-    total = max(1, cfg.epochs * len(tl))
+    accum = max(1, int(cfg.accum_steps))
+    steps_per_epoch = (len(tl) + accum - 1) // accum
+    total = max(1, cfg.epochs * steps_per_epoch)
     warm = max(1, int(cfg.warmup_fraction * total))
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
@@ -998,7 +1004,8 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
     best = -1.0
     t0 = time.time()
     log.info(f"[mask.train] {cfg.backbone}{' +stride4' if cfg.stride4 else ''}  precision={precision}  device={device}  "
-          f"train={len(tr_items)} val={len(va_items)} samples (grouped by mask)")
+          f"train={len(tr_items)} val={len(va_items)} samples (grouped by mask)"
+          + (f"  batch {cfg.batch_size} x {accum} accumulated (update of {cfg.batch_size * accum})" if accum > 1 else ""))
     for ep in range(cfg.epochs):
         model.train()
         s_loss = s_iou = 0.0
@@ -1006,6 +1013,8 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         i_n = 0
         t_mark = t_int = time.perf_counter()                     # 1.1.0: where the time goes - waiting for the loader
         t_wait = 0.0                                             # (images read and augmented on the CPU) or the step
+        gnorm = 0.0
+        opt.zero_grad(set_to_none=True)
         for it, (x, gt, idx) in enumerate(tl, start=1):
             t_wait += time.perf_counter() - t_mark
             x, gt = x.to(device, non_blocking=True), gt.to(device, non_blocking=True)
@@ -1017,13 +1026,17 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                     f"non-finite loss at epoch {ep + 1} iteration {it} (precision {precision}, "
                     f"peak pre-BN ASPP activation {peak['aspp_pre_bn']:.3g}); batch: {names}. "
                     f"BatchNorm running statistics are now contaminated: restart from the last checkpoint.")
-            opt.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward()
-            scaler.unscale_(opt)                                  # clip real, not scaled, gradients
-            gnorm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip))
-            scaler.step(opt)
-            scaler.update()
-            sched.step()
+            if accum == 1:
+                opt.zero_grad(set_to_none=True)
+            scaler.scale(loss / accum).backward()
+            if it % accum == 0 or it == len(tl):                  # 1.1.0: the step after accum batches
+                scaler.unscale_(opt)                              # clip real, not scaled, gradients
+                gnorm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip))
+                scaler.step(opt)
+                scaler.update()
+                sched.step()
+                if accum > 1:
+                    opt.zero_grad(set_to_none=True)
             b_loss, b_iou = float(loss.detach()), batch_iou(logits, gt, cfg.threshold)
             s_loss += b_loss
             s_iou += b_iou

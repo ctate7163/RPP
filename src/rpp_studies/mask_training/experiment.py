@@ -360,6 +360,8 @@ class Exp:
             cmd += ["--loader-workers", str(self.a.loader_workers)]
         if getattr(self.a, "batch_size", None):
             cmd += ["--batch-size", str(self.a.batch_size)]
+        if (getattr(self.a, "accum_steps", None) or 1) > 1:
+            cmd += ["--accum-steps", str(self.a.accum_steps)]
         if stride2:
             cmd += ["--stride2"]
         if sun:
@@ -381,7 +383,7 @@ class Exp:
             raise RuntimeError(f"{stage}: training exit {rc} ({self.out / (stage + '_log.txt')})")
         self.mark(stage, kind="run", checkpoint=cks[-1], edge_ignore_px=n, quad_split_above=quad, stride2=stride2,
                   sun=sun, fresh=fresh, lr=lr, epochs=epochs, batch_size=getattr(self.a, "batch_size", None),
-                  hours=round((time.time() - t0) / 3600, 2))
+                  accum_steps=getattr(self.a, "accum_steps", None) or 1, hours=round((time.time() - t0) / 3600, 2))
         self.log(f"{stage}: {cks[-1]} in {(time.time() - t0) / 3600:.1f} h")
 
     def base_audit(self) -> None:
@@ -600,6 +602,9 @@ def main(argv=None) -> int:
                     help="processes that read and augment images for each training run (run 1 had 2; the same for "
                          "every run of an experiment, so its arms stay comparable)")
     ap.add_argument("--batch-size", type=int, default=None, help="run 3: frames per step for every run (Christian: 8)")
+    ap.add_argument("--accum-steps", type=int, default=None,
+                    help="1.1.0 (Christian, 2 Dec 21:00): batches summed per optimizer step - --batch-size 4 --accum-steps 2 "
+                         "is the update of batch 8 at about half the GPU memory (the stride-2 run spilled out of it at 8)")
     ap.add_argument("--v61-lr", type=float, default=V61_LR, help="mask v6.1 (from ImageNet): learning rate")
     ap.add_argument("--v61-epochs", type=int, default=V61_EPOCHS, help="mask v6.1 (from ImageNet): epochs")
     ap.add_argument("--v61-sun", choices=("on", "off"), default="on", help="mask v6.1: the Sun's direction as an input")

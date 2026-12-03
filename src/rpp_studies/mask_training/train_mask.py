@@ -82,6 +82,8 @@ def _parser() -> argparse.ArgumentParser:
                     help="1.1.0: processes that read and augment the training images (default: the recipe's 2). The GPU "
                          "waits for them when the log says a large share of the time is 'waiting for images'")
     ap.add_argument("--batch-size", type=int, default=None, help="1.1.0: frames per step (default: the recipe's 4)")
+    ap.add_argument("--accum-steps", type=int, default=None,
+                    help="1.1.0: sum the gradients of this many batches per optimizer step (batch 4 x 2 = the update of 8, half the memory)")
     ap.add_argument("--phase-corrected-input", action="store_true",
                     help="1.1.0: the training images carry the phase correction (rpp.phase); written into the model card, "
                          "so the pipeline gives this model the corrected image")
@@ -293,6 +295,8 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
         cfg.num_workers = max(0, int(a.loader_workers))
     if getattr(a, "batch_size", None):
         cfg.batch_size = max(1, int(a.batch_size))
+    if getattr(a, "accum_steps", None):
+        cfg.accum_steps = max(1, int(a.accum_steps))
     image_dirs = ("images", "images_variable") if (a.variable or a.smoke) else ("images",)
     items = scan_dataset(data, image_dirs=image_dirs, mask_dir="masks", missing="skip")
     print(f"{len(items)} images, {len({i.mask for i in items})} masks -> {out}")
