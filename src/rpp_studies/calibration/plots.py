@@ -766,7 +766,9 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
             y = [100.0 * (r["ratio"] / ref - 1.0) for r in rr]
             ax.plot(t, y, color=col[eye], lw=0.8, alpha=0.5)
             for r, ti, yi in zip(rr, t, y):
-                ax.scatter([ti], [yi], marker="^" if r["state"] == "high" else "v", color=col[eye], zorder=3,
+                # 1.1.0 (Christian, 2 Dec 2026: "make the z110 markers down arrows"): 110 mm has one state, reached
+                # by stepping the zoom up - drawn as the low-state symbol
+                ax.scatter([ti], [yi], marker="^" if (r["state"] == "high" and z < 110) else "v", color=col[eye], zorder=3,
                            s=float(np.clip(12.0 * np.sqrt(max(1, r["observations"]) / 50.0), 18, 170)))
             if g.get("low") is not None:
                 lo = 100.0 * (g["low"] / ref - 1.0)
@@ -778,7 +780,8 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
             ax.legend(handles=gap_handles, loc="upper center", ncol=len(gap_handles), fontsize=12, frameon=False,
                       handlelength=1.4, columnspacing=1.2, borderaxespad=0.25, labelcolor="linecolor")
         ax.set_title(f"{z} mm")
-        ax.set_xlabel("minutes into the sequence")
+        if z >= 79:                                              # 1.1.0 (2 Dec): the x label on the lower row only
+            ax.set_xlabel("minutes into the sequence")
         ax.grid(alpha=0.3)
         ax.tick_params(labelleft=True)
     lo_y, hi_y = axes[0][0].get_ylim()                       # the band for the gaps: above every marker and line
@@ -793,12 +796,11 @@ def plot_zoom_ladder(rows: Sequence[Dict[str, Any]], out_png: PathLike, dpi: int
         lax.set_visible(True)
         lax.axis("off")
         lax.legend(handles=h, fontsize=11, loc="center", ncol=1, frameon=False)
-        rect = (0, 0, 1, 0.97)
+        rect = (0, 0, 1, 1)
     else:
         fig.legend(handles=h, fontsize=9, loc="lower center", ncol=6, frameon=False)
-        rect = (0, 0.05, 1, 0.97)
-    fig.suptitle(title or "Mastcam-Z zoom ladder: high and low backlash states at each zoom (symbol size: tie-point observations)",
-                 fontsize=10)
+        rect = (0, 0.05, 1, 1)
+    # 1.1.0 (Christian, 2 Dec 2026: "in the zoom ladder figure remove the title"): no title (``title`` is not drawn)
     fig.tight_layout(rect=rect)
     fig.savefig(out_png, dpi=dpi)
     plt.close(fig)

@@ -149,7 +149,8 @@ def newest_ladder(root: Optional[PathLike] = None) -> Optional[Path]:
     return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
 
 
-LADDER_FIGURE_VERSION = 2          # 1.1.0 (1 Dec 15:10): 79-110 mm right-aligned, the legend lower left; a ladder of another version is drawn again
+# 3 (2 Dec 2026): no title, 110 mm as down triangles, x labels on the lower row only; 2 (1 Dec 15:10):
+LADDER_FIGURE_VERSION = 3          # 79-110 mm right-aligned, the legend lower left; a ladder of another version is drawn again
 
 
 def make(work: PathLike, out: Optional[PathLike] = None, dpi: int = 200) -> Dict[str, Any]:
