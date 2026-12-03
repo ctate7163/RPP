@@ -187,7 +187,13 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
                 raise SystemExit(f"--blocks takes NAME=WORK, got {b!r}")
             out[name] = Path(work)
         # 1.1.0: blocks given by hand are waited for too while their alignment runs (an alignment run on the PC)
-        _wait_for_running(list(out.items()), float(getattr(a, "wait_h", 0) or 0))
+        running = _wait_for_running(list(out.items()), float(getattr(a, "wait_h", 0) or 0))
+        # 1.1.0 (2 Dec 2026, pf3 loop 5): a block still running was read half-rewritten - Butler Landing, realigned
+        # 14:06-16:11, gave the 15:34 Navcam joint 47 images fewer than loop 4.  Left out (its run_done.json is the
+        # run before, its model and images are being rewritten)
+        for n in running:
+            log.warning("calib: %s is still being aligned - left out (not read half-done)", n)
+            out.pop(n, None)
         return out
     root = Path(a.root or rpp_env.get("RPP_SCAPES") or "")
     if not str(root):
@@ -225,8 +231,11 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
             continue
         wanted.append((n, work_folder(root, n, zfolders, site["sols"])))
     # 0.95.0 (Christian, 27 Oct): a site of the group whose alignment is running is waited for, not taken half-done
-    _wait_for_running(wanted, float(getattr(a, "wait_h", 0) or 0))
+    running = set(_wait_for_running(wanted, float(getattr(a, "wait_h", 0) or 0)))
     for n, work in wanted:
+        if n in running:                                 # 1.1.0: not read half-rewritten (see above)
+            skipped.append(f"{n} (its alignment is running)")
+            continue
         done = run_done(work, getattr(a, "variant", "") or "")
         if done is None:
             skipped.append(f"{n} (not finished)")
@@ -255,7 +264,7 @@ def _wait_for_running(wanted, wait_h: float, poll_s: float = 600.0) -> List[str]
         running = [n for n, w in wanted if (read_status(Path(w) / STATUS_FILE) or {}).get("alive")]
         if not running or wait_h <= 0 or time.time() - t0 > wait_h * 3600:
             if running:
-                log.warning("calib: %s still running (%s) - taken as they are if finished, else left out",
+                log.warning("calib: %s still running (%s) - left out",
                             ", ".join(running), "not waited for" if wait_h <= 0 else f"after {wait_h:g} h")
             return running
         log.info("calib: waiting for %d running site(s): %s (checking again in %.0f min)", len(running),

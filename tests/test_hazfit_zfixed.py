@@ -710,3 +710,15 @@ def test_check_zcam_per_zoom_ratio_window_and_two_block_promotion():
     assert checks("ZL100", 1.0075, 2)["blocks"]["ok"] and checks("ZL026", 1.0095, 2)["blocks"]["ok"]
     assert not checks("ZL079", 1.0065, 2)["blocks"]["ok"]
     assert F.regular_ratio_default("ZR063") == 1.0045 and F.regular_ratio_default("ZR034") == F.REGULAR_RATIO_DEFAULT
+
+
+def test_a_block_still_being_aligned_is_left_out_of_a_joint(tmp_path, monkeypatch):
+    """1.1.0 (2 Dec 2026, pf3 loop 5): a block whose alignment is running when a joint starts is left out, not read
+    half-rewritten (Butler Landing gave the Navcam joint 47 images fewer than the loop before)."""
+    import argparse
+    from rpp_studies.calibration import cli as C
+    a_, b_ = tmp_path / "a", tmp_path / "b"
+    a_.mkdir(); b_.mkdir()
+    monkeypatch.setattr(C, "_wait_for_running", lambda wanted, wait_h, poll_s=600.0: ["b"])
+    ns = argparse.Namespace(blocks_file=None, blocks=[f"a={a_}", f"b={b_}"], wait_h=0)
+    assert list(C._navcam_blocks(ns)) == ["a"]
