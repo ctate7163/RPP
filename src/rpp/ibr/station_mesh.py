@@ -1216,6 +1216,8 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
         keep[rt[0]:rt[1]] = False
     near = horizontal_distance(V, pivot, up) <= float(radius_m)
     keep &= near[F].all(axis=1)
+    live = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])     # 3 Dec 2026: the wall gate's
+    keep &= live                                                                  # degenerate triangles (rpp.ibr.mesh)
     if not keep.any():
         raise ValueError(f"station mesh: no terrain within {radius_m:g} m of the mast axis")
     if TOP_SHEET:
@@ -1226,7 +1228,7 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
                 fill = np.ones(len(F), bool)
                 fill[tt[0]:tt[1]] = False
             wide = horizontal_distance(V, pivot, up) <= float(radius_m) + 0.5      # the sheet's rim has ground under it
-            kw = wide[F].any(axis=1)
+            kw = wide[F].any(axis=1) & live
             if rt is not None:
                 kw[rt[0]:rt[1]] = False
             key = (float(radius_m), int(target), TOP_STEP_M, TOP_RANGE_POWER, tuple(np.round(np.asarray(pivot, float), 6)),

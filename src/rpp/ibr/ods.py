@@ -2904,6 +2904,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
     if n_workers > 1 and isinstance(scene, Scene) and all(isinstance(s, SourceImage) for s in sources):
         pool = RenderPool(scene, sources, n_workers)             # the sources are final here (gains, masks, fill colors)
     rec_out["render_processes"] = n_workers if (pool is not None and pool.failed is None) else 1
+    rec_out["wall_gate"] = getattr(scene, "wall_gate", None)     # 3 Dec 2026: unheld walls left out (rpp.ibr.mesh)
     try:
         for eye in (() if station_mesh == "only" else eyes):
             if mark0 is not None and not _nadir.MARK_IN_PANORAMA:     # 0.99.53: the mark is the viewer's disc only

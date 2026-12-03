@@ -1885,6 +1885,12 @@ def load_scene(out_dir: PathLike, rover_again: bool = False):
             log.warning("mesh: the rover model was not taken again (%s)", e)
     sphere = read_mesh(out / "far_sphere.ply") if (out / "far_sphere.ply").is_file() else None
     gp = out / "ground_plane.json"
+    wall_rec = None
+    if WALL_GATE:                                               # 3 Dec 2026: no wall the fused points do not hold
+        try:
+            mesh, wall_rec = gate_scene_walls(out, mesh, new_rt)
+        except Exception as e:                                  # noqa: BLE001 - the mesh as it is
+            log.warning("mesh: the wall gate was not applied (%s: %s)", type(e).__name__, e)
     if gp.is_file():
         plane = json.loads(gp.read_text(encoding="utf-8"))
         sc = Scene(mesh, sphere, plane=plane, sky=sphere is None)
@@ -1905,7 +1911,106 @@ def load_scene(out_dir: PathLike, rover_again: bool = False):
             pass
     if new_rt is not None:
         sc.rover_triangles = (int(new_rt[0]), int(new_rt[1]))
+    sc.wall_gate = wall_rec
     return sc
+
+
+# 3 Dec 2026 (Christian, 08:33: "Take a very close look at the Spike-like triangles. If they aren't in the original mvs
+# mesh, then they are not real and should NOT be added by any subsiquent processing step"; 11:11, Bell Island: "some
+# really bad spikes"): THE WALL GATE.  The station mesh's top sheet keeps only what the fused points hold
+# (rpp.ibr.station_mesh SUPPORT_GATE), but the scene - what the panoramas, their center depth and so the full 3D
+# shell are rendered from - is mesh.ply as the mesh step left it: Poisson skins and harmonic fill stretched over gaps,
+# among them steep walls standing where no fused point is (Sol0477: 474 spike-like triangles in mesh.ply, 345 of them
+# fill 15-40 m out, none with a fused point).  When the scene is loaded, a terrain triangle that is steep (|n . up| <
+# WALL_MAX_COS), large (longest edge over WALL_MIN_EDGE_M and WALL_MIN_EDGE_FRAC of its range) and held by the fused
+# points at fewer than WALL_SUPPORT_SHARE of its sample points (within tau(range)) is made degenerate - indices kept,
+# never hit by a ray - so a ray goes on to the surface behind it, the ground plane or the far field.  The rover
+# model's triangles are never touched; level fill (under the rover) is not steep.
+WALL_GATE = True
+WALL_MAX_COS = 0.35
+WALL_MIN_EDGE_M = 0.25
+WALL_MIN_EDGE_FRAC = 0.01
+WALL_SUPPORT_SHARE = 0.5
+WALL_SUPPORT_RADIUS_M = 80.0          # the fused points within this of the mast axis are read (the mesh reaches 75 m)
+WALL_FROM_M = 6.0                     # ... beyond this from the mast axis: nearer, the fill's rim under and around the rover
+#                                       is steep by design (the top sheet, gated itself, draws the near ground)
+
+
+def wall_candidates(V: np.ndarray, F: np.ndarray, pivot, up, skip: Optional[Tuple[int, int]] = None) -> np.ndarray:
+    """Indices of the steep, large triangles (see WALL_GATE), the rover model's range ``skip`` left out."""
+    P, u = np.asarray(pivot, float), np.asarray(up, float)
+    u = u / np.linalg.norm(u)
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    n = np.cross(b - a, c - a)
+    ln = np.linalg.norm(n, axis=1)
+    cos = np.abs(n @ u) / np.maximum(ln, 1e-15)
+    longest = np.max(np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
+                               np.linalg.norm(a - c, axis=1)], axis=1), axis=1)
+    v = (a + b + c) / 3.0 - P
+    r = np.linalg.norm(v, axis=1)
+    h = np.linalg.norm(v - (v @ u)[:, None] * u, axis=1)
+    cand = (ln > 0) & (cos < WALL_MAX_COS) & (longest > np.maximum(WALL_MIN_EDGE_M, WALL_MIN_EDGE_FRAC * r)) & (h > WALL_FROM_M)
+    if skip is not None and skip[1] > skip[0]:
+        cand[int(skip[0]):int(skip[1])] = False
+    return np.flatnonzero(cand)
+
+
+def wall_support(V: np.ndarray, F: np.ndarray, idx: np.ndarray, points: np.ndarray, pivot) -> np.ndarray:
+    """The share (0-1) of each triangle's sample points (centroid, edge midpoints, points a sixth in from the
+    corners) with a fused point within tau(range)."""
+    from scipy.spatial import cKDTree
+    if not len(idx):
+        return np.zeros(0)
+    a, b, c = V[F[idx, 0]], V[F[idx, 1]], V[F[idx, 2]]
+    cen = (a + b + c) / 3.0
+    samp = np.stack([cen, (a + b) / 2, (b + c) / 2, (c + a) / 2,
+                     a + (cen - a) / 3.0, b + (cen - b) / 3.0, c + (cen - c) / 3.0], axis=1)
+    r = np.linalg.norm(samp - np.asarray(pivot, float), axis=2)
+    tol = tau_m(r)
+    tree = cKDTree(np.asarray(points, np.float64))
+    d, _ = tree.query(samp.reshape(-1, 3), k=1, distance_upper_bound=float(tol.max()), workers=-1)
+    return (d.reshape(tol.shape) <= tol).mean(axis=1)
+
+
+def gate_scene_walls(out: Path, mesh, rover_range: Optional[Tuple[int, int]] = None):
+    """(mesh with the unheld walls made degenerate, record) - see WALL_GATE.  The fused points are the cloud the
+    mesh was made of (``mesh_report.json``: ``points_file``)."""
+    from .station_mesh import load_support
+    V, F = np.asarray(mesh[0], float), np.asarray(mesh[1])
+    mr = out / "mesh_report.json"
+    if not mr.is_file():
+        return mesh, None
+    mrep = json.loads(mr.read_text(encoding="utf-8"))
+    rt = rover_range
+    if rt is None and mrep.get("rover_triangles"):
+        rt = tuple(int(x) for x in mrep["rover_triangles"])
+    gp = out / "ground_plane.json"
+    if gp.is_file():
+        g = json.loads(gp.read_text(encoding="utf-8"))
+        pivot, up = g["centre"], g["up"]
+    elif mrep.get("pivot_block_m"):
+        pivot, up = mrep["pivot_block_m"], (0.0, 0.0, 1.0)
+    else:
+        return mesh, None
+    t0 = time.time()
+    idx = wall_candidates(V, F, pivot, up, rt)
+    if not len(idx):
+        return mesh, {"candidates": 0}
+    pts = load_support(out, pivot, up, WALL_SUPPORT_RADIUS_M)
+    if pts is None or not len(pts):
+        return mesh, {"candidates": int(len(idx)), "points": 0, "removed": 0, "note": "no fused points: not applied"}
+    share = wall_support(V, F, idx, pts, pivot)
+    bad = idx[share < WALL_SUPPORT_SHARE]
+    F2 = np.array(F, copy=True)
+    F2[bad] = F2[bad][:, :1]                                  # degenerate: the indices stay, no ray meets it
+    r = np.linalg.norm(V[F[bad]].mean(axis=1) - np.asarray(pivot, float), axis=1) if len(bad) else np.zeros(0)
+    rec = {"candidates": int(len(idx)), "points": int(len(pts)), "removed": int(len(bad)),
+           "removed_by_range_m": {f"{lo}-{hi}": int(((r >= lo) & (r < hi)).sum()) for lo, hi in ((0, 6), (6, 15), (15, 40), (40, 80), (80, 10_000))},
+           "max_cos": WALL_MAX_COS, "min_edge_m": WALL_MIN_EDGE_M, "support_share": WALL_SUPPORT_SHARE,
+           "seconds": round(time.time() - t0, 1)}
+    log.info("mesh: the wall gate - %d of %d steep large triangles held by no fused points left out of the scene (%s)",
+             len(bad), len(idx), rec["removed_by_range_m"])
+    return (mesh[0], F2) + tuple(mesh[2:]), rec
 
 
 PREVIEW_HALF_WIDTH_M = 75.0          # the views from above of mesh_preview.png: +/- this, east and north

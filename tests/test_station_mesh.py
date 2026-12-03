@@ -1574,3 +1574,22 @@ def test_a_channel_cut_at_the_16bit_top_counts_as_saturated(tmp_path):
     assert np.allclose(rgb[2, 3], 65535 / 64.0)                     # white at the top
     assert np.allclose(rgb[0, 0], 20000 / 64.0)
     assert s._sat is not None and s._sat[2, 3] > 0.05
+
+
+def test_wall_gate_drops_steep_walls_no_fused_point_holds():
+    """3 Dec 2026 (Christian: spike-like triangles not in the MVS cloud must not be added by later steps): a wall
+    with no fused points on it is made degenerate in the scene; a wall the points hold, the level ground, near
+    triangles (within WALL_FROM_M) and the rover model's range stay."""
+    from rpp.ibr import mesh as M
+    V = np.array([[10, -1, 0], [12, -1, 0], [12, 1, 0], [10, 1, 0],          # level ground 10-12 m out
+                  [20, -1, 0], [20, 1, 0], [20, 1, 3], [20, -1, 3],          # a wall 20 m out, no points on it
+                  [-20, -1, 0], [-20, 1, 0], [-20, 1, 3], [-20, -1, 3],      # a wall 20 m out, points on it
+                  [3, -1, 0], [3, 1, 0], [3, 1, 2], [3, -1, 2]], float)     # a near wall (3 m)
+    F = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7], [8, 9, 10], [8, 10, 11], [12, 13, 14], [12, 14, 15]])
+    g = np.linspace(0, 1, 30)
+    pts = np.array([[-20, -1 + 2 * a, 3 * b] for a in g for b in g] + [[10 + 2 * a, -1 + 2 * b, 0] for a in g for b in g])
+    idx = M.wall_candidates(V, F, (0, 0, 0), (0, 0, 1))
+    assert set(idx.tolist()) == {2, 3, 4, 5}                                    # the far walls only
+    share = M.wall_support(V, F, idx, pts, (0, 0, 0))
+    assert share[:2].max() < M.WALL_SUPPORT_SHARE <= share[2:].min()
+    assert M.wall_candidates(V, F, (0, 0, 0), (0, 0, 1), skip=(2, 4)).tolist() == [4, 5]
