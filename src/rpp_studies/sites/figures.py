@@ -409,20 +409,42 @@ def _zoom_mm(r) -> Optional[int]:
 
 
 def aligned_names(block: PathLike) -> Optional[set]:
-    """The stems of the images registered in a block's latest alignment (colmap/sparse/cahv_ba), None when unreadable."""
-    d = Path(block) / "colmap" / "sparse" / "cahv_ba"
+    """The stems of the images registered in a block's latest alignment, None when unreadable.  1.1.0 (2 Dec 2026: the
+    pooled LMST figure drew every processed image - this returned None for all 19 blocks, silently): the model the
+    block's project.json records (else colmap/sparse/cahv_ba), read with Reconstruction.read; an image counts as
+    registered when it has a pose (pycolmap 3.12+: has_pose; before: registered or reg_image_ids); a failure is
+    printed."""
+    col = Path(block) / "colmap"
+    d = col / "sparse" / "cahv_ba"
+    try:
+        rs = (json.loads((col / "project.json").read_text(encoding="utf-8")).get("settings") or {}).get("reconstruction") or {}
+        if rs.get("path") and (col / str(rs["path"]).replace("\\", "/")).is_dir():
+            d = col / str(rs["path"]).replace("\\", "/")
+    except (OSError, ValueError, AttributeError):
+        pass
     if not d.is_dir():
         return None
     try:
         import pycolmap
-        rec = pycolmap.Reconstruction(str(d))
-        return {Path(rec.images[i].name).stem for i in rec.reg_image_ids()}
-    except Exception:                                            # noqa: BLE001
+        rec = pycolmap.Reconstruction()
+        rec.read(str(d))
+        out = set()
+        for _, im in rec.images.items():
+            reg = getattr(im, "has_pose", None)
+            if reg is None:
+                reg = getattr(im, "registered", True)
+            if callable(reg):
+                reg = reg()
+            if reg:
+                out.add(Path(im.name).stem)
+        return out
+    except Exception as e:                                       # noqa: BLE001
+        print(f"aligned_names: {d} not read ({type(e).__name__}: {e}) - all of the block's images are drawn")
         return None
 
 
 def plot_lmst_pooled(images: Dict[str, Dict[str, Any]], path: PathLike, aligned: Optional[Dict[str, Optional[set]]] = None,
-                     window: Optional[Sequence[float]] = None, dpi: int = 200) -> Dict[str, int]:
+                     window: Optional[Sequence[float]] = None, dpi: int = 200, xlim: Sequence[float] = (6.0, 18.0)) -> Dict[str, int]:
     """1.1.0 (Christian, 1 Dec 2026: "make another lmst histogram plot with all the ncam, fcam, zcam 34 images pooled
     for aligned every zcam block. Put the temp measurements on a second subplot below the lmst with different colors
     for each camera that match the histograms: blue for ncam, green for fhaz, orange for zcam 34"): A the LMST
@@ -461,10 +483,11 @@ def plot_lmst_pooled(images: Dict[str, Dict[str, Any]], path: PathLike, aligned:
                 T = float("nan")
             pts[cam].append((h, T))
     fig, (a, b) = plt.subplots(2, 1, figsize=(9.0, 7.2), sharex=True, gridspec_kw={"height_ratios": [1.0, 1.0], "hspace": 0.14})   # 1.1.0 (Christian, 1 Dec 15:45): the two panels the same size
-    counts = {}
+    counts, n_temp = {}, {}
     for cam, color in cams:
         v = np.array(pts[cam], float).reshape(-1, 2)
         counts[cam] = int(len(v))
+        n_temp[cam] = int(np.isfinite(v[:, 1]).sum()) if len(v) else 0
         if not len(v):
             continue
         a.hist(v[:, 0], bins=LMST_BINS, density=True, color=color, alpha=LMST_FILL_ALPHA)
@@ -475,7 +498,7 @@ def plot_lmst_pooled(images: Dict[str, Dict[str, Any]], path: PathLike, aligned:
         ax.axvline(12, color="0.35", lw=0.9, ls="--")
         for w in (window or ()):
             ax.axvline(w, color="0.55", lw=0.8, ls=":")
-        ax.set_xlim(*LMST_XLIM)
+        ax.set_xlim(*xlim)                               # 1.1.0 (Christian, 2 Dec 2026): 6 to 18 h
         ax.grid(alpha=0.25)
     a.set_yticks([])
     a.set_ylabel("images (each camera to unit area)", fontsize=9)
@@ -484,10 +507,13 @@ def plot_lmst_pooled(images: Dict[str, Dict[str, Any]], path: PathLike, aligned:
     b.set_title("B. Temperature of each image (Navcam and Hazcam: camera; Mastcam-Z: optics where recorded)", loc="left", fontsize=10)
     b.set_ylabel("temperature [°C]", fontsize=9)
     b.set_xlabel("local mean solar time of the image [h]", fontsize=9)
-    b.set_xticks(range(int(LMST_XLIM[0]), int(LMST_XLIM[1]) + 1))
+    b.set_xticks(range(int(np.ceil(xlim[0])), int(np.floor(xlim[1])) + 1))
     handles = [Patch(facecolor=c, alpha=LMST_FILL_ALPHA, edgecolor=c, lw=1.3, label=f"{k} ({counts[k]:,})") for k, c in cams]
     handles.append(Line2D([], [], color="0.35", lw=0.9, ls="--", label="local noon"))
     a.legend(handles=handles, fontsize=8.5, frameon=False, loc="upper left")
+    # 1.1.0 (Christian, 2 Dec 2026: "put a legend on B too"): the cameras' colors, with the images that have a temperature
+    hb = [Line2D([], [], ls="none", marker="o", ms=5, color=c, label=f"{k} ({n_temp[k]:,} with a temperature)") for k, c in cams]
+    b.legend(handles=hb, fontsize=8.5, loc="lower right", frameon=True, facecolor="white", edgecolor="0.8", framealpha=0.9)
     fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.08)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=dpi)

@@ -179,6 +179,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=rpp_env.get("RPP_SCAPES"), help="the scapes root (default RPP_SCAPES)")
     ap.add_argument("--blocks", nargs="*", default=None, help="block folders instead of the group under --root")
+    ap.add_argument("--zcam-root", default=None, help="the root of the Mastcam-Z blocks for the pooled LMST figure "
+                    "(default RPP_FREEZE_ROOT, else --root)")
     ap.add_argument("--group", default="ecam_consensus")
     ap.add_argument("--study", default=None, help="a consensus study folder (consensus.json, rig_residuals.json, navcam_joint/)")
     ap.add_argument("--cmods", default=None, help="the camera models the blocks were run with (default: the package's)")
@@ -423,9 +425,12 @@ def main(argv=None) -> int:
             B.write_lmst_table(rows, out / f"lmst_histogram_{tag}_by_site.csv")
     # ---- 1.1.0: Navcam, front Hazcam and Mastcam-Z 34 mm pooled over every aligned Mastcam-Z block, with temperatures
     try:
-        zroot = Path(a.root) if a.root else Path("")
+        # 1.1.0 (Christian, 2 Dec 2026: "it should pool all the aligned zcam blocks"): the freeze root's blocks
+        # (RPP_FREEZE_ROOT, D:\\rover_blocks_f3: 26 finished), not --root's (RPP_SCAPES held 19 older alignments)
+        zr = getattr(a, "zcam_root", None) or rpp_env.get("RPP_FREEZE_ROOT") or a.root
+        zroot = Path(zr) if zr else Path("")
         zfold = sorted(d for d in zroot.iterdir() if d.is_dir() and d.name.endswith("_zcam")
-                       and (d / "colmap" / "run_done.json").is_file()) if (a.root and zroot.is_dir()) else []
+                       and (d / "colmap" / "run_done.json").is_file()) if (zr and zroot.is_dir()) else []
         if zfold:
             zimages = {}
             for d in zfold:
@@ -440,7 +445,8 @@ def main(argv=None) -> int:
             window = (_dc().get("selection") or {}).get("lmst_window_h")
             n = B.plot_lmst_pooled(zimages, out / f"lmst_histogram_pooled_zcam_blocks_{tag}.png", aligned=reg,
                                    window=tuple(window) if window else None, dpi=a.dpi)
-            print(f"LMST pooled over {len(zimages)} Mastcam-Z blocks: {n}")
+            print(f"LMST pooled over {len(zimages)} Mastcam-Z blocks of {zroot} "
+                  f"({sum(v is not None for v in reg.values())} with their registered images): {n}")
     except Exception as e:                                                 # noqa: BLE001
         print(f"pooled LMST figure: skipped ({type(e).__name__}: {e})")
     # ---- Mastcam-Z: the calibration folder's model and block lines
