@@ -16,6 +16,10 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- `rpp_studies.calibration.rig_compare`: the Navcam stereo rig from the block joint against the deck joint (pitch,
+  roll and yaw against sol, yaw against temperature; every panel -30 to +30 mdeg; generic titles, the run's numbers
+  written beside the figure for the caption); `paper_figures` draws it for a pf3 Navcam loop folder
+  (`navcam_rig_block_vs_deck_<tag>.png` + `.json`).  The rig trends figure also shows every temperature-bin rig.
 - `single-sites --photometry-videos`: after each station, the full photometry (the depthmaps step with `--photometry`
   whatever the config says), the full 3D model through every frame's camera and the left-right sway video of every
   stereo pair.

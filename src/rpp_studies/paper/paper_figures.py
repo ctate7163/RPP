@@ -317,6 +317,19 @@ def main(argv=None) -> int:
                 C.plot_rig_trends(rr, cons, rig_new["drift"], out / f"navcam_rig_trends_{tag}{suffix}.png",
                                   cx_inuse_px_per_degC=th["NR"]["cx_px"] - th["NL"]["cx_px"], label=a.label,
                                   model_label=f"{tag} drift model", dpi=a.dpi, point_labels=labels)
+            try:                                             # 1.1.1 (Christian, 4 Dec 2026): block joint against deck joint
+                from rpp_studies.calibration import rig_compare as RC
+                fin = RC.find_inputs(study)
+                if fin is not None:
+                    st_ = RC.figure(json.loads(fin["rig"].read_text(encoding="utf-8")), json.loads(fin["residuals"].read_text(encoding="utf-8")),
+                                    json.loads(fin["deck"].read_text(encoding="utf-8")), out / f"navcam_rig_block_vs_deck_{tag}.png",
+                                    label=a.label, dpi=a.dpi)
+                    (out / f"navcam_rig_block_vs_deck_{tag}.json").write_text(json.dumps(st_, indent=1), encoding="utf-8")
+                    print(f"navcam rig, block joint against deck joint: {fin['deck']}")
+                else:
+                    print(f"{study}: no pf3 deck joint beside it - the block / deck rig figure skipped")
+            except Exception as e:                           # noqa: BLE001 - the other figures still made
+                print(f"block / deck rig figure: skipped ({type(e).__name__}: {e})")
             tb = study / "thermal_bins.json"                 # 0.91: the tied joint's diagnostic block bins
             tj = study / "navcam_joint" / "tied_joint.json"  # 22 Oct: re-cut from the joint (>= 4 images, more cold bins)
             if tj.is_file():

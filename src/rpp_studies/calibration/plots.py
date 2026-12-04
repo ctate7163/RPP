@@ -99,6 +99,11 @@ def plot_rig_trends(rig_residuals: Dict[str, Any], consensus: Dict[str, Any], dr
             lab = f"{what}, {yaw_T['slope']:+.3f} ± {yaw_T['se']:.3f} mdeg/°C removed (to {T0:.0f} °C)"
         else:
             lab = f"{what}; rig free, cameras held" if EP else f"{what} (rig rotation free, cameras held)"
+        if EP:                                  # 1.1.1 (Christian, 4 Dec 2026: "show every valid rig in the blocks"):
+            tu = np.array([b[f"{ang}_mdeg"] for b in B_units]) + drift_offset_rel(drift, ang, sol_units, sol_ref)
+            if ang == "yaw":                    # the temperature-bin rigs as well, small, under the epochs
+                tu = tu - yaw_T["slope"] * (T_units - T0)
+            ax.plot(sol_units, tu, ".", ms=3, color="C0", alpha=0.35, label=f"temperature-bin rig ({len(B_units)})")
         ax.plot(sol, tot, "o", color="C0", label=lab)
         ax.plot(ss, drift_offset_rel(drift, ang, ss, sol_ref), "-", color="C3", label=model_label)
         hf = None
