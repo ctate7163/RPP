@@ -94,13 +94,92 @@ def cast(sc, C, X):
 
 
 # ------------------------------------------------------------------------------------------------- stereo
+class Source:
+    """One station's frames: camera, pose and picture of each.  1.1.1 (4 Dec 2026: the first run over every station
+    stopped at Sol0461 - only photometry files made at 1.1.0 or later carry the frame's pose, and most stations have
+    older ones or none): a frame without it takes its camera and pose from the block's model, as the photometry step
+    does, and its picture from the station's ``_image.jpg`` or the block's images folder."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder)
+        self._model = None
+        self.from_block = 0
+
+    def names(self):
+        out = {Path(f).stem for f in glob.glob(str(self.folder / "photometry" / "N[LR]F_*.npz"))}
+        f = self.folder / "station.json"
+        if f.is_file():
+            out |= {Path(n).stem for n in json.loads(f.read_text(encoding="utf-8")).get("images", [])
+                    if n[:3].upper() in ("NLF", "NRF")}
+        return sorted(out)
+
+    def block(self):
+        f = self.folder / "dense_workspace.json"
+        if not f.is_file():
+            return None
+        pts = Path(json.loads(f.read_text(encoding="utf-8")).get("points") or "")
+        for q in pts.parents:
+            if q.name.lower() == "colmap":
+                return q.parent
+        return None
+
+    def model(self):
+        if self._model is None:
+            from rpp.ibr.cli import _project, _model
+            b = self.block()
+            if b is None:
+                raise FileNotFoundError(f"{self.folder.name}: no block (dense_workspace.json)")
+            project = _project(str(b))
+            rec = _model(project)
+            self._model = (project, rec, {Path(im.name).stem: im for im in rec.images.values()})
+        return self._model
+
+    def camera(self, name):
+        """(pycolmap camera, R cam<-block, C block)."""
+        from rpp.ibr.frame_views import camera_of
+        f = self.folder / "photometry" / (name + ".npz")
+        if f.is_file():
+            from rpp.ibr.photometry import load_photometry
+            m = load_photometry(f)["meta"]
+            if m.get("camera") and m.get("R_cam_from_block") is not None and m.get("C_block") is not None:
+                return camera_of(m["camera"]), np.array(m["R_cam_from_block"], float), np.array(m["C_block"], float)
+        project, rec, by = self.model()
+        im = by.get(name)
+        if im is None or not im.has_pose:
+            return None
+        self.from_block += 1
+        return (rec.cameras[im.camera_id], np.asarray(im.cam_from_world().rotation.matrix(), float),
+                np.asarray(im.projection_center(), float))
+
+    def picture(self, name):
+        for f in (self.folder / "photometry_jpg" / (name + "_rad.jpg"), self.folder / "photometry_jpg" / (name + "_image.jpg")):
+            if f.is_file():
+                return f
+        try:
+            project = self.model()[0]
+            for f in Path(project.root).glob(f"images*/{name}.*"):
+                return f
+        except Exception:                                # noqa: BLE001 - no picture: the pair is left out
+            pass
+        return None
+
+
+_SOURCES = {}
+
+
+def source(folder):
+    if str(folder) not in _SOURCES:
+        _SOURCES[str(folder)] = Source(folder)
+    return _SOURCES[str(folder)]
+
+
 def cam_mech(folder, name, pose):
-    from rpp.ibr.photometry import load_photometry
-    from rpp.ibr.frame_views import camera_of
     from rpp.ibr.rover_deck import block_to_mech
-    m = load_photometry(folder / "photometry" / (name + ".npz"))["meta"]
-    R = np.array(m["R_cam_from_block"]) @ np.array(pose["R_block_from_rnav"])
-    return camera_of(m["camera"]), R, block_to_mech(np.array(m["C_block"])[None], pose)[0]
+    c = source(folder).camera(name)
+    if c is None:
+        return None
+    cam, Rb, Cb = c
+    return cam, Rb @ np.array(pose["R_block_from_rnav"]), block_to_mech(Cb[None], pose)[0]
 
 
 def model_share(cam, R, C, sc, scale=0.125):
@@ -137,7 +216,7 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
     z -= x * (z @ x)
     z /= np.linalg.norm(z)
     Rr = np.stack([x, np.cross(z, x), z])
-    jl, jr = folder / "photometry_jpg" / (nL + "_rad.jpg"), folder / "photometry_jpg" / (nR + "_rad.jpg")
+    jl, jr = source(folder).picture(nL), source(folder).picture(nR)
     gl, gr = cv2.imread(str(jl), 0), cv2.imread(str(jr), 0)
     sl, sr = gl.shape[1] / cL.width, gr.shape[1] / cR.width
     mxl, myl = rect_maps(cL, RL, Rr, f, W, H)
@@ -167,20 +246,24 @@ def station_points(folder, min_share, work):
     if cache.is_file():
         z = np.load(cache, allow_pickle=False)
         n = int(z["n"])
-        return [(z[f"X{i}"].astype(float), z[f"s{i}"], z[f"e{i}"]) for i in range(n)], pose
+        if n:                                            # an empty cache (the stopped run of 4 Dec) is made again
+            return [(z[f"X{i}"].astype(float), z[f"s{i}"], z[f"e{i}"]) for i in range(n)], pose
     V, F, P, meta = base_model(pose)
     sc = scene(V, F)
     out = []
-    for fl in sorted(glob.glob(str(folder / "photometry" / "NLF_*.npz"))):
-        nL = Path(fl).stem
-        nR = "NRF" + nL[3:]
-        cand = [Path(p).stem for p in glob.glob(str(folder / "photometry" / ("NRF" + nL[3:19] + "*.npz")))]
+    src = source(folder)
+    names = src.names()
+    for nL in [n for n in names if n[:3].upper() == "NLF"]:
+        cand = [n for n in names if n[:3].upper() == "NRF" and n[3:19] == nL[3:19]]
         if not cand:
             continue
         nR = cand[0]
-        if not all((folder / "photometry_jpg" / (n + "_rad.jpg")).is_file() for n in (nL, nR)):
+        if src.picture(nL) is None or src.picture(nR) is None:
             continue
-        cL, RL, CL = cam_mech(folder, nL, pose)
+        cm = cam_mech(folder, nL, pose)
+        if cm is None or cam_mech(folder, nR, pose) is None:
+            continue
+        cL, RL, CL = cm
         share = model_share(cL, RL, CL, sc)
         if share < min_share:
             continue
@@ -406,6 +489,10 @@ def main():
     ap.add_argument("--work", type=Path, help="cache of each station's points (default: <out folder>/stereo)")
     ap.add_argument("--min-share", type=float, default=0.2)
     ap.add_argument("--hold-out", default="")
+    ap.add_argument("--min-stations", type=int, default=3, help="fewer stations with deck pairs: nothing is written")
+    ap.add_argument("--max-shift-mm", type=float, default=20.0, help="a station moved further onto the body is left out")
+    ap.add_argument("--max-turn-deg", type=float, default=1.0)
+    ap.add_argument("--min-on-model", type=float, default=0.35, help="share of a station's points within 1 cm of the model")
     ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
     ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
     a = ap.parse_args()
@@ -419,14 +506,37 @@ def main():
     stations = a.stations or sorted(p.parent.parent.name for p in a.root.glob("*/with_rover/rover_deck.json"))
     log(f"{len(stations)} stations: {' '.join(stations)}")
     data = {}
+    left_out = {}
     for st in stations:
-        pairs, pose = station_points(a.root / st, a.min_share, work)
-        if not pairs:
+        try:                                             # one station that cannot be read does not stop the others
+            pairs, pose = station_points(a.root / st, a.min_share, work)
+        except Exception as e:                           # noqa: BLE001
+            left_out[st] = f"{type(e).__name__}: {e}"
+            log(f"{st}: left out ({left_out[st]})")
             continue
+        _SOURCES.pop(str(a.root / st), None)             # the block's model is not kept in memory
+        if not pairs:
+            left_out[st] = "no Navcam pair with the rover in it"
+            continue
+        on = np.concatenate([np.abs(p[1][np.isfinite(p[1])]) < 0.01 for p in pairs])
         T = icp_to_body(pairs)
         ang = np.degrees(np.arccos(np.clip((np.trace(T[:3, :3]) - 1) / 2, -1, 1)))
-        log(f"{st}: {len(pairs)} pairs; on the body by {np.round(T[:3, 3] * 1000, 1)} mm, {ang:.3f} deg")
+        log(f"{st}: {len(pairs)} pairs; on the body by {np.round(T[:3, 3] * 1000, 1)} mm, {ang:.3f} deg; "
+            f"{on.mean():.2f} of the points within 1 cm of the model")
+        # the rover placement (rover_deck.json) and the block's model must be of the same alignment: a station whose
+        # points do not land on the body is left out, not forced onto it
+        if np.linalg.norm(T[:3, 3]) > a.max_shift_mm / 1000 or ang > a.max_turn_deg or on.mean() < a.min_on_model:
+            left_out[st] = (f"its points are not on the model ({np.linalg.norm(T[:3, 3]) * 1000:.0f} mm, {ang:.2f} deg, "
+                            f"{on.mean():.2f} within 1 cm)")
+            log(f"{st}: left out - {left_out[st]}")
+            continue
         data[st] = [(X @ T[:3, :3].T + T[:3, 3], s, e @ T[:3, :3].T + T[:3, 3]) for X, s, e in pairs]
+    log(f"{len(data)} stations with deck pairs: {' '.join(data)}; {len(left_out)} left out")
+    for k_, v_ in left_out.items():
+        log(f"  left out {k_}: {v_}")
+    if len([s_ for s_ in data if s_ != a.hold_out]) < a.min_stations:
+        log(f"too few stations ({len(data)}; --min-stations {a.min_stations}): nothing written")
+        return 2
     V0, F0, P0, meta0 = base_model({})
     near = o3d.t.geometry.RaycastingScene()
     near.add_triangles(o3d.core.Tensor(V0.astype(np.float32)), o3d.core.Tensor(F0.astype(np.uint32)))
@@ -520,7 +630,7 @@ def main():
                 f"{tot[3] / max(tot[2], 1):.3f} of {tot[2]} points seen on the model hidden")
     out["meta"] = np.array(json.dumps(dict(made=time.strftime("%d %b %Y") + ", Navcam stereo of " + ", ".join(
         s for s in data if s != a.hold_out) + " (scripts/dev/rover_model_study/added_hardware.py)",
-        frame="RMECH meters (x forward, y right, z down, z 0 at the deck top)", items=items)))
+        frame="RMECH meters (x forward, y right, z down, z 0 at the deck top)", items=items, left_out=left_out)))
     np.savez_compressed(a.out, **out)
     log(f"{a.out}: {len(items)} shapes, {sum(i['faces'] for i in items)} faces")
 
