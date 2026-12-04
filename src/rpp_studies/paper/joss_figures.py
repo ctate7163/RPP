@@ -543,6 +543,11 @@ FIGURE3 = {
     "rockytop": dict(block="mars2020_sol_0460_rockytop*", freeze=True, cloud=None, mesh=("single_sites/Sol0461", "single_sites/Sol0461_S026D0630"),
                      clean=True, half=24.0, res=0.06, minc=2, fill=5, spike=0.15, exag=1.5, c0=(0, 2.0), eye=(0.0, -60.0, 22.0),
                      tgt=(0.0, 6.0, 0.8), focal=4000.0, bar=10, what="Tie points", splat=2, exclude=()),
+    # 1.1.1 (Christian, 4 Dec 2026, paper 2's hook figure): Bell Island, official block 33 - seven stops within 15 m
+    "bell_island": dict(block="mars2020_sol_1451_bell_island*", freeze=True, cloud=None,
+                        mesh=("single_sites/Sol1454", "single_sites/Sol1454_S071D0056"), clean=True, half=16.0, res=0.04, minc=2,
+                        fill=5, spike=0.12, exag=1.5, c0=(0, 0.0), eye=(0.0, -34.0, 12.0), tgt=(0.0, 4.0, 0.0), focal=3400.0,
+                        bar=5, what="Tie points", splat=2, exclude=()),
 }
 PITCH_UP_DEG = 1.5            # 21 Nov: 3 -> 1.5 (a little more tilt down)
 RMAX_M = 50.0
@@ -899,7 +904,9 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
 # =========================================================================================== figure 4
 FIGURE4 = {"sol0009": (("Sol0009", "Sol0009_S003D0000"), ("freeze:single_sites",)),
            "sol0461": (("Sol0461", "Sol0461_S026D0630"), ("freeze:single_sites", "root:single_sites_8k")),
-           "sol0052": (("Sol0052", "Sol0052_S003D2046"), ("freeze:single_sites", "root:single_sites"))}   # 1.0 name, 0.99 name
+           "sol0052": (("Sol0052", "Sol0052_S003D2046"), ("freeze:single_sites", "root:single_sites")),   # 1.0 name, 0.99 name
+           "sol1454": (("Sol1454", "Sol1454_S071D0056"), ("freeze:single_sites",))}                       # paper 2's hook (Bell Island)
+EXTRA_ENTRIES = False         # paper 2's Bell Island panels (hook3, hook4): only with --only hook3 hook4
 FIG4_PX = 1600
 FIG4_FOV_DEG = 90.0
 
@@ -1075,7 +1082,8 @@ def entries(roots: Dict[str, Optional[Path]]) -> List[Tuple[str, str, Callable[[
         ("figure4", "joss_figure4_station_sol0009.png", lambda out: figure4_station("sol0009", roots, out)),
         ("figure4b", "joss_figure4b_station_sol0461.png", lambda out: figure4_station("sol0461", roots, out)),
         ("figure4c", "joss_figure4c_station_sol0052.png", lambda out: figure4_station("sol0052", roots, out)),
-    ]
+    ] + ([("hook3", "paper2_hook_block_bell_island.png", lambda out: figure3_block("bell_island", roots, out)),
+          ("hook4", "paper2_hook_station_sol1454.png", lambda out: figure4_station("sol1454", roots, out))] if EXTRA_ENTRIES else [])
 
 
 PAPER_FILES = {"figure1": "figure1.png", "figure2b": "figure2.png", "figure3b": "figure3.png", "figure4c": "figure4.png"}
@@ -1088,6 +1096,9 @@ def make_all(out: PathLike, root: Optional[PathLike] = None, freeze_root: Option
     out.mkdir(parents=True, exist_ok=True)
     roots = {"root": Path(root) if root else None, "freeze": Path(freeze_root) if freeze_root else None}
     done = {}
+    global EXTRA_ENTRIES
+    if only and any(str(f).startswith("hook") for f in only):    # paper 2's Bell Island panels, asked for by id
+        EXTRA_ENTRIES = True
     for fid, name, make in entries(roots):
         if only and fid not in only:
             continue

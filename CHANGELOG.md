@@ -16,6 +16,13 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Deck hardware builder (`scripts/dev/rover_model_study/added_hardware.py`): a frame whose photometry file has no pose
+  (made before 1.1.0) or that has no photometry file takes its camera and pose from the block's model and its picture
+  from the station's `_image.jpg` or the block's images; a station that cannot be read is left out and listed instead
+  of stopping the run; a station whose points do not land on the rover body is left out (`--max-shift-mm`,
+  `--max-turn-deg`, `--min-on-model`); nothing is written from fewer than `--min-stations` stations.
+- Paper figures: the Bell Island block and its Sol 1454 station as `hook3` and `hook4` of `rpp_studies.paper.joss_figures`
+  (made only when named with `--only`).
 - Station mesh, fans (4 Dec 2026, Christian: "fix the fans of triangles"): the fans behind Sol0474's rocks were the
   dense mesh's own (46 of 82 fan apexes were mesh.ply vertices at the same valence, their rings wholly from it), put in
   by the carving. The carving now takes no sliver (`CARVE_MAX_ASPECT` 8) and no triangle of a fan (`CARVE_FAN`: a vertex
