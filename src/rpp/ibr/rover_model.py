@@ -62,7 +62,19 @@ PART_NUDGE = [{"name": "stern cross piece", "part": "body", "box": ((-1.73, -0.3
 # are in the images (the rover-shown runs take the model's depth there), but the circled one is not, and the three
 # are one design: all three go.
 PART_REMOVE = [{"name": "deck cylinder by the mast", "part": "body", "box": ((0.25, 0.345, -0.225), (0.325, 0.435, -0.170))},
-               {"name": "deck cylinder, left", "part": "body", "box": ((0.155, -0.49, -0.225), (0.233, -0.397, -0.170))}]
+               {"name": "deck cylinder, left", "part": "body", "box": ((0.155, -0.49, -0.225), (0.233, -0.397, -0.170))},
+               # 4 Dec 2026 (Christian's circles on a Navcam render: "The yellow is an extra cylinder that should be
+               # removed"): the pin through the high-gain antenna's hold-down bracket (11 cm long, 7 cm across, at
+               # x -0.39..-0.28, y -0.45..-0.38).  The frames of Sol0052, Sol0477 and Sol1965 show a round hole in
+               # the bracket there - the launch lock, released when the antenna was deployed
+               {"name": "pin of the high-gain antenna's hold-down bracket", "part": "antenna",
+                "box": ((-0.397, -0.456, -0.113), (-0.273, -0.378, -0.029))},
+               # ... and "The red should be cut out and modified so that it is not a flat surface": the solid wedge
+               # under the plate of the antenna post on the right side of the deck box (5.6 cm, x -0.647..-0.591,
+               # y 0.568..0.624).  In the frames it is an open triangular bracket - black bars with the ground seen
+               # through - so the wedge goes and two bar triangles (PART_ADD) take its place
+               {"name": "solid wedge under the antenna post's plate", "part": "body",
+                "box": ((-0.650, 0.565, -0.172), (-0.588, 0.627, -0.110))}]
 # 1.0.8 (Christian, 26 Nov 2026: "The third cylinder in the middle back is real, so leave that one in"): the one at
 # the back on the center line (x -0.52..-0.44, y 0.03..0.07) is in the model again; the two at the front stay out.
 
@@ -94,7 +106,15 @@ PART_ADD = [{"name": "front Hazcam sunshade", "part": "body", "kind": "visor", "
             # in FRF and 74 % in NRF fall on the frames' hardware; NLF sees it hidden behind the model, as it should.
             # Body-fixed here; if it is the arm's, it moves to the part "arm" (then it follows the arm's pose)
             {"name": "tube right of the right front Hazcam", "part": "body", "kind": "tube",
-             "points": [(1.08, 0.58, 0.375), (1.20, 0.535, 0.355), (1.34, 0.525, 0.345)], "radius_m": 0.025}]
+             "points": [(1.08, 0.58, 0.375), (1.20, 0.535, 0.355), (1.34, 0.525, 0.345)], "radius_m": 0.025},
+            # 4 Dec 2026: the open triangular bracket under the antenna post's plate (see PART_REMOVE): a bar triangle
+            # at each end of the removed wedge, in its outline - along the plate, down the box's side, and the
+            # diagonal between; bars 8 mm across, as wide as the black outline is in the frames of Sol0052 and
+            # Sol1965 at 1.3 m.  Two triangles are an assumption: the frames show the near one and bars behind it
+            {"name": "antenna post bracket, front triangle", "part": "body", "kind": "tube", "radius_m": 0.004,
+             "points": [(-0.595, 0.569, -0.168), (-0.595, 0.623, -0.167), (-0.595, 0.570, -0.114), (-0.595, 0.569, -0.168)]},
+            {"name": "antenna post bracket, back triangle", "part": "body", "kind": "tube", "radius_m": 0.004,
+             "points": [(-0.643, 0.569, -0.168), (-0.643, 0.623, -0.167), (-0.643, 0.570, -0.114), (-0.643, 0.569, -0.168)]}]
 
 # 3 Dec 2026 (Christian's circles on Sol1965's NRF_0841394485: the deck's cables and connectors NASA's model lacks;
 # 15:02: "align many sations rover deck images together because the deck does not move"): measured shapes, not

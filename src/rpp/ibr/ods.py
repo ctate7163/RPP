@@ -284,10 +284,13 @@ class SourceImage:
             if img is None or img.dtype != np.uint16:
                 raise FileNotFoundError(f"{self.linear_file}: not a 16-bit image")
             top16 = (img[..., :3] >= LINEAR16_CLIP).any(axis=2)
+            tinted = self._tinted_saturation(img[..., :3][..., ::-1]) if TINTED_IS_SATURATED else None
             img = img[..., :3][..., ::-1].astype(np.float32) / 64.0
             sat = cv2.imread(str(self.sat_file), cv2.IMREAD_GRAYSCALE) if self.sat_file and Path(self.sat_file).is_file() else None
             if CLIPPED16_IS_SATURATED and top16.any():                # 1.1.0: a channel at the 16-bit top is saturated too
                 sat = np.where(top16, np.uint8(255), sat if sat is not None and sat.shape == top16.shape else np.uint8(0)).astype(np.uint8)
+            if tinted is not None and tinted.any():                   # 1.1.1: the detector's red and green saturated
+                sat = np.where(tinted, np.uint8(255), sat if sat is not None and sat.shape == tinted.shape else np.uint8(0)).astype(np.uint8)
             if sat is not None and sat.any():
                 m = sat > 0
                 img[m] = img[m].max(axis=1, keepdims=True)          # white at its brightness, not the white balance's tint
@@ -311,6 +314,33 @@ class SourceImage:
                 img = np.clip(np.rint(flat_chroma(img.astype(np.float32), keep=img.max(axis=2) >= 255)), 0, 255).astype(np.uint8)
             self._rgb = img
         return self._rgb
+
+    def _tinted_saturation(self, rgb16: np.ndarray) -> Optional[np.ndarray]:
+        """1.1.1 (Christian, 4 Dec 2026: "Add a saturation restoration making that white, meaning restore the
+        approximate clipping in the red and green"): the pixels of the 16-bit frame where the detector's red (and
+        green) saturated under a brighter blue (:func:`rpp.ibr.linear16.tinted_saturation_mask`), within the rover's
+        own pixels (the model's silhouette, else the rover mask; not the sky, which is blue-dominant too).  They join
+        the saturated pixels: white at their brightness, and a lower weight."""
+        try:
+            import cv2
+            from .linear16 import tinted_saturation_mask
+            rv = self.model_rover if getattr(self, "model_rover", None) is not None else self.rover_array()
+            if rv is None or not np.asarray(rv).any():
+                self.tint_saturation = {"pixels": 0, "note": "no rover pixels known for this frame"}
+                return None
+            rv = np.asarray(rv, bool)
+            if rv.shape != rgb16.shape[:2]:
+                rv = cv2.resize(rv.astype(np.uint8), (rgb16.shape[1], rgb16.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
+            m, rec = tinted_saturation_mask(rgb16, region=rv)
+            self.tint_saturation = rec
+            if rec.get("pixels"):
+                log.info("ods: %s: %d saturated pixels on the rover made white (red level %.0f)",
+                         Path(str(self.linear_file)).name, rec["pixels"], rec.get("red_level", 0.0))
+            return m
+        except Exception as e:                           # noqa: BLE001 - the frame as it is
+            log.warning("ods: %s: the tinted saturation was not looked for (%s: %s)", Path(str(self.linear_file)).name,
+                        type(e).__name__, e)
+            return None
 
     def mask(self) -> Optional[np.ndarray]:
         if self.mask_file is None or not Path(self.mask_file).is_file():
@@ -2211,6 +2241,8 @@ def fill_sky(rgb: np.ndarray, source: np.ndarray, label: np.ndarray) -> np.ndarr
 
 LINEAR16_CLIP = 65535            # the 16-bit linear images' top value
 CLIPPED16_IS_SATURATED = True    # 1.1.0: a pixel with a channel at LINEAR16_CLIP counts as saturated (SourceImage.rgb)
+TINTED_IS_SATURATED = True       # 1.1.1: ... and one whose red (and green) saturated in the detector under a brighter
+#                                  blue (SourceImage._tinted_saturation): the lavender on the white deck
 GAIN_MAX_SATURATED = 0.02        # gain pairs leave out samples within reach of a saturated pixel (its blurred share)
 SKY_EVEN_WIDTH = 1024            # the sky is evened on a panorama of this width ...
 SKY_EVEN_AZ_FRAC = 0.30          # dark patches narrower than this share of the panorama's width,

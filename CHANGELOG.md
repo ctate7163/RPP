@@ -16,6 +16,16 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Saturated whites on the rover (4 Dec 2026, Christian: "Add a saturation restoration making that white, meaning
+  restore the approximate clipping in the red and green"): the lavender on the deck is the detector - the red
+  saturates first under a white surface, then the green, while the blue still rises. `tinted_saturation_mask`
+  (`rpp.ibr.linear16`) finds, within a frame's rover pixels, the level the red stops at and every pixel at it with the
+  blue above the red; `SourceImage.rgb` makes them white at the blue's level and counts them as saturated (lower
+  weight). Sol0052: 550,000 pixels of NRF_0052_0671564560 (the plateau test found 7,613, the 16-bit top 36,683). Only
+  on the rover: the sky is blue-dominant too and was whitened by the same test over a whole frame.
+- Rover model (Christian's circles of 4 Dec): the pin through the high-gain antenna's hold-down bracket is removed
+  (the frames show a hole there), and the solid wedge under the antenna post's plate on the right of the deck box is
+  replaced by two open bar triangles (the frames show an open triangular bracket).
 - Deck fiducial figure (4 Dec 2026, Christian: "Why are the fiducial errors still on the order of 1 pixel?"): a third
   mark, the same Navcam law with the pose fitted to the frame's own rigid targets (`fit_frame_pose`), with its rms and
   how far the mast chain's pose was off - the camera's share of the residual apart from the pointing's. The json
