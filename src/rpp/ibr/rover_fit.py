@@ -663,11 +663,42 @@ def _hazcam_point(p: Dict[str, Any]) -> bool:
     return any(_is_hazcam(k) for k in p.get("frames", p.get("res_px", {})))
 
 
-def _station_frames(out: Path) -> List[str]:
+def _station_frames(out: Path, block: Optional[PathLike] = None) -> List[str]:
     for f in (out / "station.json", out.parent / "station.json"):
         if f.is_file():
-            return primary_frames(json.loads(f.read_text(encoding="utf-8")))
+            st = json.loads(f.read_text(encoding="utf-8"))
+            names = primary_frames(st)
+            if block is not None and FIT_HAZCAM and not any(_is_hazcam(n) for n in names):
+                names += station_hazcam_frames(block, st)
+            return names
     return []
+
+
+def station_hazcam_frames(block: PathLike, st: Dict[str, Any]) -> List[str]:
+    """1.1.1 (4 Dec 2026: the remakes' rover fits had ``hazcam_points.frames`` empty - station.json lists the station's
+    Navcam frames only): the block's front Hazcam frames (FIT_HAZCAM) of the station's own sol, site and drive, by
+    name (``<eye>_<sol 4>_..._N<site 3><drive 4>FHAZ...``), from the block's images folder."""
+    import re
+    m = re.match(r"Sol(\d+)", str(st.get("station", "")))
+    sol = int(m.group(1)) if m else (int(st["sols"][0]) if st.get("sols") else None)
+    site, drive = st.get("site"), st.get("drive")
+    km = re.search(r"S(\d+)D(\d+)", str(st.get("station", "")))
+    if (site is None or drive is None) and km:
+        site, drive = int(km.group(1)), int(km.group(2))
+    d = Path(block)
+    d = d / "colmap" if (d / "colmap").is_dir() else d
+    out = []
+    for f in sorted(d.glob("images*/*")) if not (d / "images").is_dir() else sorted((d / "images").iterdir()):
+        n = f.name
+        if not _is_hazcam(n) or "HAZ" not in n.upper():
+            continue
+        if sol is not None and not (n[4:8].isdigit() and int(n[4:8]) == sol):
+            continue
+        ms = re.search(r"_N(\d{3})(\d{4})[A-Z]HAZ", n)
+        if site is not None and drive is not None and ms and (int(ms.group(1)), int(ms.group(2))) != (int(site), int(drive)):
+            continue
+        out.append(n)
+    return out
 
 
 def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Frame]] = None,
@@ -686,7 +717,7 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     base = json.loads(label_f.read_text(encoding="utf-8"))
     base.pop("moves", None)
     if frames is None:
-        frames = frames_from_block(block, _station_frames(out))
+        frames = frames_from_block(block, _station_frames(out, block))
     rec: Dict[str, Any] = {"version": ROVER_FIT_VERSION, "stamp": model_stamp(), "frames": [f.name for f in frames],
                            "label_pose": {k: base[k] for k in ("R_block_from_rnav", "t_block_from_rnav")}}
     if len(frames) < 2:

@@ -94,3 +94,26 @@ def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(
     sc = M.load_scene(tmp_path, rover_again=True)
     assert sc.rover_triangles == (1, 1 + len(Fm)) and len(sc.mesh_F) == 1 + len(Fm)
     assert M.load_scene(tmp_path).rover_triangles == (1, 1 + len(old))
+
+
+def test_a_needle_under_the_ledge_stays_out(monkeypatch):
+    """4 Dec 2026 (Sol0474's workspace rock): a mesh triangle hanging from the ledge into the air - its centroid near
+    the ledge's fused points, its tip near none - is not put in by the carving."""
+    from rpp.ibr import station_mesh as sm
+    V, F = _scene()
+    tip = np.array([3.3, 0.0, 0.30])                          # under the ledge, in the air (centroid within tol)
+    nv = len(V)
+    V = np.vstack([V, [[3.2, -0.08, 0.5], [3.2, 0.08, 0.5]], tip])
+    F = np.vstack([F, [[nv, nv + 1, nv + 2]]])
+    rng = np.random.default_rng(0)
+    sup = []                                                  # fused points on the true surfaces only
+    sup.append(np.column_stack([rng.uniform(-6, 6, 60000), rng.uniform(-6, 6, 60000), np.zeros(60000)]))
+    for z in (0.5, 0.6):
+        sup.append(np.column_stack([rng.uniform(3.0, 4.0, 4000), rng.uniform(-1, 1, 4000), np.full(4000, z)]))
+    sup = np.vstack(sup)
+    P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+    monkeypatch.setattr(sm, "TOP_FLOATERS", False)
+    monkeypatch.setattr(sm, "CARVE_STEP_DEG", 0.25)
+    monkeypatch.setattr(sm, "CARVE_MAX_EDGE", (5.0, 0.0))
+    Vn, Fn, rec = sm.top_sheet(V, F, P, up, 5.5, 60000, step_m=0.05, support=sup)
+    assert not np.any(np.all(np.isclose(Vn, tip, atol=1e-6), axis=1))

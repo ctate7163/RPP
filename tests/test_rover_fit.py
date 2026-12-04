@@ -330,3 +330,21 @@ def test_a_quadrant_target_is_found_to_a_fraction_of_a_pixel():
     got = detect_target(img, 64.0, 49.0, 1.0, 8.0)
     assert got is not None and abs(got[0] - cx) < 0.3 and abs(got[1] - cy) < 0.3
     assert detect_target(np.full((120, 120), 90, np.float32), 60, 60, 1.0, 8.0) is None        # a flat patch
+
+
+def test_the_station_s_front_hazcam_frames_come_from_the_block(tmp_path):
+    """4 Dec 2026: station.json lists Navcam frames only, so the remakes' rover fits had no Hazcam frame."""
+    from rpp.ibr.rover_fit import station_hazcam_frames
+    d = tmp_path / "colmap" / "images"
+    d.mkdir(parents=True)
+    for n in ("FLF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png",     # the station's: taken
+              "FRF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png",
+              "FLF_0477_0709296768_777RAD_N0261004FHAZ02008_0A00LLJ01.png",     # another sol
+              "FLF_0474_0709000000_000RAD_N0260756FHAZ02008_0A1095J01.png",     # the same sol, another drive
+              "RLF_0474_0709026001_287RAD_N0260850RHAZ02008_0A1095J01.png",     # a rear Hazcam
+              "NLF_0474_0709026308_550RAD_N0260850NCAM03474_0A0195J01.png"):
+        (d / n).write_bytes(b"")
+    st = {"station": "Sol0474_S026D0850", "site": None, "drive": None, "sols": [474, 475]}
+    got = station_hazcam_frames(tmp_path, st)
+    assert got == ["FLF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png",
+                   "FRF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png"]

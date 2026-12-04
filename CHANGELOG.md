@@ -16,11 +16,15 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Rover fit: the station's front Hazcam frames are taken from its block (station.json lists Navcam frames only, so
+  the 1.1.1 remakes' rover fits had `hazcam_points.frames` empty and the arm never moved).
+- Station mesh carving: a mesh triangle put in needs a fused point near each corner, not only its centroid
+  (`CARVE_VERTEX_SUPPORT`): the needles hanging from every ledge of Sol0474's workspace rock came in with it.
 - make_figures: `ecam_focal_vs_temperature_<tag>.png` (+ .json for the caption) - the Navcam eyes' focal length
   against temperature (the joint's temperature bins, the promoted law, a weighted fit) and, for pf3's N<k>, a second
   row with the front Hazcam eyes of H<k>; panel letters in the titles, focal length in mm on the right axis (whole
   pixels and two decimals in mm); no before / after sol 380 split (no real difference: NL 0.0, FL 1.0, NR 2.5,
-  FR 2.1 sigma, the models apply no early-mission offsets); x from -70 to +20 degC in every panel; y-axis titles on the outer sides only; larger dots for the Hazcam block bins.
+  FR 2.1 sigma, the models apply no early-mission offsets); x from -70 to +20 degC in every panel; y-axis titles on the outer sides only; larger dots for the Hazcam bins; a legend in every panel; "Front Hazcam"; one y range for the two Front Hazcam eyes.
 - pf3's loop lines no longer judge a term whose jackknife sd is at round-off (a held rig component, 1.6e-14 mdeg):
   it made "the law's worst in jackknife sd" read 1.8e14 sd (4 Dec 2026).
 - The zoom joints can leave out single Mastcam-Z images (`zcam_joint_exclude_images` in sites.json, by zoom), the

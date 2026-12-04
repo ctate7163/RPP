@@ -322,7 +322,7 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
     plt = _plt()
     rows = [("NL", "NR")] + ([("FL", "FR")] if hazcam and all((hazcam.get("eyes") or {}).get(e, {}).get("rows") for e in ("FL", "FR")) else [])
     fig, axs = plt.subplots(len(rows), 2, figsize=(11.0, 4.3 * len(rows)), squeeze=False)
-    title = {"NL": "Left Navcam", "NR": "Right Navcam", "FL": "Left front Hazcam", "FR": "Right front Hazcam"}
+    title = {"NL": "Left Navcam", "NR": "Right Navcam", "FL": "Left Front Hazcam", "FR": "Right Front Hazcam"}
     col = {"NL": EYE_COLORS["NL"], "NR": EYE_COLORS["NR"], "FL": EYE_COLORS["NL"], "FR": EYE_COLORS["NR"]}
     stats: Dict[str, Any] = {"T0_degC": T0, "pixel_mm": ECAM_PIXEL_MM}
     for i, pair in enumerate(rows):
@@ -342,7 +342,7 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                 b = [r for r in e["rows"] if r.get("T") is not None and r.get("fx")]
                 T = np.array([float(r["T"]) for r in b]); f = np.array([float(r["fx"]) for r in b])
                 n = np.array([float(r.get("images") or 1) for r in b])
-                what = "block bin"
+                what = "temperature bin"      # the Hazcam fit's block bins are temperature bins too
             a, slope, sd_b, scat = _weighted_line(T, f, n, T0)
             tt = np.array(ECAM_T_LIM, float)          # every panel -70 to +20 degC (Christian, 4 Dec 2026)
             sz = 6 + 3 * np.sqrt(n) if eye in ("NL", "NR") else 14 + 7 * np.sqrt(n)   # Hazcam bins: fewer frames, larger dots
@@ -364,12 +364,17 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                           "n_bins": int(len(f)), "frames": int(n.sum()),
                           "T_range_degC": [float(T.min()), float(T.max())]}
         half = max(max(abs(v - f0s[e]) for v in axs[i][j].get_ylim()) for j, e in enumerate(pair))
+        same_y = pair == ("FL", "FR")                 # the Front Hazcam eyes on one y range (Christian, 4 Dec 2026)
+        if same_y:
+            lo_ = min(min(axs[i][j].get_ylim()) for j in range(2))
+            hi_ = max(max(axs[i][j].get_ylim()) for j in range(2))
         from matplotlib.ticker import FormatStrFormatter, MultipleLocator
-        px_step = 1.0 if half < 4 else 2.0 if half < 10 else 5.0       # whole pixels: one digit fewer than the default
-        mm_step = 0.01 if 2 * half * ECAM_PIXEL_MM < 0.06 else 0.02      # (Christian, 4 Dec: "remove one sig fig digit")
+        span_ = (hi_ - lo_) / 2 if same_y else half
+        px_step = 1.0 if span_ < 4 else 2.0 if span_ < 10 else 5.0       # whole pixels: one digit fewer than the default
+        mm_step = 0.01 if 2 * span_ * ECAM_PIXEL_MM < 0.06 else 0.02      # (Christian, 4 Dec: "remove one sig fig digit")
         for j, eye in enumerate(pair):
             ax = axs[i][j]
-            ax.set_ylim(f0s[eye] - half, f0s[eye] + half)
+            ax.set_ylim(*((lo_, hi_) if same_y else (f0s[eye] - half, f0s[eye] + half)))
             ax.yaxis.set_major_locator(MultipleLocator(px_step))
             ax.yaxis.set_major_formatter(FormatStrFormatter("%.0f"))
             sec = ax.secondary_yaxis("right", functions=(lambda v: v * ECAM_PIXEL_MM, lambda v: v / ECAM_PIXEL_MM))
@@ -377,7 +382,8 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                 sec.set_ylabel("focal length (mm)")
             sec.yaxis.set_major_locator(MultipleLocator(mm_step))
             sec.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
-        axs[i][0].legend(loc="lower right", fontsize=8, frameon=False)
+        for j in range(2):                            # a legend in every panel (Christian, 4 Dec 2026)
+            axs[i][j].legend(loc="lower right", fontsize=8, frameon=False)
     panel_letters(axs)
     if label:
         stats["label"] = label

@@ -937,6 +937,7 @@ CARVE_WALL_COS = 0.5           # a sheet triangle is a wall when its normal is t
 CARVE_GROW = 2                  # the mesh's triangles taken: those the rays reach, and this many rings of neighbors
 CARVE_MAX_TRIANGLES = 400_000
 CARVE_MAX_EDGE = (0.15, 0.01)   # a mesh triangle put in is at most this long (m, + x its range)
+CARVE_VERTEX_SUPPORT = True     # 1.1.1: a mesh triangle put in has a fused point near each corner (not only its centroid)
 CARVE_BACK_REACH = (1.5, 0.5)   # 26 Nov: a mesh triangle closes a hole only within this of the old sheet (x its range, + m)
 CARVE_BACK_PUSH_M = 0.02        # 26 Nov: ... and moved back to this far behind the mesh seen from the pivot (None: not moved)
 CARVE_BACK_RINGS = 4            # 26 Nov: a wall triangle put back brings this many rings of the wall around it
@@ -1008,10 +1009,16 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
         try:                                                                         # with a fused point near them
             from scipy.spatial import cKDTree
             idx_a = np.flatnonzero(allowed)
-            dd, _ = cKDTree(np.asarray(support, np.float32)).query((cen[idx_a] + P).astype(np.float32), k=1,
-                                                                   distance_upper_bound=0.5)
+            tree = cKDTree(np.asarray(support, np.float32))
+            dd, _ = tree.query((cen[idx_a] + P).astype(np.float32), k=1, distance_upper_bound=0.5)
             tol_a = SUPPORT_TOL[0] + SUPPORT_TOL[1] * rng_c[idx_a]
             bad = ~(dd <= tol_a)
+            if CARVE_VERTEX_SUPPORT:                     # 1.1.1 (4 Dec 2026, Sol0474's workspace rock: needles hanging
+                vids = np.unique(F[idx_a].ravel())       # from every ledge after the carving): each corner too - a
+                dv, _ = tree.query(V[vids].astype(np.float32), k=1, distance_upper_bound=0.5)   # needle's far tip has
+                dmap = np.full(len(V), np.inf)           # no fused point near it, its centroid may
+                dmap[vids] = dv
+                bad |= ~(dmap[F[idx_a]].max(axis=1) <= tol_a)
             allowed[idx_a[bad]] = False
             unsupported = int(bad.sum())
         except Exception as e:                                  # noqa: BLE001 - the carving as before
