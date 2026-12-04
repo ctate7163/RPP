@@ -333,6 +333,7 @@ def build(blocks: Dict[str, PathLike], model: Dict[str, Any], navcam_dir: Option
     sg["mixed"] = mixed_exposures(proj.images, zunits)
     sg["paired_low"] = paired_low_exposures(proj.images, zunits)         # 0.95.0 (Mastcam-Z joint: ZR's low-state principal-point offset fitted relative to ZL's from every exposure paired with ZL (not only the mixed ones); the site runs pin a regular-state line at pp0 + the model's offset (Christian, 27 Oct: the state shows in the center - Seitah ZR063 0.65 px))
     sg["split_cameras_left_out"] = split_out
+    sg["images_left_out"] = list(idx.get("zcam_left_out") or [])      # 1.1.1: the sites' zcam_joint_exclude_images
     sg["low_cameras_not_on_list"] = off_list
     sg["found_list"] = sg_found
     if off_list:
@@ -2134,6 +2135,7 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
     if start_from_blocks:
         res["start_model"] = model
     res["split_cameras_left_out"] = list(sg.get("split_cameras_left_out") or [])
+    res["images_left_out"] = list(sg.get("images_left_out") or [])
     res["low_cameras_not_on_list"] = list(sg.get("low_cameras_not_on_list") or [])
     res["thin_bins"] = list(sg.get("thin_bins") or [])          # 0.94.5
     res["min_bin_observations"] = int(sg.get("min_bin_observations") or min_bin_observations(zoom))
@@ -2836,6 +2838,9 @@ def describe(res: Dict[str, Any]) -> List[str]:
     if res.get("low_cameras_not_on_list"):
         out.append(f"left out: {len(res['low_cameras_not_on_list'])} low-state cameras with frames not on the shipped "
                    f"or found low-state list" + (f" ({res['found_list']})" if res.get("found_list") else " (no found list)"))
+    if res.get("images_left_out"):
+        out.append(f"left out: {len(res['images_left_out'])} images named in the site definitions "
+                   f"(zcam_joint_exclude_images): {', '.join(res['images_left_out'])}")
     if res.get("split_cameras_left_out"):
         out.append(f"left out: {len(res['split_cameras_left_out'])} cameras the blocks split off by their focal fits "
                    f"(a frame is in the high state unless it is on the low-state list)")

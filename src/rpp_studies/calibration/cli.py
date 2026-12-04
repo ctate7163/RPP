@@ -229,6 +229,13 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
         if zfolders and not zcam and not site.get("zcam"):
             skipped.append(f"{n} (no Mastcam-Z block)")
             continue
+        if zcam:                                            # 1.1.1: single Mastcam-Z images left out of this zoom's joint
+            globs = (site.get("zcam_joint_exclude_images") or {}).get(str(zoom)) or []
+            if globs:
+                from . import joint as _J
+                _J.ZCAM_EXCLUDE_IMAGES[n] = list(globs)
+                log.info("calib zcam: %s - %d image pattern(s) left out of the %d mm joint: %s", n, len(globs), zoom,
+                         ", ".join(globs))
         wanted.append((n, work_folder(root, n, zfolders, site["sols"])))
     # 0.95.0 (Christian, 27 Oct): a site of the group whose alignment is running is waited for, not taken half-done
     running = set(_wait_for_running(wanted, float(getattr(a, "wait_h", 0) or 0)))

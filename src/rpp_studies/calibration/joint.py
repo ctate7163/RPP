@@ -291,6 +291,18 @@ def progress(done: int, total: int, t0: float, label: str = "") -> str:
             f"at {_dt.datetime.now():%H:%M}]")
 
 
+# 1.1.1 (Christian, 4 Dec 2026: the fast 100 mm joint without its mis-registered right frames): {site: [name globs]} of
+# Mastcam-Z images the zoom joint leaves out though their block has them; set by the calib command from the site's
+# "zcam_joint_exclude_images" for the zoom ({"100": [globs]}).  The block itself is not changed.
+ZCAM_EXCLUDE_IMAGES: Dict[str, List[str]] = {}
+
+
+def zcam_image_left_out(scape: str, name: str, table: Optional[Dict[str, Sequence[str]]] = None) -> bool:
+    import fnmatch
+    globs = (ZCAM_EXCLUDE_IMAGES if table is None else table).get(scape) or ()
+    return any(fnmatch.fnmatch(name, g) for g in globs)
+
+
 def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndarray],
                  points_per_scape: Any = 25000, seed: int = 0, exclude: Sequence[str] = (),
                  include_zcam: bool = False, zcam_points_per_scape: Optional[int] = 8000,
@@ -425,6 +437,9 @@ def merge_scapes(scapes, cameras: Dict[str, Any], rig: Tuple[np.ndarray, np.ndar
                     if not str(key).startswith("Z"):
                         continue
                     im = rec.images[i]
+                    if zcam_image_left_out(sc.name, im.name):   # its observations go with it (not in img_map)
+                        idx.setdefault("zcam_left_out", []).append(f"{im.name}@{sc.name}")
+                        continue
                     if key not in zcam_of:
                         c = rec.cameras[im.camera_id]
                         new.add_camera(pycolmap.Camera(camera_id=next_cam, model=c.model, width=c.width, height=c.height,
