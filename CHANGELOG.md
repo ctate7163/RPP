@@ -44,6 +44,9 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
 - `rpp_studies.photometry.phase_pairs` (the overlap study) and a smooth phase correction (off).
 
 ### Changed
+- `sites.json`: Van Zyl Overlook Huge includes Octavia E. Butler Landing (Christian, 4 Dec 2026): sols 9-12 added
+  (its Navcam 360s of sols 9, 10 and 12; sol 13's wheel tests and sol 14 stay out) and S003D0000 taken off its
+  exclusion list.  The block's first sol is now 9, so its work folder is `mars2020_sol_0009_van_zyl_overlook_huge`.
 - The terrain sheet of the full 3D model:
   - the MVS support gate: a cell with no point of the station's fused cloud near its height is synthetic;
   - synthetic cells kept within a 0.75 slope of the measured ones, the cones now round (a diagonal step costs

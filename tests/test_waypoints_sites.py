@@ -357,7 +357,7 @@ def test_sites_19_oct_afternoon():
     assert S["artuby_ridge"]["sols"] == [[342, 349], [174, 176]]
     assert S["seitah_overlook"]["sols"] == [[113, 125]] and S["butler_landing"]["sols"] == [[1, 14]]   # 9 Nov: sols 1-14 only
     assert "butler_landing_large" not in S and "van_zyl_overlook_large" not in S
-    assert S["van_zyl_overlook_huge"]["sols"] == [[15, 99], [361, 378]]
+    assert S["van_zyl_overlook_huge"]["sols"] == [[9, 12], [15, 99], [361, 378]]      # 4 Dec 2026: OEB (sols 9-12) in
     nc = set(G["ecam_consensus"])
     # 9 Nov 2026 (Christian): nine large blocks (2 Nov: 21 - the large and huge ones in place of the small ones)
     # 0.99.5 (16 Nov, Christian: "add some deck station and blocks in the 250-400 range"): three more
