@@ -62,6 +62,11 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
 - Sites: Airey Hill with 110 mm; Hans Amundsen Workspace without S044D3978; the zooms and exclusions of 2 Dec.
 
 ### Fixed
+- Octavia E. Butler Landing's workspace discoloration: a Navcam or Hazcam frame whose chroma is blotched (the band-pass
+  of its log-chroma against that of its brightness, `ods.chroma_blotch_score`, over 0.5; clean frames of seven
+  stations 0.13-0.30, the purple-and-green pair NLF/NRF_0009_0667756428 0.79 and 0.84) is rendered in one color at its
+  own brightness and ranked after the clean frames (`ods.rate_color`, `COLOR_RANK`); `ods.json` lists them as
+  `flat_color_sources`.
 - The rover model's added shapes are wound outward (a positive signed volume, as NASA's parts): the sunshade's sheet
   and the measured deck meshes came out wound inward, which the viewer, drawing front faces only, would show inside
   out (`rover_model._outward`).

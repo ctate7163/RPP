@@ -227,6 +227,9 @@ class SourceImage:
         self.rover_mask_file: Optional[Path] = None       # 0.97.0, rover shown: the rover mask kept for the surface check
         self.fill_only = False                            # 0.97.7: colors only what no regular source sees (a Hazcam frame)
         self.sharpness = 1.0                              # 1.1.0: 1 in focus, less for a soft frame (rate_sharpness)
+        self.color_flat = False                           # 1.1.1: its chroma is blotched - one color, its brightness kept (rate_color)
+        self.color_quality = 1.0                          # ... and its weight's factor (COLOR_RANK when color_flat)
+        self.chroma_blotch = float("nan")                 # ... the measure (chroma_blotch_score)
         self.context = False                              # 0.97.15: a frame from another place or sol (see station_sources)
         self.no_rover = False                             # 0.99.46: never colors the rover model (render_station: rover_zcam)
         self._rover: Optional[np.ndarray] = None
@@ -293,6 +296,8 @@ class SourceImage:
                 if sat is not None:
                     sat = cv2.resize(sat, (self.W, self.H), interpolation=cv2.INTER_AREA)
             self._sat = None if sat is None or not sat.any() else cv2.GaussianBlur(sat.astype(np.float32) / 255.0, (0, 0), 1.5)
+            if getattr(self, "color_flat", False):               # 1.1.1: a blotched frame's chroma made one (rate_color)
+                img = flat_chroma(img, keep=None if sat is None else sat > 0)
             self._rgb = np.ascontiguousarray(img)
         if self._rgb is None:
             import cv2
@@ -301,7 +306,10 @@ class SourceImage:
                 raise FileNotFoundError(self.image_file)
             if img.shape[1] != self.W or img.shape[0] != self.H:
                 img = cv2.resize(img, (self.W, self.H), interpolation=cv2.INTER_AREA)
-            self._rgb = img[..., ::-1].copy()
+            img = img[..., ::-1].copy()
+            if getattr(self, "color_flat", False):               # 1.1.1 (rate_color)
+                img = np.clip(np.rint(flat_chroma(img.astype(np.float32), keep=img.max(axis=2) >= 255)), 0, 255).astype(np.uint8)
+            self._rgb = img
         return self._rgb
 
     def mask(self) -> Optional[np.ndarray]:
@@ -630,6 +638,8 @@ def station_sources(project, rec, station, families: str = "N", scale: float = 1
                      sum(1 for m in mm if m is not None), len(out))
     if out and SHARP_FAMILIES:                               # 1.1.0: soft Mastcam-Z frames give way to sharper ones
         rate_sharpness(out)
+    if out and COLOR_FAMILIES:                               # 1.1.1: blotched Navcam / Hazcam frames: one color, ranked last
+        rate_color(out)
     return out
 
 
@@ -867,6 +877,9 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
         sh_ = float(getattr(src, "sharpness", 1.0) or 1.0)
         if sh_ < 1.0:                                        # 1.1.0: a soft frame ranks after a sharp one
             w = w * np.float32(sh_ ** SHARP_POWER)
+        cq_ = float(getattr(src, "color_quality", 1.0) or 1.0)
+        if cq_ < 1.0:                                        # 1.1.1: a blotched frame ranks after a clean one
+            w = w * np.float32(cq_)
         if getattr(src, "fill_only", False):
             w = w * FILL_RANK                                # ranked after every regular source
         else:
@@ -1443,6 +1456,107 @@ def rate_sharpness(sources: Sequence[SourceImage], families: str = SHARP_FAMILIE
     return out
 
 
+# 1.1.1 (Octavia E. Butler Landing, Sol0009 - Christian, 3 Dec 2026, the workspace "discoloration"): the pair
+# NLF/NRF_0009_0667756428 (half size, JPEG q95; 6.5 % of it saturated, 15.6 % at the 16-bit top) has purple and green
+# blotches 5-50 px wide over the descent-engine scour, and large casts besides (green, yellow, violet patches); the
+# render blended it into the ground at azimuth 255-320 deg.  Smoothing its chroma took the blotches away and left the
+# casts, so a frame like it is now made ONE color - every pixel the frame's median chroma at its own brightness (the
+# detail is in the brightness) - and its weight is multiplied by COLOR_RANK, so a clean frame colors what both see.
+# The measure: the band-pass (sigma 1.5 - 8 px at COLOR_WORK_PX wide) of the log-chroma log(R/G), log(B/G) against
+# that of log G, 90th percentiles over the textured half of the well-exposed pixels.  A power-law tone curve scales
+# every log alike, so it is (nearly) the same on a frame's 8-bit picture and its linear values; it is measured on the
+# 8-bit frame (``image_file``).  On 61 frames of seven stations (Sol0009, 0052, 0361, 0477, 1965, 2022: the full,
+# half and quarter sizes, Navcam and Hazcam) it is 0.13-0.30 (median 0.18; the highest, Sol2022's NCAM13022 pair,
+# is a clean frame with much sky), and 0.79 / 0.84 for the blotched pair.
+COLOR_FAMILIES = "NF"             # the rated frames (Mastcam-Z: not measured yet)
+COLOR_BLOTCH_MAX = 0.5            # over this the frame's chroma is blotched
+COLOR_RANK = 0.05                 # its weight's factor
+COLOR_WORK_PX = 1280
+
+
+def chroma_blotch_score(img: np.ndarray, work_px: int = COLOR_WORK_PX) -> float:
+    """The chroma-blotch measure of a color frame (any channel order, 8-bit or linear; see above); nan without enough
+    well-exposed textured pixels."""
+    import cv2
+    a = np.asarray(img, np.float32)[..., :3]
+    if a.shape[1] > work_px:
+        s = work_px / a.shape[1]
+        a = cv2.resize(a, (work_px, max(1, int(round(a.shape[0] * s)))), interpolation=cv2.INTER_AREA)
+    top = float(np.percentile(a.max(axis=2), 99.5))
+    if top <= 0:
+        return float("nan")
+    ok = (a.min(axis=2) > 0.04 * top) & (a.max(axis=2) < 0.97 * top)
+    ok = cv2.erode(ok.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    if ok.sum() < 2000:
+        return float("nan")
+    lg = np.log(np.maximum(a, 1e-3))
+    band = lambda x: cv2.GaussianBlur(x, (0, 0), 1.5) - cv2.GaussianBlur(x, (0, 0), 8.0)   # noqa: E731
+    bc = np.hypot(band(lg[..., 0] - lg[..., 1]), band(lg[..., 2] - lg[..., 1]))
+    by = np.abs(band(lg[..., 1]))
+    tex = cv2.GaussianBlur(by, (0, 0), 8.0)
+    sel = ok & (tex > np.percentile(tex[ok], 50))           # the textured half: smooth sky left out
+    if sel.sum() < 1000:
+        return float("nan")
+    return float(np.percentile(bc[sel], 90) / max(float(np.percentile(by[sel], 90)), 1e-4))
+
+
+def flat_chroma(img: np.ndarray, keep: Optional[np.ndarray] = None) -> np.ndarray:
+    """The frame (float, channels last) with every pixel's chroma the frame's median chroma over its well-exposed pixels,
+    at the pixel's own brightness (the mean of its channels); ``keep`` (saturated) and empty pixels as they were."""
+    a = np.asarray(img, np.float32)
+    rgb = a[..., :3]
+    mx = rgb.max(axis=2)
+    top = float(np.percentile(mx, 99.5)) if mx.size else 0.0
+    good = (rgb.min(axis=2) > 0.04 * top) & (mx < 0.97 * top)
+    if keep is not None:
+        good &= ~keep
+    if top <= 0 or good.sum() < 100:
+        return a
+    lg = np.log(np.maximum(rgb[good], 1e-6))
+    r = float(np.exp(np.median(lg[:, 0] - lg[:, 1])))
+    b = float(np.exp(np.median(lg[:, 2] - lg[:, 1])))
+    y = rgb.mean(axis=2)
+    g = 3.0 * y / (1.0 + r + b)
+    flat = np.stack([g * r, g, g * b], axis=-1).astype(np.float32)
+    leave = mx <= 0
+    if keep is not None:
+        leave |= keep
+    out = a.copy()
+    out[..., :3] = np.where(leave[..., None], rgb, flat)
+    return out
+
+
+def rate_color(sources: Sequence[SourceImage], families: str = COLOR_FAMILIES, reader=None) -> Dict[str, float]:
+    """Measure the frames of ``families`` (:func:`chroma_blotch_score`), set ``chroma_blotch``, and over
+    COLOR_BLOTCH_MAX ``color_flat`` and ``color_quality`` = COLOR_RANK (see above); returns {name: measure} of the
+    flagged frames.  ``reader(src)`` gives a frame's color image (default: its 8-bit image file)."""
+    import cv2
+    if not families:
+        return {}
+    rd = reader or (lambda s_: cv2.imread(str(s_.image_file), cv2.IMREAD_COLOR))
+    out: Dict[str, float] = {}
+    n = 0
+    for src in sources:
+        if src.name[:1].upper() not in families.upper():
+            continue
+        try:
+            img = rd(src)
+            v = chroma_blotch_score(img) if img is not None else float("nan")
+        except Exception as e:                                   # noqa: BLE001 - an unread frame stays as it is
+            log.warning("ods: chroma of %s not measured (%s)", src.name, e)
+            v = float("nan")
+        n += 1
+        src.chroma_blotch = v
+        if np.isfinite(v) and v > COLOR_BLOTCH_MAX:
+            src.color_flat, src.color_quality = True, COLOR_RANK
+            out[src.name] = v
+    if out:
+        log.warning("ods: %d of %d frames with blotched chroma (over %.2f: %s) - one color at their own brightness, "
+                    "ranked after the others", len(out), n, COLOR_BLOTCH_MAX,
+                    ", ".join(f"{k} {v:.2f}" for k, v in sorted(out.items(), key=lambda kv: -kv[1])))
+    return out
+
+
 def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: np.ndarray, up=(0, 0, 1),
                linear: bool = False, detail_one_frame: Optional[float] = None,
                facing: Optional[np.ndarray] = None, facing_min_cos: Optional[float] = None) -> Dict[str, Any]:
@@ -1511,6 +1625,9 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
             sh_ = float(getattr(src, "sharpness", 1.0) or 1.0)
             if sh_ < 1.0:                                    # 1.1.0: a soft frame gives way to a sharper one
                 w_lo, w_hi = w_lo * sh_, w_hi * sh_ ** SHARP_POWER
+            cq_ = float(getattr(src, "color_quality", 1.0) or 1.0)
+            if cq_ < 1.0:                                    # 1.1.1: a blotched frame gives way to a clean one
+                w_lo, w_hi = w_lo * cq_, w_hi * cq_
             if det is not None:
                 q_ = det[sel]
                 if q_.any():
@@ -2876,6 +2993,11 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                                "fill_only_sources": [s.name for s in sources if s.fill_only],
                                "soft_sources": {s.name: round(float(s.sharpness), 3) for s in sources
                                                 if float(getattr(s, "sharpness", 1.0)) < SHARP_LOG_BELOW},   # 1.1.0
+                               "flat_color_sources": {s.name: round(float(s.chroma_blotch), 3) for s in sources
+                                                      if getattr(s, "color_flat", False)},                    # 1.1.1
+                               "chroma_blotch": {"bound": COLOR_BLOTCH_MAX, "rank": COLOR_RANK,
+                                                 "median": (round(float(np.nanmedian([s.chroma_blotch for s in sources])), 3)
+                                                            if any(np.isfinite(getattr(s, "chroma_blotch", np.nan)) for s in sources) else None)},
                                "context_sources": [s.name for s in sources if s.context],
                                "near_blend": {"range_m": NEAR_BLEND_M, "parallax_power_colour": NEAR_LOW_POWER, "parallax_power_detail": NEAR_PARALLAX_POWER},
                                "eyes": {}}
