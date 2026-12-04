@@ -16,6 +16,58 @@ place on Mars, trust it, and show it to others.
 - Station products and RPV as experimental parts.
 - A citable release: a DOI for the software and a software paper.
 
+## 1.2: next
+
+Planned for the release after 1.1.1, in this order within each part. Each item says what it is for.
+
+**Viewer (RPV)**
+
+- **A fast first load.** Compressed geometry (meshopt with quantized positions), 2048 px textures shown first and the
+  full ones swapped in, and the rover's duplicate textures and mesh removed. Measured on Marble Mountain: the first
+  view drops from about 125 MB to about 15 MB, one minute instead of eight on a slow link. The GPU-compressed KTX2
+  textures, an option since 1.1, become the default after a headset test.
+- **Measurement.** Distance between two picked points first, then height and slope, each with its uncertainty, with
+  the mouse, the touch screen and the headset's controllers.
+- **Click to source.** Pick a pixel and see, and open, the PDS product it came from: the panoramas already keep the
+  source of every pixel.
+- **The next and the previous station** shown in the landscape as a small rover at its true place and size, when it
+  is within about 50 m; a click goes there.
+
+**Station products**
+
+- **Brightness that agrees between images.** One phase-angle (opposition) correction fitted over many sols, scored by
+  how well overlapping images of the same ground agree after it, in place of today's conservative first estimate;
+  the left and right Navcam brightness and flat fields checked in the same study; and the frames' skies matched
+  before they are blended, so the skyline shows no frame edges.
+- **Every station checked against its own frames.** Each frame next to the full 3D model seen through that frame's
+  camera, with numbers for position, levels and sharpness, and a station flagged when they get worse.
+- **Lossy source frames weighted down.** Where early-mission frames were sent with strong JPEG compression (the
+  landing site), the blend prefers the better frames and takes color from a median of several.
+- **A station built from its own end-of-drive frames and its context frames** as the default terrain, so a station
+  does not depend on the rest of its block.
+
+**Rover model**
+
+- The deck's cables and connectors measured from every station's deck pairs (1.1.1 has ten, from three stations).
+- The suspension's pose per station (rocker, bogie and differential from the wheels' contact with the ground), so
+  the parts and cables on the rockers sit where the frames show them.
+- The corrected rover, textured from good Navcam frames, as a download (GLB) for others to use, and as the version
+  RPP fetches.
+
+**Masks**
+
+- Rover shadows told from rock shadows by ray tracing the Sun through the rover model and the station's terrain,
+  giving labels for every aligned frame and a measured rover-shadow detection rate.
+- A sky head trained on the painted sky and terrain labels of the stations, carried into the original frames.
+
+**Cameras**
+
+- The Mastcam-Z zoom models of the third freeze completed on the blocks aligned again after it (26 mm with two
+  blocks), and the camera models published in CAHVOR(E) form with their uncertainty.
+- A list of imaging activities to propose to the rover teams that would measure what the calibration cannot yet
+  pin (deck pans of more targets, a zoom ladder and a focus sweep at the deck, sky frames), ranked by what each adds
+  per megabyte.
+
 ## 1.x: make it easy to use
 
 **Install and first run**
@@ -32,18 +84,8 @@ place on Mars, trust it, and show it to others.
 
 **Viewer (RPV)**
 
-- **Faster loading of the 3D stations** (first). A station's full 3D terrain is a 41-48 MB model with an 8192² JPEG
-  texture inside, and each color view adds a 10-27 MB JPEG; on the GPU one 8192² texture takes about 340 MB, and
-  decoding it stalls a headset for seconds. In order:
-  1. GPU-compressed textures: KTX2 with Basis Universal (UASTC for the terrain color, ETC1S tried for the color
-     views), the mipmaps in the file, the JPEG kept as a fallback. three.js transcodes them to ASTC on a Quest and
-     to BC7 on a desktop; they stay compressed on the GPU.
-  2. The terrain texture out of the model file; the terrain, the far shell and the rover fetched in parallel; a
-     loading indicator in VR as well as on a screen.
-  3. Compressed geometry (meshopt with quantized positions and texture coordinates).
-  4. A small texture first, the full one after it; the next station loaded in the background.
-- Measurement: distance, height, slope, and the dip and strike of a plane, each with its uncertainty.
-- Click to source: pick a pixel and open the PDS product it came from.
+- The dip and strike of a plane fitted to picked points, with its uncertainty (after 1.2's distance, height and
+  slope).
 - Information per station: which cameras it is made from, and their local times.
 - A map of the traverse to choose a station from.
 
@@ -64,6 +106,14 @@ place on Mars, trust it, and show it to others.
 
 - Appearance: separate the material of the terrain from the lighting, so that images taken at different times of
   day agree, and a model can be shown under another sun.
+- Photometry products in the layout of the Mastcam-Z photometry archive (reflectance with incidence, emission, phase,
+  range and normals per pixel), for the engineering cameras too, checked against that archive's Van Zyl cubes.
+- The rover's positions from landing to sol 710 from one Navcam alignment, the error of the mission's waypoints
+  against them, and rover position and attitude kernels from the solution.
+- A phone mode in which moving the phone moves the eye, as in the headset.
+- More rovers: Zhurong or a lunar rover (Yutu-2) next, then Spirit and Opportunity.
+- For fun and teaching: drive the rover over a station, Mastcam-Z's zoom frame, the Sun at the station's time of day,
+  a postcard of the current view.
 - A viewer for whole blocks: meshes and station panoramas together, with layers for instrument, time of day and
   uncertainty.
 - Overlays for science: named targets, sample sites, multispectral maps on the 3D terrain.
