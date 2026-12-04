@@ -1279,6 +1279,9 @@ class Tests:
               "test12": self.step_test12, "test13": self.step_test13}[which]
         if self.done(which):
             return
+        pick = getattr(self.a, "tests_pick", None)
+        if pick and which not in pick:                           # 1.1.1: --tests-pick - not run, not marked
+            return
         self.r.log(f"tests: {which}")
         self.mark(which, "running")
         try:

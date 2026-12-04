@@ -354,3 +354,19 @@ def test_the_gauge_step_holds_the_term_and_goes_on(tmp_path, monkeypatch):
     r3.status.update(final_loop=2, loops={"2": {"compare": {"converged": True}}})
     pf3.step_gauge(r3)
     assert "gauge" not in r3.status and not (tmp_path / "b" / "gauge.json").exists()
+
+
+def test_tests_pick_runs_only_the_named_tests(tmp_path):
+    """1.1.1 (Christian, 4 Dec 2026: stop the refits after the jackknife): --tests-pick runs the named tests alone; the
+    others are neither run nor marked, so a later run without it would still do them."""
+    a = pf3.parser().parse_args(["--out", str(tmp_path), "--tests-pick", "test2", "test8"])
+    r = pf3.Run(a)
+    t = T.Tests(r)
+    ran = []
+    for k in ("test1", "test2", "test8", "test13"):
+        setattr(t, f"step_{k}", (lambda k_: (lambda: ran.append(k_)))(k))
+    for k in ("test1", "test2", "test8", "test13"):
+        t.run(k)
+    assert ran == ["test2", "test8"]
+    assert not t.done("test1") and not t.done("test13")
+    assert pf3.parser().parse_args([]).tests_pick is None

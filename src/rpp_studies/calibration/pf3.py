@@ -1100,6 +1100,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--python", default=None)
     # 1.1.0: the tests for paper 2 (pf3_tests)
     ap.add_argument("--tests", choices=("all", "none"), default="all", help="the six tests for paper 2 (default all)")
+    ap.add_argument("--tests-pick", nargs="+", default=None, metavar="TEST",
+                    choices=("jk",) + tuple(f"test{i}" for i in range(1, 14)),
+                    help="1.1.1 (Christian, 4 Dec 2026: stop the refits, keep what the paper needs): run only these tests; the "
+                         "others are left as they are (not run, not marked); default: every test --tests and --final-tests name")
     ap.add_argument("--tests-blocks-file", default=r"D:\rover_blocks\_transfer\pf3_tests_blocks.txt",
                     help="the blocks of the tests' Navcam refits and the jackknife (12 by default; the giant list when missing)")
     ap.add_argument("--jk-groups", type=int, default=6, help="the jackknife's groups of blocks (one refit each)")
