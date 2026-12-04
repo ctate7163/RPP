@@ -345,7 +345,7 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                 what = "block bin"
             a, slope, sd_b, scat = _weighted_line(T, f, n, T0)
             tt = np.array(ECAM_T_LIM, float)          # every panel -70 to +20 degC (Christian, 4 Dec 2026)
-            sz = 6 + 3 * np.sqrt(n)
+            sz = 6 + 3 * np.sqrt(n) if eye in ("NL", "NR") else 14 + 7 * np.sqrt(n)   # Hazcam bins: fewer frames, larger dots
             ax.scatter(T, f, s=sz, color=col[eye], alpha=0.6, lw=0, label=what)
             ax.plot(tt, f0 * (1 + 1e-6 * k * (tt - T0)), "-", color="0.15", lw=1.6, label="promoted law")
             ax.plot(tt, a + slope * (tt - T0), "--", color=col[eye], lw=1.3, label="weighted fit to the bins")
