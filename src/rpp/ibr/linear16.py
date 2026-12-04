@@ -73,6 +73,58 @@ def saturation_mask(raw: np.ndarray, valid: Optional[np.ndarray] = None) -> np.n
     return out
 
 
+# 1.1.1 (Christian, 4 Dec 2026, the lavender patches on the rover deck: "It likely is saturated in either the original
+# images or in the png 16-bit version.  Add a saturation restoration making that white, meaning restore the approximate
+# clipping in the red and green"): it is the detector.  A white surface is strongest in the red before the white
+# balance, so the red saturates first, then the green, the blue last; from there the red and green stand still while
+# the blue still rises, and the white turns lavender, then purple (NRF_0052_0671564560: R / B 0.75, G / B 0.82 on the
+# sunlit deck; NLF_0052_0671568487: down to 0.62, 0.60 at the brightest).  The level the red stops at follows the
+# flat field (38,700 - 41,300 of 65,535 on most of that deck, to 55,000 in the corners), so neither the plateau test
+# above (within 1.5 % of a channel's top: 7,613 pixels of that frame) nor the 16-bit top (36,683) finds them; 550,000
+# pixels of it, 11 %, carried the tint.  Found here from the white-balanced 16-bit frame itself:
+TINT_BLUE_OVER = (1.15, 1.05)    # clearly tinted: blue over red and over green by at least these factors (the sky's own
+#                                  blue is 1.10 over its red on Sol0052)
+TINT_BRIGHT = 0.5                # ... and red at least this share of the frame's brightest red (its 99.99th percentile):
+#                                  the level the red saturates at is the 5th percentile of the red of those pixels
+TINT_MIN_SHARE = 2e-4            # ... when they are at least this share of the frame (and TINT_MIN_PIXELS)
+TINT_MIN_PIXELS = 300
+TINT_LEVEL = 0.93                # saturated: red at least this share of that level,
+TINT_FINAL = (1.04, 0.85)        # ... blue over red by this factor, and green at least this share of the red
+# The sky is blue-dominant too (1.10 over its red on Sol0052, up to 1.37 toward the Sun) and as bright as the red of a
+# saturated arm in a frame of another exposure: over a whole frame the test whitened the sky of two of four frames,
+# and no statistic of the frame alone told the two apart (the red's slope against the blue was 0.79 on a saturated
+# deck and 0.73 on a sky).  So it is applied within the rover's own pixels (``region``), where a bright blue-dominant
+# pixel is a saturated white; the caller gives them (rpp.ibr.ods.SourceImage._tinted_saturation).
+
+def tinted_saturation_mask(rgb16: np.ndarray, valid: Optional[np.ndarray] = None,
+                           region: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Pixels of a white-balanced 16-bit frame (H, W, 3; R, G, B) where the detector's red (and green) saturated under
+    a brighter blue: the clearly blue-dominant pixels among the frame's brightest give the level the red saturates at;
+    every pixel with its red at that level and its blue over its red is saturated.  They are white in truth - the
+    caller lifts the red and green to the blue (the brightest channel).  Nothing when there are too few such pixels.
+    ``region`` (H, W bool): only there - the rover's pixels (see above: not the sky).
+    (mask, {"pixels", "share", "red_level", "red_top"})."""
+    a = np.asarray(rgb16)
+    R, G, B = (a[..., c].astype(np.float32) for c in range(3))
+    v = (a.max(axis=2) > 0) if valid is None else np.asarray(valid, bool)
+    if region is not None:
+        v = v & np.asarray(region, bool)
+    out = np.zeros(a.shape[:2], bool)
+    rec: Dict[str, Any] = {"pixels": 0}
+    n = int(v.sum())
+    if not n:
+        return out, rec
+    r_top = float(np.percentile(R[v], 99.99))
+    cand = v & (B >= TINT_BLUE_OVER[0] * R) & (B >= TINT_BLUE_OVER[1] * G) & (R >= TINT_BRIGHT * r_top)
+    rec["red_top"] = round(r_top, 1)
+    if cand.sum() < max(TINT_MIN_PIXELS, TINT_MIN_SHARE * n):
+        return out, rec
+    level = float(np.percentile(R[cand], 5))
+    out = v & (R >= TINT_LEVEL * level) & (B >= TINT_FINAL[0] * R) & (G >= TINT_FINAL[1] * R)
+    rec.update(pixels=int(out.sum()), share=round(float(out.sum() / n), 4), red_level=round(level, 1))
+    return out, rec
+
+
 def linear16_of_product(path: PathLike, config: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """(uint16 RGB linear, saturated mask, facts) of one PDS product with the block's processing settings."""
     from ..image import RPPImage

@@ -631,6 +631,135 @@ SYNTH_SMOOTH = True             # 4 Dec 2026: the synthetic cells smoothed withi
 SYNTH_SMOOTH_ITERS = 40         # ... 3 x 3 passes (about 0.3 m at the sheet's 5 cm step)
 
 
+MEMBRANE_FILL = True            # 4 Dec 2026: an unseen pocket behind a rock is pushed down to its ground rim (membrane_fill)
+MEMBRANE_M2 = (0.05, 40.0)      # ... pockets of this area (smaller: left to the smoothing; larger: not a pocket)
+MEMBRANE_RIM_M = 0.06           # the measured cells this far around a pocket are its rim
+MEMBRANE_OPEN_M = 0.06          # pockets joined by channels of unseen cells narrower than twice this are taken apart
+MEMBRANE_GROUND_TOL_M = 0.08    # a rim cell at most this far above the plane through the low rim is ground, else rock
+MEMBRANE_MIN_GROUND = 0.4       # at least this share of the rim is ground (a cleft between rocks is left as it is)
+MEMBRANE_MIN_DROP_M = 0.03      # pockets the membrane lowers by less than this anywhere are left as they are
+
+
+def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """4 Dec 2026 (Christian, on the volume behind Betty's Rock at Rockytop: "I've seen that artifact in many sfm
+    models ... Could you push it down so that it is continuous with the regolith on its three sides and on the fourth
+    side not interfere with betty's rocks' side?"): the dense mesh closes the volume no camera saw behind a rock with
+    a bubble from the rock's crest to the ground; the slope cone of :func:`slope_limit_synthetic` keeps of it a ramp
+    at the angle of repose.  Here every enclosed pocket of synthetic cells (``synth``: no fused point; all its
+    neighbors cells of the sheet) is lowered to a membrane stretched from its GROUND rim: the measured rim
+    cells within MEMBRANE_GROUND_TOL_M above the plane through the low part of the rim.  The rim cells above it (the
+    rock) are no support of the membrane - the surface meets them as it comes from the ground, so the sheet drops from
+    the rock's last measured cell to the ground behind it, and nothing is laid against the rock's side.  Cells are
+    only lowered (an unseen surface lowered hides nothing that was seen); measured cells are not changed."""
+    from scipy import ndimage as ndi
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    rec: Dict[str, Any] = {"pockets": 0, "lowered_pockets": 0, "lowered_cells": 0, "skipped_open": 0, "skipped_rock_rim": 0,
+                           "drop_m_max": 0.0}
+    sel = ok & synth
+    meas = ok & ~synth
+    if not sel.any() or not meas.any():
+        return H, rec
+    rim_cells = max(1, int(round(MEMBRANE_RIM_M / g)))
+    open_cells = max(1, int(round(MEMBRANE_OPEN_M / g)))
+    # the pockets one by one: thin channels of unseen cells (cracks, the gaps between fused points) join them to each
+    # other and to the unseen far field - Sol0474's sheet has 22 % of its cells without a fused point.  The cores left
+    # by an opening are the pockets, each grown back into its own outline; the channels stay as they are
+    core = ndi.binary_opening(sel, iterations=open_cells)
+    lab, n = ndi.label(core)
+    if n == 0:
+        return H, rec
+    grow = ndi.grey_dilation(lab, size=(2 * open_cells + 1, 2 * open_cells + 1))
+    lab = np.where(sel & (lab == 0), grow, lab)
+    area = ndi.sum(lab > 0, lab, index=np.arange(1, n + 1)) * g * g
+    out = H.astype(np.float32).copy()
+    n0, n1 = H.shape
+    drops = []
+    for k, sl in enumerate(ndi.find_objects(lab), start=1):
+        if sl is None or not (MEMBRANE_M2[0] <= area[k - 1] <= MEMBRANE_M2[1]):
+            continue
+        rec["pockets"] += 1
+        r = rim_cells + 1
+        a0, a1 = max(sl[0].start - r, 0), min(sl[0].stop + r, n0)
+        b0, b1 = max(sl[1].start - r, 0), min(sl[1].stop + r, n1)
+        comp = lab[a0:a1, b0:b1] == k
+        okw, measw, Hw = ok[a0:a1, b0:b1], meas[a0:a1, b0:b1], out[a0:a1, b0:b1]
+        ring1 = ndi.binary_dilation(comp, iterations=1) & ~comp
+        touches_edge = sl[0].start == 0 or sl[1].start == 0 or sl[0].stop == n0 or sl[1].stop == n1
+        if touches_edge or (ring1 & ~okw).any():        # open to where the sheet has nothing: not a pocket
+            rec["skipped_open"] += 1
+            continue
+        rim = ndi.binary_dilation(comp, iterations=rim_cells) & measw
+        ii, jj = np.nonzero(rim)
+        if len(ii) < 8:
+            rec["skipped_open"] += 1
+            continue
+        h = Hw[ii, jj].astype(float)
+        Amat = np.column_stack([ii * g, jj * g, np.ones(len(ii))])
+        use = h <= np.median(h)
+        for _ in range(4):                              # the plane through the low rim
+            if use.sum() < 4:
+                break
+            coef = np.linalg.lstsq(Amat[use], h[use], rcond=None)[0]
+            res = h - Amat @ coef
+            lowq = np.percentile(res[use], 25) if use.any() else 0.0
+            use2 = (res <= MEMBRANE_GROUND_TOL_M) & (res >= lowq - 4 * MEMBRANE_GROUND_TOL_M)
+            if np.array_equal(use2, use):
+                break
+            use = use2
+        ground = np.zeros(comp.shape, bool)
+        ground[ii[use], jj[use]] = True
+        if use.mean() < MEMBRANE_MIN_GROUND:
+            rec["skipped_rock_rim"] += 1
+            continue
+        # Laplace on the pocket: the ground rim cells next to it hold their measured heights; the rock rim is no neighbor
+        idx = -np.ones(comp.shape, np.int64)
+        ci, cj = np.nonzero(comp)
+        idx[ci, cj] = np.arange(len(ci))
+        rows, cols, vals = [], [], []
+        diag = np.zeros(len(ci))
+        rhs = np.zeros(len(ci))
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ni, nj = ci + di, cj + dj
+            inb = (ni >= 0) & (ni < comp.shape[0]) & (nj >= 0) & (nj < comp.shape[1])
+            ni_, nj_ = np.clip(ni, 0, comp.shape[0] - 1), np.clip(nj, 0, comp.shape[1] - 1)
+            unk = inb & comp[ni_, nj_]
+            fix = inb & ground[ni_, nj_]
+            diag += unk + fix
+            rows.append(np.flatnonzero(unk))
+            cols.append(idx[ni_[unk], nj_[unk]])
+            vals.append(-np.ones(int(unk.sum())))
+            rhs[fix] += Hw[ni_[fix], nj_[fix]]
+        if not (rhs != 0).any() and not ground[ndi.binary_dilation(comp, iterations=1)].any():
+            rec["skipped_rock_rim"] += 1                # the ground rim does not touch the pocket
+            continue
+        cur0 = Hw[ci, cj].astype(float)                 # a part of the pocket no ground rim cell reaches (rock on
+        diag = diag + 1e-6                              # every side) keeps its own height: a vanishing pull to it
+        rhs = rhs + 1e-6 * cur0
+        Msp = coo_matrix((np.concatenate(vals + [diag]), (np.concatenate(rows + [np.arange(len(ci))]),
+                                                          np.concatenate(cols + [np.arange(len(ci))]))),
+                         shape=(len(ci), len(ci))).tocsc()
+        try:
+            mem = spsolve(Msp, rhs)
+        except Exception:                               # noqa: BLE001 - the pocket as it is
+            continue
+        if not np.all(np.isfinite(mem)):
+            continue
+        cur = Hw[ci, cj].astype(float)
+        drop = cur - mem
+        if drop.max() < MEMBRANE_MIN_DROP_M:
+            continue
+        low = drop > 0
+        Hw[ci[low], cj[low]] = mem[low].astype(np.float32)   # (a view into out)
+        rec["lowered_pockets"] += 1
+        rec["lowered_cells"] += int(low.sum())
+        drops.append(float(drop.max()))
+    if drops:
+        rec["drop_m_max"] = round(max(drops), 3)
+        rec["drop_m_median_of_pockets"] = round(float(np.median(drops)), 3)
+    return out, rec
+
+
 def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float, slope: float = SYNTH_SLOPE,
                           step_m: float = SYNTH_STEP_M) -> Tuple[np.ndarray, Dict[str, Any]]:
     """3 Dec 2026: the heights ``H`` (grid of step ``g``) of the synthetic cells (``synth``: no measured surface under
@@ -819,6 +948,11 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
             rec["mvs_support"] = {"points": int(len(support)), "cells": int(okc.sum()), "supported": int(supc.sum()),
                                   "tol": list(SUPPORT_TOL), "grow_frac": SUPPORT_GROW_FRAC}
             H, rec["synthetic_slope"] = slope_limit_synthetic(H, synth, okc, g)
+            if MEMBRANE_FILL:                                   # 4 Dec 2026: the pockets behind rocks down to the ground
+                try:
+                    H, rec["membrane_fill"] = membrane_fill(H, synth, okc, g)
+                except Exception as e:                          # noqa: BLE001 - the pockets as the slope limit left them
+                    log.warning("station mesh: the pockets behind rocks were not lowered (%s: %s)", type(e).__name__, e)
         except Exception as e:                                  # noqa: BLE001 - the sheet as it is
             log.warning("station mesh: the MVS support gate failed (%s) - the sheet as it is", e)
     elif TOP_SYNTH_SLOPE:                                        # 3 Dec 2026: no wall the measured surface lacks
@@ -962,8 +1096,14 @@ CARVE_WALL_COS = 0.5           # a sheet triangle is a wall when its normal is t
 CARVE_GROW = 2                  # the mesh's triangles taken: those the rays reach, and this many rings of neighbors
 CARVE_MAX_TRIANGLES = 400_000
 CARVE_MAX_EDGE = (0.15, 0.01)   # a mesh triangle put in is at most this long (m, + x its range)
-CARVE_VERTEX_SUPPORT = True     # 1.1.1: a mesh triangle put in has a fused point near each corner (not only its centroid)
-CARVE_MAX_ASPECT = 8.0          # 1.1.1: ... and is no sliver - longest edge over its height at most this (None: any)
+# 4 Dec 2026, z73: the sliver switch (CARVE_MAX_ASPECT 8 in z71) is off again.  Sol0477 rebuilt (15 m, same inputs,
+# counts: fans / wall triangles hanging by one edge / open edges): before z71 53 / 437 / 17,749; z71 2 / 2,059 /
+# 40,671 - the fans went, but with every sliver left out the carved patches came in ragged; with the fans left out
+# (CARVE_FAN), each piece carved whole or not at all (CARVE_PIECE_MISSING) and no sliver rule 1 / 403 / 15,410
+# (1 / 411 / 15,473 without the corner rule below, which therefore stays).
+CARVE_VERTEX_SUPPORT = True     # a mesh triangle put in has a fused point near each corner (not only its centroid)
+CARVE_MAX_ASPECT = None         # ... and is no sliver - longest edge over its height at most this (None: any)
+CARVE_PIECE_MISSING = 0.03      # 1.1.1: a carved piece's rays reach allowed mesh triangles but for this share, else it is not carved
 CARVE_FAN = (12, 4.0, 0.5)      # 1.1.1: ... nor part of a fan: (triangles at a vertex, their aspect, the share over it); None: off
 CARVE_BACK_REACH = (1.5, 0.5)   # 26 Nov: a mesh triangle closes a hole only within this of the old sheet (x its range, + m)
 CARVE_BACK_PUSH_M = 0.02        # 26 Nov: ... and moved back to this far behind the mesh seen from the pivot (None: not moved)
@@ -1030,13 +1170,14 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     edge = np.max(np.linalg.norm(V[F] - np.roll(V[F], 1, axis=1), axis=2), axis=1)
     allowed = (hor < float(radius_m)) & (edge <= CARVE_MAX_EDGE[0] + CARVE_MAX_EDGE[1] * rng_c)
     n_sliver = n_fan = 0
-    if CARVE_MAX_ASPECT:                                # 4 Dec 2026 (Christian: "fix the fans of triangles"): Sol0474's 82
+    if CARVE_MAX_ASPECT or CARVE_FAN:                   # 4 Dec 2026 (Christian: "fix the fans of triangles"): Sol0474's 82
         A2 = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)   # fans were the
-        aspect = edge * edge / np.maximum(A2, 1e-12)    # mesh's own slivers the carving put in (their rings 100 % from
-        sliver = aspect > CARVE_MAX_ASPECT              # mesh.ply; 11.6 % of the carved triangles over aspect 6,
-        n_sliver = int((allowed & sliver).sum())        # p99 189): longest edge over its height, as the fans measure it
-        allowed &= ~sliver
-        if CARVE_FAN:                                   # ... and the fans whole: a vertex of CARVE_FAN[0] or more
+        aspect = edge * edge / np.maximum(A2, 1e-12)    # mesh's own (their rings 100 % from mesh.ply), put in by the
+        if CARVE_MAX_ASPECT:                            # carving.  Longest edge over its height, as the fans measure it
+            sliver = aspect > CARVE_MAX_ASPECT
+            n_sliver = int((allowed & sliver).sum())
+            allowed &= ~sliver
+        if CARVE_FAN:                                   # the fans whole: a vertex of CARVE_FAN[0] or more
             val = np.bincount(F.ravel(), minlength=len(V))                 # triangles, CARVE_FAN[2] of them over
             thin = np.bincount(F[aspect > CARVE_FAN[1]].ravel(), minlength=len(V))   # aspect CARVE_FAN[1] (mesh.ply of
             apex = (val >= CARVE_FAN[0]) & (thin >= CARVE_FAN[2] * np.maximum(val, 1))   # Sol0474: 46 of the 82 fans'
@@ -1089,7 +1230,7 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
         steep = np.abs(triangle_normals(Vc, Fc)[0] @ u) < CARVE_WALL_COS     # only the sheet's WALLS are carved: a
         #                                                                        gently sloping triangle off the mesh is
         #                                                                        the simplification's error, not a fill
-        out_r, in_r, pieces, m2 = 0, 0, 0, 0.0
+        out_r, in_r, pieces, m2, skipped = 0, 0, 0, 0.0, 0
         for k, e in enumerate(CARVE_EYES):
             tm, im = mesh_hits[e]
             ts, isv = _cast(rcs, eye_at(e), D)
@@ -1107,6 +1248,18 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
             area = np.bincount(lab.ravel(), weights=np.where(lab.ravel() > 0, np.nan_to_num(tm, posinf=0.0) ** 2 * dO, 0.0), minlength=n)
             keep = np.zeros(n, bool)
             keep[1:] = area[1:] >= CARVE_MIN_M2
+            if CARVE_PIECE_MISSING is not None:
+                # 1.1.1 (4 Dec 2026, Sol0477 rebuilt here): a piece is carved whole or not at all.  Where the mesh
+                # triangles its rays reach are in part not allowed (no fused point, a sliver, a fan), the wall went and
+                # only part of the mesh came in; the no-hole pass then put single wall triangles back - the needles
+                # hanging from every ledge.  Such a piece keeps the sheet's wall
+                lr = lab.ravel()
+                hit = np.isfinite(tm) & (im >= 0) & (lr > 0)
+                tot = np.bincount(lr[hit], minlength=n).astype(float)
+                good = np.bincount(lr[hit], weights=allowed[im[hit]].astype(float), minlength=n)
+                whole = good >= (1.0 - CARVE_PIECE_MISSING) * np.maximum(tot, 1.0)
+                skipped += int((keep & ~whole).sum())
+                keep &= whole
             K = keep[lab].ravel()
             if not K.any():
                 continue
@@ -1126,7 +1279,8 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
             add = add[allowed[add]]
             in_r += int((~add_all[add]).sum())
             add_all[add] = True
-        rec["rounds"].append({"pieces": pieces, "m2": round(m2, 3), "sheet_triangles_out": out_r, "mesh_triangles_in": in_r})
+        rec["rounds"].append({"pieces": pieces, "m2": round(m2, 3), "sheet_triangles_out": out_r, "mesh_triangles_in": in_r,
+                              "pieces_left_whole": skipped})
         if not pieces or add_all.sum() > CARVE_MAX_TRIANGLES:
             break
     # 1.0.8 (Sol0474: thin walls left standing across the opened ledges): a wall of the sheet near what was carved

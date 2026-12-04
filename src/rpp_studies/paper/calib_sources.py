@@ -82,6 +82,18 @@ def _name_of(src: str) -> str:
     return (PureWindowsPath(src) if ("\\" in src or re.match(r"^[A-Za-z]:", src)) else Path(src)).name
 
 
+def _is_navcam_joint(src: str) -> bool:
+    """A folder the Navcam figures can be drawn from: a tied joint (``navcal_tied_*``), a pf3 loop's joint
+    (``N<loop>``), or any folder with the joint's ``rig_residuals.json``."""
+    name = _name_of(src).lower()
+    if name.startswith("navcal_tied") or re.fullmatch(r"n\d+", name):
+        return True
+    try:
+        return (Path(src) / "rig_residuals.json").is_file()
+    except OSError:
+        return False
+
+
 def promotions(changes: PathLike) -> List[Tuple[str, str, Dict[str, str]]]:
     """[(stamp, title, {camera: study folder})] of a CHANGES.md, in the file's order."""
     out: List[Tuple[str, str, Dict[str, str]]] = []
@@ -111,7 +123,9 @@ def promoted_sources(folder: Optional[PathLike] = None, on_disk: bool = True) ->
                 continue
             # 1.1.0: the Navcam figures need a joint (navcal_tied_*: tied_joint.json, rig_residuals.json); a promotion
             # from a hand-made package (a rig or pp-slope change, e.g. freeze3_2026-11-15\cmods_candidate_rigT) is not one
-            if cam == "navcam" and not _name_of(src).lower().startswith("navcal_tied"):
+            # 1.1.1 (4 Dec 2026): pf3's Navcam joint is <pf3>\N<loop> - the figures of 4 Dec drew the 27 Oct joint
+            # (the newest navcal_tied_* under the root) although the pf3 law had been promoted
+            if cam == "navcam" and not _is_navcam_joint(src):
                 continue
             if cam not in best or stamp >= best[cam][0]:
                 best[cam] = (stamp, src)

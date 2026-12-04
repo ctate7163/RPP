@@ -16,6 +16,31 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Saturated whites on the rover (4 Dec 2026, Christian: "Add a saturation restoration making that white, meaning
+  restore the approximate clipping in the red and green"): the lavender on the deck is the detector - the red
+  saturates first under a white surface, then the green, while the blue still rises. `tinted_saturation_mask`
+  (`rpp.ibr.linear16`) finds, within a frame's rover pixels, the level the red stops at and every pixel at it with the
+  blue above the red; `SourceImage.rgb` makes them white at the blue's level and counts them as saturated (lower
+  weight). Sol0052: 550,000 pixels of NRF_0052_0671564560 (the plateau test found 7,613, the 16-bit top 36,683). Only
+  on the rover: the sky is blue-dominant too and was whitened by the same test over a whole frame.
+- Rover model (Christian's circles of 4 Dec): the pin through the high-gain antenna's hold-down bracket is removed
+  (the frames show a hole there), and the solid wedge under the antenna post's plate on the right of the deck box is
+  replaced by two open bar triangles (the frames show an open triangular bracket).
+- Deck fiducial figure (4 Dec 2026, Christian: "Why are the fiducial errors still on the order of 1 pixel?"): a third
+  mark, the same Navcam law with the pose fitted to the frame's own rigid targets (`fit_frame_pose`), with its rms and
+  how far the mast chain's pose was off - the camera's share of the residual apart from the pointing's. The json
+  carries `fitted_pose`.
+- Standard figures: pf3's Navcam joint (`<pf3>\N<loop>`) is found from the promotion record and tagged `pf3_N<loop>`
+  (the figures of 4 Dec drew the 27 Oct joint for the Navcam although the pf3 law was in use).
+- Station mesh, pockets behind rocks (4 Dec 2026, Christian on the volume behind Betty's Rock: "push it down so that
+  it is continuous with the regolith on its three sides and on the fourth side not interfere with betty's rocks'
+  side"): `membrane_fill` lowers every enclosed pocket of cells without a fused point (0.05 to 40 m2) to a membrane
+  stretched from its ground rim - the measured rim cells within 8 cm of the plane through the low rim; the rock's rim
+  cells are no support, so the sheet drops from the rock's last measured cell. Cells are only lowered; measured cells
+  are unchanged; pockets joined by thin channels of unseen cells are taken apart first. Record: `top_sheet.membrane_fill`.
+- Station mesh, carving (z73): the sliver rule of z71 (`CARVE_MAX_ASPECT`) is off again and a piece is carved whole or
+  not at all (`CARVE_PIECE_MISSING`). Sol0477 rebuilt at 15 m (fans / wall triangles hanging by one edge / open
+  edges): before z71 53 / 437 / 17,749; z71 2 / 2,059 / 40,671; now 1 / 403 / 15,410.
 - Deck hardware builder (`scripts/dev/rover_model_study/added_hardware.py`): a frame whose photometry file has no pose
   (made before 1.1.0) or that has no photometry file takes its camera and pose from the block's model and its picture
   from the station's `_image.jpg` or the block's images; a station that cannot be read is left out and listed instead

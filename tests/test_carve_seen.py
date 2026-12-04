@@ -98,7 +98,7 @@ def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(
 
 def test_a_needle_under_the_ledge_stays_out(monkeypatch):
     """4 Dec 2026 (Sol0474's workspace rock): a mesh triangle hanging from the ledge into the air - its centroid near
-    the ledge's fused points, its tip near none - is not put in by the carving."""
+    the ledge's fused points, its tip near none - is not put in by the carving (CARVE_VERTEX_SUPPORT)."""
     from rpp.ibr import station_mesh as sm
     V, F = _scene()
     tip = np.array([3.3, 0.0, 0.30])                          # under the ledge, in the air (centroid within tol)
@@ -115,5 +115,7 @@ def test_a_needle_under_the_ledge_stays_out(monkeypatch):
     monkeypatch.setattr(sm, "TOP_FLOATERS", False)
     monkeypatch.setattr(sm, "CARVE_STEP_DEG", 0.25)
     monkeypatch.setattr(sm, "CARVE_MAX_EDGE", (5.0, 0.0))
+    monkeypatch.setattr(sm, "CARVE_VERTEX_SUPPORT", True)
     Vn, Fn, rec = sm.top_sheet(V, F, P, up, 5.5, 60000, step_m=0.05, support=sup)
     assert not np.any(np.all(np.isclose(Vn, tip, atol=1e-6), axis=1))
+    assert all("pieces_left_whole" in r for r in rec["seen_concave"]["rounds"])   # z73: a piece is carved whole or not
