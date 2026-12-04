@@ -465,7 +465,6 @@ def sway(model, left: Eye, right: Eye, n: int = FRAMES, writer: Optional["Mp4Wri
          keep: bool = False) -> Tuple[List[np.ndarray], Dict[str, Any]]:
     """The period's frames - streamed into ``writer`` as they are drawn, kept only with ``keep`` - and a record (level
     ratio, shares, the ends against the frames, seconds per frame)."""
-    from .frame_views import levels_off
     t0 = time.time()
     k = level_ratio(left, right)
     frames, shares, ends = [], [], {}

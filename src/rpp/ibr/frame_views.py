@@ -71,7 +71,7 @@ class Model:
     def __init__(self, folder: PathLike, prefix: str):
         import cv2
         from .model_check import Caster, load_parts
-        from .station_mesh import FADE_M, _part_files
+        from .station_mesh import _part_files
         d = Path(folder)
         self.folder, self.prefix = d, prefix
         from .model_check import terrain_fade
