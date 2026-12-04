@@ -365,7 +365,7 @@ def test_full_3d_texture_color_skins_and_their_listing(tmp_path):
                                    "tone": {"base_median_log": -1.0, "base_compression": 0.5, "display_median": 0.3},
                                    "dcs": {"mean_bgr": [0.5, 0.5, 0.5], "matrix_bgr": np.eye(3).tolist()}}}))
     got = SM.write_skins(tmp_path, lv)
-    assert set(got) == {"enhanced local", "enhanced tone", "raw color", "dcs color"}
+    assert set(got) == {"enhanced local", "raw color", "dcs color"}          # 4 Dec 2026: no enhanced tone
     for f in got.values():
         v = cv2.imread(str(tmp_path / f))
         assert v.shape == (256, 256, 3) and v[:12].min() >= 245 and v[40:].std() > 1      # white stays white (JPEG)
@@ -1095,15 +1095,15 @@ def test_cells_that_do_not_fit_are_given_up_from_far_to_near(tmp_path, monkeypat
     from rpp.ibr import ods as O, station_mesh as SM
     proj, rec, st, sc = _scene(tmp_path)
     src = O.station_sources(proj, rec, st, scale=1.0)
-    real = SM.layout_cells
+    real = SM.layout_charts                                   # 4 Dec 2026: the hidden triangles share charts
     seen = []
 
-    def tight(lay, areas, size, disc=None, **kw):
+    def tight(V, F, normals, areas, size, **kw):
         seen.append(len(areas))
         if len(seen) < 3:
-            raise RuntimeError("station mesh: the cells do not fit the texture")
-        return real(lay, areas, size, disc=disc, **kw)
-    monkeypatch.setattr(SM, "layout_cells", tight)
+            raise RuntimeError("station mesh: the charts do not fit the texture")
+        return real(V, F, normals, areas, size, **kw)
+    monkeypatch.setattr(SM, "layout_charts", tight)
     tp = SM.terrain_part(sc, src, st, size=512, target=5000)
     assert tp["record"]["cell_radius_m"] == 5.0 and seen[0] >= seen[1] >= seen[2]
     assert tp["record"]["top_sheet"]["triangles"] <= 5000 + ((tp["record"]["top_sheet"].get("seen_concave") or {}).get("mesh_triangles", 0)) and tp["record"]["under_a_sheet"] == 0

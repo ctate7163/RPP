@@ -58,7 +58,9 @@ import numpy as np
 log = logging.getLogger("rpp.ibr.color_products")
 PathLike = Union[str, Path]
 
-TAGS = {"raw": "raw color", "enhtone": "enhanced tone", "dcs": "dcs color"}      # file tag -> the viewer's name
+MAKE_ENHTONE = False            # 4 Dec 2026 (Christian: "don't generate the ..._disc_enhtone type. the local enhance should be
+#                                 the only enhanced version"): no enhanced-tone view, panorama or skin
+TAGS = {"raw": "raw color", "dcs": "dcs color"} if not MAKE_ENHTONE else {"raw": "raw color", "enhtone": "enhanced tone", "dcs": "dcs color"}
 BAND_DEG = (-30.0, -2.0)
 GAMMA = 2.2
 WHITE_PCT = 99.9                     # the band's luminance shown as white (enhanced tone, dcs)
@@ -394,7 +396,8 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
             Ls = np.log(_lum(xs) / ref)                                  # enhanced tone
             base = up(ga) * Ls + up(gb)
             yt = _tone_display(xs, Ls, base, tp["base_median_log"], tp["base_compression"])
-            squares["enhtone"][dst] = np.rint(255.0 * _tone_stretch(yt, tp.get("display_median", 0.5))).astype(np.uint8)
+            if "enhtone" in squares:
+                squares["enhtone"][dst] = np.rint(255.0 * _tone_stretch(yt, tp.get("display_median", 0.5))).astype(np.uint8)
             del base, Ls, yt
             h0, h1 = max(0, r0 - DCS_HALO), min(H, r1 + DCS_HALO)       # dcs color (1.0.7: dcs_view)
             g = np.clip(a16[h0:h1].astype(np.float32) / np.float32(k16 * ref), 0.0, 1.0) ** np.float32(1.0 / GAMMA)
@@ -425,7 +428,9 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
     return rec
 
 
-SKIN_TAGS = {"enhlocal": "enhanced local", "enhtone": "enhanced tone", "raw": "raw color", "dcs": "dcs color"}   # 0.99.41
+SKIN_TAGS = {"enhlocal": "enhanced local", "raw": "raw color", "dcs": "dcs color"}   # 0.99.41 (4 Dec 2026: no enhtone)
+if MAKE_ENHTONE:
+    SKIN_TAGS["enhtone"] = "enhanced tone"
 
 
 def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file: Optional[PathLike],
@@ -501,7 +506,9 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
         out["enhlocal"] = local_contrast(enh, sigma_px=ENH_LOCAL_SIGMA_FRAC * 360.0 * tpd, wrap=False)
         del enh
     if params:
-        out["enhtone"], out["dcs"] = enht, dcs
+        out["dcs"] = dcs
+        if MAKE_ENHTONE:
+            out["enhtone"] = enht
     for v in out.values():
         v[white] = 255
         v[empty & ~white] = 0

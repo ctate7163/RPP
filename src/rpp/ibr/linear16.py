@@ -48,6 +48,9 @@ SAT_MIN_PIXELS = 200
 SAT_PILE_UP = 3.0                # ... and this many times the pixels of the band just below (a pile-up, not a slope)
 
 
+MAKE_GLOBAL_ENH = False         # 4 Dec 2026 (Christian: "the local enhance should be the only enhanced version"): no
+#                                 <prefix>_enh_360_3DTD.jpg; the enhanced local view is made from the same levels
+
 def saturation_mask(raw: np.ndarray, valid: Optional[np.ndarray] = None) -> np.ndarray:
     """Pixels on a plateau at the top of any channel of ``raw`` (H, W, C; the radiance before the white balance)."""
     raw = np.asarray(raw)
@@ -962,7 +965,8 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         del a, t
     other = "right" if top == "left" else "left"
     files = {}
-    for tag, fn in (("enh", lambda v, e: v), ("enhlocal", lambda v, e: local_contrast(v, weights.get(e)))):
+    tags = (("enh", lambda v, e: v),) if MAKE_GLOBAL_ENH else ()
+    for tag, fn in tags + (("enhlocal", lambda v, e: local_contrast(v, weights.get(e))),):
         sq = np.vstack([fn(eyes[top], top), fn(eyes[other], other)])
         files[tag] = str(out / f"{pre}{tag}_{STACK_NAME}.jpg")
         cv2.imwrite(files[tag], sq, [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])

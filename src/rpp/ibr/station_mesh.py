@@ -103,6 +103,11 @@ WARP_MAX_M2 = 0.01              # 0.99.51 ("could you warp the UV a little so th
 #                                 than this keeps the disc - its inner vertices' texture coordinates are spread between
 #                                 those of the seen triangles about it (a harmonic map); a larger one gets cells
 MAX_CELL_PX = 384               # a cell's longest side; a larger triangle is given coarser texels
+TERRAIN_CHARTS = True           # 4 Dec 2026 (Christian: "in the station scape texture images, make the islands larger and
+#                                 fewer"): the hidden triangles share charts (:func:`layout_charts`, connected triangles that
+#                                 face about the same way) in place of a cell each - fewer islands, fewer seams and gutters
+TERRAIN_CHART_MAX_DEG = 50.0    # ... a chart's triangles face within this angle of its first (largest) one
+TERRAIN_CHART_MAX_M = 3.0       # ... and its longest side, in its plane
 TERRAIN_DETAIL_ONE_FRAME = 64.0  # 1.0.9: the textures' detail band from the best-resolved frame (ods.shade_rays); None: blended.
 #                                 Ground mosaic at Pico Turquino Sol1308, 2 - 3.3 m at 2 mm: 18 % sharper than the blend, seams
 #                                 alike (2.53 / 2.50 levels); 2 - 5.5 m at 4 mm: the same (scripts/dev/full3d_clean/ground_mosaic.py)
@@ -622,6 +627,8 @@ def _cone_step(a: np.ndarray, d: float, up: bool) -> np.ndarray:
     return np.minimum(np.minimum(a, ndi.minimum_filter(a, footprint=_CONE_CROSS) + d),
                       ndi.minimum_filter(a, footprint=_CONE_DIAG) + dd)
 SYNTH_CUT_PEAKS = True          # 3 Dec 2026: synthetic peaks cut to the slope from their lower neighbors (see below)
+SYNTH_SMOOTH = True             # 4 Dec 2026: the synthetic cells smoothed within their bounds (no cone fans; see below)
+SYNTH_SMOOTH_ITERS = 40         # ... 3 x 3 passes (about 0.3 m at the sheet's 5 cm step)
 
 
 def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float, slope: float = SYNTH_SLOPE,
@@ -699,6 +706,24 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
         cut = sel & (newH > envf)
         rec["peaks_cut_cells"] = int(cut.sum())
         newH = np.where(cut, envf, newH)
+    if SYNTH_SMOOTH and sel.any():
+        # 4 Dec 2026 (Christian: "fix the fans of triangles"): the cone bounds are ruled surfaces (every line through a
+        # measured crest's apex), worked out on SYNTH_STEP_M blocks - the simplification represents such a cone
+        # exactly by a fan of slivers from its apex (Sol0474: 61 triangles at one rock top, median aspect 13), seen
+        # as radial fans behind the rocks from any other eye.  The synthetic cells are smoothed (the measured ones held
+        # as the boundary) and kept within the bounds: a rounded skirt the simplification meshes with ordinary triangles
+        lo_b = np.minimum(flf, cef) if SYNTH_CROSSED_KEEP else flf
+        hi_b = envf if SYNTH_CUT_PEAKS else np.maximum(cef, flf)
+        lo_b = np.minimum(lo_b, hi_b)
+        Hs = newH.astype(np.float32).copy()
+        valid = ok.astype(np.float32)
+        for _ in range(SYNTH_SMOOTH_ITERS):
+            num = ndi.uniform_filter(np.where(ok, Hs, 0.0).astype(np.float32), size=3, mode="nearest")
+            den = ndi.uniform_filter(valid, size=3, mode="nearest")
+            avg = np.where(den > 0, num / np.maximum(den, 1e-6), Hs)
+            Hs = np.where(sel, np.clip(avg, lo_b, hi_b), Hs).astype(np.float32)
+        rec["smoothed"] = {"iterations": SYNTH_SMOOTH_ITERS, "changed_m_p95": round(float(np.percentile(np.abs(Hs - newH)[sel], 95)), 3)}
+        newH = Hs
     dh = (newH - H)[sel]
     rec["raised_cells"] = int((dh > 1e-3).sum())
     rec["lowered_cells"] = int((dh < -1e-3).sum())
@@ -938,6 +963,8 @@ CARVE_GROW = 2                  # the mesh's triangles taken: those the rays rea
 CARVE_MAX_TRIANGLES = 400_000
 CARVE_MAX_EDGE = (0.15, 0.01)   # a mesh triangle put in is at most this long (m, + x its range)
 CARVE_VERTEX_SUPPORT = True     # 1.1.1: a mesh triangle put in has a fused point near each corner (not only its centroid)
+CARVE_MAX_ASPECT = 8.0          # 1.1.1: ... and is no sliver - longest edge over its height at most this (None: any)
+CARVE_FAN = (12, 4.0, 0.5)      # 1.1.1: ... nor part of a fan: (triangles at a vertex, their aspect, the share over it); None: off
 CARVE_BACK_REACH = (1.5, 0.5)   # 26 Nov: a mesh triangle closes a hole only within this of the old sheet (x its range, + m)
 CARVE_BACK_PUSH_M = 0.02        # 26 Nov: ... and moved back to this far behind the mesh seen from the pivot (None: not moved)
 CARVE_BACK_RINGS = 4            # 26 Nov: a wall triangle put back brings this many rings of the wall around it
@@ -1002,6 +1029,22 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     hor = np.linalg.norm(cen - np.outer(cen @ u, u), axis=1)
     edge = np.max(np.linalg.norm(V[F] - np.roll(V[F], 1, axis=1), axis=2), axis=1)
     allowed = (hor < float(radius_m)) & (edge <= CARVE_MAX_EDGE[0] + CARVE_MAX_EDGE[1] * rng_c)
+    n_sliver = n_fan = 0
+    if CARVE_MAX_ASPECT:                                # 4 Dec 2026 (Christian: "fix the fans of triangles"): Sol0474's 82
+        A2 = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)   # fans were the
+        aspect = edge * edge / np.maximum(A2, 1e-12)    # mesh's own slivers the carving put in (their rings 100 % from
+        sliver = aspect > CARVE_MAX_ASPECT              # mesh.ply; 11.6 % of the carved triangles over aspect 6,
+        n_sliver = int((allowed & sliver).sum())        # p99 189): longest edge over its height, as the fans measure it
+        allowed &= ~sliver
+        if CARVE_FAN:                                   # ... and the fans whole: a vertex of CARVE_FAN[0] or more
+            val = np.bincount(F.ravel(), minlength=len(V))                 # triangles, CARVE_FAN[2] of them over
+            thin = np.bincount(F[aspect > CARVE_FAN[1]].ravel(), minlength=len(V))   # aspect CARVE_FAN[1] (mesh.ply of
+            apex = (val >= CARVE_FAN[0]) & (thin >= CARVE_FAN[2] * np.maximum(val, 1))   # Sol0474: 46 of the 82 fans'
+            in_fan = apex[F].any(axis=1)                # apexes were its own vertices, at the same valence - median 15)
+            n_fan = int((allowed & in_fan).sum())
+            allowed &= ~in_fan
+            del val, thin, apex, in_fan
+        del A2, aspect
     if fill is not None and len(fill) == len(F):
         allowed &= ~np.asarray(fill, bool)
     unsupported = 0
@@ -1038,7 +1081,8 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
         return (np.vstack([Vs, V[vids]]), np.vstack([Fs[sel], inv.reshape(-1, 3) + len(Vs)]), sel)
     rec: Dict[str, Any] = {"step_deg": CARVE_STEP_DEG, "tol": list(CARVE_TOL), "min_m2": CARVE_MIN_M2, "eyes": len(CARVE_EYES), "rounds": [],
                            "mesh_triangles_above_the_cleaned_sheet": above_cleaned,
-                           "mesh_triangles_without_mvs_support": unsupported}
+                           "mesh_triangles_without_mvs_support": unsupported, "mesh_slivers_left_out": n_sliver,
+                           "mesh_fan_triangles_left_out": n_fan}
     for _r in range(CARVE_ROUNDS):
         Vc, Fc, sel = combined()
         rcs = _raycaster(Vc, Fc)
@@ -2038,6 +2082,34 @@ def grow_cells(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], corner_
     shared edges and with the seen surface around the patch.  Returns the texels colored."""
     n = 0
     size = rgb.shape[0]
+    if cells.get("tri_map") is not None:                        # 4 Dec 2026: a chart layout - each texel by its triangle
+        tm = cells["tri_map"]
+        UV = np.asarray(cells["uv"]) * size
+        for (x, y), (w, h) in zip(cells["pos"], cells["wh"]):
+            sl = (slice(int(y), int(y + h)), slice(int(x), int(x + w)))
+            hv = have[sl]
+            if hv.all():
+                continue
+            yy, xx = np.nonzero(~hv)
+            t = tm[sl][yy, xx]
+            ok = t >= 0
+            yy, xx, t = yy[ok], xx[ok], t[ok]
+            if not len(t):
+                continue
+            p = UV[t]                                            # (k, 3, 2)
+            px, py = xx + int(x) + 0.5, yy + int(y) + 0.5
+            d = (p[:, 1, 1] - p[:, 2, 1]) * (p[:, 0, 0] - p[:, 2, 0]) + (p[:, 2, 0] - p[:, 1, 0]) * (p[:, 0, 1] - p[:, 2, 1])
+            dd = np.where(np.abs(d) < 1e-9, 1.0, d)
+            w0 = ((p[:, 1, 1] - p[:, 2, 1]) * (px - p[:, 2, 0]) + (p[:, 2, 0] - p[:, 1, 0]) * (py - p[:, 2, 1])) / dd
+            w1 = ((p[:, 2, 1] - p[:, 0, 1]) * (px - p[:, 2, 0]) + (p[:, 0, 0] - p[:, 2, 0]) * (py - p[:, 2, 1])) / dd
+            wgt = np.clip(np.stack([w0, w1, 1.0 - w0 - w1], 1), 0.0, 1.0)
+            wgt[np.abs(d) < 1e-9] = 1.0 / 3.0
+            wgt /= np.maximum(wgt.sum(1), 1e-9)[:, None]
+            col = np.einsum("kj,kjc->kc", wgt, corner_colors[t])
+            blk = rgb[sl]
+            blk[yy, xx] = col.astype(rgb.dtype)
+            n += len(yy)
+        return n
     for k, ((x, y), (w, h)) in enumerate(zip(cells["pos"], cells["wh"])):
         sl = (slice(int(y), int(y + h)), slice(int(x), int(x + w)))
         hv = have[sl]
@@ -2182,7 +2254,8 @@ def triangle_charts(V: np.ndarray, F: np.ndarray, normals: np.ndarray, areas: np
 
 def layout_charts(V: np.ndarray, F: np.ndarray, normals: np.ndarray, areas: np.ndarray, size: int,
                   reserved: Sequence[Tuple[int, int, int, int]] = (), fill: float = 0.8,
-                  max_deg: float = CHART_MAX_DEG, max_m: float = CHART_MAX_M) -> Dict[str, Any]:
+                  max_deg: float = CHART_MAX_DEG, max_m: float = CHART_MAX_M,
+                  disc: Optional[Tuple[float, float]] = None) -> Dict[str, Any]:
     """The triangles of (V, F) in charts (:func:`triangle_charts`), packed into a ``size`` square at the finest texel
     size that fits: {"pos", "wh" (the charts' rectangles), "s" (texel m per chart), "texel_m", "uv" (m, 3, 2),
     "tri_A" (m, 3, 3: a texel center (x + 0.5, y + 0.5, 1) -> the point on the triangle's own plane under it),
@@ -2208,14 +2281,14 @@ def layout_charts(V: np.ndarray, F: np.ndarray, normals: np.ndarray, areas: np.n
     lo, ext = np.nan_to_num(np.asarray(lo)), np.nan_to_num(np.asarray(ext), nan=0.0, posinf=0.0, neginf=0.0)
     g = GUTTER_PX * max(1, int(size) // ROVER_GLB_PX)            # 1.0.1: GUTTER_PX texels are left in the reduced .glb texture
     mcp = MAX_CHART_PX * max(1, int(size) // ROVER_GLB_PX)
-    free = size * size - sum(r[2] * r[3] for r in reserved)
+    free = size * size - sum(r[2] * r[3] for r in reserved) - (np.pi * disc[1] ** 2 if disc else 0.0)
     t = float(np.sqrt(max(1.3 * float((ext[:, 0] * ext[:, 1]).sum()), 1e-12) / max(fill * free, 1.0)))
     for _ in range(80):
         s = np.full(len(charts), t)
         big = ext.max(axis=1) / s > (mcp - 2 * g)
         s[big] = ext[big].max(axis=1) / (mcp - 2 * g)
         wh = np.ceil(ext / s[:, None]).astype(np.int64) + 1 + 2 * g
-        pos = shelf_pack(wh, size, None, reserved)
+        pos = shelf_pack(wh, size, disc, reserved)
         if pos is not None:
             break
         t *= 1.08
@@ -2549,9 +2622,12 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
         v2 = vis | (rh > cell_radius)
         hid = np.flatnonzero(~v2)
         nh = nrm[hid].copy()
-        lay = triangle_layout(V, F[hid], nh)
         try:
-            cells = layout_cells(lay, area[hid], size, disc=disc)
+            if TERRAIN_CHARTS:                                   # 4 Dec 2026: charts, not a cell per triangle
+                cells = layout_charts(V, F[hid], nh, area[hid], size, disc=disc, max_deg=TERRAIN_CHART_MAX_DEG,
+                                      max_m=TERRAIN_CHART_MAX_M)
+            else:
+                cells = layout_cells(triangle_layout(V, F[hid], nh), area[hid], size, disc=disc)
         except RuntimeError:
             if cell_radius == 0.0:
                 raise

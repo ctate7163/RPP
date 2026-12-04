@@ -2490,6 +2490,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                         _rs.from_folder(Path(r["out"]) / "with_rover")
                     except Exception as e:               # noqa: BLE001
                         print(f"rover surface of {r['label']}: failed ({e})")
+        viewed = set()                                           # stations whose frame renders this run made
         if getattr(a, "station_mesh", False) and not a.squares_only:      # 0.99.26: never fails the run
             from . import station_mesh as _sm
             _console_log()
@@ -2502,9 +2503,17 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                         _assemble_scape(Path(r["out"]))          # 0.99.32: the fifth mode (1.0.7: with that shell)
                         check_model(Path(r["out"]), out_root, r["label"])   # 1.0.7: against the panorama, off the pivot
                         frame_views(Path(r["out"]))              # 1.1.0: the model through the frames' cameras
+                        viewed.add(r["label"])
                     except Exception as e:               # noqa: BLE001
                         print(f"station mesh of {r['label']}: failed ({e})")
                     make_ktx2(Path(r["out"]))                    # 1.0.9: never fails the station
+        # 1.1.1 (Christian, 4 Dec 2026: "rpv_process photometry should make the _render products with the others"): a run
+        # that made the photometry pictures without the model step (--steps depthmaps, --no-station-mesh, --squares-only)
+        # draws the frames' renders from the station's existing full 3D model too (frame_views: nothing without one)
+        for r in runs:
+            if r["label"] in labels and r["label"] not in viewed and any(
+                    "--photometry" in c["argv"] for c in r.get("commands", [])):
+                frame_views(Path(r["out"]))
         if not a.publish:
             return "not published"
         _console_log()

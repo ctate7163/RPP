@@ -1840,8 +1840,10 @@ def test_ods_pole_merging():
     assert abs(sep(120, pole_merge_deg={"up": None, "down": (30.0, 80.0)}) - 0.064 * np.cos(0.5 * np.pi * 0.5 / 50)) < 1e-6
 
 
-def test_exposure_and_enhanced_views(tmp_path):
+def test_exposure_and_enhanced_views(tmp_path, monkeypatch):
     """0.97.0 (12 Nov): one automatic 16-bit gain per station and the contrast-enhanced 8-bit products."""
+    import rpp.ibr.linear16 as _L16
+    monkeypatch.setattr(_L16, "MAKE_GLOBAL_ENH", True)       # 4 Dec 2026: the global enhanced view is off by default
     import cv2
     from rpp.ibr import linear16 as L
     rng = np.random.default_rng(0)
@@ -2619,9 +2621,11 @@ def test_the_eye_panoramas_carry_no_nadir_mark(tmp_path):
     assert (np.abs(band.astype(float) - bg).max(axis=-1) < 3).mean() < 0.2      # no light blue disc
 
 
-def test_enhanced_views_smooth_the_sky(tmp_path):
+def test_enhanced_views_smooth_the_sky(tmp_path, monkeypatch):
     """0.97.13: with the render's sky weight map the enhanced views replace the sky by its blur (a frame's edge in
     the sky goes), leave the terrain and the skyline alone, and do not sharpen the sky."""
+    import rpp.ibr.linear16 as _L16
+    monkeypatch.setattr(_L16, "MAKE_GLOBAL_ENH", True)       # 4 Dec 2026: the global enhanced view is off by default
     import cv2
     from rpp.ibr import linear16 as L
     H, W = 512, 1024
@@ -3633,11 +3637,14 @@ def test_viewer_names_three_forks_and_zcam():
     assert "web.py" in ss.NOT_IN_CODE_KEY and "hf.py" in ss.NOT_IN_CODE_KEY and "ods.py" not in ss.NOT_IN_CODE_KEY
 
 
-def test_color_products_raw_tone_dcs(tmp_path):
+def test_color_products_raw_tone_dcs(tmp_path, monkeypatch):
     """0.99.37 (Christian, 19 Nov 2026): raw color (the white balance divided out), enhanced tone (base / detail) and
-    dcs color (sunlit terrain stretched; the sky white, the rover and its shadow black) from the 16-bit eyes."""
+    dcs color (sunlit terrain stretched; the sky white, the rover and its shadow black) from the 16-bit eyes.
+    4 Dec 2026: the enhanced tone is no longer made by default (MAKE_ENHTONE) - made here with its tag put back."""
     import cv2
     from rpp.ibr import color_products as CP, linear16 as L
+    assert "enhtone" not in CP.TAGS and "enhtone" not in CP.SKIN_TAGS and not L.MAKE_GLOBAL_ENH
+    monkeypatch.setattr(CP, "TAGS", {"raw": "raw color", "enhtone": "enhanced tone", "dcs": "dcs color"})
     H, W = 128, 256
     el = 90.0 - (np.arange(H) + 0.5) * 180.0 / H
     rng = np.random.default_rng(1)

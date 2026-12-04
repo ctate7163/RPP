@@ -217,7 +217,7 @@ def icp_to_body(pairs):
 
 
 # ------------------------------------------------------------------------------------------------- shapes
-def blob(M, s, cm, free_groups, min_pts=3, min_vox=20, thick=0.02, max_tris=3000, vox=0.005):
+def blob(M, s, cm, free_groups, min_pts=3, min_vox=20, thick=0.02, max_tris=3000, vox=0.005, as_tubes=False):
     """A closed mesh around the points M (signed distances s to the model), thickened away from cm, carved by the
     sight lines (eyes -> points seen on the model) of free_groups [(points, eyes (n, 2, 3))]."""
     from scipy import ndimage
@@ -269,6 +269,8 @@ def blob(M, s, cm, free_groups, min_pts=3, min_vox=20, thick=0.02, max_tris=3000
     vol = prune(vol)
     if vol is None:
         return None
+    if as_tubes:                                # 4 Dec 2026: continuous tubes along the volume's skeleton
+        return tubes_of(vol, lo, vox)
     verts, faces, _, _ = marching_cubes(np.pad(vol, 2).astype(np.float32), 0.5)
     m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(lo + (verts - 2) * vox), o3d.utility.Vector3iVector(faces))
     m = m.filter_smooth_taubin(3)
@@ -283,6 +285,119 @@ def blob(M, s, cm, free_groups, min_pts=3, min_vox=20, thick=0.02, max_tris=3000
     return V, F
 
 
+TUBE_KEYS = ("c02", "c04", "c09", "c11")         # 4 Dec 2026 (Christian: "the blue marks can be more continuous and tube
+#                                                  like"): the cable regions, made as tubes along their skeleton
+TUBE_SIDES = 12
+TUBE_RADIUS_M = (0.004, 0.022)                   # a tube's radius: the volume's median half-thickness along it, within this
+TUBE_SPUR_M = 0.025                              # skeleton branches shorter than this that end freely are spurs (dropped)
+TUBE_SMOOTH = 5                                  # a branch's points averaged over this many neighbors (each side)
+
+
+def _skeleton_paths(sk):
+    """The skeleton (bool 3-D) as paths of voxel indices between its ends and junctions (26-connected)."""
+    from scipy import ndimage
+    pts = {tuple(p) for p in np.argwhere(sk)}
+    off = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)]
+    nb = {p: [q for q in ((p[0] + a, p[1] + b, p[2] + c) for a, b, c in off) if q in pts] for p in pts}
+    nodes = {p for p, n in nb.items() if len(n) != 2}
+    paths, used = [], set()
+    for a in nodes:
+        for b in nb[a]:
+            e = (a, b)
+            if e in used:
+                continue
+            path, prev, cur = [a], a, b
+            while True:
+                used.add((prev, cur))
+                used.add((cur, prev))
+                path.append(cur)
+                if cur in nodes:
+                    break
+                nxt = [q for q in nb[cur] if q != prev]
+                if not nxt:
+                    break
+                prev, cur = cur, nxt[0]
+            paths.append(path)
+    loops = pts - {p for path in paths for p in path}          # closed loops with no junction
+    while loops:
+        start = next(iter(loops))
+        path, prev, cur = [start], None, start
+        while True:
+            nxt = [q for q in nb[cur] if q != prev and q in loops and q not in path]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+            path.append(cur)
+        loops -= set(path)
+        if len(path) > 2:
+            paths.append(path + [path[0]])
+    return paths, nodes, nb
+
+
+def _sweep(P, r, sides=TUBE_SIDES):
+    """A closed tube (V, F) of radius r along the polyline P (n, 3), capped at both ends."""
+    n = len(P)
+    T = np.gradient(P, axis=0)
+    T /= np.maximum(np.linalg.norm(T, axis=1), 1e-12)[:, None]
+    a = np.array([0.0, 0.0, 1.0]) if abs(T[0, 2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    N = [np.cross(T[0], a)]
+    N[0] /= np.linalg.norm(N[0])
+    for i in range(1, n):                                       # parallel transport: no twist
+        v = N[-1] - T[i] * (N[-1] @ T[i])
+        N.append(v / max(np.linalg.norm(v), 1e-12))
+    N = np.asarray(N)
+    B = np.cross(T, N)
+    ang = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    ring = (np.cos(ang)[None, :, None] * N[:, None, :] + np.sin(ang)[None, :, None] * B[:, None, :]) * r
+    V = (P[:, None, :] + ring).reshape(-1, 3)
+    F = []
+    for i in range(n - 1):
+        for j in range(sides):
+            a0, a1 = i * sides + j, i * sides + (j + 1) % sides
+            b0, b1 = a0 + sides, a1 + sides
+            F += [(a0, b0, a1), (a1, b0, b1)]
+    c0, c1 = len(V), len(V) + 1
+    V = np.vstack([V, P[0], P[-1]])
+    for j in range(sides):
+        F.append((c0, (j + 1) % sides, j))
+        F.append((c1, (n - 1) * sides + j, (n - 1) * sides + (j + 1) % sides))
+    return V, np.asarray(F, np.int64)
+
+
+def tubes_of(vol, lo, vox):
+    """Tubes along the skeleton of the carved volume: each branch smoothed, its radius the volume's median
+    half-thickness along it (the distance transform), the branches joined at their junctions (they overlap there)."""
+    from scipy import ndimage
+    from skimage.morphology import skeletonize
+    sk = skeletonize(vol.astype(np.uint8)) > 0
+    if not sk.any():
+        return None
+    dt = ndimage.distance_transform_edt(vol) * vox
+    paths, nodes, nb = _skeleton_paths(sk)
+    Vs, Fs, n = [], [], 0
+    for path in paths:
+        idx = np.asarray(path)
+        P = lo + (idx + 0.5) * vox
+        L = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())
+        free_end = len(nb[path[0]]) == 1 or len(nb[path[-1]]) == 1
+        if L < TUBE_SPUR_M and free_end:
+            continue
+        if len(P) >= 3:
+            k = TUBE_SMOOTH
+            pad = np.vstack([np.repeat(P[:1], k, 0), P, np.repeat(P[-1:], k, 0)])
+            Ps = np.stack([np.convolve(pad[:, d], np.ones(2 * k + 1) / (2 * k + 1), mode="valid") for d in range(3)], 1)
+            Ps[0], Ps[-1] = P[0], P[-1]                         # the ends stay at the junctions
+            P = Ps
+        r = float(np.clip(np.median(dt[tuple(idx.T)]), *TUBE_RADIUS_M))
+        V, F = _sweep(P, r)
+        Vs.append(V)
+        Fs.append(F + n)
+        n += len(V)
+    if not Vs:
+        return None
+    return np.concatenate(Vs), np.concatenate(Fs)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("root", type=Path, help="single_sites folder")
@@ -292,6 +407,7 @@ def main():
     ap.add_argument("--min-share", type=float, default=0.2)
     ap.add_argument("--hold-out", default="")
     ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
+    ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
     a = ap.parse_args()
     from scipy import ndimage
     import open3d as o3d
@@ -373,12 +489,12 @@ def main():
                 on = np.isfinite(s) & (np.abs(s) < 0.008) & (X > lo - 0.3).all(1) & (X < hi + 0.3).all(1)
                 if on.any():
                     free.append((X[on], np.repeat(e[None], on.sum(), 0)))
-        r = blob(M[inb], S[inb], eyes_mid, free)
+        r = blob(M[inb], S[inb], eyes_mid, free, as_tubes=key in a.tubes)
         log(f"{key} {name}: {int(inb.sum())} points -> {'nothing' if r is None else f'{len(r[1])} faces'}")
         if r is None:
             continue
         out["v_" + key], out["f_" + key] = np.round(r[0], 4).astype(np.float32), r[1].astype(np.int32)
-        items.append(dict(key=key, name=name, points=int(inb.sum()), faces=int(len(r[1])),
+        items.append(dict(key=key, name=name, points=int(inb.sum()), faces=int(len(r[1])), tubes=key in a.tubes,
                           min=np.round(r[0].min(0), 3).tolist(), max=np.round(r[0].max(0), 3).tolist()))
     if a.hold_out and a.hold_out in data:        # the held-out station's view of the shapes
         V, F, P, meta = base_model({})

@@ -238,7 +238,7 @@ def frame_model_views(folder: PathLike, prefix: str, frames: Optional[Sequence[s
         rows.append(row)
     rec = {"station": prefix, "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "parts": model.parts(), "boom_faces": model.booms,
            "fade_m": list(model.fade_m), "seconds": round(time.time() - t0, 1), "frames": rows}
-    rec["pairs"] = pair_pictures(d, [r["image"] for r in rows if "picture" in r])
+    rec["pairs"] = pair_pictures(d, [r["image"] for r in rows if "picture" in r]) if PAIR_PICTURES else []
     (d / RECORD).write_text(json.dumps(rec, indent=1), encoding="utf-8")
     return rec
 
@@ -266,6 +266,7 @@ def _pair_key(name: str):
 # comparison of the original image and its blended and projected reconstruction"): for every stereo pair of the cube one
 # picture - the frames on top (left eye, right eye), the model through the same two cameras below - at half size.
 PAIR_SUFFIX = "_pair_vs_model.jpg"
+PAIR_PICTURES = False           # 4 Dec 2026 (Christian: "no need to generate the _pair_vs_model.jpg products")
 PAIR_SHRINK = 2
 
 

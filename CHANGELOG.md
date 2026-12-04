@@ -16,6 +16,20 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Station mesh, fans (4 Dec 2026, Christian: "fix the fans of triangles"): the fans behind Sol0474's rocks were the
+  dense mesh's own (46 of 82 fan apexes were mesh.ply vertices at the same valence, their rings wholly from it), put in
+  by the carving. The carving now takes no sliver (`CARVE_MAX_ASPECT` 8) and no triangle of a fan (`CARVE_FAN`: a vertex
+  of 12 or more triangles, half of them over aspect 4); the synthetic cells are smoothed within their slope bounds
+  (`SYNTH_SMOOTH`) so the cone bounds leave no ruled fans.
+- Station scape / mesh terrain texture (Christian: "make the islands larger and fewer"): the hidden triangles share
+  charts (`TERRAIN_CHARTS`: connected triangles facing within 50 degrees, up to 3 m) in place of a cell each.
+- Products no longer made (Christian, 4 Dec 2026): the enhanced-tone views and skins (`MAKE_ENHTONE`), the global
+  enhanced view `_enh_360_3DTD.jpg` (`MAKE_GLOBAL_ENH`; the enhanced local view is the one enhanced version), and the
+  `_pair_vs_model.jpg` pictures (`PAIR_PICTURES`).
+- single-sites: a run that makes the photometry pictures without the model step draws the frames' `_render.jpg` from
+  the station's existing full 3D model too.
+- scripts/dev/rover_model_study/added_hardware.py: the cable regions (c02, c04, c09, c11) as continuous tubes along the
+  skeleton of the multi-station voted volume (`--tubes`).
 - Rover fit: the station's front Hazcam frames are taken from its block (station.json lists Navcam frames only, so
   the 1.1.1 remakes' rover fits had `hazcam_points.frames` empty and the arm never moved).
 - Station mesh carving: a mesh triangle put in needs a fused point near each corner, not only its centroid
