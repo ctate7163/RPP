@@ -751,7 +751,11 @@ def step_gauge(r: Run) -> None:
 
 def step_loop(r: Run) -> None:
     k_final = None
-    for k in range(1, r.a.max_loops + int(r.status.get("extra_loops") or 0) + 1):
+    prev0 = r.status.get("final_loop")
+    # 1.1.1 (4 Dec 2026: a restart without the first run's --max-loops 6 took loop 3 as final and began the zooms again
+    # on its models): never fewer loops than the run already finished - a lower --max-loops only stops new loops
+    n_loops = max(int(r.a.max_loops) + int(r.status.get("extra_loops") or 0), int(prev0 or 0))
+    for k in range(1, n_loops + 1):
         if run_loop(r, k):
             k_final = k
             break

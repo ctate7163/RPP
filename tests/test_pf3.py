@@ -204,6 +204,27 @@ def test_a_new_final_loop_makes_the_later_steps_again(tmp_path, monkeypatch):
     assert (tmp_path / "tests_L3").is_dir() and not any(p.name.startswith("tests_L3_") for p in tmp_path.iterdir())
 
 
+def test_a_restart_with_fewer_loops_keeps_the_final_loop(tmp_path, monkeypatch):
+    """4 Dec 2026: pf3_finish restarted pf3 without --max-loops 6; loop 3 became final and the zooms began again."""
+    import types
+    from rpp_studies.calibration import pf3 as P
+    seen = []
+    monkeypatch.setattr(P, "run_loop", lambda r, k: seen.append(k) or False)
+    monkeypatch.setattr(P, "_copy_models", lambda src, dst: None)
+    monkeypatch.setattr(P, "_need_models", lambda *a_, **k_: None)
+    (tmp_path / "tests").mkdir()
+    st = {"steps": {"loop": {"state": "running"}, "zooms": {"state": "done"}}, "final_loop": 6,
+          "zooms": {"34": {"state": "done"}}, "tests": {"jk": {"state": "done"}}, "loops": {}}
+    logs = []
+    r = types.SimpleNamespace(status=st, out=tmp_path, save=lambda: None, log=logs.append,
+                              a=types.SimpleNamespace(max_loops=3, dry_run=False, cmods_from=str(tmp_path / "none")))
+    P.step_loop(r)
+    assert seen == [1, 2, 3, 4, 5, 6] and r.status["final_loop"] == 6
+    assert r.status["steps"]["zooms"]["state"] == "done" and "34" in r.status["zooms"] and "jk" in r.status["tests"]
+    assert (tmp_path / "tests").is_dir() and not (tmp_path / "tests_L6").exists()
+    assert not any("final loop is now" in x for x in logs)
+
+
 def test_the_scale_test_start_is_the_rig_scaled(tmp_path):
     import json
     from rpp_studies.calibration import pf3 as P

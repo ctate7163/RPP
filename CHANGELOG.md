@@ -16,6 +16,9 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- pf3 never takes fewer loops than it has finished (4 Dec 2026): a restart without the first run's `--max-loops 6`
+  made loop 3 the final loop, cleared the steps after the loops, renamed `tests` to `tests_L6` and began the zoom joints
+  again on loop 3's models. A lower `--max-loops` now only stops new loops. Test in tests/test_pf3.py.
 - `rpp_studies.calibration.rig_compare`: the Navcam stereo rig from the block joint against the deck joint (pitch,
   roll and yaw against sol, yaw against temperature; every panel -30 to +30 mdeg; generic titles, the run's numbers
   written beside the figure for the caption); `paper_figures` draws it for a pf3 Navcam loop folder
