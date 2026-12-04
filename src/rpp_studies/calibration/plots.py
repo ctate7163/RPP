@@ -352,7 +352,8 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
             ax.axvline(T0, ls="--", color="0.5", lw=0.8)
             ax.set_xlim(*ECAM_T_LIM)
             ax.set_title(title[eye], loc="left")
-            ax.set_ylabel("focal length fx (px)")
+            if j == 0:                                # the axis titles on the outer sides only (Christian, 4 Dec 2026)
+                ax.set_ylabel("focal length fx (px)")
             ax.grid(alpha=0.25)
             if i == len(rows) - 1:
                 ax.set_xlabel("camera temperature (°C)")
@@ -372,7 +373,8 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
             ax.yaxis.set_major_locator(MultipleLocator(px_step))
             ax.yaxis.set_major_formatter(FormatStrFormatter("%.0f"))
             sec = ax.secondary_yaxis("right", functions=(lambda v: v * ECAM_PIXEL_MM, lambda v: v / ECAM_PIXEL_MM))
-            sec.set_ylabel("focal length (mm)")
+            if j == 1:
+                sec.set_ylabel("focal length (mm)")
             sec.yaxis.set_major_locator(MultipleLocator(mm_step))
             sec.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
         axs[i][0].legend(loc="lower right", fontsize=8, frameon=False)
