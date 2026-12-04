@@ -67,6 +67,8 @@ set "ARGS=--root "%RPP_SCAPES%" --out "%OUT%" --dpi %DPI%"
 if not "%STUDY%"=="-" if not "%STUDY%"=="" (
   set "ARGS=!ARGS! --study "%STUDY%""
   for %%F in ("%STUDY%") do set "TAG=%%~nxF"
+  REM 1.1.1: a pf3 loop's joint (<pf3>\N6) is tagged pf3_N6, as the Hazcam and Mastcam-Z figures are
+  echo !TAG!| findstr /r /x "N[0-9][0-9]*" >nul && for %%P in ("%STUDY%\..") do set "TAG=%%~nxP_!TAG!"
 )
 if not "%ZCAM%"=="-" if not "%ZCAM%"=="" set "ARGS=!ARGS! --zcam "%ZCAM%""
 if not defined TAG if not "%ZCAM%"=="-" if not "%ZCAM%"=="" for %%F in ("%ZCAM%") do set "TAG=%%~nxF"

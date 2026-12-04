@@ -1543,7 +1543,7 @@ def fit_unsurveyed(pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
 DECK_FRAME_DEFAULT = "NRF_1642_0812712250_112RAD_N0790870NCAM03642_0A0095J01"   # sol 1642, full resolution, -8.6 C:
 #                                                     all six rigid targets, TDF4 and both differential-bar targets
 DECK_INSET_HALF_PX = 32            # 16 Nov (Christian: "Double the window patch"): 32 x 32 px insets (12 Nov: 16 x 16); 1.1.0 (1 Dec: "Make the fiucal patches twices as many pixels wide bu the same size subplots"): 64 x 64; half-size of a target's inset (full-resolution px)
-MODEL_COLORS = {"measured": "#ffd400", "label": "#e6007e", "constrained": "#00c8a0"}
+MODEL_COLORS = {"measured": "#ffd400", "label": "#e6007e", "constrained": "#00c8a0", "fitted": "#4da6ff"}
 
 
 def resolver_angles(label) -> Tuple[float, float]:
@@ -1569,7 +1569,41 @@ def load_vf_points(path: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
         return None
 
 
-SHOWN_NAME = {"label": "label model", "constrained": "this model"}   # 1.1.0 (Christian, 1 Dec 15:42): the figure's names
+SHOWN_NAME = {"label": "label model", "constrained": "this model", "fitted": "pose fitted"}   # 1.1.0 (Christian, 1 Dec 15:42): the figure's names
+
+
+FIT_POSE_MIN_TARGETS = 4          # rigid targets for the frame's own pose (6 parameters, 2 equations a target)
+
+
+def fit_frame_pose(proj, R: np.ndarray, C: np.ndarray, X: np.ndarray, uv: np.ndarray) -> Optional[Dict[str, Any]]:
+    """1.1.1 (Christian, 4 Dec 2026: "Why are the fiducial errors still on the order of 1 pixel?"): the pose of one
+    frame fitted to its own targets - the camera ``proj`` as it is, the rotation and the center free, from (R, C).
+    What is left is what the camera model (and the survey and the detection) leaves; what the fit took up is pointing:
+    the mast chain's error at these resolver angles.  {"R", "C", "pred" (n, 2), "rms_px", "turn_mdeg", "shift_mm",
+    "n", "dof"} or None with fewer than FIT_POSE_MIN_TARGETS targets.  With 6 parameters taken from 2 n equations the
+    rms understates the error: ``rms_px_dof`` is scaled by sqrt(2 n / (2 n - 6))."""
+    from scipy.optimize import least_squares
+    from scipy.spatial.transform import Rotation
+    X, uv = np.asarray(X, float).reshape(-1, 3), np.asarray(uv, float).reshape(-1, 2)
+    n = len(X)
+    if n < FIT_POSE_MIN_TARGETS:
+        return None
+    R0, C0 = np.asarray(R, float), np.asarray(C, float)
+
+    def pose(q):
+        return Rotation.from_rotvec(q[:3]).as_matrix() @ R0, C0 + q[3:]
+
+    def res(q):
+        Rq, Cq = pose(q)
+        return (np.asarray(proj((X - Cq) @ Rq.T)) - uv).ravel()
+    sol = least_squares(res, np.zeros(6), x_scale=[1e-3] * 3 + [1e-3] * 3)
+    Rq, Cq = pose(sol.x)
+    pred = np.asarray(proj((X - Cq) @ Rq.T))
+    rms = float(np.sqrt(((pred - uv) ** 2).sum(1).mean()))
+    dof = 2 * n - 6
+    return {"R": Rq, "C": Cq, "pred": pred, "rms_px": rms, "n": n, "dof": dof,
+            "rms_px_dof": float(rms * np.sqrt(2 * n / dof)) if dof > 0 else None,
+            "turn_mdeg": float(np.degrees(np.linalg.norm(sol.x[:3])) * 1e3), "shift_mm": float(np.linalg.norm(sol.x[3:]) * 1e3)}
 
 
 def deck_frame_models(path: PathLike, chain: Union[PathLike, Dict[str, Any]], cmods: Optional[PathLike] = None,
@@ -1615,6 +1649,17 @@ def deck_frame_models(path: PathLike, chain: Union[PathLike, Dict[str, Any]], cm
            # 1.1.0 (Christian, 1 Dec 15:42: "Is it using the latest law values?"): which models made "this model"
            "models": str(cmods) if cmods else "the camera models in use (RPP_CMODS)",
            "chain_file": Path(chain).name if not isinstance(chain, dict) else m.get("name")}
+    # 1.1.1: the same camera with the pose fitted to this frame's rigid targets - the camera's share of the residual
+    rk = [k for k, t in targets.items() if t["rigid"]]
+    try:
+        fp = fit_frame_pose(proj, R, C, np.array([P[k] for k in rk]), np.array([targets[k]["measured"] for k in rk]))
+    except Exception:                                    # noqa: BLE001 - the figure without it
+        fp = None
+    if fp:
+        for k in targets:
+            targets[k]["fitted"] = proj((fp["R"] @ (P[k] - fp["C"]))[None])[0].tolist()
+        out["fitted_pose"] = {kk: fp[kk] for kk in ("rms_px", "rms_px_dof", "n", "dof", "turn_mdeg", "shift_mm")}
+        out["rms_px"]["fitted"] = fp["rms_px"]
     rigid = [t for t in targets.values() if t["rigid"]]
     for key in ("label", "constrained"):
         d = np.array([np.subtract(t[key], t["measured"]) for t in rigid], float).reshape(-1, 2)
@@ -1736,7 +1781,9 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
         a.set_xlim(x - h, x + h); a.set_ylim(y + h, y - h)
         a.plot([x], [y], "+", ms=16, mew=1.4, color=MC["measured"])
         txt = []
-        for key, mk in (("label", "o"), ("constrained", "D")):
+        for key, mk in (("label", "o"), ("constrained", "D"), ("fitted", "s")):
+            if key not in T[k]:
+                continue
             px, py = T[k][key]
             a.plot([x, px], [y, py], "-", lw=1.0, color=MC[key])
             a.plot([px], [py], mk, ms=8, mfc="none", mec=MC[key], mew=1.6)
@@ -1753,6 +1800,13 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
                         f"{res['scatter_px']['constrained']:.1f} px about its mean"
                         + (f"; mean offset {res['mean_px']['constrained'][0]:+.1f}, {res['mean_px']['constrained'][1]:+.1f} px"
                            if (res.get("mean_px") or {}).get("constrained") else "") + ")")]
+    fpz = res.get("fitted_pose")
+    if fpz:                                              # 1.1.1: the camera's share and the pointing's share
+        hnd.append(Line2D([], [], marker="s", ls="", ms=8, mfc="none", mec=MC["fitted"], mew=1.6,
+                          label=f"pose fitted: the same Navcam law, the pose fitted to this frame's {fpz['n']} rigid targets "
+                                f"(rms {fpz['rms_px']:.2f} px" + (f", {fpz['rms_px_dof']:.2f} px for its {fpz['dof']} degrees of freedom"
+                                                                   if fpz.get("rms_px_dof") else "")
+                                + f"); the mast chain was off by {fpz['turn_mdeg']:.0f} mdeg"))
     if vfp:
         n = {q: sum(v["quality"] == q for v in vfp.values()) for q in VF_COLORS}
         hnd += [Line2D([], [], marker="^", ls="", ms=9, mfc="none", mec=VF_COLORS["good"], mew=1.5,

@@ -400,3 +400,24 @@ def test_deck_figure_is_narrower_and_says_which_image(tmp_path):
     w, h = Image.open(p).size
     assert w / h < 15.5 / 7.6 - 0.05                       # narrower than the old 15.5 x 7.6 in
     assert FD.standard_color(tmp_path / "missing.IMG", (10, 10)) is None
+
+
+def test_fit_frame_pose_separates_pointing_from_the_camera():
+    """1.1.1 (4 Dec 2026): a frame whose only error is the mast pointing has no residual once its pose is fitted to
+    its own targets, and the fit says how far the pointing was off."""
+    from scipy.spatial.transform import Rotation
+    from rpp_studies.calibration import fiducials as FD
+    f, c = 2956.0, np.array([2560.0, 1920.0])
+
+    def proj(Xc):
+        Xc = np.asarray(Xc, float)
+        return f * Xc[:, :2] / Xc[:, 2:3] + c
+    X = np.array([[0.3, -0.2, 1.0], [-0.4, 0.1, 1.2], [0.1, 0.3, 0.9], [-0.2, -0.3, 1.1], [0.5, 0.2, 1.3], [0.0, 0.0, 1.0]])
+    R_true, C_true = np.eye(3), np.zeros(3)
+    uv = proj((X - C_true) @ R_true.T)
+    R_chain = Rotation.from_rotvec(np.radians([0.0, 0.020, 0.0])).as_matrix() @ R_true     # 20 mdeg of pointing error
+    before = np.sqrt(((proj((X - C_true) @ R_chain.T) - uv) ** 2).sum(1).mean())
+    fp = FD.fit_frame_pose(proj, R_chain, C_true, X, uv)
+    assert before > 0.9 and fp["rms_px"] < 1e-3
+    assert abs(fp["turn_mdeg"] - 20.0) < 1.0 and fp["dof"] == 6
+    assert FD.fit_frame_pose(proj, R_chain, C_true, X[:3], uv[:3]) is None     # too few targets for a pose

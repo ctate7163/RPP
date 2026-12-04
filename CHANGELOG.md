@@ -16,6 +16,12 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Deck fiducial figure (4 Dec 2026, Christian: "Why are the fiducial errors still on the order of 1 pixel?"): a third
+  mark, the same Navcam law with the pose fitted to the frame's own rigid targets (`fit_frame_pose`), with its rms and
+  how far the mast chain's pose was off - the camera's share of the residual apart from the pointing's. The json
+  carries `fitted_pose`.
+- Standard figures: pf3's Navcam joint (`<pf3>\N<loop>`) is found from the promotion record and tagged `pf3_N<loop>`
+  (the figures of 4 Dec drew the 27 Oct joint for the Navcam although the pf3 law was in use).
 - Station mesh, pockets behind rocks (4 Dec 2026, Christian on the volume behind Betty's Rock: "push it down so that
   it is continuous with the regolith on its three sides and on the fourth side not interfere with betty's rocks'
   side"): `membrane_fill` lowers every enclosed pocket of cells without a fused point (0.05 to 40 m2) to a membrane
