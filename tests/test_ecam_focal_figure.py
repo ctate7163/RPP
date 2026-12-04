@@ -22,6 +22,6 @@ def test_the_figure_has_both_rows_and_finds_the_slopes(tmp_path):
     f, st = C.plot_ecam_focal_vs_temperature(nb, mods, tmp_path / "f.png", hazcam=hz)
     assert f.is_file() and set(st) >= {"NL", "NR", "FL", "FR"}
     assert abs(st["NL"]["bins_fit_ppm_per_degC"] - 37.0) < 3 and abs(st["FL"]["bins_fit_ppm_per_degC"] - 17.0) < 0.5
-    assert st["NL"]["n_early_bins"] == 5 and abs(st["NL"]["f0_mm_at_T0"] - 2956.3 * 0.0064) < 1e-9
+    assert "n_early_bins" not in st["NL"] and abs(st["NL"]["f0_mm_at_T0"] - 2956.3 * 0.0064) < 1e-9
     f2, st2 = C.plot_ecam_focal_vs_temperature(nb, mods, tmp_path / "g.png")          # no Hazcam fit: one row
     assert "FL" not in st2

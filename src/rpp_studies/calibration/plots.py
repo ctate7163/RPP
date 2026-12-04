@@ -313,7 +313,7 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                                    T0: float = NAVCAM_T0_DEGC, label: str = "", dpi: int = FIG_DPI) -> Tuple[Path, Dict[str, Any]]:
     """1.1.1 (Christian, 4 Dec 2026: "ncam fl vs temp ... a second row for fhaz ... in the standard figures"): the focal
     length fx against temperature, row 1 the Navcam eyes (NL | NR: the joint's temperature bins, marker area by
-    frames, open before ``early_sol``), row 2 the front Hazcam eyes (FL | FR: the Hazcam fit's block bins,
+    frames; no early / late split - Christian, 4 Dec: no real difference before and after sol 380), row 2 the front Hazcam eyes (FL | FR: the Hazcam fit's block bins,
     ``hazcam_fit.json`` ``eyes[eye]["rows"]``); per panel the promoted law (fx at T0 and its ppm/degC) and a
     weighted line through the bins.  Left axis fx (px), right axis the focal length in mm (x 6.4 um); the two eyes of a
     row share the y span (each centered on its law).  Short titles; the numbers are returned for the caption.
@@ -323,7 +323,7 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
     fig, axs = plt.subplots(len(rows), 2, figsize=(11.0, 4.3 * len(rows)), squeeze=False)
     title = {"NL": "Left Navcam", "NR": "Right Navcam", "FL": "Left front Hazcam", "FR": "Right front Hazcam"}
     col = {"NL": EYE_COLORS["NL"], "NR": EYE_COLORS["NR"], "FL": EYE_COLORS["NL"], "FR": EYE_COLORS["NR"]}
-    stats: Dict[str, Any] = {"T0_degC": T0, "pixel_mm": ECAM_PIXEL_MM, "early_sol": early_sol}
+    stats: Dict[str, Any] = {"T0_degC": T0, "pixel_mm": ECAM_PIXEL_MM}
     for i, pair in enumerate(rows):
         f0s = {}
         for j, eye in enumerate(pair):
@@ -334,7 +334,6 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                 b = [r for r in navcam_bins if r.get("eye") == eye and r.get("T") is not None and r.get("fx")]
                 T = np.array([float(r["T"]) for r in b]); f = np.array([float(r["fx"]) for r in b])
                 n = np.array([float(r.get("n") or 1) for r in b])
-                early = np.array(["early" in str(r.get("key", "")) or float(r.get("sol") or 1e9) < early_sol for r in b])
                 what = "temperature bin"
             else:
                 e = hazcam["eyes"][eye]
@@ -342,16 +341,11 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                 b = [r for r in e["rows"] if r.get("T") is not None and r.get("fx")]
                 T = np.array([float(r["T"]) for r in b]); f = np.array([float(r["fx"]) for r in b])
                 n = np.array([float(r.get("images") or 1) for r in b])
-                es = float(hazcam.get("early_mission_sol") or early_sol)
-                early = np.array([float(r.get("sol") or 1e9) < es for r in b])
                 what = "block bin"
             a, slope, sd_b, scat = _weighted_line(T, f, n, T0)
             tt = np.linspace(T.min() - 2, T.max() + 2, 2)
             sz = 6 + 3 * np.sqrt(n)
-            ax.scatter(T[~early], f[~early], s=sz[~early], color=col[eye], alpha=0.55, lw=0, label=f"{what} (after sol {early_sol:g})")
-            if early.any():
-                ax.scatter(T[early], f[early], s=sz[early], facecolors="none", edgecolors=col[eye], alpha=0.85, lw=0.9,
-                           label=f"{what} (before sol {early_sol:g})")
+            ax.scatter(T, f, s=sz, color=col[eye], alpha=0.6, lw=0, label=what)
             ax.plot(tt, f0 * (1 + 1e-6 * k * (tt - T0)), "-", color="0.15", lw=1.6, label="promoted law")
             ax.plot(tt, a + slope * (tt - T0), "--", color=col[eye], lw=1.3, label="weighted fit to the bins")
             ax.axvline(T0, ls="--", color="0.5", lw=0.8)
@@ -364,14 +358,21 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
             stats[eye] = {"f0_px_at_T0": f0, "f0_mm_at_T0": f0 * ECAM_PIXEL_MM, "law_ppm_per_degC": k,
                           "bins_fit_ppm_per_degC": 1e6 * slope / a, "bins_fit_sd_ppm_per_degC": 1e6 * sd_b / a,
                           "bins_minus_law_at_T0_ppm": 1e6 * (a - f0) / f0, "bin_scatter_ppm": 1e6 * scat / f0,
-                          "n_bins": int(len(f)), "n_early_bins": int(early.sum()), "frames": int(n.sum()),
+                          "n_bins": int(len(f)), "frames": int(n.sum()),
                           "T_range_degC": [float(T.min()), float(T.max())]}
         half = max(max(abs(v - f0s[e]) for v in axs[i][j].get_ylim()) for j, e in enumerate(pair))
+        from matplotlib.ticker import FormatStrFormatter, MultipleLocator
+        px_step = 1.0 if half < 4 else 2.0 if half < 10 else 5.0       # whole pixels: one digit fewer than the default
+        mm_step = 0.01 if 2 * half * ECAM_PIXEL_MM < 0.06 else 0.02      # (Christian, 4 Dec: "remove one sig fig digit")
         for j, eye in enumerate(pair):
             ax = axs[i][j]
             ax.set_ylim(f0s[eye] - half, f0s[eye] + half)
-            ax.secondary_yaxis("right", functions=(lambda v: v * ECAM_PIXEL_MM, lambda v: v / ECAM_PIXEL_MM)
-                               ).set_ylabel("focal length (mm)")
+            ax.yaxis.set_major_locator(MultipleLocator(px_step))
+            ax.yaxis.set_major_formatter(FormatStrFormatter("%.0f"))
+            sec = ax.secondary_yaxis("right", functions=(lambda v: v * ECAM_PIXEL_MM, lambda v: v / ECAM_PIXEL_MM))
+            sec.set_ylabel("focal length (mm)")
+            sec.yaxis.set_major_locator(MultipleLocator(mm_step))
+            sec.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
         axs[i][0].legend(loc="lower right", fontsize=8, frameon=False)
     panel_letters(axs)
     if label:
