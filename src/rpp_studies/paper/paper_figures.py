@@ -21,6 +21,8 @@ Writes, into ``--out`` (default ``<RPP>/Claude outputs``):
   zcam<zoom>_efl_vs_focus_<tag>.png           a joint folder's focal length against focus (law and bins) - --zcam
   zcam<zoom>_efl_vs_focus_<joint>.png         0.95.2: the same for the newest 34, 48 and 63 mm joints (--zcam-joints,
                                               --zcam-zooms; the joint folder's name in the file name)
+  ecam_focal_vs_temperature_<tag>.png         1.1.1: Navcam (and, for pf3's N<k>, the front Hazcam of H<k>) focal length
+                                              against temperature: bins, promoted law, weighted fit; mm on the right (+ .json)
   hazcam_rig_trends_<F|R>_<fit>.png           0.95.2: the newest Hazcam fit's rig trends (+ _nolabels) - --hazcam
   hazcam_efl_vs_temperature_<fit>.png         0.95.2: its eyes' focal length against temperature (law and block bins)
   zcam<zoom>_navcam_on_mast_head_<tag>.png    0.95.5: the Mastcam-Z pair (each zoom) and the Navcam on the mast head
@@ -330,6 +332,22 @@ def main(argv=None) -> int:
                     print(f"{study}: no pf3 deck joint beside it - the block / deck rig figure skipped")
             except Exception as e:                           # noqa: BLE001 - the other figures still made
                 print(f"block / deck rig figure: skipped ({type(e).__name__}: {e})")
+            try:                                             # 1.1.1 (Christian, 4 Dec 2026): Navcam and front Hazcam f vs T
+                tbj = study / "thermal_bins.json"
+                mods = {e: study / "navcam_joint" / f"M2020_{e}_fisheye_tangential.json" for e in ("NL", "NR")}
+                if tbj.is_file() and all(f.is_file() for f in mods.values()):
+                    hz = None
+                    if study.name[:1] == "N" and study.name[1:].isdigit():      # pf3's N<k>: its Hazcam fit is H<k>
+                        hf = study.parent / f"H{study.name[1:]}" / "hazcam_fit.json"
+                        hz = json.loads(hf.read_text(encoding="utf-8")) if hf.is_file() else None
+                    f_, st_ = C.plot_ecam_focal_vs_temperature(
+                        json.loads(tbj.read_text(encoding="utf-8")),
+                        {e: json.loads(f.read_text(encoding="utf-8")) for e, f in mods.items()},
+                        out / f"ecam_focal_vs_temperature_{tag}.png", hazcam=hz, label=a.label, dpi=a.dpi)
+                    (out / f"ecam_focal_vs_temperature_{tag}.json").write_text(json.dumps(st_, indent=1), encoding="utf-8")
+                    print(f"Navcam{' and front Hazcam' if hz else ''} focal length against temperature: {f_.name}")
+            except Exception as e:                           # noqa: BLE001 - the other figures still made
+                print(f"focal length against temperature figure: skipped ({type(e).__name__}: {e})")
             tb = study / "thermal_bins.json"                 # 0.91: the tied joint's diagnostic block bins
             tj = study / "navcam_joint" / "tied_joint.json"  # 22 Oct: re-cut from the joint (>= 4 images, more cold bins)
             if tj.is_file():

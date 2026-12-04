@@ -16,6 +16,9 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- make_figures: `ecam_focal_vs_temperature_<tag>.png` (+ .json for the caption) - the Navcam eyes' focal length
+  against temperature (the joint's temperature bins, the promoted law, a weighted fit) and, for pf3's N<k>, a second
+  row with the front Hazcam eyes of H<k>; panel letters in the titles, focal length in mm on the right axis.
 - pf3's loop lines no longer judge a term whose jackknife sd is at round-off (a held rig component, 1.6e-14 mdeg):
   it made "the law's worst in jackknife sd" read 1.8e14 sd (4 Dec 2026).
 - The zoom joints can leave out single Mastcam-Z images (`zcam_joint_exclude_images` in sites.json, by zoom), the
