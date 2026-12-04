@@ -16,6 +16,15 @@ next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagg
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
 ### Added
+- Station mesh, pockets behind rocks (4 Dec 2026, Christian on the volume behind Betty's Rock: "push it down so that
+  it is continuous with the regolith on its three sides and on the fourth side not interfere with betty's rocks'
+  side"): `membrane_fill` lowers every enclosed pocket of cells without a fused point (0.05 to 40 m2) to a membrane
+  stretched from its ground rim - the measured rim cells within 8 cm of the plane through the low rim; the rock's rim
+  cells are no support, so the sheet drops from the rock's last measured cell. Cells are only lowered; measured cells
+  are unchanged; pockets joined by thin channels of unseen cells are taken apart first. Record: `top_sheet.membrane_fill`.
+- Station mesh, carving (z73): the sliver rule of z71 (`CARVE_MAX_ASPECT`) is off again and a piece is carved whole or
+  not at all (`CARVE_PIECE_MISSING`). Sol0477 rebuilt at 15 m (fans / wall triangles hanging by one edge / open
+  edges): before z71 53 / 437 / 17,749; z71 2 / 2,059 / 40,671; now 1 / 403 / 15,410.
 - Deck hardware builder (`scripts/dev/rover_model_study/added_hardware.py`): a frame whose photometry file has no pose
   (made before 1.1.0) or that has no photometry file takes its camera and pose from the block's model and its picture
   from the station's `_image.jpg` or the block's images; a station that cannot be read is left out and listed instead
