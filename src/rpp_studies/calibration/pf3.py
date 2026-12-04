@@ -296,7 +296,9 @@ def compare(new: Dict[str, Dict[str, Any]], old: Dict[str, Dict[str, Any]],
         z = None
         if sd is not None:
             s = np.asarray(sd, float)
-            ok = np.isfinite(s) & (s > 0)
+            # 1.1.1 (4 Dec 2026): an sd at round-off (a held term's jackknife, 1.6e-14 mdeg) is no sd - it gave a
+            # "worst" of 1.8e14 sd in the loop lines
+            ok = np.isfinite(s) & (s > 1e-9 * np.maximum(np.maximum(np.abs(a), np.abs(b)), 1.0))
             if ok.any():
                 z = float(np.max(np.abs((a - b)[ok]) / s[ok]))
                 worst = max(worst, z)

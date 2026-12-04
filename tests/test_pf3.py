@@ -244,3 +244,12 @@ def test_the_zoom_joints_run_on_the_freeze_group(tmp_path, monkeypatch):
     import inspect
     src = inspect.getsource(pf3.step_zooms)
     assert src.count('"--group", ZOOM_GROUP') == 3
+
+
+def test_a_round_off_sd_is_not_judged():
+    """4 Dec 2026: the jackknife sd of a held rig component (1.6e-14 mdeg) made the loop line's worst 1.8e14 sd."""
+    from rpp_studies.calibration import pf3 as P
+    new = {"rot": {"value": [-99.93, 43.5, -54.05]}, "f": {"value": [2956.3]}}
+    old = {"rot": {"value": [-99.95, 43.4, -54.06]}, "f": {"value": [2956.2]}}
+    c = P.compare(new, old, sd_of={"rot": [0.0, 0.0, 1.589e-14], "f": [0.17]})
+    assert c["worst_z"] < 1.0 and c["judged"] == 1
