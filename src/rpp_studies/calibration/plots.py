@@ -295,6 +295,7 @@ def plot_hazcam_efl_vs_temperature(res: Dict[str, Any], path: PathLike, label: s
 
 
 ECAM_PIXEL_MM = 0.0064            # Navcam / Hazcam detector (CMV-20000) pixel pitch at the full frame (mm)
+ECAM_T_LIM = (-70.0, 20.0)        # the focal-vs-temperature figure's x range (degC)
 
 
 def _weighted_line(x: np.ndarray, y: np.ndarray, w: np.ndarray, x0: float) -> Tuple[float, float, float, float]:
@@ -343,12 +344,13 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                 n = np.array([float(r.get("images") or 1) for r in b])
                 what = "block bin"
             a, slope, sd_b, scat = _weighted_line(T, f, n, T0)
-            tt = np.linspace(T.min() - 2, T.max() + 2, 2)
+            tt = np.array(ECAM_T_LIM, float)          # every panel -70 to +20 degC (Christian, 4 Dec 2026)
             sz = 6 + 3 * np.sqrt(n)
             ax.scatter(T, f, s=sz, color=col[eye], alpha=0.6, lw=0, label=what)
             ax.plot(tt, f0 * (1 + 1e-6 * k * (tt - T0)), "-", color="0.15", lw=1.6, label="promoted law")
             ax.plot(tt, a + slope * (tt - T0), "--", color=col[eye], lw=1.3, label="weighted fit to the bins")
             ax.axvline(T0, ls="--", color="0.5", lw=0.8)
+            ax.set_xlim(*ECAM_T_LIM)
             ax.set_title(title[eye], loc="left")
             ax.set_ylabel("focal length fx (px)")
             ax.grid(alpha=0.25)
