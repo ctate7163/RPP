@@ -208,12 +208,21 @@ def _primitive(spec: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
     raise ValueError(f"rover model: unknown primitive kind {k!r}")
 
 
+def _outward(V: np.ndarray, F: np.ndarray) -> np.ndarray:
+    """The faces of a closed shape wound so its normals point out (a positive signed volume, as NASA's parts are):
+    the viewer draws front faces only, so a shape wound the other way would show its far inside.  3 Dec 2026: the
+    sunshade's sheet and the measured meshes (marching cubes) came out wound inward."""
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    return F[:, ::-1].copy() if np.einsum("ij,ij->i", a, np.cross(b, c)).sum() < 0 else F
+
+
 def _add_primitives(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]):
-    """The model with PART_ADD's primitives joined to their parts; meta0["added"] lists them."""
+    """The model with PART_ADD's primitives joined to their parts (wound outward); meta0["added"] lists them."""
     Vs, Fs, Ps, rec = [V0], [F0], [P0], []
     n = len(V0)
     for spec in PART_ADD:
         V, F = _primitive(spec)
+        F = _outward(V, F)
         Vs.append(V)
         Fs.append(F + n)
         Ps.append(np.full(len(F), meta0["parts"].index(spec["part"]), P0.dtype))
@@ -319,6 +328,7 @@ def base_key() -> str:
     h.update(json.dumps([PART_NUDGE, PART_REMOVE], sort_keys=True, default=str).encode())
     if PART_ADD:                                             # (no change to the key while there are none)
         h.update(json.dumps(PART_ADD, sort_keys=True, default=str).encode())
+        h.update(b"outward")                                 # 3 Dec 2026: the added shapes wound outward
         for name in sorted({spec["file"] for spec in PART_ADD if spec.get("kind") == "mesh"}):
             h.update(FILE.with_name(name).read_bytes())     # the measured shapes themselves
     return h.hexdigest()[:16]

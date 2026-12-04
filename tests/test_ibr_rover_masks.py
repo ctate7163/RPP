@@ -141,6 +141,29 @@ def test_the_measured_deck_hardware_joins_the_body_on_or_above_the_deck():
         if key in ("c02", "c04", "c06", "c11", "c12"):                # on the deck: not below its top
             assert Vs[:, 2].max() < 0.02
     assert len(RM.base_key()) == 16
+
+
+def test_every_added_shape_is_wound_outward():
+    """3 Dec 2026 (the triple check): the sunshade's sheet and the measured meshes came out wound inward, which the
+    viewer (front faces only) would show inside out.  Every PART_ADD shape now has a positive signed volume, as
+    NASA's parts do, and so do the measured meshes in the data file itself."""
+    from rpp.ibr import rover_model as RM
+    if not RM.available():
+        pytest.skip("the rover model file is not in this installation")
+
+    def vol(V, F):
+        a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        return np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6
+    for spec in RM.PART_ADD:
+        V, F = RM._primitive(spec)
+        assert vol(V, RM._outward(V, F)) > 0, spec["name"]
+        if spec["kind"] == "mesh":
+            assert vol(V, F) > 0, spec["name"]                # stored outward too
+    V, F, P, meta = RM.load_with_parts(None)
+    end = len(F)
+    for a in reversed(meta["added"]):
+        assert vol(V, F[end - a["faces"]:end]) > 0, a["name"]
+        end -= a["faces"]
 def test_dark_hardware_touching_the_padding_is_not_no_data(tmp_path):
     """3 Dec 2026: near-black pixels count as padding only within NO_DATA_EDGE_REACH_PX of it (the JPEG's ringing),
     not a dark shade or tire that touches it."""

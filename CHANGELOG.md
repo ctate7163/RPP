@@ -62,6 +62,9 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
 - Sites: Airey Hill with 110 mm; Hans Amundsen Workspace without S044D3978; the zooms and exclusions of 2 Dec.
 
 ### Fixed
+- The rover model's added shapes are wound outward (a positive signed volume, as NASA's parts): the sunshade's sheet
+  and the measured deck meshes came out wound inward, which the viewer, drawing front faces only, would show inside
+  out (`rover_model._outward`).
 - The fused cloud read with the package's Windows-safe PLY header reader (COLMAP ends header lines with `\r\n`), in
   chunks through a memory map (`station_mesh.load_support`).
 - WinError 1450 (out of commit) when a Mastcam-Z station's sources exceeded memory.

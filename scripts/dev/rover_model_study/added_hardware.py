@@ -276,7 +276,11 @@ def blob(M, s, cm, free_groups, min_pts=3, min_vox=20, thick=0.02, max_tris=3000
         m = m.simplify_quadric_decimation(max_tris)
     m.remove_degenerate_triangles()
     m.remove_unreferenced_vertices()
-    return np.asarray(m.vertices), np.asarray(m.triangles)
+    V, F = np.asarray(m.vertices), np.asarray(m.triangles)
+    a_, b_, c_ = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    if np.einsum("ij,ij->i", a_, np.cross(b_, c_)).sum() < 0:      # wound outward (marching cubes winds them inward)
+        F = F[:, ::-1].copy()
+    return V, F
 
 
 def main():
