@@ -316,8 +316,8 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
     length fx against temperature, row 1 the Navcam eyes (NL | NR: the joint's temperature bins, marker area by
     frames; no early / late split - Christian, 4 Dec: no real difference before and after sol 380), row 2 the front Hazcam eyes (FL | FR: the Hazcam fit's block bins,
     ``hazcam_fit.json`` ``eyes[eye]["rows"]``); per panel the promoted law (fx at T0 and its ppm/degC) and a
-    weighted line through the bins.  Left axis fx (px), right axis the focal length in mm (x 6.4 um); the two eyes of a
-    row share the y span (each centered on its law).  Short titles; the numbers are returned for the caption.
+    weighted line through the bins.  Left axis fx (px), right axis the focal length in mm (x 6.4 um); each panel its own
+    y range.  Short titles; the numbers are returned for the caption.
     ``navcam_models``: {"NL", "NR"} -> the models' JSON (``params``, ``thermal.fx_ppm_per_degC``)."""
     plt = _plt()
     rows = [("NL", "NR")] + ([("FL", "FR")] if hazcam and all((hazcam.get("eyes") or {}).get(e, {}).get("rows") for e in ("FL", "FR")) else [])
@@ -363,18 +363,13 @@ def plot_ecam_focal_vs_temperature(navcam_bins: Sequence[Dict[str, Any]], navcam
                           "bins_minus_law_at_T0_ppm": 1e6 * (a - f0) / f0, "bin_scatter_ppm": 1e6 * scat / f0,
                           "n_bins": int(len(f)), "frames": int(n.sum()),
                           "T_range_degC": [float(T.min()), float(T.max())]}
-        half = max(max(abs(v - f0s[e]) for v in axs[i][j].get_ylim()) for j, e in enumerate(pair))
-        same_y = pair == ("FL", "FR")                 # the Front Hazcam eyes on one y range (Christian, 4 Dec 2026)
-        if same_y:
-            lo_ = min(min(axs[i][j].get_ylim()) for j in range(2))
-            hi_ = max(max(axs[i][j].get_ylim()) for j in range(2))
         from matplotlib.ticker import FormatStrFormatter, MultipleLocator
-        span_ = (hi_ - lo_) / 2 if same_y else half
-        px_step = 1.0 if span_ < 4 else 2.0 if span_ < 10 else 5.0       # whole pixels: one digit fewer than the default
-        mm_step = 0.01 if 2 * span_ * ECAM_PIXEL_MM < 0.06 else 0.02      # (Christian, 4 Dec: "remove one sig fig digit")
-        for j, eye in enumerate(pair):
+        for j, eye in enumerate(pair):                # each panel its own y range (Christian, 4 Dec 2026, 13:11)
             ax = axs[i][j]
-            ax.set_ylim(*((lo_, hi_) if same_y else (f0s[eye] - half, f0s[eye] + half)))
+            lo_, hi_ = ax.get_ylim()
+            span_ = (hi_ - lo_) / 2
+            px_step = 1.0 if span_ < 4 else 2.0 if span_ < 10 else 5.0       # whole pixels: one digit fewer than the
+            mm_step = 0.01 if 2 * span_ * ECAM_PIXEL_MM < 0.06 else 0.02      # default ("remove one sig fig digit")
             ax.yaxis.set_major_locator(MultipleLocator(px_step))
             ax.yaxis.set_major_formatter(FormatStrFormatter("%.0f"))
             sec = ax.secondary_yaxis("right", functions=(lambda v: v * ECAM_PIXEL_MM, lambda v: v / ECAM_PIXEL_MM))
