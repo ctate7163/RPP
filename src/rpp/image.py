@@ -413,6 +413,11 @@ class RPPImage:
         self.phase_correction = {
             "phase_min_deg": float(gv.min()), "phase_median_deg": float(np.median(gv)), "phase_max_deg": float(gv.max()),
             "direct_share": direct, "strength": strength,
+            # 5 Dec 2026 (Christian: "make sure it is tracked, tracible through the chain and reversable when needed"):
+            # with the Sun's direction in the camera frame the gain map is rebuilt from this record and the camera
+            # model alone (rpp.phase.gain_from_record) - stored value x gain = the value before the correction
+            "sun_camera": [float(v) for v in np.asarray(sun, float).ravel()[:3]], "width": int(w), "height": int(h),
+            "applied": "divided by gain", "undo": "rpp.phase.gain_from_record: stored value x gain",
             "gain_min": [float(gain[..., c][valid].min()) if valid.any() else 1.0 for c in range(3)],
             "gain_max": [float(gain[..., c][valid].max()) if valid.any() else 1.0 for c in range(3)],
             "model": dict(model)}

@@ -231,6 +231,12 @@ def linear16_of_product(path: PathLike, config: Dict[str, Any]) -> Tuple[np.ndar
              "clipped_in_8bit_share": float(((i16 >= 255 * UNITS_PER_8BIT).any(axis=2) & valid).sum() / max(1, valid.sum())),
              "clipped_in_16bit_share": float(((i16 >= 65535).any(axis=2) & valid).sum() / max(1, valid.sum())),
              "max_16bit": [int(v) for v in i16.reshape(-1, 3).max(axis=0)]}
+    # 5 Dec 2026: with the opposition correction on, the stored values are not radiance x one factor - each pixel was
+    # also divided by a gain of its phase angle.  The record goes with the frame (its XMP: PhaseCorrection), so nobody
+    # takes "to_radiance_divide_by" for the whole story (rpp.phase.gain_from_record rebuilds the map)
+    pc = getattr(im, "phase_correction", None)
+    if pc:
+        facts["phase_correction"] = pc
     return i16, sat, facts
 
 
@@ -423,13 +429,19 @@ def frame_metadata(path: PathLike, facts: Dict[str, Any], record: Optional[Dict[
     Mars position in EXIF-GPS form (:func:`rpp.writers.build_exif`), which Metashape reads on import."""
     from .xmp import fields_xmp, inject_png
     from ..writers import _chunk, build_exif, insert_png_chunks
-    fields = {"Product": "linear 16-bit RGB frame (radiance x white balance x brightness / zenith scale x scale)",
+    fields = {"Product": ("linear 16-bit RGB frame (radiance x white balance x brightness / zenith scale x scale)"
+                          + (" / phase gain per pixel (PhaseCorrection)" if facts.get("phase_correction") else "")),
               "SourceProduct": facts.get("product"), "RadiometryKey": key,
               "WhiteBalanceRGB": json.dumps(facts.get("white_balance")), "Brightness": facts.get("brightness"),
               "ZenithScale": facts.get("scale_zenith"), "SunDistanceScale": facts.get("scale_sun_distance"),
               "ScaleRadianceTo16bit": facts.get("scale_rad_to_int16"),
               "ToRadianceDivideBy": json.dumps(facts.get("to_radiance_divide_by")),
               "ValuesPer8bitUnit": UNITS_PER_8BIT, "NoData": "0 in the three channels",
+              "PhaseCorrection": (None if not facts.get("phase_correction") else json.dumps(
+                  {"applied": "each pixel divided by a gain of its phase angle (opposition effect), AFTER the factors "
+                              "above: radiance = value x gain / ToRadianceDivideBy; rpp.phase.gain_from_record",
+                   **{k: facts["phase_correction"].get(k) for k in ("strength", "direct_share", "sun_camera", "gain_min",
+                                                                      "gain_max", "phase_min_deg", "phase_max_deg", "model")}})),
               "Frame": "the block's world frame: east, north, up (m); poses in the block's COLMAP model"}
     if record:
         geo = record.get("geo") or {}

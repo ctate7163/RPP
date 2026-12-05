@@ -71,6 +71,15 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
   `Sol0474_rover_shadow_relit_frame_vs_model.jpg`.
 
 ### Fixed
+- The opposition (phase) correction is tracked with the frame and can be undone (Christian, 5 Dec 2026: "Look at he
+  backscatter correction too and make sure it is tracked, tracible through the chain and reversable when needed").
+  A 16-bit station frame's metadata gave "every factor between the stored values and radiance" as one factor per
+  channel (`ToRadianceDivideBy`) - with the correction on, each pixel is also divided by a gain of its phase angle
+  (x 0.86 to 1.13 at half strength), and the frame did not say so. Now the image's record keeps the Sun's direction
+  in the camera frame with the model, the strength and the direct share (`phase_correction.sun_camera`),
+  `rpp.phase.gain_from_record` rebuilds the gain map from the record and the camera model (stored value x gain = the
+  value before), and the frame's XMP has `PhaseCorrection` and names the gain in `Product`. A block processed
+  before 2 Dec keeps the correction off (its saved settings have no such key): the stations checked so far have none.
 - The ground showed through the bottom of the rover's wheels (4 Dec 2026, late evening; Sol1965's front Hazcam frames
   against their renders): where the frames show the inside of the front wheels' treads, the renders showed patches of
   lit ground. The terrain under the rover is laid over ground no frame sees - under a wheel it is interpolated from the

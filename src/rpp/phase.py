@@ -163,3 +163,17 @@ def phase_gain(phase_deg: np.ndarray, direct: float = 1.0, strength: float = 1.0
             f = phase_function(phase_deg, m["B0"][c], direct, m)
         out[..., c] = f if strength == 1.0 else f ** float(strength)
     return out
+
+
+def gain_from_record(record: Dict[str, Any], K, dist, width: Optional[int] = None, height: Optional[int] = None) -> np.ndarray:
+    """The gain map (H, W, 3) an image was divided by, rebuilt from its ``phase_correction`` record (the manifest's;
+    since 5 Dec 2026 with "sun_camera") and its camera model - ``K`` and the OpenCV distortion the image was processed
+    with.  Stored value x gain = the value before the correction (5 Dec 2026, Christian: the correction must be
+    "tracked, tracible through the chain and reversable when needed").  Raises ValueError for a record without the
+    Sun's direction (an image corrected before 5 Dec 2026: take it from the product's label, :func:`sun_in_camera`)."""
+    if not record or record.get("sun_camera") is None:
+        raise ValueError("the phase_correction record has no sun_camera: recompute it from the product's label")
+    w = int(width or record.get("width")); h = int(height or record.get("height"))
+    g = phase_map(K, dist, w, h, np.asarray(record["sun_camera"], float))
+    return phase_gain(g, float(record.get("direct_share", 1.0)), float(record.get("strength", 1.0)), record.get("model"))
+

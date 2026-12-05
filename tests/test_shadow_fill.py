@@ -274,3 +274,25 @@ def test_relight_sources_takes_the_stations_own_frames_not_the_context(tmp_path)
         _restore(SF, keep)
     assert rec["relit"] == 1 and srcs[0].relight is not None and srcs[1].relight is None
     assert [r["frame"] for r in rec["frames"]] == ["NLF_own.png"]
+
+
+def test_the_phase_gain_is_rebuilt_from_its_record():
+    """5 Dec 2026 (Christian: the correction "tracked, tracible through the chain and reversable when needed"): the
+    record an image keeps - the Sun in the camera frame, the direct share, the strength, the model - gives the gain
+    map back with the camera model; stored x gain is the value before."""
+    import numpy as np
+    import pytest
+    from rpp import phase
+    K = np.array([[600.0, 0, 320], [0, 600.0, 240], [0, 0, 1]])
+    sun = np.array([0.1, -0.5, -0.86]); sun /= np.linalg.norm(sun)       # behind the camera: the surge is in the frame
+    g = phase.phase_map(K, np.zeros(5), 640, 480, sun)
+    gain = phase.phase_gain(g, 0.6, 0.5, phase.PHASE_MODEL)
+    rec = {"sun_camera": sun.tolist(), "width": 640, "height": 480, "direct_share": 0.6, "strength": 0.5,
+           "model": dict(phase.PHASE_MODEL)}
+    back = phase.gain_from_record(rec, K, np.zeros(5))
+    assert back.shape == gain.shape and np.allclose(back, gain, rtol=1e-6)
+    assert float(gain.max() / gain.min()) > 1.05                          # there is something to undo
+    rad = np.full(gain.shape, 1000.0, np.float32)
+    assert np.allclose((rad / gain) * back, rad, rtol=1e-5)
+    with pytest.raises(ValueError):
+        phase.gain_from_record({"strength": 0.5}, K, np.zeros(5))
