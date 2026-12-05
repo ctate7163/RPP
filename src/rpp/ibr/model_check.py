@@ -312,6 +312,218 @@ def terrain_support(folder: PathLike, prefix: str) -> Optional[int]:
     return None
 
 
+# 1.1.2 z83 (Christian, 5 Dec 2026: "Take the most straight forward improvements and deliver a new rpv process version
+# that the run can pick up"; the 1.1.1 audit: one version, many code states; failures that leave no trace; the model
+# check does not look at the sky or the opposition surge): beside the flags, which alone decide publishing, the record
+# now says which code, camera models and sky model made the station (``provenance``) and what the flags do not see
+# (``watch``: warnings that publish anyway - the steps that fell back, a rover fit without Hazcam points although Hazcam
+# frames were given, a rover shadow not relit, the sky model's record, the brightness of the terrain against its phase
+# angle about the antisolar point).  Nothing here changes a pixel or the publishing gate.
+WATCH_VERSION = 1
+PHASE_BINS_DEG = (2.0, 5.0, 10.0, 15.0, 25.0, 40.0, 60.0)
+OPPOSITION_WARN = 1.30           # median brightness at 2-10 deg phase over that at 25-40 deg (the opposition surge left)
+FALLBACK_FILES = ("ods.json", "mesh_report.json", "maps_report.json", "photometry_report.json", "frame_views.json",
+                  "lr_sway.json", "post_display.json", "station.json")
+
+
+def _git_commit(start: Path) -> Optional[Dict[str, str]]:
+    """The commit of the checkout holding ``start`` (a worktree too), read from its git files - no git program."""
+    for d in [start, *start.parents]:
+        g = d / ".git"
+        if not g.exists():
+            continue
+        try:
+            gitdir = g if g.is_dir() else (d / g.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip()).resolve()
+            head = (gitdir / "HEAD").read_text(encoding="utf-8").strip()
+            if not head.startswith("ref:"):
+                return {"commit": head[:12], "ref": "detached", "checkout": str(d)}
+            ref = head.split(":", 1)[1].strip()
+            common = gitdir
+            if (gitdir / "commondir").is_file():
+                common = (gitdir / (gitdir / "commondir").read_text(encoding="utf-8").strip()).resolve()
+            for base in (gitdir, common):
+                if (base / ref).is_file():
+                    return {"commit": (base / ref).read_text(encoding="utf-8").strip()[:12], "ref": ref, "checkout": str(d)}
+            packed = common / "packed-refs"
+            if packed.is_file():
+                for line in packed.read_text(encoding="utf-8").splitlines():
+                    if line.endswith(" " + ref):
+                        return {"commit": line.split()[0][:12], "ref": ref, "checkout": str(d)}
+        except (OSError, IndexError, ValueError):
+            return None
+        return None
+    return None
+
+
+def _file_sha(f: Path, n: int = 12) -> Optional[str]:
+    import hashlib
+    try:
+        return hashlib.sha256(f.read_bytes()).hexdigest()[:n]
+    except OSError:
+        return None
+
+
+def provenance() -> Dict[str, Any]:
+    """Which code, camera models and sky model the run used: {"rpp", "git", "cmods": {"dir", "json_files", "hash",
+    "rig_files"}, "sky_model": {"file", "sha256", "RPP_SKY_MODEL"}}.  The camera models' hash covers every .json under
+    RPP_CMODS (name and content), so a promoted rig or law shows as another hash."""
+    import hashlib
+    from .. import __version__
+    from .. import env as rpp_env
+    rec: Dict[str, Any] = {"rpp": __version__, "git": _git_commit(Path(__file__).resolve().parent)}
+    cm = rpp_env.get("RPP_CMODS")
+    if cm and Path(cm).is_dir():
+        files = sorted(Path(cm).rglob("*.json"))[:5000]
+        h = hashlib.sha1()
+        for f in files:
+            try:
+                h.update(str(f.relative_to(cm)).replace("\\", "/").encode() + f.read_bytes())
+            except OSError:
+                pass
+        rec["cmods"] = {"dir": str(cm), "json_files": len(files), "hash": h.hexdigest()[:12],
+                        "rig_files": {f.name: _file_sha(f) for f in files if f.name.lower().endswith("_rig.json")}}
+    else:
+        rec["cmods"] = {"dir": cm, "note": "RPP_CMODS not set or not a folder: the packaged models"}
+    try:
+        from .sky_model import model_file
+        mf = model_file()
+        rec["sky_model"] = {"file": mf.name, "sha256": _file_sha(mf), "RPP_SKY_MODEL": rpp_env.get("RPP_SKY_MODEL")}
+    except Exception as e:                                       # noqa: BLE001
+        rec["sky_model"] = {"failed": f"{type(e).__name__}: {e}"}
+    return rec
+
+
+def _fallbacks(folder: Path) -> List[str]:
+    """Steps whose records say they failed or fell back: a "failed", "error" or "skipped" key at the top of a record or
+    one level down (``ods.json``'s ``station_scape`` {"failed": ...}, a color product's {"error": ...})."""
+    out: List[str] = []
+    for name in FALLBACK_FILES:
+        try:
+            rec = json.loads((folder / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(rec, dict):
+            continue
+        items = [("", rec)] + [(k, v) for k, v in rec.items() if isinstance(v, dict)]
+        for k, v in items:
+            for bad in ("failed", "error"):
+                if v.get(bad):
+                    out.append(f"{name}{':' + k if k else ''}: {bad} - {str(v[bad])[:160]}")
+    return out
+
+
+def _sun_enu(folder: Path) -> Optional[np.ndarray]:
+    """The mean direction to the Sun (east, north, up) over the station's primary frames, from the block's project."""
+    from .station_table import _read, primary_set, project_rows
+    st, step = _read(folder / "station.json"), _read(folder / "step_ods.json")
+    argv = step.get("argv") or []
+    if len(argv) < 2:
+        return None
+    rows = project_rows(str(argv[1]))
+    images = list(st.get("images") or [])
+    import re
+    m = re.match(r"Sol(\d+)", folder.name)
+    prim = primary_set(images, rows, int(m.group(1)) if m else None) or images
+    v = [rows[n]["sun_enu"] for n in prim if n in rows and rows[n].get("sun_enu") is not None]
+    if not v:
+        return None
+    s = np.mean(np.array(v, float), axis=0)
+    nrm = float(np.linalg.norm(s))
+    return s / nrm if nrm > 0 else None
+
+
+def opposition_profile(eye_bgr: np.ndarray, sun_enu: Sequence[float], azimuth0_deg: float = 0.0,
+                       el_range: Tuple[float, float] = (-75.0, -3.0), bins: Sequence[float] = PHASE_BINS_DEG) -> Dict[str, Any]:
+    """The terrain's median brightness (mean of the channels, 8-bit) in bins of phase angle - the angle between the view
+    direction and the antisolar direction, which for a surface seen from the pivot is the phase angle - over the
+    panorama's eye (row 0 the zenith, column 0 at ``azimuth0_deg``), below the horizon.  A surge left in the images
+    shows as the near bins brighter than the far: ``ratio`` = median(2-10 deg) / median(25-40 deg)."""
+    H, W = eye_bgr.shape[:2]
+    el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    az = azimuth0_deg + (np.arange(W) + 0.5) / W * 360.0
+    rows = (el >= el_range[0]) & (el <= el_range[1])
+    E, A = np.meshgrid(np.radians(el[rows]), np.radians(az), indexing="ij")
+    d = np.stack([np.cos(E) * np.sin(A), np.cos(E) * np.cos(A), np.sin(E)], axis=-1)
+    a = -np.asarray(sun_enu, float)
+    a = a / np.linalg.norm(a)
+    g = np.degrees(np.arccos(np.clip(d @ a, -1.0, 1.0)))
+    L = eye_bgr[rows].astype(np.float32).mean(axis=2)
+    seen = eye_bgr[rows].max(axis=2) > 0
+    out: Dict[str, Any] = {"antisolar_az_deg": round(float(np.degrees(np.arctan2(a[0], a[1])) % 360.0), 1),
+                           "antisolar_el_deg": round(float(np.degrees(np.arcsin(np.clip(a[2], -1, 1)))), 1), "bins": []}
+    med = {}
+    for lo, hi in zip(bins[:-1], bins[1:]):
+        k = seen & (g >= lo) & (g < hi)
+        n = int(k.sum())
+        m = float(np.median(L[k])) if n >= 200 else None
+        med[(lo, hi)] = L[k] if n >= 200 else None
+        out["bins"].append({"phase_deg": [lo, hi], "pixels": n, "median": None if m is None else round(m, 1)})
+    near = seen & (g >= 2.0) & (g < 10.0)
+    far = seen & (g >= 25.0) & (g < 40.0)
+    if near.sum() >= 200 and far.sum() >= 200:
+        out["ratio"] = round(float(np.median(L[near]) / max(np.median(L[far]), 1e-3)), 3)
+    else:
+        out["ratio"] = None
+        out["note"] = "the antisolar point is outside the terrain the eye sees (too few pixels near it)"
+    return out
+
+
+def watch(folder: PathLike, prefix: str, eye_path: Optional[PathLike] = None, azimuth0_deg: float = 0.0) -> Dict[str, Any]:
+    """What the flags do not see (:data:`WATCH_VERSION`): {"warnings": [...], "fallbacks": [...], "rover_fit",
+    "shadow_relit", "sky", "opposition"}.  Warnings never stop a station from being published."""
+    import cv2
+    d = Path(folder)
+    rec: Dict[str, Any] = {"version": WATCH_VERSION}
+    warn: List[str] = []
+    rec["fallbacks"] = _fallbacks(d)
+    warn += [f"fell back: {x}" for x in rec["fallbacks"]]
+    try:
+        fit = json.loads((d / "with_rover" / "rover_fit.json").read_text(encoding="utf-8"))
+        hp = fit.get("hazcam_points") or {}
+        rec["rover_fit"] = {"hazcam_frames": len(hp.get("frames") or []), "hazcam_points": hp.get("points")}
+        if hp.get("frames") and not hp.get("points"):
+            warn.append(f"the rover fit has 0 Hazcam points although {len(hp['frames'])} Hazcam frame(s) were given")
+    except (OSError, ValueError):
+        rec["rover_fit"] = None
+    try:
+        od = json.loads((d / "ods.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        od = {}
+    sr = (od.get("shadow_relit") or {}).get("frames") if isinstance(od.get("shadow_relit"), dict) else None
+    if sr:
+        relit = [f for f in sr if not f.get("skipped") and f.get("tiles")]
+        rec["shadow_relit"] = {"frames": len(sr), "relit": len(relit)}
+        if not relit:
+            warn.append(f"the rover's shadow was relit in none of the {len(sr)} frames (all skipped)")
+    sky = {}
+    for eye, er in (od.get("eyes") or {}).items():
+        sm = er.get("sky_model") if isinstance(er, dict) else None
+        if isinstance(sm, dict):
+            sky[eye] = {k: sm.get(k) for k in ("model", "feature_version", "sure_sky_share", "sure_taken_share", "restored_share", "skipped")}
+            if sm.get("skipped"):
+                warn.append(f"the sky model was skipped in the {eye} eye: {sm['skipped']}")
+            elif sm.get("feature_version") not in (None, 2):
+                warn.append(f"the {eye} eye's sky came from features {sm.get('feature_version')}, not the model of 5 Dec")
+            if str(sm.get("verdict") or "").startswith("fail"):
+                warn.append(f"the sky model's verdict failed in the {eye} eye")
+    rec["sky"] = sky or None
+    try:
+        sun = _sun_enu(d)
+        if sun is None:
+            rec["opposition"] = {"note": "no Sun direction for the primary frames"}
+        elif eye_path is not None:
+            eye = cv2.imread(str(eye_path), cv2.IMREAD_REDUCED_COLOR_4)
+            if eye is not None:
+                rec["opposition"] = opposition_profile(eye, sun, azimuth0_deg)
+                r = rec["opposition"].get("ratio")
+                if r is not None and r > OPPOSITION_WARN:
+                    warn.append(f"the terrain near the antisolar point is {r:.2f} x as bright as at 25-40 deg phase (opposition surge?)")
+    except Exception as e:                                       # noqa: BLE001
+        rec["opposition"] = {"failed": f"{type(e).__name__}: {e}"}
+    rec["warnings"] = warn
+    return rec
+
+
 def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell: bool = False, out_dir: Optional[PathLike] = None) -> Dict[str, Any]:
     """The model of the terrain-only ``folder`` checked; the record is written to ``<prefix>_model_check.json``."""
     import cv2
@@ -376,6 +588,15 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         if sup == 0:
             flags.append("the terrain has no measured surface (0 points of the dense cloud): a fitted ground plane")
     rec["flags"] = flags
+    try:                                                         # 1.1.2 z83: records only - never a flag (see WATCH_VERSION)
+        rec["provenance"] = provenance()
+    except Exception as e:                                       # noqa: BLE001
+        rec["provenance"] = {"failed": f"{type(e).__name__}: {e}"}
+    try:
+        rec["watch"] = watch(d, prefix, eye_f, az0)
+    except Exception as e:                                       # noqa: BLE001
+        rec["watch"] = {"failed": f"{type(e).__name__}: {e}", "warnings": []}
+    rec["warnings"] = list((rec.get("watch") or {}).get("warnings") or [])
     rec["seconds"] = round(time.time() - t0, 1)
     tag = "_old" if old_shell else ""
     (od / f"{p}model_check{tag}.json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
@@ -390,6 +611,8 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         rows.append(cur)
         cv2.imwrite(str(od / f"{p}model_check{tag}.jpg"), np.clip(np.concatenate(rows, axis=0), 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])
     log.info("model check %s: %s", prefix, "; ".join(flags) or "no flag")
+    if rec.get("warnings"):
+        log.info("model check %s - warnings (published anyway): %s", prefix, "; ".join(rec["warnings"]))
     return rec
 
 

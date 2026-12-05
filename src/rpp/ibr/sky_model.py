@@ -44,12 +44,8 @@ MODEL_FILE_2 = MODEL_FILE.with_name("terrain_sky_model_v2.npz")
 def model_file() -> Path:
     """The model in use: MODEL_FILE_2 (1.1.2; Christian, 5 Dec 2026: "Sky model v2: promote because it looks better"),
     or MODEL_FILE - the model of 1 Dec - when RPP_SKY_MODEL is 1 or the new file is not there."""
-    try:
-        from .. import env as rpp_env
-        want = str(rpp_env.get("RPP_SKY_MODEL") or "").strip()
-    except Exception:                                            # noqa: BLE001
-        import os
-        want = str(os.environ.get("RPP_SKY_MODEL") or "").strip()
+    from .. import env as rpp_env                                # 1.1.2 z83: through rpp.env only (the env-variable rule)
+    want = str(rpp_env.get("RPP_SKY_MODEL") or "").strip()
     return MODEL_FILE if want == "1" or not MODEL_FILE_2.is_file() else MODEL_FILE_2
 
 
@@ -364,8 +360,7 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
     r0, r1 = pre["rows"]
     H, Wf = label.shape
     imaged = pre["source"] >= 0
-    p, w = judged["p"], judged["w"]
-    x = {"imaged": judged["imaged"]}
+    w = judged["w"]
     sure = judged.get("sure") if SURE else None
     taken = 0.0
     if sure is not None and sure.any():                     # 1.1.1: sure sky far from the cleaned sky takes it (see SURE)

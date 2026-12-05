@@ -15,6 +15,18 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z83 (Christian, 5 Dec 2026, 12:22: "Take the most straight forward improvements and deliver a new rpv process
+  version that the run can pick up"). The model check's record (`<label>_model_check.json`, and one line a station in
+  `model_checks.json`) now carries, beside its flags, `provenance` - the RPP version, the git commit of the checkout
+  (read from its git files; worktrees too), a hash of every camera-model `.json` under `RPP_CMODS` with each
+  `*_rig.json` by itself (a promoted rig shows as another hash), and the sky model file in use with its sha256 - and
+  `watch`/`warnings`: steps whose records say "failed" or "error" (the fallbacks the station run logged and kept), a
+  rover fit with 0 Hazcam points although Hazcam frames were given, a rover shadow relit in none of its frames, a sky
+  model skipped or of features other than 2, and the terrain's median brightness by phase angle about the antisolar
+  point (`opposition.ratio`: 2-10 deg over 25-40 deg; a warning above 1.30). Warnings never stop publishing; the flags
+  alone decide it, as before. Sol0052 on z82: ratio 0.95 (no surge), and the warning "0 Hazcam points although 2
+  Hazcam frames were given". No pixel changes: `SAME_PRODUCTS` maps z83's code hash to z82's, so nothing z82 made is
+  made again.
 - `rpp.ibr.rover_swap` and `rpp single-sites --zcam-rovers` (Christian, 5 Dec 2026, 10:39: "the zcam Rover texture is
   ugly, so swap out with the nearest sites good texture until they are remade"): every Mastcam-Z version on the
   viewer shows its rover with the texture of the nearest good Navcam station in sol (`rover_swap.good_donor`: a
@@ -114,6 +126,9 @@ of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--
 
 
 ### Fixed
+- CI gates on z82: the three pyflakes errors (`sky_model.py` unused `p` and `x`, `rover_swap.py` unused `List`) and
+  `sky_model.model_file` reading `RPP_SKY_MODEL` through `os.environ` when `rpp.env` failed (the env-variable rule);
+  it reads `rpp.env` only. The launcher word `sky1` still works (`rpp.env` reads the environment).
 - The opposition (phase) correction is tracked with the frame and can be undone (Christian, 5 Dec 2026: "Look at he
   backscatter correction too and make sure it is tracked, tracible through the chain and reversable when needed").
   A 16-bit station frame's metadata gave "every factor between the stored values and radiance" as one factor per

@@ -751,6 +751,10 @@ SAME_PRODUCTS: Dict[str, str] = {
     # bundle u: rpp/ibr/station.py puts the pivot on the mast's axis from the primary frames (rule 2).  A station whose
     # panorama is of the older rule is rendered again by the finishing pass (pivot_stale), its mesh stands.
     "530e95caaa73ea57": "86bf5540ef1bc875",
+    # 1.1.2 z83 against z82 (9dd81a53ad046ba4): rpp/ibr/sky_model.py reads RPP_SKY_MODEL through rpp.env only and loses
+    # two unused names, rpp/ibr/rover_swap.py an unused import, rpp/ibr/frame_views.py and lr_sway.py the unused imports
+    # main had (CI).  The same meshes, maps and panoramas: the stations z82 made stand.
+    "f84c6068e5ceb209": "9dd81a53ad046ba4",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rpp/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
 }
@@ -2030,12 +2034,18 @@ def check_model(folder: Path, out_root: PathLike, label: str) -> None:
     allc[label] = {"rpp": _rpp_version(), "checked": time.strftime("%Y-%m-%dT%H:%M:%S"), "shell": rec.get("shell"),
                    "terrain_mean": (pv.get("terrain") or {}).get("mean"), "shell_mean": (pv.get("shell") or {}).get("mean"),
                    "sky_mean": (pv.get("sky") or {}).get("mean"), "holes": (rec.get("off_pivot") or {}).get("worst_holes"),
-                   "curtains": (rec.get("off_pivot") or {}).get("worst_curtains"), "flags": rec.get("flags") or []}
+                   "curtains": (rec.get("off_pivot") or {}).get("worst_curtains"), "flags": rec.get("flags") or [],
+                   "warnings": rec.get("warnings") or [],                                       # 1.1.2 z83
+                   "opposition_ratio": ((rec.get("watch") or {}).get("opposition") or {}).get("ratio"),
+                   "git": ((rec.get("provenance") or {}).get("git") or {}).get("commit"),
+                   "cmods": ((rec.get("provenance") or {}).get("cmods") or {}).get("hash")}
     try:
         f.write_text(json.dumps(allc, indent=1), encoding="utf-8")
     except OSError:
         pass
     print(f"######## {label}: model check - " + ("; ".join(rec.get("flags") or []) or "no flag"), flush=True)
+    if rec.get("warnings"):
+        print(f"######## {label}: model check warnings (published anyway) - " + "; ".join(rec["warnings"]), flush=True)
 
 
 def rover_surface_current(run: Dict[str, Any]) -> bool:
