@@ -36,6 +36,19 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
   `Sol0474_rover_shadow_relit_frame_vs_model.jpg`.
 
 ### Fixed
+- The ground showed through the bottom of the rover's wheels (4 Dec 2026, late evening; Sol1965's front Hazcam frames
+  against their renders): where the frames show the inside of the front wheels' treads, the renders showed patches of
+  lit ground. The terrain under the rover is laid over ground no frame sees - under a wheel it is interpolated from the
+  ground around it, which stands higher than where the wheel presses in - and it ran through the bottom of the model's
+  wheels: at Sol1965 1 - 3 cm above the treads of the four wheels the rover fit did not move (the two it moved onto
+  their own points sat on it, 0.5 cm), up to 5 cm at Sol0052 and Sol0477; the renders and the viewer draw the nearer
+  surface. Now a terrain vertex inside a wheel's outline (along the rover's z) and above the wheel's lower surface goes
+  down onto it, 3 mm under the tread (`rpp.ibr.wheel_seat`; deeper than 6 cm: left, the model's wheel is elsewhere) -
+  in the scene as it is loaded (`rpp.ibr.mesh.seat_scene_wheels`, both runs: the panoramas, the rover texture's view
+  tests, the photometry maps) and in the full 3D model's terrain sheet (record `wheel_seat`). Sol1965: 1,534 vertices
+  of the scene's terrain moved down (at most 40 mm), 209 of the sheet's (35 mm); the model's pixels behind the terrain
+  in the front Hazcam views 0.59 % -> 0.01 % (FLF) and 0.81 % -> 0.00 % (FRF). The wheels' inner bottoms, hidden by the
+  terrain from every frame until now, get their color from the Hazcam frames when the rover part is made again.
 - Saturated whites on the rover, the remade Sol0052 (4 Dec 2026, evening): a blue-violet strip stayed on the deck behind
   the bracket by the mast's foot (RGB 174, 177, 252), and light blue speckles and rims on the whitened deck. The red
   stops at a level that follows the flat field (NRF_0052_0671568487: 23,800 near the center, 36,000 - 37,000 toward

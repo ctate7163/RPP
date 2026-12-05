@@ -704,8 +704,6 @@ def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) ->
     measured; the pocket was lowered around them and they stood alone.  Small enclosed islands now go down with the
     pocket when they would stand taller than wide (MEMBRANE_ISLAND_TALL)."""
     from scipy import ndimage as ndi
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.linalg import spsolve
     rec: Dict[str, Any] = {"pockets": 0, "lowered_pockets": 0, "lowered_cells": 0, "skipped_open": 0, "skipped_rock_rim": 0,
                            "drop_m_max": 0.0, "islands": 0, "islands_lowered": 0, "island_cells_lowered": 0}
     sel = ok & synth
@@ -2820,6 +2818,15 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
         support = load_support(Path(photometry_dir).parent, P, up, float(radius_m) + 1.0)
     V, F, rec = terrain_mesh(scene, P, up, radius_m, target, ceiling=ceiling, ceiling_key=ceiling_key, support=support)
     rec["mvs_support_points"] = None if support is None else int(len(support))
+    from . import wheel_seat as _ws
+    if _ws.SEAT and photometry_dir is not None:                 # 4 Dec 2026: the sheet held below the model's wheels too
+        try:                                                    # (the scene's terrain is, rpp.ibr.mesh.seat_scene_wheels;
+            from .cli import fitted_rover_pose                  # the sheet is laid anew over the ground under the rover)
+            pose = fitted_rover_pose(Path(photometry_dir).parent)
+            if pose is not None:
+                V, rec["wheel_seat"] = _ws.seat_wheels(V, pose)
+        except Exception as e:                                  # noqa: BLE001 - the sheet as it is
+            log.warning("station mesh: the terrain was not held below the rover's wheels (%s: %s)", type(e).__name__, e)
     C = P + float(center_above_m) * up
     nrm, area = triangle_normals(V, F)
     rc = _raycaster(V, F)
