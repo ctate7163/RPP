@@ -232,6 +232,7 @@ class SourceImage:
         self.chroma_blotch = float("nan")                 # ... the measure (chroma_blotch_score)
         self.context = False                              # 0.97.15: a frame from another place or sol (see station_sources)
         self.no_rover = False                             # 0.99.46: never colors the rover model (render_station: rover_zcam)
+        self.relight = None                               # 4 Dec 2026: the rover's shadow relit (rpp.ibr.shadow_fill.relight_factors)
         self._rover: Optional[np.ndarray] = None
         self._adopted = False                             # 0.99.25: the pixel arrays are views of shared memory (adopt)
         self._rover_fixed: Optional[np.ndarray] = None    # ... and the rover mask as sample_rover uses it (or None)
@@ -301,6 +302,9 @@ class SourceImage:
             self._sat = None if sat is None or not sat.any() else cv2.GaussianBlur(sat.astype(np.float32) / 255.0, (0, 0), 1.5)
             if getattr(self, "color_flat", False):               # 1.1.1: a blotched frame's chroma made one (rate_color)
                 img = flat_chroma(img, keep=None if sat is None else sat > 0)
+            if getattr(self, "relight", None) is not None:       # 4 Dec 2026: the rover's shadow relit
+                from .shadow_fill import apply_relight
+                img = apply_relight(img, self.relight)
             self._rgb = np.ascontiguousarray(img)
         if self._rgb is None:
             import cv2
@@ -312,6 +316,9 @@ class SourceImage:
             img = img[..., ::-1].copy()
             if getattr(self, "color_flat", False):               # 1.1.1 (rate_color)
                 img = np.clip(np.rint(flat_chroma(img.astype(np.float32), keep=img.max(axis=2) >= 255)), 0, 255).astype(np.uint8)
+            if getattr(self, "relight", None) is not None:       # 4 Dec 2026: the rover's shadow relit
+                from .shadow_fill import apply_relight
+                img = apply_relight(img, self.relight)
             self._rgb = img
         return self._rgb
 
@@ -429,8 +436,8 @@ class SourceImage:
     def light_state(self) -> Dict[str, Any]:
         """The source without its pixel arrays and masks, for a worker process that adopts the shared ones."""
         st = dict(self.__dict__)
-        for k in ("_rgb", "_low", "_dist", "_sat", "_mask", "_rover", "_rover_fixed", "extra_mask", "model_rover"):
-            st[k] = None
+        for k in ("_rgb", "_low", "_dist", "_sat", "_mask", "_rover", "_rover_fixed", "extra_mask", "model_rover", "relight"):
+            st[k] = None                                  # (relight: the shared arrays hold the relit pixels)
         st["_adopted"] = False
         return st
 
@@ -500,6 +507,10 @@ class SourceImage:
             m = self.mask()
             if m is not None:
                 ok &= m.astype(np.uint8)
+            rl = getattr(self, "relight", None)
+            if rl is not None and tuple(rl["shape"]) == ok.shape:   # 4 Dec 2026: the relit shadow given back
+                from .shadow_fill import _unpack
+                ok |= _unpack(rl["admit"], rl["shape"]).astype(np.uint8)
             if self.extra_mask is not None:
                 em = self.extra_mask
                 if em.shape != ok.shape:
@@ -1810,10 +1821,19 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
         from .sky_labels import strip_rows
         s0, s1 = strip_rows(label.shape[0])
         pre_sky = {"rows": (s0, s1), "rgb": rgb[s0:s1].copy(), "source": source[s0:s1].copy()}
+    judged, sure = None, None
+    if pre_sky is not None:                              # 1.1.1: the sky model's verdict before the sky steps - where it
+        from . import sky_model                          # is sure of sky, a seam between two frames is no skyline
+        try:
+            judged = sky_model.judge(pre_sky, label, rng)
+            sure = sky_model.sure_eye(judged, label.shape)
+        except Exception as e:                           # noqa: BLE001 - the sky steps on their own, as before
+            log.warning("ods: %s eye - the sky model's verdict failed (%s: %s); the sky steps on their own", eye_name(eye), type(e).__name__, e)
+            judged, sure = None, None
     sky = fill_sky(rgb, source, label) if sky_fill else np.zeros(label.shape, bool)
-    evened = even_sky(rgb, label) if sky_fill else {}
+    evened = even_sky(rgb, label, sure=sure) if sky_fill else {}
     healed = heal_sky(rgb, evened.get("weight"), label) if sky_fill else {}       # 0.98.4: the last check on the sky
-    skyline = skyline_sky(rgb, label, source) if sky_fill and SKYLINE_SKY else {}   # 1.0: one skyline, one smooth sky
+    skyline = skyline_sky(rgb, label, source, sure=sure) if sky_fill and SKYLINE_SKY else {}   # 1.0: one skyline, one smooth sky
     pole = blend_pole(rgb) if sky_fill else {}           # 0.99.52: no discolored point at the zenith
     restored: Dict[str, Any] = {}
     if pre_sky is not None:                              # 1.0.9: the far land back, the cleaning fading in above it
@@ -1823,7 +1843,7 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
             if sw_ is not None:
                 sw_ = np.asarray(sw_, np.float32)
                 evened["weight"] = sw_
-            restored = sky_model.restore(rgb, pre_sky, label, rng, sky_weight=sw_)
+            restored = sky_model.restore(rgb, pre_sky, label, rng, sky_weight=sw_, judged=judged)
             restored.pop("weight", None)
             log.info("ods: %s eye - sky model: %s of the strip restored, land top at %s deg (median)", eye_name(eye),
                      restored.get("restored_share"), (restored.get("land_top_el_deg") or {}).get("median"))
@@ -1989,9 +2009,11 @@ def _sky_basis(el: np.ndarray, az: np.ndarray) -> np.ndarray:
     return np.stack(cols, axis=-1)
 
 
-def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray] = None) -> Dict[str, Any]:
+def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray] = None,
+                sure: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """The sky of one equirectangular eye (row 0 the zenith, column 0 north) made one smooth sky above one skyline, in
-    place (see the constants above).  Returns {"skyline_rows", "sky_px", "specks_px", "fit_rms_log"} or {} when there
+    place (see the constants above).  ``sure`` (1.1.1; the eye's size, bool): pixels the sky model is sure are sky -
+    never terrain here, however dark or red against the first fit (a frame's slab in the sky).  Returns {"skyline_rows", "sky_px", "specks_px", "fit_rms_log"} or {} when there
     is too little sky or ground to tell them apart."""
     from scipy.ndimage import median_filter
     H, W = label.shape
@@ -2058,6 +2080,8 @@ def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray]
         red = (lin[r, :, 0] - lin[r, :, 2]) - (f_[:, 0] - f_[:, 2]) > SKY_TERRAIN_RED
         terrain[r] |= far[r] & (dark | red | (lum[r] < cut))
     del lin
+    if sure is not None:
+        terrain &= ~np.asarray(sure, bool)
     r_h = int(np.searchsorted(-el_deg, 0.0))                     # the first row below the horizon
     # the terrain that stands on the ground: per column, up from SKYLINE_BELOW_DEG below the horizon while the pixels are
     # terrain (gaps of up to SKYLINE_GAP_DEG); a dark band afloat in the sky (a frame's top edge) is not reached
@@ -2095,6 +2119,8 @@ def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray]
             orig = np.log1p(rgb[r, cols].astype(np.float64))
             dev = orig - fit_log
             keep = keep[:, None] * (np.abs(dev).mean(axis=1, keepdims=True) <= SKY_KEEP_MAX_LOG)
+            if sure is not None:                                 # 1.1.1: sure sky is the fit down to the model's land
+                keep = keep * ~sure[r, cols][:, None]
             fit_log = fit_log + keep * dev
         rgb[r, cols] = np.clip(np.expm1(fit_log), 0, top).astype(rgb.dtype)
         n_sky += len(cols)
@@ -2255,7 +2281,7 @@ SKY_EVEN_MARGIN_DEG = 1.5        # the evening fades out over this much above th
 SKY_EVEN_SKYLINE_FRAC = 0.06     # ... taken as the highest within this share of the width
 
 
-def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = None) -> Dict[str, Any]:
+def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = None, sure: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Lift (in place) the dark patches of the sky (0.97.4; Christian, 13 Nov 2026: "dark splotches in the sky for
     over saturated images looking into the sun").  A frame that clipped on the bright sky, or was matched darker than
     its neighbors, leaves a patch darker than the sky around it; the real sky has no such holes.  The smoothed sky
@@ -2263,6 +2289,8 @@ def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = Non
     SKY_EVEN_EL_DEG; wrapped in azimuth): valleys smaller than that window are filled to their rim, slopes and bright
     regions are unchanged.  Each sky pixel is multiplied by closed / smoothed (at least 1, at most SKY_EVEN_MAX_GAIN),
     channel by channel (a patch's tint is lifted with it); fine texture stays.  ``sky``: the mask (default: far, above the horizon).
+    ``sure`` (1.1.1; the eye's size, bool): pixels the sky model is sure are sky (:func:`rpp.ibr.sky_model.sure_eye`) -
+    a sharp step there is a seam between two frames, not a skyline.
     Returns {"pixels", "share_of_sky", "gain_p99", "gain_max"}."""
     import cv2
     from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_closing, minimum_filter1d
@@ -2282,7 +2310,10 @@ def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = Non
     # patch has soft edges) or surface pixel, and the evening fades out SKY_EVEN_MARGIN_DEG above it
     Ls = gaussian_filter(small.mean(axis=2), 1.0, mode="nearest")
     gy, gx = np.gradient(Ls)
-    edge = (np.hypot(gx, gy) / np.maximum(Ls, 1.0) > SKY_EVEN_EDGE) | (ms < 0.5)
+    step = np.hypot(gx, gy) / np.maximum(Ls, 1.0) > SKY_EVEN_EDGE
+    if sure is not None:                                                   # 1.1.1: no skyline where the model is sure of sky
+        step &= cv2.resize(np.asarray(sure, np.float32), (w, h), interpolation=cv2.INTER_AREA) < 0.5
+    edge = step | (ms < 0.5)
     edge[el_s(h) <= 0.0] = True
     skyline = np.where(edge.any(axis=0), np.argmax(edge, axis=0), h).astype(np.float32)
     k = max(3, int(round(SKY_EVEN_SKYLINE_FRAC * w)) | 1)                   # a hazy hill's edge is missed in places:
@@ -2569,6 +2600,14 @@ PRE_SKY_STRIP = True             # 1.0.9 (Christian, 30 Nov 2026: far terrain "s
 #                                  labels are labels of directions: they apply to this strip pixel for pixel, so a sky /
 #                                  terrain model can be trained on what the frames show, not on the sky already painted in.
 PRE_SKY_NAME = "ods_left_presky_strip"
+# 5 Dec 2026 (Bell Island Sol1454: pale slabs and a "wave" in the bright sky by the sun, az 260-340 deg, up to 19 deg):
+# the frames there disagree on the sky's brightness, their seams are sharp steps, and even_sky took the steps for a
+# skyline - the sky weight ended at 19 deg and the cleaning kept all below it.  A seam is a step between two frames, a
+# skyline a step inside one: ..._presky_strip_frames.png (16-bit, 0 = no frame, else 1 + the frame's index in ods.json's
+# "sources") keeps which frame colored each pixel, so a skyline rule can be tested on the stations' own strips.
+PRE_SKY_FRAMES = True
+
+
 def eye_name(eye: str) -> str:
     """The eye as messages print it: "center" for the panorama from the pivot (Christian, 30 Nov 2026) - its files and
     records keep their older spelling (rpp.ondisk)."""
@@ -3003,6 +3042,17 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         for s_ in sources:                               # colors it only in a run with a dedicated stereo deck pan
             if s_.name[:1].upper() == "Z":
                 s_.no_rover = True
+    relit_rec = None
+    if use_masks:                                        # 4 Dec 2026: the rover's shadow relit in the station's own frames
+        try:                                             # (the rover masked out; rpp.ibr.shadow_fill.relight_sources)
+            from . import shadow_fill as _sf
+            if _sf.RELIGHT_SOURCES:
+                relit_rec = _sf.relight_sources(sources, out / "photometry")
+        except Exception as e:                           # noqa: BLE001 - the frames as they were
+            log.warning("ods: the rover's shadow was not relit in the frames (%s: %s)", type(e).__name__, e)
+            relit_rec = {"failed": f"{type(e).__name__}: {e}"}
+            for s_ in sources:
+                s_.relight = None
     axes = dict(up=station.up, north=station.north, east=station.east)
     t0 = time.time()
 
@@ -3031,6 +3081,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                                                  "median": (round(float(np.nanmedian([s.chroma_blotch for s in sources])), 3)
                                                             if any(np.isfinite(getattr(s, "chroma_blotch", np.nan)) for s in sources) else None)},
                                "context_sources": [s.name for s in sources if s.context],
+                               "shadow_relit": relit_rec,
                                "near_blend": {"range_m": NEAR_BLEND_M, "parallax_power_colour": NEAR_LOW_POWER, "parallax_power_detail": NEAR_PARALLAX_POWER},
                                "eyes": {}}
     mark = None
@@ -3150,6 +3201,9 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     stem_ = f"{prefix + '_' if prefix else ''}{PRE_SKY_NAME}"
                     cv2.imwrite(str(Path(out) / (stem_ + "_16.png")), np.clip(np.rint(ps["rgb"][..., ::-1] * k16), 0, 65535).astype(np.uint16))
                     cv2.imwrite(str(Path(out) / (stem_ + "_source.png")), np.where(ps["source"] >= 0, 255, 0).astype(np.uint8))
+                    if PRE_SKY_FRAMES:                       # 5 Dec 2026: which frame colored each pixel of the strip
+                        cv2.imwrite(str(Path(out) / (stem_ + "_frames.png")),
+                                    np.clip(ps["source"].astype(np.int64) + 1, 0, 65535).astype(np.uint16))
                 from .linear16 import auto_levels, tone_levels, tone_soft, tone_pipeline
                 lin8 = v16[..., ::-1].astype(np.float32) / k16           # 0.98.0: the 8-bit view is made from the 16-bit image
                 del v16

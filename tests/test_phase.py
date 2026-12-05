@@ -45,7 +45,9 @@ def test_the_phase_map_is_zero_at_the_antisolar_pixel():
 def test_the_setting_is_off_by_default():
     from rpp.config import default_config
     r = default_config()["radiometry"]
-    assert r["apply_phase_correction"] is True and r["phase_strength"] == 0.5        # on, at half strength (2 Dec 2026)
+    # 1.1.2 (Christian, 5 Dec 2026: "keeping the opposition out of the source 16 bit images and make it a post
+    # correction"): off in the images a block is processed into; the strength stays for the display step
+    assert r["apply_phase_correction"] is False and r["phase_strength"] == 0.5
 
 
 def test_watson_has_its_own_balance_and_level():

@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -2107,6 +2108,20 @@ def add_parser(sub) -> None:
                    "16-bit ones already there (no rendering)")
     p.add_argument("--unpublish", nargs="+", default=None, metavar="LABEL", help="take these stations off "
                    "the viewer page (panos.json; with --upload pushed) - a later run of a station puts it back")
+    p.add_argument("--viewer-only", nargs="+", default=None, metavar="LABEL",
+                   help="1.1.2: the viewer page lists these stations and no other (panos.json; with --upload pushed; the "
+                        "other stations' pictures stay where they are hosted) - a later run of a station puts it back")
+    p.add_argument("--viewer-keep-zcam", action="store_true",
+                   help="1.1.2: with --viewer-only: the Mastcam-Z versions stay listed too")
+    p.add_argument("--zcam-rovers", action="store_true",
+                   help="1.1.2: only this - every Mastcam-Z version on the viewer shows its rover with the texture of the "
+                        "nearest good Navcam station (rpp.ibr.rover_swap); with --upload sent")
+    p.add_argument("--no-zcam-rovers", dest="zcam_rovers_after", action="store_false", default=True,
+                   help="1.1.2: after a publish with --upload the Mastcam-Z rovers are NOT brought to the nearest good "
+                        "Navcam station's texture (default: they are)")
+    p.add_argument("--publish-passed", action="store_true",
+                   help="1.1.2: with --publish or --upload: a station is published only when its model check raised no "
+                        "flag (<label>_model_check.json); one with a flag, or without a check, keeps what the viewer shows")
     p.add_argument("--recolor", action="store_true", help="no meshing, projection or rendering - the color "
                    "processing of every made station again from its 16-bit panoramas and textures (8-bit eyes, enhanced "
                    "and color products, mesh textures, color skins, the .glb files), then published and uploaded")
@@ -2246,6 +2261,19 @@ def cmd_single_sites(a: argparse.Namespace) -> int:
             print(("uploaded: " if up["ok"] else "NOT uploaded: ") + up["message"])
             return 0 if up["ok"] else 1
         return 0
+    if getattr(a, "viewer_only", None):                  # 1.1.2: the viewer lists these and no other, nothing else
+        from .web import upload, viewer_dir
+        d = a.publish or str(viewer_dir())
+        r = viewer_only(d, a.viewer_only, keep_zcam=getattr(a, "viewer_keep_zcam", False))
+        print(f"single-sites: the viewer lists {', '.join(r['kept']) or 'no station'}; taken off: {len(r['removed'])}"
+              + (f"; not listed before: {', '.join(r['missing'])}" if r["missing"] else ""))
+        if getattr(a, "upload", False) and r["removed"]:
+            up = upload(d, list(r["removed"])[:4])
+            print(("uploaded: " if up["ok"] else "NOT uploaded: ") + up["message"])
+            return 0 if up["ok"] else 1
+        return 0
+    if getattr(a, "zcam_rovers", False):                  # 1.1.2: the Mastcam-Z rovers' texture, nothing else
+        return _zcam_rovers_and_upload(a)
     wait_h = getattr(a, "wait_for_blocks", None)
     INSTANCE["name"] = getattr(a, "instance", None)
     if getattr(a, "recolor", False):                     # 0.99.50: the made stations once, nothing waited for
@@ -2276,6 +2304,38 @@ def cmd_single_sites(a: argparse.Namespace) -> int:
         time.sleep(max(1.0, float(getattr(a, "poll_min", 15.0))) * 60.0)
 
 
+def _zcam_rovers_and_upload(a: argparse.Namespace, out_root: Optional[PathLike] = None) -> int:
+    """--zcam-rovers (and after a publish with --upload): :func:`zcam_rovers`, then with --upload the changed
+    stations' new files to Hugging Face and ``panos.json`` to GitHub."""
+    from .web import upload, viewer_dir
+    from . import hf
+    d = a.publish or str(viewer_dir())
+    if out_root is None:
+        cfg = load_config(a.config)
+        root = Path(a.root or rpp_env.get("RPP_SCAPES") or r"D:\rover_blocks")
+        out_root = Path(a.out) if a.out else root / cfg.get("out", "single_sites")
+    up = bool(getattr(a, "upload", False)) and getattr(a, "host", "hf") == "hf"
+    try:
+        before = json.loads((Path(d) / "panos.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        before = {}
+    r = zcam_rovers(d, out_root, hf.stage_dir(out_root) if up else None)
+    print(f"single-sites: Mastcam-Z rovers with a Navcam station's texture: {', '.join(r['changed']) or 'none changed'}"
+          f" (good Navcam stations: {', '.join(r['donors']) or 'none'})"
+          + ("; not: " + "; ".join(f"{k} ({v})" for k, v in r["skipped"].items()) if r["skipped"] else ""), flush=True)
+    if not (getattr(a, "upload", False) and r["changed"]):
+        return 0
+    ok = True
+    if up:
+        doc = json.loads((Path(d) / "panos.json").read_text(encoding="utf-8"))
+        res = hf.publish(d, doc, r["changed"], out_root, previous=before, record=False)
+        print(res["message"], flush=True)
+        ok = bool(res["ok"])
+    u = upload(d, r["changed"][:4])
+    print(("uploaded: " if u["ok"] else "NOT uploaded: ") + u["message"], flush=True)
+    return 0 if (ok and u["ok"]) else 1
+
+
 def unpublish(web_dir: PathLike, labels: Sequence[str]) -> Dict[str, Any]:
     """0.99.51 (Christian, 20 Nov 2026: "how do I remove a site from showing up on the RPV viewer? specifically,
     Sol0362_S011D0108 should be taken down until it is regenerated"): the stations ``labels`` out of ``panos.json``
@@ -2289,6 +2349,99 @@ def unpublish(web_dir: PathLike, labels: Sequence[str]) -> Dict[str, Any]:
     doc["panos"] = keep
     f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
     return {"removed": removed, "left": len(keep)}
+
+
+ZCAM_ID = re.compile(r"_Z\d+$")              # a Mastcam-Z version's label (Sol1968_Z34)
+
+
+def viewer_only(web_dir: PathLike, labels: Sequence[str], keep_zcam: bool = False) -> Dict[str, Any]:
+    """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454"): ``panos.json``
+    keeps the stations ``labels`` and no other (the pictures stay where they are hosted; the list before is saved as
+    ``panos_before_viewer_only.json`` beside it, once).  ``keep_zcam`` (Christian, 10:39: "Leave the existing zcam sites
+    and hide the rest until related remade"): the Mastcam-Z versions stay too.  The welcome view stays.  Returns {"kept",
+    "removed", "missing"}."""
+    f = Path(web_dir) / "panos.json"
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    want = {short_label(str(x)).upper() for x in labels}
+    hit = lambda p: (short_label(str(p.get("id", ""))).upper() in want or p.get("welcome")     # noqa: E731
+                     or (keep_zcam and bool(ZCAM_ID.search(str(p.get("id", ""))))))
+    keep = [p for p in doc.get("panos", []) if hit(p)]
+    removed = [p.get("id") for p in doc.get("panos", []) if not hit(p)]
+    have = {short_label(str(p.get("id", ""))).upper() for p in keep}
+    back = f.with_name("panos_before_viewer_only.json")
+    if removed and not back.is_file():
+        back.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    doc["panos"] = keep
+    f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    return {"kept": [p.get("id") for p in keep], "removed": removed,
+            "missing": [str(x) for x in labels if short_label(str(x)).upper() not in have]}
+
+
+def zcam_rovers(web_dir: PathLike, out_root: PathLike, files_dir: Optional[PathLike] = None) -> Dict[str, Any]:
+    """1.1.2 (Christian, 5 Dec 2026, 10:39: "the zcam Rover texture is ugly, so swap out with the nearest sites good
+    texture until they are remade"): every Mastcam-Z version listed in ``panos.json`` shows its rover with the texture
+    of the nearest good Navcam station (:func:`rpp.ibr.rover_swap.good_donor`, nearest in sol) - its own geometry, the
+    other's texture where the two sit the same on the rover (:func:`rpp.ibr.rover_swap.swap`).  The file goes to
+    ``files_dir`` (the Hugging Face stage) or ``web_dir/panos``; the entry's rover surface points at it ("panos/<name>",
+    so the next upload sends it) and names the donor (``rover_from``, ``rover_texture_from``).  A station whose donor
+    is unchanged and whose file is current is left as it is.  Returns {"changed": [labels], "donors", "skipped"}."""
+    from . import rover_swap as RS
+    web, root = Path(web_dir), Path(out_root)
+    f = web / "panos.json"
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    donors = sorted(d.name for d in root.iterdir() if d.is_dir() and not d.name.startswith("_") and RS.good_donor(d))
+    dst_dir = Path(files_dir) if files_dir else web / "panos"
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    changed, skipped = [], {}
+    for p in doc.get("panos", []):
+        lab = str(p.get("id", ""))
+        if not ZCAM_ID.search(lab) or p.get("welcome"):
+            continue
+        rdir = root / lab / "with_rover"
+        try:                                                     # "until they are remade": one made by 1.1.2 keeps its own
+            sw = str(json.loads((root / lab / "ods.json").read_text(encoding="utf-8")).get("software") or "")
+        except (OSError, ValueError):
+            sw = ""
+        if tuple(int(x) for x in re.findall(r"\d+", sw)[:3]) >= (1, 1, 2):
+            skipped[lab] = f"made again by {sw}: its own rover"
+            continue
+        dn = RS.nearest_donor(lab, donors)
+        if dn is None or not rdir.is_dir():
+            skipped[lab] = "no good Navcam station yet" if dn is None else "no with_rover folder"
+            continue
+        glb = rdir / f"{lab}_{RS.SUFFIX.format(donor=dn)}"
+        dpart = RS.load_part(root / dn / "with_rover")
+        if p.get("rover_texture_from") == dn and glb.is_file() and glb.stat().st_mtime >= Path(dpart["jpg"]).stat().st_mtime:
+            continue
+        try:
+            rec = RS.swap(rdir, root / dn / "with_rover", glb)
+        except Exception as e:                                   # noqa: BLE001 - the station keeps what it shows
+            skipped[lab] = f"{type(e).__name__}: {e}"
+            continue
+        shutil.copy2(glb, dst_dir / glb.name)
+        rs = {"file": "panos/" + glb.name, "triangles": rec["triangles"], "experimental": True, "texture_from": dn}
+        for v in p.get("variants", []):
+            if v.get("rover_surface") is not None:
+                v["rover_surface"] = dict(rs)
+        p["rover_from"], p["rover_texture_from"] = dn, dn
+        changed.append(lab)
+    f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    return {"changed": changed, "donors": donors, "skipped": skipped}
+
+
+def passed_check(out_dir: PathLike, label: str) -> Tuple[bool, str]:
+    """1.1.2 (Christian, 5 Dec 2026: the viewer shows "the recently updated versions if they pass quality tests"): the
+    station's model check (``<label>_model_check.json`` in its folder) raised no flag -> (True, "no flag"); else
+    (False, why): its flags, a check that did not run, or no check at all."""
+    f = Path(out_dir) / f"{label}_model_check.json"
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False, "no model check"
+    if rec.get("failed"):
+        return False, f"the model check did not run ({rec['failed']})"
+    flags = [str(x) for x in (rec.get("flags") or [])]
+    return (not flags), ("; ".join(flags) if flags else "no flag")
 
 
 def freeze_alive(root: PathLike) -> bool:
@@ -2516,6 +2669,18 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                 frame_views(Path(r["out"]))
         if not a.publish:
             return "not published"
+        if getattr(a, "publish_passed", False):                  # 1.1.2: only what passed its model check
+            ok_labels = []
+            for r in runs:
+                if r["label"] in labels:
+                    good, why = passed_check(r["out"], r["label"])
+                    if good:
+                        ok_labels.append(r["label"])
+                    else:
+                        print(f"######## {r['label']}: NOT published - {why} (--publish-passed); the viewer keeps what it shows", flush=True)
+            labels = ok_labels
+            if not labels:
+                return "not published: no station passed its model check"
         _console_log()
         titles = {k: {"title": v.get("title") or viewer_name(v, k),   # 0.98.19: the page puts "Sol 0xxx" before it
                       "site_name": viewer_name(v, k),     # 0.99.36: before the mark's name (made with the panorama)
@@ -2528,6 +2693,11 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         plock.acquire(what="the viewer page")
         try:
             msg = _publish_and_upload(labels, quiet, titles, use_hf, before)
+            if getattr(a, "upload", False) and getattr(a, "zcam_rovers_after", True):   # 1.1.2: a nearer good rover
+                try:
+                    _zcam_rovers_and_upload(a, out_root)
+                except Exception as e:                           # noqa: BLE001 - never fails the publish
+                    print(f"Mastcam-Z rovers: failed ({type(e).__name__}: {e})", flush=True)
         finally:
             plock.release()
         if getattr(a, "sketchfab", False):                       # 1.0.6: drafts of the full 3D models; never fails the run

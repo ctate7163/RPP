@@ -54,7 +54,11 @@ _DEFAULTS: Dict[str, Any] = {
         # 10 deg), so half never over-corrects the three sols measured: x 1.13 at 10 deg and x 0.86 at 90 deg are
         # taken out (green, sol 1889's sky).  Images already in a block's manifest are reused as they are; a block is
         # corrected when it is processed again.
-        "apply_phase_correction": True,
+        # 1.1.2 (Christian, 5 Dec 2026: "I agree in keeping the opposition out of the source 16 bit images and make it
+        # a post correction"): OFF in the images a block is processed into - the terrain's brightness stays traceable
+        # to the radiometric products by one factor per channel.  A block whose saved settings say True keeps it (its
+        # frames carry the record: rpp.phase.gain_from_record).  The correction belongs to the display step.
+        "apply_phase_correction": False,
         "phase_strength": 0.5,
         # 3 Dec 2026 (an experiment): "phase_form": "smooth" (in a processing configuration) uses
         # rpp.phase.PHASE_MODEL_SMOOTH - two terms per color (the surge and a smooth fall in cos g), defined to 180

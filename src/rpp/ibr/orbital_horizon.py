@@ -129,6 +129,68 @@ class DemTiles:
         return out
 
 
+class DemStack:
+    """1.1.1 (Christian, 5 Dec 2026: "look into using the msr dtm to improve the horizon location and a range map from
+    a given location"): several terrain models as one - the first that has a height at a place gives it.  The Mars
+    Sample Return HiRISE mosaic (USGS, DOI 10.5066/P13CPYYU; ``D:\\rover_blocks\\dem\\msr_trn``, longitude 77.058 to
+    77.381, latitude 18.136 to 18.588: the crater rim and the land west of it - every station from about sol 1000 on)
+    goes before the Mars 2020 landing mosaic (the crater floor and the delta), whose far field there is only its MOLA
+    blend.  Both are 1 m posts on the same sphere and projection; each is cut by ``cut_dtm_tiles.py`` into its own
+    folder."""
+
+    def __init__(self, dems: Sequence[Any]):
+        self.dems = [d for d in dems if d is not None]
+        if not self.dems:
+            raise ValueError("no terrain model")
+        self.sphere_m = float(getattr(self.dems[0], "sphere_m", MARS_SPHERE_M))
+
+    def sample(self, x: np.ndarray, y: np.ndarray, min_post_m: float = 0.0) -> np.ndarray:
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        out = np.full(x.shape, np.nan)
+        for d in self.dems:
+            k = np.isnan(out)
+            if not k.any():
+                break
+            out[k] = d.sample(x[k], y[k], min_post_m) if min_post_m else d.sample(x[k], y[k])
+        return out
+
+
+def range_map(dem, lat: float, lon: float, h0: float, el_deg: Sequence[float], radius_m: Optional[float] = None,
+              az_step_deg: float = 0.25, s: Optional[np.ndarray] = None, chunk: int = 360) -> Dict[str, Any]:
+    """1.1.1: the range (m) of the orbital terrain from (lat, lon, h0), per azimuth (deg clockwise from north) and
+    elevation ``el_deg`` (deg, any order): along each azimuth's ray over the ground the terrain's elevation angle
+    rises to new maxima; a direction of elevation e meets the ground at the first step whose angle reaches e (NaN
+    above the horizon: sky; and where the model has no terrain).  The same sphere and steps as :func:`cast`, so the
+    horizon of the map (the highest elevation with a range) is ``cast``'s.  {"az_deg", "el_deg", "range_m" (elevations
+    x azimuths), "horizon_el_deg"}."""
+    R = float(radius_m or getattr(dem, "sphere_m", MARS_SPHERE_M))
+    s = steps() if s is None else np.asarray(s, float)
+    az = np.arange(0.0, 360.0, az_step_deg)
+    el = np.radians(np.asarray(el_deg, float))
+    out = np.full((len(el), len(az)), np.nan, np.float32)
+    hz = np.full(len(az), np.nan)
+    gam = s / R
+    cg, sg = np.cos(gam)[None, :], np.sin(gam)[None, :]
+    sph = getattr(dem, "sphere_m", MARS_SPHERE_M)
+    for i0 in range(0, len(az), chunk):
+        a = np.radians(az[i0:i0 + chunk])[:, None]
+        la, lo = destination(lat, lon, a, s[None, :], R)
+        x, y = latlon_to_dem(la, lo, sph)
+        h = dem.sample(x.ravel(), y.ravel()).reshape(x.shape)
+        e = np.arctan2((R + h) * cg - (R + h0), (R + h) * sg)
+        has = np.isfinite(e)
+        cm = np.maximum.accumulate(np.where(has, e, -np.pi / 2), axis=1)       # non-decreasing along the ray
+        for j in range(cm.shape[0]):
+            if not has[j].any():
+                continue
+            k = np.searchsorted(cm[j], el, side="left")                         # the first step at or above each elevation
+            ok = k < len(s)
+            out[ok, i0 + j] = s[np.minimum(k, len(s) - 1)][ok]
+            hz[i0 + j] = np.degrees(cm[j, -1])
+    return {"az_deg": az, "el_deg": np.degrees(el), "range_m": out, "horizon_el_deg": hz,
+            "observer": {"lat": lat, "lon": lon, "h": h0, "radius_m": R}}
+
+
 def _lazy(f: Path):
     cache: Dict[str, np.ndarray] = {}
 

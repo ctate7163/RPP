@@ -86,10 +86,35 @@ TINT_BLUE_OVER = (1.15, 1.05)    # clearly tinted: blue over red and over green 
 #                                  blue is 1.10 over its red on Sol0052)
 TINT_BRIGHT = 0.5                # ... and red at least this share of the frame's brightest red (its 99.99th percentile):
 #                                  the level the red saturates at is the 5th percentile of the red of those pixels
-TINT_MIN_SHARE = 2e-4            # ... when they are at least this share of the frame (and TINT_MIN_PIXELS)
-TINT_MIN_PIXELS = 300
-TINT_LEVEL = 0.93                # saturated: red at least this share of that level,
+TINT_MIN_SHARE = 1e-3            # ... when they are at least this share of the frame (and TINT_MIN_PIXELS); 2e-4 and 300
+TINT_MIN_PIXELS = 1000           #     before 4 Dec 2026, evening: FLF_0052_0671563995 is not saturated at all, and its
+#                                  1,084 candidates (0.06 % of its rover pixels, the blue fringe where the rover mask's
+#                                  edge runs into the sky) set a "level" at the sky's red and whitened 12,869 sky pixels.
+#                                  Saturated frames hold 18 - 30 % (Sol0052's Navcam frames)
+TINT_LEVEL = 0.90                # saturated: red at least this share of that level (0.93 before 4 Dec 2026, evening),
 TINT_FINAL = (1.04, 0.85)        # ... blue over red by this factor, and green at least this share of the red
+# 4 Dec 2026, evening (the remade Sol0052: a blue-violet strip on the deck behind the bracket by the mast's foot, RGB
+# 174, 177, 252, and light blue speckles over the whitened deck): ONE level for the frame missed what saturated at a
+# lower red.  The red stops at a level that follows the flat field, and in NRF_0052_0671568487 the saturated deck's
+# red is 23,800 near the frame's center and 36,000 - 37,000 toward its edges (the deck's candidates by r^2 below);
+# the frame's 5th percentile, 24,041, x 0.93 left the center's 22,100 out - the strip.  The level is now taken by
+# the distance from the frame's center:
+TINT_RADIAL = True               # the level by r^2 (r over half the frame's diagonal), from the candidates of each bin
+TINT_RADIAL_EDGES = (0.0, 0.04, 0.09, 0.16, 0.25, 0.36, 0.49, 0.64, 0.81, 1.01)
+TINT_RADIAL_MIN = 200            # ... a bin with fewer candidates has none of its own (interpolated from its neighbors);
+#                                  the levels never fall outward (the flat field's correction grows toward the edges)
+TINT_SPECKLE = True              # the plateau's noise: a bluish pixel among the found ones (closed over 2 pixels) joins
+TINT_SPECKLE_FLOOR = (0.75, 1.02)  # ... with its red at least this share of the level and blue over red by this
+TINT_CORE_CANDIDATES = True      # the clearly tinted bright pixels themselves (the candidates) are saturated too: where
+#                                  the flat field is not round, the level by r^2 stands over part of the plateau
+#                                  (NRF_0052_0671564560: 8,772 visibly blue pixels more than 8 px from the found ones)
+TINT_FRINGE_PX = 3               # a saturated white blurred into a dark neighbor keeps the white's blue excess, so the
+TINT_FRINGE_BLUE = (1.12, 1.04)  # ... rims of the black targets and holes are blue: a pixel this near the found ones,
+#                                  blue over red and green by these, is white at its brightest channel too (right for a
+#                                  gray or black neighbor: blend x (1.6, 1.6, 1.6) is what the blue channel holds)
+TINT_SKY_BAND_PX = 15            # not within this of a bright blue-dominant pixel outside the rover's pixels: a rover
+#                                  mask's edge reaches a few pixels into the sky (FLF_0052_0671563995: 12,869 pixels
+#                                  of a sky band whitened by the first rule, the frame not saturated at all)
 # The sky is blue-dominant too (1.10 over its red on Sol0052, up to 1.37 toward the Sun) and as bright as the red of a
 # saturated arm in a frame of another exposure: over a whole frame the test whitened the sky of two of four frames,
 # and no statistic of the frame alone told the two apart (the red's slope against the blue was 0.79 on a saturated
@@ -120,9 +145,63 @@ def tinted_saturation_mask(rgb16: np.ndarray, valid: Optional[np.ndarray] = None
     if cand.sum() < max(TINT_MIN_PIXELS, TINT_MIN_SHARE * n):
         return out, rec
     level = float(np.percentile(R[cand], 5))
-    out = v & (R >= TINT_LEVEL * level) & (B >= TINT_FINAL[0] * R) & (G >= TINT_FINAL[1] * R)
+    lev = np.float32(level)
+    if TINT_RADIAL:
+        lev_map, by_r2 = _red_level_by_radius(R, cand)
+        if lev_map is not None:
+            lev = lev_map
+            rec["red_level_by_r2"] = by_r2
+    out = v & (R >= TINT_LEVEL * lev) & (B >= TINT_FINAL[0] * R) & (G >= TINT_FINAL[1] * R)
+    from scipy import ndimage as ndi
+    if region is not None and TINT_SKY_BAND_PX:
+        skyish = ~np.asarray(region, bool) & (a.max(axis=2) > 0) & (B >= TINT_FINAL[0] * R) & (R >= 0.5 * TINT_LEVEL * lev)
+        if skyish.any():
+            band = ndi.binary_dilation(skyish, iterations=int(TINT_SKY_BAND_PX))
+            rec["sky_band_pixels"] = int((band & v).sum())
+            v = v & ~band
+            out &= v
+            cand = cand & v
+    if TINT_CORE_CANDIDATES:
+        add = cand & (G >= TINT_FINAL[1] * R) & ~out
+        rec["candidates_added"] = int(add.sum())
+        out |= add
+    if TINT_SPECKLE and out.any():
+        near = ndi.binary_closing(out, structure=np.ones((3, 3), bool), iterations=2)
+        add = near & ~out & v & (R >= TINT_SPECKLE_FLOOR[0] * lev) & (B >= TINT_SPECKLE_FLOOR[1] * R) & (G >= TINT_FINAL[1] * R)
+        rec["speckles"] = int(add.sum())
+        out |= add
+    if TINT_FRINGE_PX and out.any():
+        near = ndi.binary_dilation(out, iterations=int(TINT_FRINGE_PX))
+        add = near & ~out & v & (B >= TINT_FRINGE_BLUE[0] * R) & (B >= TINT_FRINGE_BLUE[1] * G)
+        rec["fringe"] = int(add.sum())
+        out |= add
     rec.update(pixels=int(out.sum()), share=round(float(out.sum() / n), 4), red_level=round(level, 1))
     return out, rec
+
+
+def _red_level_by_radius(R: np.ndarray, cand: np.ndarray) -> Tuple[Optional[np.ndarray], Optional[Dict[str, Any]]]:
+    """4 Dec 2026 (see TINT_RADIAL): the level the red saturates at over the frame, (H, W) float32, from the 5th
+    percentile of the candidates' red in bins of r^2 (r: the distance from the frame's center over half its
+    diagonal), made never to fall outward and interpolated in r^2; (None, None) with fewer than two bins."""
+    Hh, Ww = R.shape
+    yy, xx = np.nonzero(cand)
+    q = 0.25 * (Ww * Ww + Hh * Hh)
+    r2c = ((xx - 0.5 * Ww) ** 2 + (yy - 0.5 * Hh) ** 2) / q
+    Rc = R[yy, xx]
+    centers, levels, counts = [], [], []
+    for a, b in zip(TINT_RADIAL_EDGES[:-1], TINT_RADIAL_EDGES[1:]):
+        m = (r2c >= a) & (r2c < b)
+        if int(m.sum()) >= TINT_RADIAL_MIN:
+            centers.append(float(np.median(r2c[m])))
+            levels.append(float(np.percentile(Rc[m], 5)))
+            counts.append(int(m.sum()))
+    if len(levels) < 2:
+        return None, None
+    lv = np.maximum.accumulate(np.asarray(levels, float))
+    jj, ii = np.mgrid[0:Hh, 0:Ww].astype(np.float32)
+    r2 = ((ii - 0.5 * Ww) ** 2 + (jj - 0.5 * Hh) ** 2) / np.float32(q)
+    lev = np.interp(r2.ravel(), np.asarray(centers), lv).reshape(Hh, Ww).astype(np.float32)
+    return lev, {"r2": [round(c, 3) for c in centers], "level": [round(float(v), 1) for v in lv], "candidates": counts}
 
 
 def linear16_of_product(path: PathLike, config: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
@@ -152,6 +231,12 @@ def linear16_of_product(path: PathLike, config: Dict[str, Any]) -> Tuple[np.ndar
              "clipped_in_8bit_share": float(((i16 >= 255 * UNITS_PER_8BIT).any(axis=2) & valid).sum() / max(1, valid.sum())),
              "clipped_in_16bit_share": float(((i16 >= 65535).any(axis=2) & valid).sum() / max(1, valid.sum())),
              "max_16bit": [int(v) for v in i16.reshape(-1, 3).max(axis=0)]}
+    # 5 Dec 2026: with the opposition correction on, the stored values are not radiance x one factor - each pixel was
+    # also divided by a gain of its phase angle.  The record goes with the frame (its XMP: PhaseCorrection), so nobody
+    # takes "to_radiance_divide_by" for the whole story (rpp.phase.gain_from_record rebuilds the map)
+    pc = getattr(im, "phase_correction", None)
+    if pc:
+        facts["phase_correction"] = pc
     return i16, sat, facts
 
 
@@ -344,13 +429,19 @@ def frame_metadata(path: PathLike, facts: Dict[str, Any], record: Optional[Dict[
     Mars position in EXIF-GPS form (:func:`rpp.writers.build_exif`), which Metashape reads on import."""
     from .xmp import fields_xmp, inject_png
     from ..writers import _chunk, build_exif, insert_png_chunks
-    fields = {"Product": "linear 16-bit RGB frame (radiance x white balance x brightness / zenith scale x scale)",
+    fields = {"Product": ("linear 16-bit RGB frame (radiance x white balance x brightness / zenith scale x scale)"
+                          + (" / phase gain per pixel (PhaseCorrection)" if facts.get("phase_correction") else "")),
               "SourceProduct": facts.get("product"), "RadiometryKey": key,
               "WhiteBalanceRGB": json.dumps(facts.get("white_balance")), "Brightness": facts.get("brightness"),
               "ZenithScale": facts.get("scale_zenith"), "SunDistanceScale": facts.get("scale_sun_distance"),
               "ScaleRadianceTo16bit": facts.get("scale_rad_to_int16"),
               "ToRadianceDivideBy": json.dumps(facts.get("to_radiance_divide_by")),
               "ValuesPer8bitUnit": UNITS_PER_8BIT, "NoData": "0 in the three channels",
+              "PhaseCorrection": (None if not facts.get("phase_correction") else json.dumps(
+                  {"applied": "each pixel divided by a gain of its phase angle (opposition effect), AFTER the factors "
+                              "above: radiance = value x gain / ToRadianceDivideBy; rpp.phase.gain_from_record",
+                   **{k: facts["phase_correction"].get(k) for k in ("strength", "direct_share", "sun_camera", "gain_min",
+                                                                      "gain_max", "phase_min_deg", "phase_max_deg", "model")}})),
               "Frame": "the block's world frame: east, north, up (m); poses in the block's COLMAP model"}
     if record:
         geo = record.get("geo") or {}

@@ -9,13 +9,194 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.2 — 2026-12-05
+
+(Christian, 5 Dec 2026, 09:16: "You lll need to rerun the 1.1.1 versions, so let's make this next one 1.1.2." The work
+of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
+
+### Added
+- `rpp.ibr.rover_swap` and `rpp single-sites --zcam-rovers` (Christian, 5 Dec 2026, 10:39: "the zcam Rover texture is
+  ugly, so swap out with the nearest sites good texture until they are remade"): every Mastcam-Z version on the
+  viewer shows its rover with the texture of the nearest good Navcam station in sol (`rover_swap.good_donor`: a
+  Navcam station made by 1.1.1 or later, its own rover part, a model check without a flag). Both rovers are brought
+  into the rover's frame (`rover_deck.json`, the station frame of `ods.json`), a rigid fit on the triangles' centers
+  takes out what the poses leave, and a triangle takes the other's texture coordinates where the nearest triangle
+  lies within 12 mm, faces the same way and is of about the same size; the rest (the arm, the head, wheels that stand
+  otherwise) keeps the station's own texture. The geometry is the station's own. Sol1965 with Sol0052's texture: 96 %
+  of the area (187,439 of 201,198 triangles), the poses 48 mdeg and 0.9 mm apart after the deck fits. A station made
+  again by 1.1.2 keeps its own rover. After every publish with `--upload` the Mastcam-Z rovers move to a nearer good
+  texture where one came in (`--no-zcam-rovers` to leave them). `--viewer-keep-zcam` with `--viewer-only`: the
+  Mastcam-Z versions stay listed ("Leave the existing zcam sites and hide the rest until related remade").
+- `rpp single-sites --publish-passed`: a station is published only when its model check raised no flag
+  (`single_sites.passed_check`; Christian, 5 Dec: the viewer shows "the recently updated versions if they pass quality
+  tests"); one with a flag, or without a check, keeps what the viewer shows. `--viewer-only LABEL ...`: the viewer
+  lists these stations and no other ("For now the rpv viewer should just show the five minus Sol1454"); the list
+  before is kept as `panos_before_viewer_only.json` beside `panos.json`, and a later run of a station puts it back.
+- `scripts/dev/pf3/deck_baseline_fit.py` and a Navcam rig file with the baseline from the archive deck pairs
+  (Christian, 5 Dec: "fix the current models to account for the resulting systematics"): with the rig rotation and the
+  cameras in use held, the surveyed deck targets fit both eyes with a baseline 491 +- 35 ppm longer (629 pairs:
+  423.731 mm for 423.523). Rotation and length fitted together: yaw 0 +- 3 mdeg, length - 534 +- 189 ppm in scale,
+  correlation 0.97 - the yaw is held. With the new length the targets triangulate at - 18 +- 48 ppm (was - 509), the
+  differential bar at + 222 +- 148 (was - 269). The file is NOT promoted by the code: `_transfer\navcam_rig_deck_scale`
+  and `promote_navcam_rig_deck_scale_v1p12.cmd`.
+- `scripts/dev/photometry/frame_edges.py` (Christian, 5 Dec 2026: "the disagreement between frame edges, which si
+  probably visible in the wide fov ecams and possible z34. study this and keep track of it"): each frame against the
+  model rendered from its own pose, on sunlit measured terrain, the frame's center taken out - the radial profile, the
+  four edge strips, the slopes against the phase and emission angles. First numbers (Sol0052, Sol0474, Sol0477,
+  Sol1965; 10 Navcam and 5 front Hazcam frames): a Navcam frame is 0 - 8 % under the blend beyond 0.7 of its half
+  diagonal (median 2 %), a front Hazcam 8 - 21 % beyond 0.8; no consistent slope with the phase angle inside a frame
+  (within 3 % per 10 deg, both signs); red against blue + 1 to 5 % at the edges.
+- `scripts/dev/pf3/deck_rig_tri.py` (the audit's note of 5 Dec: "Triangulating with the deck rig would test it"): the
+  surveyed deck targets triangulated from test 6's detections with the block law's rig and the deck law's. 642 pairs:
+  the rig in use - 509 +- 48 ppm; with the deck joint's yaw rates (5.8 mdeg lower after sol 250) - 145 +- 52 (sol 250
+  on: - 66 +- 59); with the deck law as fitted (its intercept + 2.95 mdeg: 2.4 mdeg lower) - 339 +- 49. - 67 ppm per
+  mdeg of rig yaw. Against the targets' range the offset does not grow as a yaw error would (+ 275 +- 306 ppm per m;
+  yaw alone - 419, a baseline error 0): a baseline 0.22 mm longer fits as well.
+- `src/rpp/data/terrain_sky_model_v2.npz`: the terrain / sky model trained on every processing state of the 22
+  painted strips (Christian, 5 Dec 2026: "the training set should learn the annotations of the images under several
+  different processing conditions from raw un blended to patially cleaned"): the finished panorama of each, and for the
+  seven strips that have one (Sol0052, Sol0474, Sol0477, Sol1454, Sol1965, Sol1968_Z34, Sol2009) the strip before the
+  sky steps, after the fill, after the evening and the heal, and after the skyline fit - one set of labels, a station
+  counting once whatever its states; features 2. Leave one station out, scored on the strip before the sky steps
+  (what the run asks the model about), painted terrain right / painted terrain in the sure sky at 0.5 deg and 0.9:
+  the recipe of 1 Dec 0.00 / 54 % (Sol0052), 0.75 / 6.5 % (Sol0474), 0.79 / 4.8 % (Sol0477); features 2 alone 0.998 /
+  0, 0.854 / 1.7 %, 0.948 / 0.007 %, 0.989 / 0 (Sol1454), 0.902 / 4.1 % (Sol1965), 0.905 / 0.35 % (Sol2009); every
+  state 0.998 / 0, 0.890 / 0.9 %, 0.954 / 0, 1.000 / 0, 0.923 / 0.64 %, 0.936 / 0.14 %. Painted sky right 0.977 to
+  1.000 throughout. The model in use since 1.1.2 (Changed, below).
+- `rpp.ibr.orbital_horizon.DemStack` (several terrain models as one: the Mars Sample Return HiRISE mosaic over the
+  crater rim and the west before the Mars 2020 landing mosaic) and `range_map` (the orbital terrain's range per azimuth
+  and elevation from any place; Christian, 5 Dec: "look into using the msr dtm to improve the horizon location and a
+  range map from a given location"). Sol1454, Sol1965 and Sol2022 lie inside the MSR mosaic, 7 to 11 km from its
+  edges. `_transfer\cut_dtm_msr_v1p11.cmd` cuts both mosaics into tiles.
+
+### Changed
+- **The sky model of 5 Dec is the model in use** (Christian, 5 Dec 2026, 09:21: "Sky model v2: promote because it
+  looks better"): `sky_model.model_file` returns `terrain_sky_model_v2.npz`; `RPP_SKY_MODEL=1` gives the model of
+  1 Dec. With it the sure-sky rule below is on for every station.
+- **The opposition correction is off in the images a block is processed into** (`radiometry.apply_phase_correction`
+  False; Christian, 5 Dec 2026, 09:21: "I agree in keeping the opposition out of the source 16 bit images and make it
+  a post correction"). It was on at half strength for a block processed since 2 Dec. A block whose saved settings say
+  True keeps it, and its frames say so (Fixed, below). The correction as a display step is not built yet.
+- The sky model can make the sky steps clean a seam (5 Dec 2026; Christian: Bell Island's "pale sky patches should be
+  smoothed", "the sky does not need to be tracible to the radiometric source images"). At Sol1454 the model called the
+  slabs by the sun sky (P 1.00 from 2 to 28 deg, its land top at 0.5 deg) - but it could only lower the eye's sky
+  weight, and `even_sky` took the seams between frames for a skyline at up to 19 deg. Now the model is asked before
+  the sky steps (`sky_model.judge`); where it is sure of sky (`sure_sky`: 2 deg and more over its land top, smoothed
+  sky chance 0.97 and more) a sharp step is no skyline for `even_sky`, the pixel is never terrain for `skyline_sky`
+  and takes its fit, and `restore` does not bring back a sure-sky pixel that is far from the cleaned sky (0.06 to
+  0.12 in log). The sure sky then grows down each column to 0.5 deg over the land top, as far as the chance holds
+  and the strip's brightness has no step of 2 % over two rows (the 2 deg alone left the slabs' feet as a band with a
+  hard upper edge along the horizon; a far hilltop the model missed is a step: leaving one station out, no painted
+  terrain pixel in the grown sure sky at five stations, 86 - 96 % of the painted sky). On the eyes rebuilt at half
+  size from the strips of Sol1454, Sol1965, Sol2022, Sol2009, Sol0474 and Sol0052: every painted terrain pixel as the
+  frames colored it (old and new), Sol1454's slabs gone but for a patch 2 deg tall under the sun (az 285-305, where
+  seams between frames stop the growth), the sky weight ending at 3 - 5 deg in place of 19 (az 240-360), Sol2009's
+  dark hole and slabs gone but for teeth and a pale strip at seams (az 45-95, 108-123). What is left needs the seams told from the scene's steps -
+  `..._presky_strip_frames.png` of the next station runs. Only with a model of features 2 (below): with the model
+  of 1 Dec (`RPP_SKY_MODEL=1`) nothing changes.
+- The sky model's features are the same on every processing state of the strip (`sky_model.features`, version 2).
+  The model of 1 Dec was trained on finished panoramas and asked about the strip before the sky steps, where the
+  pixels no frame colored are black: Sol0052 (frames end at 8 deg) had its reference sky color from black, and every
+  painted far-terrain pixel the model was asked about came out sky (leave one station out: terrain right 0.00, 54 %
+  of it "sure sky"; Sol0474 0.75, Sol0477 0.79). Now a pixel no frame colored takes the strip's reference sky color
+  before any feature is computed, and a strip whose frames end below 20 deg takes the reference from its highest
+  imaged far pixels. A model file says which features it was trained on (`feature_version` in its meta; 1 without).
+- `rpp mesh` stops with exit 2 when the dense cloud is empty or cannot be read (`--allow-no-points` for the old
+  behavior). Bell Island Sol1454's remake of 4 Dec was built from the block `mars2020_sol_1451_bell_island`, which
+  has no dense cloud: "Read PLY failed", 0 points, a tilted ground plane for a terrain, exit 0 - and no flag, since the
+  plane agrees with the panorama projected on it. The model check now flags a terrain record without support points
+  ("the terrain has no measured surface").
+- Deck fiducial figures: the pose-fitted squares are off (`fiducials.SHOW_FITTED_POSE`; Christian, 5 Dec: "turn off the
+  pose fitted case"; the fit's numbers stay in the JSON); the mast chain comes from the newest pf3 deck joint's
+  `eod_report.json` when there is no chain file (`fiducials.chain_from_eod_report` - the figures of 4 Dec drew the pf3
+  cameras through the chain of 7 Nov); a fourth model can be drawn, a station's own camera and pose
+  (`res["station_model"]`, triangles).
+
+
+### Fixed
+- The opposition (phase) correction is tracked with the frame and can be undone (Christian, 5 Dec 2026: "Look at he
+  backscatter correction too and make sure it is tracked, tracible through the chain and reversable when needed").
+  A 16-bit station frame's metadata gave "every factor between the stored values and radiance" as one factor per
+  channel (`ToRadianceDivideBy`) - with the correction on, each pixel is also divided by a gain of its phase angle
+  (x 0.86 to 1.13 at half strength), and the frame did not say so. Now the image's record keeps the Sun's direction
+  in the camera frame with the model, the strength and the direct share (`phase_correction.sun_camera`),
+  `rpp.phase.gain_from_record` rebuilds the gain map from the record and the camera model (stored value x gain = the
+  value before), and the frame's XMP has `PhaseCorrection` and names the gain in `Product`. A block processed
+  before 2 Dec keeps the correction off (its saved settings have no such key): the stations checked so far have none.
+
 ## 1.1.1 — 2026-12-03
 
 (Christian, 3 Dec 2026, 14:06: "bring all the last few z48 to now versions together and double check for bugs ... the
 next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagged on its own - with the work of 2-3
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
+### Changed
+- The rover's shadow is relit in the station's own frames (4 Dec 2026, evening; Christian: "Use the comparison of the
+  original and rendered images to know if the process is really working and how to improve it"). Sol0474's renders
+  against its frames: where the rover's shadow lies by Betty's Rock, the full 3D ground and the panorama were smeared
+  streaks with the mast head's shadow as a pale "ghost" - the masks take the shadow out, and 68 context frames of four
+  other stations, 10 - 20 m off and at grazing angles, colored that ground before 3 Dec's relit pass came (it found
+  17 texels left to color); the front Hazcam's render was smears over most of its foreground. Now the station's own
+  Navcam and front Hazcam frames are relit before the panorama is rendered (the rover masked out:
+  `shadow_fill.relight_sources`, `SourceImage.relight`), so the panorama, the full 3D texture and the frame renders all
+  take the frame's own ground at full resolution; the old pass is not made then (record: `rover_shadow_fill`
+  `relit_in_the_frames`; `ods.json` `shadow_relit`). `relight_factors`: the modeled outline is snapped to the frame's
+  own within 16 px (the brightness between the shadowed and the lit levels nearby); the gain is a harmonic field in
+  log from the local lit / shadowed ratio along the snapped outline (held within 0.8 - 1.25 x its median), not one gain
+  per frame; the penumbra (3 px) takes the local lit level over its own; a pixel the mask took away comes back only as
+  part of the shadow and with the shadowed regolith's color (log R / B within 0.25: rover hardware the model lacks or
+  misplaces is near neutral). Sol0474 NLF_0474_0709026308, relit ground inside the outline over lit ground outside, per
+  tile: one gain 1.04 - 1.05 with a quarter of the tiles 12 - 15 % off; now 0.97 - 0.98 with 5 - 8 %; FLF 0.95 - 0.96,
+  8 %. 0.5 s a Navcam frame, 3.6 s a 5120 px Hazcam frame; 3 - 11 MB of parameters a frame. Picture:
+  `Sol0474_rover_shadow_relit_frame_vs_model.jpg`.
+
+### Fixed
+- The ground showed through the bottom of the rover's wheels (4 Dec 2026, late evening; Sol1965's front Hazcam frames
+  against their renders): where the frames show the inside of the front wheels' treads, the renders showed patches of
+  lit ground. The terrain under the rover is laid over ground no frame sees - under a wheel it is interpolated from the
+  ground around it, which stands higher than where the wheel presses in - and it ran through the bottom of the model's
+  wheels: at Sol1965 1 - 3 cm above the treads of the four wheels the rover fit did not move (the two it moved onto
+  their own points sat on it, 0.5 cm), up to 5 cm at Sol0052 and Sol0477; the renders and the viewer draw the nearer
+  surface. Now a terrain vertex inside a wheel's outline (along the rover's z) and above the wheel's lower surface goes
+  down onto it, 3 mm under the tread (`rpp.ibr.wheel_seat`; deeper than 6 cm: left, the model's wheel is elsewhere) -
+  in the scene as it is loaded (`rpp.ibr.mesh.seat_scene_wheels`, both runs: the panoramas, the rover texture's view
+  tests, the photometry maps) and in the full 3D model's terrain sheet (record `wheel_seat`). Sol1965: 1,534 vertices
+  of the scene's terrain moved down (at most 40 mm), 209 of the sheet's (35 mm); the model's pixels behind the terrain
+  in the front Hazcam views 0.59 % -> 0.01 % (FLF) and 0.81 % -> 0.00 % (FRF). The wheels' inner bottoms, hidden by the
+  terrain from every frame until now, get their color from the Hazcam frames when the rover part is made again.
+- Saturated whites on the rover, the remade Sol0052 (4 Dec 2026, evening): a blue-violet strip stayed on the deck behind
+  the bracket by the mast's foot (RGB 174, 177, 252), and light blue speckles and rims on the whitened deck. The red
+  stops at a level that follows the flat field (NRF_0052_0671568487: 23,800 near the center, 36,000 - 37,000 toward
+  the edges), so one level for the frame missed the center. `tinted_saturation_mask` now takes the level by r^2 from
+  the frame's center (`TINT_RADIAL`, never falling outward), at 0.90 of it (was 0.93); the clearly tinted bright
+  pixels themselves count (`TINT_CORE_CANDIDATES`); the plateau's noise inside the found pixels (`TINT_SPECKLE`) and
+  the blue rims where a saturated white blurs into a black target or a hole (`TINT_FRINGE_PX` 3) join them; a band of
+  15 px about bright blue-dominant pixels outside the rover is left alone (the mask's edge in the sky); a frame needs
+  0.1 % of its rover pixels as candidates (was 0.02 %: FLF_0052_0671563995, not saturated, had a sky band whitened).
+  Sol0052's five deck frames: visibly blue rover pixels 8,057 -> 452, 8,500 -> 2,706, 29,714 -> 12,709 (the rest:
+  the deck in the arm's shade, a true blue cast), 14,295 -> 4,273, 16,192 -> 3,869.
+- Station mesh, the pocket behind Betty's Rock (the remade Sol0474, 4 Dec 2026, evening): 719 needle-like triangles,
+  up to 1.08 m tall and under 5 cm across, stood in the lowered pocket - the bubble's stray fused points made a few
+  of its cells measured, and `membrane_fill` lowered the pocket around them. Small cells the pocket encloses
+  (`MEMBRANE_ISLAND_M2` 0.02 m2) now take part: an island at most 15 cm over the membrane is seen ground and holds it
+  (solved again through it; Sol0477's steep, sparsely seen slope, where the low rim's plane had cut 17 cm under its
+  measured cells, is now lowered by 3 cm at most); one standing higher is lowered with the pocket when it would stand
+  taller than wide (`MEMBRANE_ISLAND_TALL`), else it keeps its height (a small rock whose top was seen). Record:
+  `islands`, `islands_held`, `islands_lowered`. In the remade sheet, 98 % of the pieces standing over the pocket's
+  floor are within the island area.
+- Tests: the rover-model test listed the removed parts exactly and failed on 1.1.1's pin and wedge.
+
 ### Added
+- Which frame colored each pixel of the horizon strip before the sky steps (5 Dec 2026, a study of Bell Island
+  Sol1454): `<prefix>_ods_left_presky_strip_frames.png`, 16-bit, 0 = no frame, else 1 + the frame's index in
+  `ods.json`'s `sources` (`ods.PRE_SKY_FRAMES`). Nothing else changes. Bell Island's panorama has pale slabs and a
+  "wave" in the bright sky by the sun (az 260-340 deg, up to 19 deg): the frames there disagree on the sky's brightness,
+  their seams are sharp steps, `even_sky` takes the steps for a skyline, the sky weight ends at 19 deg and the cleaning
+  keeps everything under it as land (850 deg2). Rebuilt from the station's pre-sky strip and center depth, `fill_sky` and
+  `even_sky` give the saved weight back (mean difference 0.001); a step counted only where the picture stays darker down
+  to the land lowers the bump to 12-16 deg, not to the horizon, and local tone or color does not tell the seams from
+  real distant skylines (Sol2022's butte at az 125 deg reaches 15 deg). A seam is a step between two frames: the new
+  file lets that rule be tested on the stations' own strips.
 - Saturated whites on the rover (4 Dec 2026, Christian: "Add a saturation restoration making that white, meaning
   restore the approximate clipping in the red and green"): the lavender on the deck is the detector - the red
   saturates first under a white surface, then the green, while the blue still rises. `tinted_saturation_mask`

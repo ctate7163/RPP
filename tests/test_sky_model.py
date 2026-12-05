@@ -115,3 +115,196 @@ def test_remake_older_waits_for_the_block(tmp_path, monkeypatch):
     monkeypatch.setattr(SS, "block_aligned", lambda w: True)
     SS.finishing_pass([run], "1.0.6", lambda labels: "", upload=False, out_root=tmp_path, remaker=lambda r: 0, remake_older="1.0.9")
     assert calls[-1] == {"Sol1932"}
+
+
+# ---------------------------------------------------------------------------------------------------- 1.1.1 (5 Dec)
+def _strip_eye(H=2048, Wf=4096):
+    """An eye with far sky over a measured ground from 2 deg below the horizon, a pale slab of another frame in the sky
+    (az columns 1000-2000, from the ground to 16 deg: a sharp step at its top and its sides), and the strip's snapshot."""
+    from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH
+    from rpp.ibr.sky_labels import strip_rows
+    el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    rgb = np.full((H, Wf, 3), 200.0, np.float32)
+    label = np.full((H, Wf), LABEL_FAR, np.uint8)
+    ground = el < -2.0
+    label[ground] = LABEL_MESH
+    rgb[ground] = 60.0
+    slab = (el < 16.0) & (el >= -2.0)
+    rgb[np.ix_(slab, np.arange(1000, 2000))] = 300.0
+    r0, r1 = strip_rows(H)
+    source = np.zeros((H, Wf), np.int16)
+    pre = {"rows": (r0, r1), "rgb": rgb[r0:r1].copy(), "source": source[r0:r1].copy()}
+    rng = np.where(ground, 10.0, np.inf).astype(np.float32)[:, None] * np.ones((1, Wf), np.float32)
+    return rgb, label, rng, source, pre, el
+
+
+def test_features_2_do_not_see_the_black_above_the_frames():
+    """Features 2: a strip whose frames end low (black above them) gives an imaged sky pixel under the black the
+    features of the same strip with the sky filled in; features 1 give it the black's."""
+    x = {"rgb": np.full((SM.NR, SM.W, 3), 200.0, np.float32), "cnt": np.zeros((SM.NR, SM.W), np.float32),
+         "lr": np.zeros((SM.NR, SM.W), np.float32), "imaged": np.ones((SM.NR, SM.W), np.float32)}
+    x["cnt"][350:] = 1.0; x["rgb"][350:] = 60.0                       # measured ground
+    top = int(round((30.0 - 12.0) / SM.DEG))                            # the frames end at 12 deg
+    full, _ = SM.features(x, 2)
+    x["rgb"][:top] = 0.0; x["imaged"][:top] = 0.0
+    F2, names = SM.features(x, 2)
+    F1, _ = SM.features(x, 1)
+    r, c = top + 60, 2000                                               # imaged sky, 5 deg under the frames' edge
+    for n in ("L", "L_min_above", "L_vs_top", "L_s48"):
+        i = names.index(n)
+        assert abs(F2[r, c, i] - full[r, c, i]) < 0.05, n
+    assert F1[r, c, names.index("L_min_above")] < -1.0                 # the model of 1 Dec saw the black
+
+
+def test_sure_sky_is_above_the_land_and_never_on_the_surface():
+    p = np.ones((SM.NR, SM.W), np.float32)
+    p[300:] = 0.0
+    p[150:160, 100:200] = 0.2                                           # the model unsure of a patch in the sky
+    top = SM.land_top(p, np.ones_like(p))
+    cnt = np.zeros_like(p); cnt[300:] = 1.0
+    s = SM.sure_sky(p, top, cnt)
+    c = 2000
+    assert not s[300:, c].any() and not s[300 - 2, c]                   # the land, and just over it
+    assert s[300 - int(round((SM.SURE_ABOVE_DEG + 0.3) / SM.DEG)), c] and s[50, c]
+    assert not s[300 - int(round((SM.SURE_ABOVE_DEG - 0.5) / SM.DEG)), c]   # the first degrees over the land stay the steps' own
+    assert not s[155, 150] and s[155, 400]                             # not where the model is unsure
+
+
+def test_sure_sky_grows_down_a_smooth_sky_and_stops_at_a_step():
+    """5 Dec 2026: the 2 deg over the land top left the slabs' feet as a band; the sure sky grows down a column while
+    the strip's brightness has no step - a far hilltop the model missed is one."""
+    p = np.ones((SM.NR, SM.W), np.float32)
+    p[300:] = 0.0
+    top = SM.land_top(p, np.ones_like(p))
+    cnt = np.zeros_like(p); cnt[300:] = 1.0
+    rgb = np.full((SM.NR, SM.W, 3), 4000.0, np.float32)
+    rgb[300:] = 2000.0
+    hill = 300 - int(round(1.2 / SM.DEG))                              # a hazy hilltop 1.2 deg over the model's land top
+    rgb[hill:300, 1000:1400] = 3600.0                                   # 10 % darker than the sky
+    im = np.ones_like(p)
+    s0 = SM.sure_sky(p, top, cnt)
+    s = SM.sure_sky(p, top, cnt, rgb, im)
+    near = 300 - int(round((SM.SURE_GROW_DEG + 0.3) / SM.DEG))
+    assert not s0[near, 2000] and s[near, 2000]                         # the foot of the sky, down to SURE_GROW_DEG
+    assert not s[300 - 2, 2000] and not s[300:, 2000].any()            # not the last half degree, never the land
+    assert not s[hill + 2:300, 1200].any() and s[hill - 6, 1200]        # the hilltop stays out, the sky over it is in
+    assert (s | ~s0).all()                                              # it only grows
+
+
+def test_a_seam_is_no_skyline_where_the_model_is_sure_of_sky():
+    """1.1.1: even_sky took the top of another frame's slab for the skyline; with the model's sure sky the weight
+    reaches down to the land."""
+    from rpp.ibr import ods
+    rgb, label, rng, source, pre, el = _strip_eye()
+    w0 = ods.even_sky(rgb.copy(), label)["weight"]
+    sure = np.zeros(label.shape, bool)
+    sure[el > -1.0] = True
+    w1 = ods.even_sky(rgb.copy(), label, sure=sure)["weight"]
+    h = w0.shape[0]
+    els = 90.0 - (np.arange(h) + 0.5) / h * 180.0
+    col = int(1500 / label.shape[1] * w0.shape[1])
+    end = lambda w: float(els[np.argmax(w[:, col] < 0.5)])             # noqa: E731 - where the sky weight ends
+    assert end(w0) > 14.0                                               # the slab's top edge
+    assert end(w1) < 4.0                                                # the land
+
+
+def test_restore_takes_the_cleaned_sky_for_a_slab_at_the_horizon(tmp_path, monkeypatch):
+    """1.1.1: in the fade above the land the frames' colors come back - but not a sure-sky pixel far from the cleaned
+    sky (the foot of a slab); hazy land the model calls land stays."""
+    m = _stump_model(tmp_path, "L", -0.5)                               # terrain where darker than the sky's 0.6
+    m["feature_version"] = 2                                            # the sure sky needs a model of features 2
+    monkeypatch.setattr(SM, "load", lambda path=None: m)
+    rgb, label, rng, source, pre, el = _strip_eye()
+    cleaned = np.full_like(rgb, 200.0)                                  # the sky steps made one smooth sky
+    cleaned[label != 2] = rgb[label != 2]
+    j = SM.judge(pre, label, rng)
+    assert j["sure"][:, 1500 * SM.W // 4096].any()
+    out = cleaned.copy()
+    SM.restore(out, pre, label, rng, judged=j)
+    r = int(np.argmin(np.abs(el - 0.7)))                                # 2.7 deg over the land: in the fade, inside the slab
+    assert abs(out[r, 1500, 0] - 200.0) < 8.0                           # the cleaned sky, not the slab's 300
+    monkeypatch.setattr(SM, "SURE", False)
+    out2 = cleaned.copy()
+    SM.restore(out2, pre, label, rng, judged=SM.judge(pre, label, rng))
+    assert out2[r, 1500, 0] > 215.0                                     # before: the slab's foot came back
+
+
+def test_the_model_of_1_dec_has_no_sure_sky(tmp_path, monkeypatch):
+    """The sure sky is only for a model trained on features 2; 1.1.2: the model in use is the one of 5 Dec
+    (Christian: "Sky model v2: promote because it looks better"), the one of 1 Dec with RPP_SKY_MODEL=1."""
+    m = _stump_model(tmp_path, "L", -0.5)
+    monkeypatch.setattr(SM, "load", lambda path=None: m)
+    rgb, label, rng, source, pre, el = _strip_eye()
+    assert SM.judge(pre, label, rng)["sure"] is None and SM.sure_eye(SM.judge(pre, label, rng), label.shape) is None
+    monkeypatch.delenv("RPP_SKY_MODEL", raising=False)
+    assert SM.MODEL_FILE_2.is_file() and SM.model_file() == SM.MODEL_FILE_2
+    monkeypatch.setenv("RPP_SKY_MODEL", "1")
+    assert SM.model_file() == SM.MODEL_FILE
+    SM._MODEL.clear()
+    monkeypatch.delenv("RPP_SKY_MODEL", raising=False)
+    monkeypatch.undo()
+    m2 = SM.load()
+    assert int(m2.get("feature_version", 1)) == 2                       # the packaged model in use has the sure sky
+
+
+def test_viewer_only_and_publish_passed(tmp_path):
+    """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454 and show the
+    recently updated versions if they pass quality tests")."""
+    import json
+    from rpp.ibr import single_sites as S
+    web = tmp_path / "web"; web.mkdir()
+    (web / "panos.json").write_text(json.dumps({"traverse": {"a": 1}, "panos": [{"id": k} for k in ("Sol0052", "Sol0474", "Sol1454", "Sol0009")]}), encoding="utf-8")
+    r = S.viewer_only(web, ["Sol0052", "Sol0474", "Sol1965"])
+    doc = json.loads((web / "panos.json").read_text(encoding="utf-8"))
+    assert [p["id"] for p in doc["panos"]] == ["Sol0052", "Sol0474"] and doc["traverse"] == {"a": 1}
+    assert sorted(r["removed"]) == ["Sol0009", "Sol1454"] and r["missing"] == ["Sol1965"]
+    before = json.loads((web / "panos_before_viewer_only.json").read_text(encoding="utf-8"))
+    assert len(before["panos"]) == 4                                   # the list before, kept once
+    S.viewer_only(web, ["Sol0052"])
+    assert len(json.loads((web / "panos_before_viewer_only.json").read_text(encoding="utf-8"))["panos"]) == 4
+    out = tmp_path / "Sol0052"; out.mkdir()
+    assert S.passed_check(out, "Sol0052") == (False, "no model check")
+    (out / "Sol0052_model_check.json").write_text(json.dumps({"flags": []}), encoding="utf-8")
+    assert S.passed_check(out, "Sol0052") == (True, "no flag")
+    (out / "Sol0052_model_check.json").write_text(json.dumps({"flags": ["the terrain has no measured surface"]}), encoding="utf-8")
+    assert S.passed_check(out, "Sol0052")[0] is False
+    (out / "Sol0052_model_check.json").write_text(json.dumps({"failed": "ValueError: x", "flags": ["the check did not run"]}), encoding="utf-8")
+    assert S.passed_check(out, "Sol0052")[0] is False
+
+
+def test_zcam_rovers_take_the_nearest_good_texture(tmp_path, monkeypatch):
+    """1.1.2 (Christian, 5 Dec 2026: "the zcam Rover texture is ugly, so swap out with the nearest sites good texture
+    until they are remade"): the donor nearest in sol; a station made again by 1.1.2 keeps its own rover."""
+    import json
+    from rpp.ibr import rover_swap as RS, single_sites as S
+    assert RS.nearest_donor("Sol1968_Z34", ["Sol0052", "Sol1965", "Sol2022"]) == "Sol1965"
+    assert RS.nearest_donor("Sol0090_Z34", ["Sol0052", "Sol0474"]) == "Sol0052"
+    assert RS.nearest_donor("Sol0263_Z34", ["Sol0052", "Sol0474"]) == "Sol0474"     # 211 against 211: the later one
+    assert RS.nearest_donor("Sol0090_Z34", []) is None
+    web, out = tmp_path / "web", tmp_path / "out"
+    web.mkdir(); out.mkdir()
+    (out / "Sol1968_Z34" / "with_rover").mkdir(parents=True)
+    (out / "Sol1968_Z34" / "ods.json").write_text(json.dumps({"software": "RPP 1.1.2"}), encoding="utf-8")
+    (web / "panos.json").write_text(json.dumps({"panos": [{"id": "Sol1968_Z34", "variants": []}]}), encoding="utf-8")
+    monkeypatch.setattr(RS, "good_donor", lambda d: True)
+    r = S.zcam_rovers(web, out)
+    assert r["changed"] == [] and "made again" in r["skipped"]["Sol1968_Z34"]
+
+
+def test_rover_swap_matches_the_same_model_turned_and_leaves_a_moved_part():
+    """rpp.ibr.rover_swap.match: the same triangles turned and shifted a little are found again; a part moved by
+    10 cm (an arm elsewhere) is not."""
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+    from rpp.ibr import rover_swap as RS
+    rng = np.random.default_rng(1)
+    n = 3000
+    c = rng.uniform(-1, 1, (n, 3))
+    V = np.concatenate([c + rng.normal(0, 0.01, (n, 3)) for _ in range(3)])
+    F = np.arange(3 * n).reshape(3, n).T
+    R = Rotation.from_rotvec([0.0, 0.0, 0.04]).as_matrix()
+    Vd = V @ R.T + [0.003, -0.002, 0.001]
+    Vd[F[:200].ravel()] += [0.10, 0.0, 0.0]                    # 200 triangles moved
+    m = RS.match(V, F, Vd, F)
+    assert (m["idx"][200:] == np.arange(200, n)).mean() > 0.98
+    assert (m["idx"][:200] == -1).mean() > 0.9

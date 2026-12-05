@@ -1528,6 +1528,12 @@ def test_ods_16bit_keeps_what_8bit_clips(tmp_path):
     east = L16[70, 64]                                            # az 90: the green frame, 255 x 3 x 64, at exposure 0.5
     assert abs(int(east[1]) - 255 * 3 * 32) < 300 and east[0] < 300 and r["eyes"]["left"]["above_8bit_range"] > 0.2
     assert r["eyes"]["left"]["clipped_in_16bit"] == 0 and r["linear16"]["exposure16"] == 0.5
+    # 5 Dec 2026: the horizon strip before the sky steps keeps which frame colored each pixel (0 none, else 1 + index)
+    ps16 = cv2.imread(str(out / "Sol0091_S003D0010_ods_left_presky_strip_16.png"), cv2.IMREAD_UNCHANGED)
+    psrc = cv2.imread(str(out / "Sol0091_S003D0010_ods_left_presky_strip_source.png"), cv2.IMREAD_UNCHANGED)
+    pfr = cv2.imread(str(out / "Sol0091_S003D0010_ods_left_presky_strip_frames.png"), cv2.IMREAD_UNCHANGED)
+    assert pfr.dtype == np.uint16 and pfr.shape == ps16.shape[:2] == psrc.shape
+    assert np.array_equal(pfr > 0, psrc == 255) and int(pfr.max()) <= len(r["sources"]) and len(np.unique(pfr[pfr > 0])) >= 2
     assert 200 < L8[70, 64, 1] <= 255 and L8[70, 64, 0] < L8[70, 64, 1] - 50      # the view: bright, faded, still green
     lo, hi = r["linear16"]["view_levels_8bit_units"]
     assert r["linear16"]["view_tone"] == "auto" and hi > lo >= 0

@@ -296,6 +296,22 @@ def drive_eyes(casters: Sequence[Caster], spots=DRIVE_SPOTS) -> List[Tuple[float
     return out
 
 
+def terrain_support(folder: PathLike, prefix: str) -> Optional[int]:
+    """The dense cloud's points under the station's terrain, from its record (``mvs_support_points`` of
+    ``<prefix>_station_scape_terrain.json``, else the one-sheet terrain's): 0 when the record has none (a terrain
+    built without a cloud); None without a record made by 1.1.1 or later (no ``top_sheet``)."""
+    p = f"{prefix + '_' if prefix else ''}"
+    for name in ("station_scape_terrain.json", "station_mesh_terrain.json"):
+        try:
+            t = json.loads((Path(folder) / f"{p}{name}").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if "top_sheet" not in t:
+            return None
+        return int(t.get("mvs_support_points") or ((t.get("top_sheet") or {}).get("mvs_support") or {}).get("points") or 0)
+    return None
+
+
 def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell: bool = False, out_dir: Optional[PathLike] = None) -> Dict[str, Any]:
     """The model of the terrain-only ``folder`` checked; the record is written to ``<prefix>_model_check.json``."""
     import cv2
@@ -352,6 +368,13 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         rec["rover_from_pivot_m"] = round(rov, 2)
         if rov > LIMITS["rover_m"]:
             flags.append(f"the rover model is {rov:.1f} m from the pivot (its station was made in another frame of the block)")
+    # 1.1.1 (5 Dec 2026, Bell Island Sol1454: a station built from a block without a dense cloud - a ground plane -
+    # passed every check, the plane agreeing with the panorama projected on it): the terrain's own record
+    sup = terrain_support(d, prefix)
+    if sup is not None:
+        rec["terrain_support_points"] = sup
+        if sup == 0:
+            flags.append("the terrain has no measured surface (0 points of the dense cloud): a fitted ground plane")
     rec["flags"] = flags
     rec["seconds"] = round(time.time() - t0, 1)
     tag = "_old" if old_shell else ""

@@ -186,6 +186,8 @@ def add_parsers(sub) -> None:
     p.add_argument("work")
     p.add_argument("--station", required=True, help="S003D1234 / Sol0052_S003D1234 / 3_1234 / sol:91")
     p.add_argument("--points", default=None, help="the fused dense cloud (default <project>/dense*/fused.ply, the newest)")
+    p.add_argument("--allow-no-points", action="store_true",
+                   help="1.1.1: build on the fitted ground plane alone when the cloud is empty or missing (default: stop with exit 2)")
     p.add_argument("--colmap", default=None, help="the COLMAP executable: Delaunay over --dense-dir instead of Poisson")
     p.add_argument("--dense-dir", default=None, help="the dense workspace of the Delaunay mesher (default: --points' folder)")
     p.add_argument("--mesh-radius", type=float, default=75.0, help="the mesh to this horizontal distance from the mast "
@@ -480,6 +482,13 @@ def cmd_mesh(a: argparse.Namespace) -> int:
     if rep is None:                               # 0.97.2: the cloud and the tie points are read only when a surface is built
         pts, nrm = read_points_normals(pts_file)
         log.info("mesh: %d points from %s (%s)", len(pts), pts_file, "with normals" if nrm is not None else "no normals")
+        if len(pts) == 0 and not getattr(a, "allow_no_points", False):
+            # 1.1.1 (5 Dec 2026, Bell Island Sol1454: its station moved to a block without a dense cloud; the file
+            # could not be opened, the mesh was built from 0 points - a tilted ground plane - and the run went on
+            # with exit 0, the model check raising no flag): no cloud, no station model
+            log.error("mesh: no points in %s - nothing is built.  Run the block's dense step (rpp dense), or give the "
+                      "cloud with --points; --allow-no-points builds on the fitted ground plane alone", pts_file)
+            return 2
         one_rec = None
         from . import mesh as _M
         if _M.ONE_PLACE:                          # 1.0.9: the points no two places saw (the Hazcams' repeated views)

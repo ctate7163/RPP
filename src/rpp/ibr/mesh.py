@@ -1891,6 +1891,13 @@ def load_scene(out_dir: PathLike, rover_again: bool = False):
             mesh, wall_rec = gate_scene_walls(out, mesh, new_rt)
         except Exception as e:                                  # noqa: BLE001 - the mesh as it is
             log.warning("mesh: the wall gate was not applied (%s: %s)", type(e).__name__, e)
+    seat_rec = None
+    from . import wheel_seat as _ws
+    if _ws.SEAT:                                                # 4 Dec 2026: the terrain below the model's wheels
+        try:
+            mesh, seat_rec = seat_scene_wheels(out, mesh, new_rt)
+        except Exception as e:                                  # noqa: BLE001 - the mesh as it is
+            log.warning("mesh: the terrain was not held below the rover's wheels (%s: %s)", type(e).__name__, e)
     if gp.is_file():
         plane = json.loads(gp.read_text(encoding="utf-8"))
         sc = Scene(mesh, sphere, plane=plane, sky=sphere is None)
@@ -1912,7 +1919,44 @@ def load_scene(out_dir: PathLike, rover_again: bool = False):
     if new_rt is not None:
         sc.rover_triangles = (int(new_rt[0]), int(new_rt[1]))
     sc.wall_gate = wall_rec
+    sc.wheel_seat = seat_rec
     return sc
+
+
+def seat_scene_wheels(out_dir: PathLike, mesh, new_rt=None):
+    """4 Dec 2026 (:mod:`rpp.ibr.wheel_seat`): the scene's terrain held below the rover model's wheels - the vertices of
+    the mesh's terrain triangles (not the rover model's: the last ones, ``rover_triangles`` of the mesh report or
+    ``new_rt``) inside a wheel of the model at the station's fitted pose (:func:`rpp.ibr.cli.fitted_rover_pose`) moved
+    down onto it.  (mesh, record), or (mesh, None) without a pose."""
+    from .cli import fitted_rover_pose
+    from .wheel_seat import seat_wheels
+    out = Path(out_dir)
+    pose = fitted_rover_pose(out)
+    if pose is None:
+        return mesh, None
+    V, F0 = mesh
+    V, F = np.asarray(V, float), np.asarray(F0, np.int64)
+    rt = new_rt
+    if rt is None:
+        try:
+            rt = json.loads((out / "mesh_report.json").read_text(encoding="utf-8")).get("rover_triangles")
+        except (OSError, ValueError):
+            rt = None
+    terr = np.ones(len(F), bool)
+    if rt and 0 <= int(rt[0]) < int(rt[1]) <= len(F):
+        terr[int(rt[0]):int(rt[1])] = False
+    vt = np.zeros(len(V), bool)
+    vt[F[terr].ravel()] = True
+    vt[F[~terr].ravel()] = False                                # a vertex of the model is never moved
+    idx = np.flatnonzero(vt)
+    Vn, rec = seat_wheels(V[idx], pose)
+    rec["pose"] = pose.get("source")
+    if rec["vertices"]:
+        V = V.copy()
+        V[idx] = Vn
+        log.info("mesh: the terrain held below the rover model's wheels - %d vertices moved down (at most %.0f mm)",
+                 rec["vertices"], max(w["max_mm"] for w in rec["wheels"].values()))
+    return (V, F0), rec
 
 
 # 3 Dec 2026 (Christian, 08:33: "Take a very close look at the Spike-like triangles. If they aren't in the original mvs

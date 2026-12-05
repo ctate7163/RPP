@@ -176,3 +176,18 @@ def test_a_mesh_of_the_uncleaned_cloud_is_made_again(tmp_path):
     assert S.mesh_unclean(run)
     (tmp_path / "mesh_report.json").write_text(json.dumps({"one_place": {"dropped": 3}}))
     assert S.mesh_unclean(run) is None
+
+
+def test_terrain_support_reads_the_terrain_record(tmp_path):
+    """5 Dec 2026 (Bell Island Sol1454: a ground plane for a terrain, no flag): the terrain's own record says how many
+    points of the dense cloud lie under it."""
+    import json
+    from rpp.ibr import model_check as mc
+    assert mc.terrain_support(tmp_path, "Sol1") is None                                  # no record
+    (tmp_path / "Sol1_station_scape_terrain.json").write_text(json.dumps({"vertices": 10}), encoding="utf-8")
+    assert mc.terrain_support(tmp_path, "Sol1") is None                                  # a record older than 1.1.1
+    (tmp_path / "Sol1_station_scape_terrain.json").write_text(json.dumps({"top_sheet": {}}), encoding="utf-8")
+    assert mc.terrain_support(tmp_path, "Sol1") == 0                                     # built without a cloud
+    (tmp_path / "Sol1_station_scape_terrain.json").write_text(
+        json.dumps({"top_sheet": {"mvs_support": {"points": 7600000}}}), encoding="utf-8")
+    assert mc.terrain_support(tmp_path, "Sol1") == 7600000

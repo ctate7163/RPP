@@ -59,3 +59,29 @@ def test_a_channel_to_the_unseen_far_field_does_not_hide_the_pocket():
     assert rec["lowered_pockets"] == 1
     assert (H2 - base)[45:75, 50:70].max() < 0.04            # the pocket is lowered
     assert np.array_equal(H2[:, 110:], far)                  # the far field is not touched
+
+
+def test_needles_of_measured_cells_in_the_pocket_go_down_with_it():
+    """4 Dec 2026, evening (Sol0474, 719 needle-like triangles in the lowered pocket behind Betty's Rock): single
+    measured cells of the bubble (its stray fused points) are lowered with the pocket; a measured cell a little over
+    the membrane is seen ground and holds it (Sol0477's sparsely seen slope); a small rock whose top was seen stays;
+    the big rock stays as it was."""
+    H, synth, ok, base = _scene()
+    needles = {(50, 55): 0.45, (60, 62): 0.35, (66, 58): 0.55, (58, 52): 0.5}
+    for (i, j), h in needles.items():
+        synth[i, j] = False                                 # measured: a stray point on the bubble's surface
+        H[i, j] = base[i, j] + h
+    seen = (70, 66)                                         # seen ground, 10 cm over the regolith's plane
+    synth[seen] = False
+    H[seen] = base[seen] + 0.10
+    rock_small = (slice(52, 54), slice(64, 66))             # 11 cm across, 8 cm over the ground, its top seen
+    H[rock_small] = base[rock_small] + 0.08
+    synth[rock_small] = False
+    H2, rec = sm.membrane_fill(H, synth, ok, G)
+    assert rec["lowered_pockets"] == 1 and rec["islands_lowered"] == len(needles) and rec.get("islands_held", 0) >= 1
+    for (i, j) in needles:
+        assert H2[i, j] - base[i, j] < 0.06                 # down to the regolith, with the pocket
+    assert H2[seen] == H[seen]                              # seen ground: as it was, and the membrane meets it
+    assert abs(H2[seen[0], seen[1] - 1] - H[seen]) < 0.05
+    assert np.allclose(H2[rock_small], H[rock_small])       # the small rock as it was
+    assert np.array_equal(H2[40:80, 40:50], H[40:80, 40:50])  # Betty's Rock as it was
