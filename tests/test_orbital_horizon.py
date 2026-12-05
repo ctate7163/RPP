@@ -89,3 +89,27 @@ def test_skyline_check_flags_a_clipped_hilltop():
     pe[(pa > 340) | (pa < 10)] -= 0.5                             # the panorama lost the wall's top over 30 deg
     chk = oh.skyline_check(hz, pa, pe)
     assert chk["flag"] and chk["max_below_deg"] == pytest.approx(0.5, abs=0.01)
+
+
+def test_range_map_and_stack_of_models():
+    """1.1.1: the range per azimuth and elevation (the near wall below its top, the far wall over it, sky above the
+    horizon), and two terrain models as one (the first with a height wins)."""
+    dem = _dem()
+    s = oh.steps(30, 15000, 3000)
+    top_near, top_far = _expected(2000, 50), _expected(10000, 400)
+    rm = oh.range_map(dem, LAT, LON, 2.0, [top_far + 0.5, 0.5 * (top_near + top_far), 0.5 * top_near, -1.0], az_step_deg=5.0, s=s)
+    north = 0
+    assert np.isnan(rm["range_m"][0, north])                                     # over the horizon: sky
+    assert rm["range_m"][1, north] == pytest.approx(10000, rel=0.02)            # between the walls' tops: the far wall
+    assert rm["range_m"][2, north] == pytest.approx(2000, rel=0.03)             # under the near wall's top
+    assert rm["range_m"][3, north] < 200                                         # 1 deg down: the plain near by (2 m up)
+    assert rm["horizon_el_deg"][north] == pytest.approx(top_far, abs=0.03)
+    # a model with a hole north of 5 km, over one that has the far wall
+    x0, y0 = oh.latlon_to_dem(LAT, LON)
+    near = _dem(walls=((2000.0, 50.0),))
+    hh = near.levels[0].tiles[0]["h"]
+    hh[: hh.shape[0] // 2 - 250] = np.nan                                        # no data beyond 5 km north
+    st = oh.DemStack([near, dem])
+    hz = oh.cast(st, LAT, LON, 2.0, az_step_deg=5.0, s=s)
+    assert hz["el_deg"][0] == pytest.approx(top_far, abs=0.03)
+    assert oh.cast(near, LAT, LON, 2.0, az_step_deg=5.0, s=s)["el_deg"][0] == pytest.approx(top_near, abs=0.03)

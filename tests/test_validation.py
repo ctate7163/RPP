@@ -195,3 +195,42 @@ def test_adjusted_on_disk_only_for_an_unfinished_run_of_the_same_key(tmp_path, m
     os.utime(sm, (2000, 2000))
     (root / P.RUN_DONE).write_text("{}")
     assert P._adjusted_on_disk(root, "k1", 3) is None                      # finished: nothing to recover
+
+
+def test_chain_from_eod_report_and_no_pose_fitted_squares(tmp_path):
+    """5 Dec 2026: pf3's deck joint leaves no chain file - the chain from its report poses a camera like the chain
+    file's form; the figure draws no pose-fitted squares unless asked."""
+    import json
+    import numpy as np
+    from pathlib import Path
+    import rpp_studies
+    from rpp_studies.calibration import fiducials as FD
+    from rpp_studies.calibration.zcam_mast_head import chain_pose
+    from rpp_studies.paper.paper_figures import SHIPPED_MAST_CHAIN
+    dj = json.loads((Path(rpp_studies.__file__).parent / "calibration" / "data" / SHIPPED_MAST_CHAIN).read_text())
+    p = dj["params"]
+    md = lambda v: (np.degrees(np.asarray(v, float)) * 1e3).tolist()                                    # noqa: E731
+    rep = {"run": "T", "n_stations": 3, "mast": {
+        "W_mdeg": {"value": md(p["W_rotvec_rad"])}, "P_xy_mm": {"value": (np.asarray(p["P_xy_m"]) * 1e3).tolist()},
+        "h_mm": {"value": [p["h_m"][0] * 1e3, -700.0, p["h_m"][2] * 1e3]},                              # h_y: any number
+        "c_L_mm": {"value": [p["c_L_m"][0] * 1e3, 900.0, p["c_L_m"][2] * 1e3]}, "c_R_mm": {"value": [p["c_R_m"][0] * 1e3, 500.0, p["c_R_m"][2] * 1e3]},
+        "y_L_mm": {"value": p["c_L_m"][1] * 1e3}, "y_R_mm": {"value": p["c_R_m"][1] * 1e3},
+        "G_pos_mdeg": {"value": md(p["G_rotvec_rad"])}, "angle_scale_ppm": {"value": {"az": 0.0, "el": p["k_el"] * 1e6}},
+        "Q_L_mdeg (NL in the head frame)": {"value": md(p["Q_L_rotvec_rad"])}, "Q_R_mdeg (NR in the head frame)": {"value": md(p["Q_R_rotvec_rad"])}},
+        "pointing_T": {"NL_chain": {"qT_mdeg_per_C": md(p["qT_L_rad_per_C"])}, "NR_chain": {"qT_mdeg_per_C": md(p["qT_R_rad_per_C"])}},
+        "rig_trends": {"baseline_mm": {"linear": {"coef": [423.5, 0.0, 0.08], "se": [0.01, 0.002, 0.02]}}}}
+    c = FD.chain_from_eod_report(rep)
+    for eye in "LR":
+        R0, C0 = chain_pose(dj, eye, 0.66, 0.81, -8.6)
+        R1, C1 = chain_pose(c, eye, 0.66, 0.81, -8.6)
+        assert np.allclose(R0, R1, atol=1e-9) and np.allclose(C0, C1, atol=1e-9)
+    assert c["navcam_rig"]["baseline_mm"]["coef"][0] == 423.5
+    assert FD.SHOW_FITTED_POSE is False
+    T = {k: {"measured": [100.0 + 40 * i, 80.0 + 20 * i], "label": [103.0 + 40 * i, 78.0 + 20 * i], "constrained": [100.5 + 40 * i, 80.4 + 20 * i],
+             "fitted": [100.1 + 40 * i, 80.1 + 20 * i], "station": [100.3 + 40 * i, 79.8 + 20 * i], "rigid": True, "kind": "rigid"} for i, k in enumerate(FD.RIGID)}
+    res = {"stem": "NRF_TEST", "eye": "R", "sol": 1454, "T": -22.0, "scale": 0.5, "az": 0.57, "el": 1.22, "targets": T,
+           "rms_px": {"label": 3.6, "constrained": 0.64, "fitted": 0.2}, "scatter_px": {"label": 0.0, "constrained": 0.0},
+           "fitted_pose": {"rms_px": 0.2, "n": 6, "dof": 6, "turn_mdeg": 20.0, "shift_mm": 0.2}, "station_model": "station: test",
+           "image": np.random.default_rng(0).integers(0, 255, (192, 256, 3)).astype(np.uint8)}
+    assert FD.plot_deck_frame(res, tmp_path / "a.png", dpi=50).is_file()
+    assert FD.plot_deck_frame(res, tmp_path / "b.png", dpi=50, show_fitted=True).is_file()

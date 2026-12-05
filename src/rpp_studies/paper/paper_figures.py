@@ -377,6 +377,21 @@ def main(argv=None) -> int:
             cands = (glob.glob(str(Path(a.root) / "camera_analysis" / "**" / "deck_joint_mast_model.json"), recursive=True)
                      + glob.glob(str(out / "**" / "deck_joint_mast_model.json"), recursive=True))
             chain = max(cands, key=os.path.getmtime) if cands else None
+            if chain is None:                         # 5 Dec 2026: pf3's deck joint leaves no chain file - its newest
+                eods = glob.glob(str(Path(a.root) / "camera_analysis" / "pf3*" / "D[0-9]*" / "eod_report.json"))   # report
+                eods = [e for e in eods if Path(e).parent.name[1:].isdigit()]
+                if eods:
+                    from rpp_studies.calibration import fiducials as _FD
+                    eod = max(eods, key=lambda e: (int(Path(e).parent.name[1:]), os.path.getmtime(e)))
+                    try:
+                        tag_ = f"{Path(eod).parent.parent.name}_{Path(eod).parent.name}"
+                        cf = out / f"deck_joint_mast_model_{tag_}.json"
+                        cf.write_text(json.dumps(_FD.chain_from_eod_report(eod, f"M2020 deck_joint mast model ({tag_.replace('_', ' ')})"), indent=1), encoding="utf-8")
+                        chain = str(cf)
+                        print(f"mast chain: {cf.name} from {eod}")
+                    except Exception as e:                             # noqa: BLE001
+                        print(f"mast chain: {eod} could not be read ({type(e).__name__}: {e})")
+                        chain = None
             if chain is None:                         # 0.97.0: the DJ32 chain of 7 Nov shipped with the studies, so the
                 shipped = Path(__file__).resolve().parents[1] / "calibration" / "data" / SHIPPED_MAST_CHAIN   # figure is
                 chain = str(shipped) if shipped.is_file() else None                                        # always made

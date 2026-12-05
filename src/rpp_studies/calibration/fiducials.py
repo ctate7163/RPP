@@ -1543,7 +1543,7 @@ def fit_unsurveyed(pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
 DECK_FRAME_DEFAULT = "NRF_1642_0812712250_112RAD_N0790870NCAM03642_0A0095J01"   # sol 1642, full resolution, -8.6 C:
 #                                                     all six rigid targets, TDF4 and both differential-bar targets
 DECK_INSET_HALF_PX = 32            # 16 Nov (Christian: "Double the window patch"): 32 x 32 px insets (12 Nov: 16 x 16); 1.1.0 (1 Dec: "Make the fiucal patches twices as many pixels wide bu the same size subplots"): 64 x 64; half-size of a target's inset (full-resolution px)
-MODEL_COLORS = {"measured": "#ffd400", "label": "#e6007e", "constrained": "#00c8a0", "fitted": "#4da6ff"}
+MODEL_COLORS = {"measured": "#ffd400", "label": "#e6007e", "constrained": "#00c8a0", "fitted": "#4da6ff", "station": "#ff8c1a"}
 
 
 def resolver_angles(label) -> Tuple[float, float]:
@@ -1569,7 +1569,7 @@ def load_vf_points(path: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
         return None
 
 
-SHOWN_NAME = {"label": "label model", "constrained": "this model", "fitted": "pose fitted"}   # 1.1.0 (Christian, 1 Dec 15:42): the figure's names
+SHOWN_NAME = {"label": "label model", "constrained": "this model", "fitted": "pose fitted", "station": "station"}   # 1.1.0 (Christian, 1 Dec 15:42): the figure's names
 
 
 FIT_POSE_MIN_TARGETS = 4          # rigid targets for the frame's own pose (6 parameters, 2 equations a target)
@@ -1718,11 +1718,46 @@ def standard_color(path: PathLike, shape: Tuple[int, int]) -> Optional[np.ndarra
         return None
 
 
+SHOW_FITTED_POSE = False          # 5 Dec 2026 (Christian: "turn off the pose fitted case in the fiducial plots"): the
+#                                   squares of 1.1.1 are not drawn; the fit's numbers stay in the figure's JSON
+
+
+def chain_from_eod_report(report: Union[PathLike, Dict[str, Any]], name: Optional[str] = None) -> Dict[str, Any]:
+    """5 Dec 2026: the mast chain of a deck joint's ``eod_report.json`` (pf3: ``pf3/D<n>/eod_report.json``) in the
+    form :func:`rpp_studies.calibration.zcam_mast_head.chain_pose` reads (``deck_joint_mast_model*.json``).  pf3 wrote
+    no chain file, so the one-frame figure of 4 Dec drew the pf3 cameras through the chain of 7 Nov (DJ32).  h_y and
+    c_y are one quantity in the report (y_L, y_R): h_y is 0 here and the eyes carry the whole lateral offset."""
+    E = report if isinstance(report, dict) else json.loads(Path(report).read_text(encoding="utf-8"))
+    m, pt = E["mast"], E.get("pointing_T") or {}
+    rad = lambda v: np.radians(np.asarray(v, float) / 1e3).tolist()                                   # noqa: E731
+    mm = lambda k: np.asarray(m[k]["value"], float) / 1e3                                              # noqa: E731
+    h, cl, cr = mm("h_mm"), mm("c_L_mm"), mm("c_R_mm")
+    sc = (m.get("angle_scale_ppm") or {}).get("value") or {}
+    par = {"W_rotvec_rad": rad(m["W_mdeg"]["value"]), "P_xy_m": mm("P_xy_mm").tolist(), "h_m": [float(h[0]), 0.0, float(h[2])],
+           "c_L_m": [float(cl[0]), float(m["y_L_mm"]["value"]) / 1e3, float(cl[2])],
+           "c_R_m": [float(cr[0]), float(m["y_R_mm"]["value"]) / 1e3, float(cr[2])],
+           "Q_L_rotvec_rad": rad(m["Q_L_mdeg (NL in the head frame)"]["value"]),
+           "Q_R_rotvec_rad": rad(m["Q_R_mdeg (NR in the head frame)"]["value"]), "G_rotvec_rad": rad(m["G_pos_mdeg"]["value"]),
+           "k_az": float(sc.get("az", 0.0)) * 1e-6, "k_el": float(sc.get("el", 0.0)) * 1e-6, "T0_C": -20.0}
+    for eye in ("L", "R"):
+        q = (pt.get(f"N{eye}_chain") or {}).get("qT_mdeg_per_C")
+        par[f"qT_{eye}_rad_per_C"] = rad(q) if q is not None else [0.0, 0.0, 0.0]
+    out = {"name": name or f"M2020 deck_joint mast model ({E.get('run', 'deck joint')}, {E.get('n_stations', '?')} stations; from eod_report.json)",
+           "source_run": E.get("run"), "frame": "ROVER_NAV_FRAME", "params": par, "rms": E.get("rms_px")}
+    lin = (((E.get("rig_trends") or {}).get("baseline_mm") or {}).get("linear") or {})
+    if lin.get("coef"):                                  # the baseline's fit, as the baseline figure reads it
+        out["navcam_rig"] = {"model": "NR <- NL: value = a + b (T + 20) + c (sol - 1000) / 1000 (station rigs of the deck_joint)",
+                             "baseline_mm": {"coef": list(lin["coef"][:3]), "jk_se": list((lin.get("jk_se") or lin.get("se") or [])[:3]) or None}}
+    return out
+
+
 def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inset_half_px: int = DECK_INSET_HALF_PX,
-                    show_vf: bool = False) -> Path:
+                    show_vf: bool = False, show_fitted: Optional[bool] = None) -> Path:
     """The frame of :func:`deck_frame_models` with every target marked, and one inset per target (+-``inset_half_px``
     full-resolution px about the measured center): the measured center (cross), the label model's prediction (circle)
-    and the constrained model's (diamond), with each model's offset from the measured center in px."""
+    and the constrained model's (diamond), with each model's offset from the measured center in px.  ``show_fitted``
+    (default SHOW_FITTED_POSE): also the pose fitted to the frame's own targets (squares)."""
+    show_fitted = SHOW_FITTED_POSE if show_fitted is None else bool(show_fitted)
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1781,8 +1816,8 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
         a.set_xlim(x - h, x + h); a.set_ylim(y + h, y - h)
         a.plot([x], [y], "+", ms=16, mew=1.4, color=MC["measured"])
         txt = []
-        for key, mk in (("label", "o"), ("constrained", "D"), ("fitted", "s")):
-            if key not in T[k]:
+        for key, mk in (("label", "o"), ("constrained", "D"), ("fitted", "s"), ("station", "v")):
+            if key not in T[k] or (key == "fitted" and not show_fitted):
                 continue
             px, py = T[k][key]
             a.plot([x, px], [y, py], "-", lw=1.0, color=MC[key])
@@ -1800,7 +1835,9 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
                         f"{res['scatter_px']['constrained']:.1f} px about its mean"
                         + (f"; mean offset {res['mean_px']['constrained'][0]:+.1f}, {res['mean_px']['constrained'][1]:+.1f} px"
                            if (res.get("mean_px") or {}).get("constrained") else "") + ")")]
-    fpz = res.get("fitted_pose")
+    if res.get("station_model"):                         # 5 Dec 2026: a station's own camera and pose (as its products were built)
+        hnd.append(Line2D([], [], marker="v", ls="", ms=8, mfc="none", mec=MC["station"], mew=1.6, label=str(res["station_model"])))
+    fpz = res.get("fitted_pose") if show_fitted else None
     if fpz:                                              # 1.1.1: the camera's share and the pointing's share
         hnd.append(Line2D([], [], marker="s", ls="", ms=8, mfc="none", mec=MC["fitted"], mew=1.6,
                           label=f"pose fitted: the same Navcam law, the pose fitted to this frame's {fpz['n']} rigid targets "

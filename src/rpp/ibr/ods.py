@@ -1821,10 +1821,19 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
         from .sky_labels import strip_rows
         s0, s1 = strip_rows(label.shape[0])
         pre_sky = {"rows": (s0, s1), "rgb": rgb[s0:s1].copy(), "source": source[s0:s1].copy()}
+    judged, sure = None, None
+    if pre_sky is not None:                              # 1.1.1: the sky model's verdict before the sky steps - where it
+        from . import sky_model                          # is sure of sky, a seam between two frames is no skyline
+        try:
+            judged = sky_model.judge(pre_sky, label, rng)
+            sure = sky_model.sure_eye(judged, label.shape)
+        except Exception as e:                           # noqa: BLE001 - the sky steps on their own, as before
+            log.warning("ods: %s eye - the sky model's verdict failed (%s: %s); the sky steps on their own", eye_name(eye), type(e).__name__, e)
+            judged, sure = None, None
     sky = fill_sky(rgb, source, label) if sky_fill else np.zeros(label.shape, bool)
-    evened = even_sky(rgb, label) if sky_fill else {}
+    evened = even_sky(rgb, label, sure=sure) if sky_fill else {}
     healed = heal_sky(rgb, evened.get("weight"), label) if sky_fill else {}       # 0.98.4: the last check on the sky
-    skyline = skyline_sky(rgb, label, source) if sky_fill and SKYLINE_SKY else {}   # 1.0: one skyline, one smooth sky
+    skyline = skyline_sky(rgb, label, source, sure=sure) if sky_fill and SKYLINE_SKY else {}   # 1.0: one skyline, one smooth sky
     pole = blend_pole(rgb) if sky_fill else {}           # 0.99.52: no discolored point at the zenith
     restored: Dict[str, Any] = {}
     if pre_sky is not None:                              # 1.0.9: the far land back, the cleaning fading in above it
@@ -1834,7 +1843,7 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
             if sw_ is not None:
                 sw_ = np.asarray(sw_, np.float32)
                 evened["weight"] = sw_
-            restored = sky_model.restore(rgb, pre_sky, label, rng, sky_weight=sw_)
+            restored = sky_model.restore(rgb, pre_sky, label, rng, sky_weight=sw_, judged=judged)
             restored.pop("weight", None)
             log.info("ods: %s eye - sky model: %s of the strip restored, land top at %s deg (median)", eye_name(eye),
                      restored.get("restored_share"), (restored.get("land_top_el_deg") or {}).get("median"))
@@ -2000,9 +2009,11 @@ def _sky_basis(el: np.ndarray, az: np.ndarray) -> np.ndarray:
     return np.stack(cols, axis=-1)
 
 
-def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray] = None) -> Dict[str, Any]:
+def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray] = None,
+                sure: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """The sky of one equirectangular eye (row 0 the zenith, column 0 north) made one smooth sky above one skyline, in
-    place (see the constants above).  Returns {"skyline_rows", "sky_px", "specks_px", "fit_rms_log"} or {} when there
+    place (see the constants above).  ``sure`` (1.1.1; the eye's size, bool): pixels the sky model is sure are sky -
+    never terrain here, however dark or red against the first fit (a frame's slab in the sky).  Returns {"skyline_rows", "sky_px", "specks_px", "fit_rms_log"} or {} when there
     is too little sky or ground to tell them apart."""
     from scipy.ndimage import median_filter
     H, W = label.shape
@@ -2069,6 +2080,8 @@ def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray]
         red = (lin[r, :, 0] - lin[r, :, 2]) - (f_[:, 0] - f_[:, 2]) > SKY_TERRAIN_RED
         terrain[r] |= far[r] & (dark | red | (lum[r] < cut))
     del lin
+    if sure is not None:
+        terrain &= ~np.asarray(sure, bool)
     r_h = int(np.searchsorted(-el_deg, 0.0))                     # the first row below the horizon
     # the terrain that stands on the ground: per column, up from SKYLINE_BELOW_DEG below the horizon while the pixels are
     # terrain (gaps of up to SKYLINE_GAP_DEG); a dark band afloat in the sky (a frame's top edge) is not reached
@@ -2106,6 +2119,8 @@ def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray]
             orig = np.log1p(rgb[r, cols].astype(np.float64))
             dev = orig - fit_log
             keep = keep[:, None] * (np.abs(dev).mean(axis=1, keepdims=True) <= SKY_KEEP_MAX_LOG)
+            if sure is not None:                                 # 1.1.1: sure sky is the fit down to the model's land
+                keep = keep * ~sure[r, cols][:, None]
             fit_log = fit_log + keep * dev
         rgb[r, cols] = np.clip(np.expm1(fit_log), 0, top).astype(rgb.dtype)
         n_sky += len(cols)
@@ -2266,7 +2281,7 @@ SKY_EVEN_MARGIN_DEG = 1.5        # the evening fades out over this much above th
 SKY_EVEN_SKYLINE_FRAC = 0.06     # ... taken as the highest within this share of the width
 
 
-def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = None) -> Dict[str, Any]:
+def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = None, sure: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Lift (in place) the dark patches of the sky (0.97.4; Christian, 13 Nov 2026: "dark splotches in the sky for
     over saturated images looking into the sun").  A frame that clipped on the bright sky, or was matched darker than
     its neighbors, leaves a patch darker than the sky around it; the real sky has no such holes.  The smoothed sky
@@ -2274,6 +2289,8 @@ def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = Non
     SKY_EVEN_EL_DEG; wrapped in azimuth): valleys smaller than that window are filled to their rim, slopes and bright
     regions are unchanged.  Each sky pixel is multiplied by closed / smoothed (at least 1, at most SKY_EVEN_MAX_GAIN),
     channel by channel (a patch's tint is lifted with it); fine texture stays.  ``sky``: the mask (default: far, above the horizon).
+    ``sure`` (1.1.1; the eye's size, bool): pixels the sky model is sure are sky (:func:`rpp.ibr.sky_model.sure_eye`) -
+    a sharp step there is a seam between two frames, not a skyline.
     Returns {"pixels", "share_of_sky", "gain_p99", "gain_max"}."""
     import cv2
     from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_closing, minimum_filter1d
@@ -2293,7 +2310,10 @@ def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = Non
     # patch has soft edges) or surface pixel, and the evening fades out SKY_EVEN_MARGIN_DEG above it
     Ls = gaussian_filter(small.mean(axis=2), 1.0, mode="nearest")
     gy, gx = np.gradient(Ls)
-    edge = (np.hypot(gx, gy) / np.maximum(Ls, 1.0) > SKY_EVEN_EDGE) | (ms < 0.5)
+    step = np.hypot(gx, gy) / np.maximum(Ls, 1.0) > SKY_EVEN_EDGE
+    if sure is not None:                                                   # 1.1.1: no skyline where the model is sure of sky
+        step &= cv2.resize(np.asarray(sure, np.float32), (w, h), interpolation=cv2.INTER_AREA) < 0.5
+    edge = step | (ms < 0.5)
     edge[el_s(h) <= 0.0] = True
     skyline = np.where(edge.any(axis=0), np.argmax(edge, axis=0), h).astype(np.float32)
     k = max(3, int(round(SKY_EVEN_SKYLINE_FRAC * w)) | 1)                   # a hazy hill's edge is missed in places:

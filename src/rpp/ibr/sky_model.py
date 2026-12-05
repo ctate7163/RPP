@@ -35,6 +35,23 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 MODEL_FILE = Path(__file__).resolve().parents[1] / "data" / "terrain_sky_model.npz"
+# 1.1.1 (5 Dec 2026): the model trained on every processing state of the painted strips, with features 2 (see
+# :func:`features`).  Used only when RPP_SKY_MODEL is 2 (the environment or rpp.env's file) until Christian makes it
+# the model in use: a new model changes every station's sky.
+MODEL_FILE_2 = MODEL_FILE.with_name("terrain_sky_model_v2.npz")
+
+
+def model_file() -> Path:
+    """The model in use: MODEL_FILE, or MODEL_FILE_2 when RPP_SKY_MODEL is 2 and the file is there."""
+    try:
+        from .. import env as rpp_env
+        want = str(rpp_env.get("RPP_SKY_MODEL") or "").strip()
+    except Exception:                                            # noqa: BLE001
+        import os
+        want = str(os.environ.get("RPP_SKY_MODEL") or "").strip()
+    return MODEL_FILE_2 if want == "2" and MODEL_FILE_2.is_file() else MODEL_FILE
+
+
 ENABLED = True
 W, NR = 4096, 432                # the features' grid: the strip at 4096 x 432 (11 px a degree)
 DEG = 38.0 / NR
@@ -45,6 +62,31 @@ SMOOTH_AZ_DEG = 0.4              # the land's top smoothed around the strip (a m
 MIN_WIDTH = 2048                 # narrower eyes (previews, the tests' small renders) keep the cleaned sky
 EDGE_DEG = 1.0                   # at the strip's top and foot the weight goes to the cleaned eye over this (no seam)
 DROP = ("elevation", "L_vs_row", "label", "far_label", "far_label_s6", "sky_weight")
+# 1.1.1 (Christian, 5 Dec 2026: Bell Island's "pale sky patches should be smoothed" and "the sky does not need to be
+# tracible to the radiometric source images"): the model called the patches sky (P 1.00 from 2 to 28 deg, its land top
+# at 0.5 deg) but could only LOWER the eye's sky weight, and the sky steps took the seams between frames for a skyline
+# (up to 19 deg).  Where the model is sure of sky - SURE_ABOVE_DEG and more above its land top, its smoothed sky chance
+# SURE_P and more - the sky steps now take the pixel for sky whatever edges it has (:func:`sure_sky`).  Below that
+# the steps' own skylines stand, and :func:`restore` fades the frames' colors in as before - but not a sure-sky pixel
+# that is far from the cleaned sky (a slab's foot or a seam at the horizon: more than KEEP_FROM_LOG off, whole from
+# KEEP_MAX_LOG; hazy far hills differ from the sky by a few percent and keep their fade).
+# Only with a model of features 2 (SURE_MIN_FEATURES): the model of 1 Dec, asked about the strip before the sky steps,
+# called far ground sky where the frames end low (Sol0052: every painted terrain pixel it was asked about; 54 % of
+# them "sure sky").  SURE_ABOVE_DEG 2 and SURE_P 0.97: leaving one station out, the model of 5 Dec put no painted
+# terrain pixel in the sure sky at Sol0474, Sol0477, Sol1454, Sol1965 and Sol2009 with these (0.5 deg and 0.9: 0.9 %
+# at Sol0474 - a far hilltop at az 220-240 - and 0.6 % at Sol1965), and 64-84 % of the painted sky.
+# The 2 deg left the slabs' feet as a band along the horizon with a hard upper edge (Sol2009, Sol1965: the sky's steps
+# larger than before).  So the sure sky grows down each column to SURE_GROW_DEG above the land top, as far as the
+# chance holds and the strip's brightness has no step of SURE_STEP_LOG over two rows (a frame's own sky is smooth; the
+# far hilltop the model missed at Sol0474 is a step): leaving one station out, no painted terrain pixel in it at the
+# five stations and 86-96 % of the painted sky (without the step rule: 165 px of Sol0474's hilltop).
+SURE = True
+SURE_MIN_FEATURES = 2
+SURE_ABOVE_DEG = 2.0
+SURE_P = 0.97
+SURE_GROW_DEG = 0.5
+SURE_STEP_LOG = 0.02
+KEEP_FROM_LOG, KEEP_MAX_LOG = 0.06, 0.12
 _MODEL: Dict[str, Any] = {}
 
 
@@ -74,17 +116,35 @@ def strip_grid(rgb_bgr: np.ndarray, measured: np.ndarray, rng: np.ndarray, image
     return {"rgb": rgb, "cnt": cnt, "lr": lr, "imaged": im}
 
 
-def features(x: Dict[str, np.ndarray]) -> Tuple[np.ndarray, list]:
-    """(NR, W, n) float32 features and their names (the colors against the strip's own sure sky: no units)."""
+FEATURE_VERSION = 2              # what :func:`features` makes by default; a model file says which it was trained on
+
+
+def features(x: Dict[str, np.ndarray], version: int = FEATURE_VERSION) -> Tuple[np.ndarray, list]:
+    """(NR, W, n) float32 features and their names (the colors against the strip's own sure sky: no units).
+
+    ``version`` 2 (1.1.1, 5 Dec 2026): the same features on any processing state of the strip.  The model of 1 Dec
+    was trained on finished panoramas (the sky above the frames filled in) and asked about the strip before the sky
+    steps, where the pixels no frame colored are black: every feature that looks around or above a pixel met a
+    black edge it had never seen (Sol1965: far ground and hills at az 196-247 called sky at P 0.99).  Now a pixel
+    no frame colored takes the reference sky color before anything is computed, and a strip whose frames end below
+    20 deg takes its reference from its highest imaged far pixels (before: from black, Sol0052).  1: as trained on
+    1 Dec."""
     import cv2
     rgb, cnt, lr, im = x["rgb"], x["cnt"], x["lr"], x["imaged"]
     rows = np.arange(NR, dtype=np.float32)[:, None]
     el = 30.0 - (rows + 0.5) * DEG
     sure = (im > 0.99) & (cnt < 0.01) & (el > 20.0)
     if sure.sum() < 2000:
-        sure = (cnt < 0.01) & (el > 20.0)
+        far_im = (im > 0.99) & (cnt < 0.01)
+        if version >= 2 and far_im.sum() >= 2000:            # the frames end low: their highest tenth of far pixels
+            rr = np.nonzero(far_im)[0]
+            sure = far_im & (rows <= np.percentile(rr, 10.0))
+        else:
+            sure = (cnt < 0.01) & (el > 20.0)
     ref = np.median(rgb[sure], axis=0) if sure.sum() > 100 else np.percentile(rgb.reshape(-1, 3), 90, axis=0)
     ref = np.maximum(ref, 1e-6)
+    if version >= 2:                                         # no frame: the reference sky, in every processing state
+        rgb = rgb * im[..., None] + ref[None, None, :] * (1.0 - im[..., None])
     lc = np.clip(np.log(np.maximum(rgb / ref, 1e-3)), -4, 1.5)
     L = lc.mean(2); c1 = lc[..., 2] - lc[..., 1]; c2 = lc[..., 0] - lc[..., 1]      # B G R
     F, N = [], []
@@ -127,7 +187,7 @@ def export_trees(model, names, path: Path, meta: Optional[Dict[str, Any]] = None
 
 
 def load(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    p = Path(path or MODEL_FILE)
+    p = Path(path or model_file())
     if str(p) in _MODEL:
         return _MODEL[str(p)]
     if not p.is_file():
@@ -135,6 +195,11 @@ def load(path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     z = np.load(p, allow_pickle=False)
     m = {k: z[k] for k in z.files}
     m["names"] = [str(n) for n in m["names"]]
+    try:                                                     # the features it was trained on (1: the model of 1 Dec)
+        import json
+        m["feature_version"] = int(json.loads(str(m["meta"])).get("feature_version", 1))
+    except Exception:                                        # noqa: BLE001
+        m["feature_version"] = 1
     _MODEL[str(p)] = m
     return m
 
@@ -207,13 +272,11 @@ def clean_weight(p_sky: np.ndarray, imaged: np.ndarray) -> np.ndarray:
     return np.clip(w, 0.0, 1.0).astype(np.float32)
 
 
-def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.ndarray,
-            sky_weight: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """In place on the eye ``rgb`` (H, W, 3, RGB, after the sky steps): the strip ``pre`` (:func:`rpp.ibr.ods.
-    render_eye`'s snapshot before them: {"rows", "rgb", "source"}) back where :func:`clean_weight` keeps the frames'
-    colors.  ``sky_weight`` (the eye's, same grid as ``rgb`` or smaller) is multiplied by the weight in place.
-    Returns the record (and "weight", the strip's weight at the eye's width)."""
-    import cv2
+def judge(pre: Dict[str, Any], label: np.ndarray, rng: np.ndarray) -> Dict[str, Any]:
+    """The model's verdict on the strip ``pre`` (:func:`rpp.ibr.ods.render_eye`'s snapshot before the sky steps:
+    {"rows", "rgb", "source"}) of an eye with the surface ``label`` and range ``rng``: {"p" (NR, W) the sky chance
+    (0 on the measured surface, 1 where no frame and no surface), "w" :func:`clean_weight`, "top" :func:`land_top`,
+    "imaged" (the grid's), "sure" :func:`sure_sky`} - or {"skipped": why}."""
     m = load()
     if m is None or not ENABLED:
         return {"skipped": "no model" if m is None else "off"}
@@ -221,19 +284,97 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
         return {"skipped": f"narrower than {MIN_WIDTH} px"}
     from .raycast import LABEL_MESH, LABEL_PLANE
     r0, r1 = pre["rows"]
-    H, Wf = label.shape
     lab = label[r0:r1]
     measured = (lab == LABEL_MESH) | (lab == LABEL_PLANE)
     imaged = pre["source"] >= 0
     x = strip_grid(pre["rgb"][..., ::-1], measured, rng[r0:r1], imaged)
-    F, names = features(x)
+    F, names = features(x, m.get("feature_version", 1))
     p = np.zeros((NR, W), np.float32)                         # the measured surface is land: the trees where it is not
     ask = (x["cnt"] < 0.5) & (x["imaged"] > 0.5)
     if ask.any():
         p[ask] = sky_chance(m, F[ask][:, None, :], names)[:, 0]
     p[~ask & (x["cnt"] < 0.5)] = 1.0                           # no frame and no surface: the cleaned sky
     del F
-    w = clean_weight(p, x["imaged"])
+    top = land_top(p, x["imaged"])
+    sure = sure_sky(p, top, x["cnt"], x["rgb"], x["imaged"]) if int(m.get("feature_version", 1)) >= SURE_MIN_FEATURES else None
+    return {"p": p, "w": clean_weight(p, x["imaged"]), "top": top, "imaged": x["imaged"], "sure": sure,
+            "rows": (int(r0), int(r1)), "model": Path(model_file()).name, "feature_version": int(m.get("feature_version", 1))}
+
+
+def sure_sky(p_sky: np.ndarray, top: np.ndarray, measured: Optional[np.ndarray] = None,
+             rgb: Optional[np.ndarray] = None, imaged: Optional[np.ndarray] = None) -> np.ndarray:
+    """(NR, W) bool: the pixels the model is sure are sky (see SURE): SURE_ABOVE_DEG and more above the land's top
+    with a smoothed sky chance of SURE_P and more; never on the measured surface.  With the strip's colors ``rgb``
+    (the grid's; any channel order) and its ``imaged`` share: grown down each column from there to SURE_GROW_DEG
+    above the land's top, as far as the sky chance holds and the strip's brightness has no step (SURE_STEP_LOG over
+    two rows): the foot of a slab is the same frame's sky, a far hilltop the model missed is a step."""
+    import cv2
+    rows = np.arange(NR, dtype=np.float64)[:, None]
+    top = np.asarray(top, np.float64)
+    above = (top[None, :] - rows - 0.5) * DEG
+    ps = _g(p_sky.astype(np.float32), 2.0)
+    free = np.ones((NR, W), bool) if measured is None else np.asarray(measured) < 0.5
+    s = (above >= SURE_ABOVE_DEG) & (ps >= SURE_P) & free
+    if rgb is None or SURE_GROW_DEG >= SURE_ABOVE_DEG:
+        return s
+    L = cv2.GaussianBlur(np.log(np.maximum(np.asarray(rgb, np.float32).mean(axis=2), 1.0)), (0, 0), 1.0)
+    step = np.zeros((NR, W), bool)
+    step[1:-1] = np.abs(L[2:] - L[:-2]) > SURE_STEP_LOG
+    if imaged is not None:                                    # where a frame ends is no step of the scene
+        im = np.asarray(imaged) > 0.5
+        both = np.zeros((NR, W), bool)
+        both[1:-1] = im[2:] & im[:-2]
+        step &= both
+    cols = np.arange(W)
+    rb = np.floor(top - 0.5 - SURE_ABOVE_DEG / DEG).astype(int)   # the lowest row of the sure sky in each column
+    has = rb >= 0
+    rbc = np.clip(rb, 0, NR - 1)
+    has &= s[rbc, cols]
+    below = rows > rbc[None, :]
+    blocked = (~((above >= SURE_GROW_DEG) & (ps >= SURE_P) & free) | step) & below
+    return s | (below & (np.cumsum(blocked, axis=0) == 0) & has[None, :])
+
+
+def sure_eye(judged: Optional[Dict[str, Any]], shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """:func:`judge`'s sure sky on an eye of ``shape`` (H, W) - False outside the strip; None without a verdict or
+    with SURE off."""
+    import cv2
+    if not SURE or not judged or judged.get("sure") is None:
+        return None
+    H, Wf = shape
+    r0, r1 = judged["rows"]
+    out = np.zeros((H, Wf), bool)
+    out[r0:r1] = cv2.resize(judged["sure"].astype(np.uint8), (Wf, r1 - r0), interpolation=cv2.INTER_NEAREST) > 0
+    return out
+
+
+def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.ndarray,
+            sky_weight: Optional[np.ndarray] = None, judged: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """In place on the eye ``rgb`` (H, W, 3, RGB, after the sky steps): the strip ``pre`` (:func:`rpp.ibr.ods.
+    render_eye`'s snapshot before them: {"rows", "rgb", "source"}) back where :func:`clean_weight` keeps the frames'
+    colors.  ``sky_weight`` (the eye's, same grid as ``rgb`` or smaller) is multiplied by the weight in place.
+    ``judged``: :func:`judge`'s verdict when the render already asked for it (1.1.1: before the sky steps).
+    Returns the record (and "weight", the strip's weight at the eye's width)."""
+    import cv2
+    if judged is None:
+        judged = judge(pre, label, rng)
+    if judged.get("skipped"):
+        return {"skipped": judged["skipped"]}
+    r0, r1 = pre["rows"]
+    H, Wf = label.shape
+    imaged = pre["source"] >= 0
+    p, w = judged["p"], judged["w"]
+    x = {"imaged": judged["imaged"]}
+    sure = judged.get("sure") if SURE else None
+    taken = 0.0
+    if sure is not None and sure.any():                     # 1.1.1: sure sky far from the cleaned sky takes it (see SURE)
+        a = cv2.resize(pre["rgb"].astype(np.float32), (W, NR), interpolation=cv2.INTER_AREA)
+        b = cv2.resize(rgb[r0:r1].astype(np.float32), (W, NR), interpolation=cv2.INTER_AREA)
+        far = np.abs(np.log(np.maximum(a, 1.0) / np.maximum(b, 1.0))).max(axis=2)
+        t = _smoothstep((far - KEEP_FROM_LOG) / (KEEP_MAX_LOG - KEEP_FROM_LOG)) * sure
+        t = np.clip(_g(cv2.dilate(t.astype(np.float32), np.ones((5, 5), np.uint8)), 1.5), 0.0, 1.0) * _g(sure.astype(np.float32), 1.0)
+        taken = float(np.mean((t > 0.5) & (w < 0.5)))
+        w = np.maximum(w, t.astype(np.float32))
     wf = cv2.resize(w, (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
     wf = np.where(imaged, wf, 1.0).astype(np.float32)
     cleaned = rgb[r0:r1].astype(np.float32)
@@ -245,9 +386,12 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
         q0, q1 = int(round(r0 / H * sh)), int(round(r1 / H * sh))
         if q1 > q0:
             sky_weight[q0:q1] *= cv2.resize(w, (sw, q1 - q0), interpolation=cv2.INTER_AREA).astype(sky_weight.dtype)
-    top = land_top(p, x["imaged"])
+    top = judged["top"]
     land_el = 30.0 - top * DEG
-    return {"model": MODEL_FILE.name, "rows": [int(r0), int(r1)], "restored_share": round(changed, 4),
+    return {"model": judged.get("model", MODEL_FILE.name), "feature_version": judged.get("feature_version", 1), "sure_sky_share": round(float(np.mean(sure)), 4) if sure is not None else None,
+            "sure_taken_share": round(taken, 4),
+            "sure_rule": (f"sky for the sky steps from {SURE_ABOVE_DEG} deg over the land top where the smoothed sky chance is {SURE_P} or more"
+                          if sure is not None else "off (the model's features are older than 2)" if SURE else "off"), "rows": [int(r0), int(r1)], "restored_share": round(changed, 4),
             "kept_share": round(float(np.mean(wf < 0.5)), 4),
             "land_top_el_deg": {"median": round(float(np.median(land_el)), 2), "max": round(float(land_el.max()), 2)},
             "fade_deg": [FADE_FROM_DEG, FADE_DEG], "rule": "the frames' colors under the model's land top, the cleaned sky "
