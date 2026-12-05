@@ -72,6 +72,16 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
 - Tests: the rover-model test listed the removed parts exactly and failed on 1.1.1's pin and wedge.
 
 ### Added
+- Which frame colored each pixel of the horizon strip before the sky steps (5 Dec 2026, a study of Bell Island
+  Sol1454): `<prefix>_ods_left_presky_strip_frames.png`, 16-bit, 0 = no frame, else 1 + the frame's index in
+  `ods.json`'s `sources` (`ods.PRE_SKY_FRAMES`). Nothing else changes. Bell Island's panorama has pale slabs and a
+  "wave" in the bright sky by the sun (az 260-340 deg, up to 19 deg): the frames there disagree on the sky's brightness,
+  their seams are sharp steps, `even_sky` takes the steps for a skyline, the sky weight ends at 19 deg and the cleaning
+  keeps everything under it as land (850 deg2). Rebuilt from the station's pre-sky strip and center depth, `fill_sky` and
+  `even_sky` give the saved weight back (mean difference 0.001); a step counted only where the picture stays darker down
+  to the land lowers the bump to 12-16 deg, not to the horizon, and local tone or color does not tell the seams from
+  real distant skylines (Sol2022's butte at az 125 deg reaches 15 deg). A seam is a step between two frames: the new
+  file lets that rule be tested on the stations' own strips.
 - Saturated whites on the rover (4 Dec 2026, Christian: "Add a saturation restoration making that white, meaning
   restore the approximate clipping in the red and green"): the lavender on the deck is the detector - the red
   saturates first under a white surface, then the green, while the blue still rises. `tinted_saturation_mask`

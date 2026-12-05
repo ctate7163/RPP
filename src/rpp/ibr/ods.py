@@ -2580,6 +2580,14 @@ PRE_SKY_STRIP = True             # 1.0.9 (Christian, 30 Nov 2026: far terrain "s
 #                                  labels are labels of directions: they apply to this strip pixel for pixel, so a sky /
 #                                  terrain model can be trained on what the frames show, not on the sky already painted in.
 PRE_SKY_NAME = "ods_left_presky_strip"
+# 5 Dec 2026 (Bell Island Sol1454: pale slabs and a "wave" in the bright sky by the sun, az 260-340 deg, up to 19 deg):
+# the frames there disagree on the sky's brightness, their seams are sharp steps, and even_sky took the steps for a
+# skyline - the sky weight ended at 19 deg and the cleaning kept all below it.  A seam is a step between two frames, a
+# skyline a step inside one: ..._presky_strip_frames.png (16-bit, 0 = no frame, else 1 + the frame's index in ods.json's
+# "sources") keeps which frame colored each pixel, so a skyline rule can be tested on the stations' own strips.
+PRE_SKY_FRAMES = True
+
+
 def eye_name(eye: str) -> str:
     """The eye as messages print it: "center" for the panorama from the pivot (Christian, 30 Nov 2026) - its files and
     records keep their older spelling (rpp.ondisk)."""
@@ -3173,6 +3181,9 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     stem_ = f"{prefix + '_' if prefix else ''}{PRE_SKY_NAME}"
                     cv2.imwrite(str(Path(out) / (stem_ + "_16.png")), np.clip(np.rint(ps["rgb"][..., ::-1] * k16), 0, 65535).astype(np.uint16))
                     cv2.imwrite(str(Path(out) / (stem_ + "_source.png")), np.where(ps["source"] >= 0, 255, 0).astype(np.uint8))
+                    if PRE_SKY_FRAMES:                       # 5 Dec 2026: which frame colored each pixel of the strip
+                        cv2.imwrite(str(Path(out) / (stem_ + "_frames.png")),
+                                    np.clip(ps["source"].astype(np.int64) + 1, 0, 65535).astype(np.uint16))
                 from .linear16 import auto_levels, tone_levels, tone_soft, tone_pipeline
                 lin8 = v16[..., ::-1].astype(np.float32) / k16           # 0.98.0: the 8-bit view is made from the 16-bit image
                 del v16
