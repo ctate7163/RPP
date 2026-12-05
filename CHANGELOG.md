@@ -15,6 +15,18 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- `rpp.ibr.rover_swap` and `rpp single-sites --zcam-rovers` (Christian, 5 Dec 2026, 10:39: "the zcam Rover texture is
+  ugly, so swap out with the nearest sites good texture until they are remade"): every Mastcam-Z version on the
+  viewer shows its rover with the texture of the nearest good Navcam station in sol (`rover_swap.good_donor`: a
+  Navcam station made by 1.1.1 or later, its own rover part, a model check without a flag). Both rovers are brought
+  into the rover's frame (`rover_deck.json`, the station frame of `ods.json`), a rigid fit on the triangles' centers
+  takes out what the poses leave, and a triangle takes the other's texture coordinates where the nearest triangle
+  lies within 12 mm, faces the same way and is of about the same size; the rest (the arm, the head, wheels that stand
+  otherwise) keeps the station's own texture. The geometry is the station's own. Sol1965 with Sol0052's texture: 96 %
+  of the area (187,439 of 201,198 triangles), the poses 48 mdeg and 0.9 mm apart after the deck fits. A station made
+  again by 1.1.2 keeps its own rover. After every publish with `--upload` the Mastcam-Z rovers move to a nearer good
+  texture where one came in (`--no-zcam-rovers` to leave them). `--viewer-keep-zcam` with `--viewer-only`: the
+  Mastcam-Z versions stay listed ("Leave the existing zcam sites and hide the rest until related remade").
 - `rpp single-sites --publish-passed`: a station is published only when its model check raised no flag
   (`single_sites.passed_check`; Christian, 5 Dec: the viewer shows "the recently updated versions if they pass quality
   tests"); one with a flag, or without a check, keeps what the viewer shows. `--viewer-only LABEL ...`: the viewer

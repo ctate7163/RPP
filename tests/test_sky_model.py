@@ -270,3 +270,41 @@ def test_viewer_only_and_publish_passed(tmp_path):
     assert S.passed_check(out, "Sol0052")[0] is False
     (out / "Sol0052_model_check.json").write_text(json.dumps({"failed": "ValueError: x", "flags": ["the check did not run"]}), encoding="utf-8")
     assert S.passed_check(out, "Sol0052")[0] is False
+
+
+def test_zcam_rovers_take_the_nearest_good_texture(tmp_path, monkeypatch):
+    """1.1.2 (Christian, 5 Dec 2026: "the zcam Rover texture is ugly, so swap out with the nearest sites good texture
+    until they are remade"): the donor nearest in sol; a station made again by 1.1.2 keeps its own rover."""
+    import json
+    from rpp.ibr import rover_swap as RS, single_sites as S
+    assert RS.nearest_donor("Sol1968_Z34", ["Sol0052", "Sol1965", "Sol2022"]) == "Sol1965"
+    assert RS.nearest_donor("Sol0090_Z34", ["Sol0052", "Sol0474"]) == "Sol0052"
+    assert RS.nearest_donor("Sol0263_Z34", ["Sol0052", "Sol0474"]) == "Sol0474"     # 211 against 211: the later one
+    assert RS.nearest_donor("Sol0090_Z34", []) is None
+    web, out = tmp_path / "web", tmp_path / "out"
+    web.mkdir(); out.mkdir()
+    (out / "Sol1968_Z34" / "with_rover").mkdir(parents=True)
+    (out / "Sol1968_Z34" / "ods.json").write_text(json.dumps({"software": "RPP 1.1.2"}), encoding="utf-8")
+    (web / "panos.json").write_text(json.dumps({"panos": [{"id": "Sol1968_Z34", "variants": []}]}), encoding="utf-8")
+    monkeypatch.setattr(RS, "good_donor", lambda d: True)
+    r = S.zcam_rovers(web, out)
+    assert r["changed"] == [] and "made again" in r["skipped"]["Sol1968_Z34"]
+
+
+def test_rover_swap_matches_the_same_model_turned_and_leaves_a_moved_part():
+    """rpp.ibr.rover_swap.match: the same triangles turned and shifted a little are found again; a part moved by
+    10 cm (an arm elsewhere) is not."""
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+    from rpp.ibr import rover_swap as RS
+    rng = np.random.default_rng(1)
+    n = 3000
+    c = rng.uniform(-1, 1, (n, 3))
+    V = np.concatenate([c + rng.normal(0, 0.01, (n, 3)) for _ in range(3)])
+    F = np.arange(3 * n).reshape(3, n).T
+    R = Rotation.from_rotvec([0.0, 0.0, 0.04]).as_matrix()
+    Vd = V @ R.T + [0.003, -0.002, 0.001]
+    Vd[F[:200].ravel()] += [0.10, 0.0, 0.0]                    # 200 triangles moved
+    m = RS.match(V, F, Vd, F)
+    assert (m["idx"][200:] == np.arange(200, n)).mean() > 0.98
+    assert (m["idx"][:200] == -1).mean() > 0.9
