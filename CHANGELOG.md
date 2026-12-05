@@ -15,6 +15,29 @@ The development history before 1.0 is in
 next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagged on its own - with the work of 2-3
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
+### Fixed
+- Saturated whites on the rover, the remade Sol0052 (4 Dec 2026, evening): a blue-violet strip stayed on the deck behind
+  the bracket by the mast's foot (RGB 174, 177, 252), and light blue speckles and rims on the whitened deck. The red
+  stops at a level that follows the flat field (NRF_0052_0671568487: 23,800 near the center, 36,000 - 37,000 toward
+  the edges), so one level for the frame missed the center. `tinted_saturation_mask` now takes the level by r^2 from
+  the frame's center (`TINT_RADIAL`, never falling outward), at 0.90 of it (was 0.93); the clearly tinted bright
+  pixels themselves count (`TINT_CORE_CANDIDATES`); the plateau's noise inside the found pixels (`TINT_SPECKLE`) and
+  the blue rims where a saturated white blurs into a black target or a hole (`TINT_FRINGE_PX` 3) join them; a band of
+  15 px about bright blue-dominant pixels outside the rover is left alone (the mask's edge in the sky); a frame needs
+  0.1 % of its rover pixels as candidates (was 0.02 %: FLF_0052_0671563995, not saturated, had a sky band whitened).
+  Sol0052's five deck frames: visibly blue rover pixels 8,057 -> 452, 8,500 -> 2,706, 29,714 -> 12,709 (the rest:
+  the deck in the arm's shade, a true blue cast), 14,295 -> 4,273, 16,192 -> 3,869.
+- Station mesh, the pocket behind Betty's Rock (the remade Sol0474, 4 Dec 2026, evening): 719 needle-like triangles,
+  up to 1.08 m tall and under 5 cm across, stood in the lowered pocket - the bubble's stray fused points made a few
+  of its cells measured, and `membrane_fill` lowered the pocket around them. Small cells the pocket encloses
+  (`MEMBRANE_ISLAND_M2` 0.02 m2) now take part: an island at most 15 cm over the membrane is seen ground and holds it
+  (solved again through it; Sol0477's steep, sparsely seen slope, where the low rim's plane had cut 17 cm under its
+  measured cells, is now lowered by 3 cm at most); one standing higher is lowered with the pocket when it would stand
+  taller than wide (`MEMBRANE_ISLAND_TALL`), else it keeps its height (a small rock whose top was seen). Record:
+  `islands`, `islands_held`, `islands_lowered`. In the remade sheet, 98 % of the pieces standing over the pocket's
+  floor are within the island area.
+- Tests: the rover-model test listed the removed parts exactly and failed on 1.1.1's pin and wedge.
+
 ### Added
 - Saturated whites on the rover (4 Dec 2026, Christian: "Add a saturation restoration making that white, meaning
   restore the approximate clipping in the red and green"): the lavender on the deck is the detector - the red

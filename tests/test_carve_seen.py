@@ -77,7 +77,9 @@ def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(
     import numpy as np
     import pytest
     from rpp.ibr import mesh as M, rover_model as RM
-    assert [s["name"] for s in RM.PART_REMOVE] == ["deck cylinder by the mast", "deck cylinder, left"]
+    names = [s["name"] for s in RM.PART_REMOVE]
+    assert names[:2] == ["deck cylinder by the mast", "deck cylinder, left"]   # (1.1.1 removes more: the bracket pin)
+    assert not any("back" in n for n in names)
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
     pose = {"R_block_from_mech": np.eye(3).tolist(), "origin_block_m": [0.0, 0.0, 0.0]}

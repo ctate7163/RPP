@@ -638,6 +638,52 @@ MEMBRANE_OPEN_M = 0.06          # pockets joined by channels of unseen cells nar
 MEMBRANE_GROUND_TOL_M = 0.08    # a rim cell at most this far above the plane through the low rim is ground, else rock
 MEMBRANE_MIN_GROUND = 0.4       # at least this share of the rim is ground (a cleft between rocks is left as it is)
 MEMBRANE_MIN_DROP_M = 0.03      # pockets the membrane lowers by less than this anywhere are left as they are
+MEMBRANE_ISLAND_M2 = 0.02       # 4 Dec 2026, evening: cells the pocket encloses (measured islands - the bubble's stray
+#                                 fused points - and unseen cells its opening did not give back) up to this area are
+#                                 lowered with it ...
+MEMBRANE_ISLAND_TALL = 1.0      # ... when the membrane lowers them by more than this x their width (a needle; a small
+#                                 rock whose top was seen over the big one, no taller than wide, keeps its height)
+MEMBRANE_ISLAND_KEEP_M = 0.15   # ... and an island at most this over the membrane is seen ground: it holds the membrane
+
+
+def _membrane_solve(comp: np.ndarray, ground: np.ndarray, Hw: np.ndarray):
+    """The membrane over the pocket ``comp`` (bool grid): Laplace's equation on its cells, the ``ground`` cells next to
+    them holding their heights ``Hw``; cells no ground cell reaches keep their own height (a vanishing pull to it).
+    (ci, cj, heights) or None."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    idx = -np.ones(comp.shape, np.int64)
+    ci, cj = np.nonzero(comp)
+    if not len(ci):
+        return None
+    idx[ci, cj] = np.arange(len(ci))
+    rows, cols, vals = [], [], []
+    diag = np.zeros(len(ci))
+    rhs = np.zeros(len(ci))
+    for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ni, nj = ci + di, cj + dj
+        inb = (ni >= 0) & (ni < comp.shape[0]) & (nj >= 0) & (nj < comp.shape[1])
+        ni_, nj_ = np.clip(ni, 0, comp.shape[0] - 1), np.clip(nj, 0, comp.shape[1] - 1)
+        unk = inb & comp[ni_, nj_]
+        fix = inb & ground[ni_, nj_] & ~comp[ni_, nj_]
+        diag += unk + fix
+        rows.append(np.flatnonzero(unk))
+        cols.append(idx[ni_[unk], nj_[unk]])
+        vals.append(-np.ones(int(unk.sum())))
+        rhs[fix] += Hw[ni_[fix], nj_[fix]]
+    cur0 = Hw[ci, cj].astype(float)
+    diag = diag + 1e-6
+    rhs = rhs + 1e-6 * cur0
+    Msp = coo_matrix((np.concatenate(vals + [diag]), (np.concatenate(rows + [np.arange(len(ci))]),
+                                                      np.concatenate(cols + [np.arange(len(ci))]))),
+                     shape=(len(ci), len(ci))).tocsc()
+    try:
+        mem = spsolve(Msp, rhs)
+    except Exception:                                   # noqa: BLE001 - the pocket as it is
+        return None
+    if not np.all(np.isfinite(mem)):
+        return None
+    return ci, cj, mem
 
 
 def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) -> Tuple[np.ndarray, Dict[str, Any]]:
@@ -650,12 +696,18 @@ def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) ->
     cells within MEMBRANE_GROUND_TOL_M above the plane through the low part of the rim.  The rim cells above it (the
     rock) are no support of the membrane - the surface meets them as it comes from the ground, so the sheet drops from
     the rock's last measured cell to the ground behind it, and nothing is laid against the rock's side.  Cells are
-    only lowered (an unseen surface lowered hides nothing that was seen); measured cells are not changed."""
+    only lowered (an unseen surface lowered hides nothing that was seen); measured cells are not changed, but for the
+    small islands of them the pocket encloses (MEMBRANE_ISLAND_M2).
+
+    4 Dec 2026, evening (the remade Sol0474: 719 needle-like triangles, up to 1.08 m tall and under 5 cm across, stood
+    in the lowered pocket behind Betty's Rock): the bubble held stray fused points, so a few of its cells were
+    measured; the pocket was lowered around them and they stood alone.  Small enclosed islands now go down with the
+    pocket when they would stand taller than wide (MEMBRANE_ISLAND_TALL)."""
     from scipy import ndimage as ndi
     from scipy.sparse import coo_matrix
     from scipy.sparse.linalg import spsolve
     rec: Dict[str, Any] = {"pockets": 0, "lowered_pockets": 0, "lowered_cells": 0, "skipped_open": 0, "skipped_rock_rim": 0,
-                           "drop_m_max": 0.0}
+                           "drop_m_max": 0.0, "islands": 0, "islands_lowered": 0, "island_cells_lowered": 0}
     sel = ok & synth
     meas = ok & ~synth
     if not sel.any() or not meas.any():
@@ -689,7 +741,23 @@ def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) ->
         if touches_edge or (ring1 & ~okw).any():        # open to where the sheet has nothing: not a pocket
             rec["skipped_open"] += 1
             continue
-        rim = ndi.binary_dilation(comp, iterations=rim_cells) & measw
+        isl = np.zeros(comp.shape, np.int32)                # 4 Dec 2026, evening: the small islands the pocket encloses
+        n_isl = 0
+        if MEMBRANE_ISLAND_M2:
+            holes = ndi.binary_fill_holes(comp) & ~comp
+            if holes.any():
+                hl, hn = ndi.label(holes, structure=np.ones((3, 3), bool))
+                if hn:
+                    ids = np.arange(1, hn + 1)
+                    hs = ndi.sum(holes, hl, index=ids) * g * g
+                    allok = ndi.minimum(okw.astype(np.uint8), hl, index=ids) > 0
+                    take = ids[(hs <= MEMBRANE_ISLAND_M2) & allok]
+                    if len(take):
+                        keep_ids = np.zeros(hn + 1, np.int32)
+                        keep_ids[take] = np.arange(1, len(take) + 1)
+                        isl = keep_ids[hl]
+                        n_isl = int(len(take))
+        rim = ndi.binary_dilation(comp, iterations=rim_cells) & measw & ~comp
         ii, jj = np.nonzero(rim)
         if len(ii) < 8:
             rec["skipped_open"] += 1
@@ -709,44 +777,66 @@ def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) ->
             use = use2
         ground = np.zeros(comp.shape, bool)
         ground[ii[use], jj[use]] = True
+        if n_isl:                                       # an island on the ground is seen ground: it holds the membrane;
+            on = isl > 0                                # one standing over it (any cell not ground) goes in the pocket
+            raised = np.zeros(n_isl + 1, bool)
+            np.logical_or.at(raised, isl[on], ~ground[on])
+            raised[0] = False
+            ids_new = np.zeros(n_isl + 1, np.int32)
+            ids_new[raised] = np.arange(1, int(raised.sum()) + 1)
+            isl = ids_new[isl]
+            n_isl = int(raised.sum())
+            if n_isl:
+                comp = comp | (isl > 0)
+                ground &= ~(isl > 0)
+                rec["islands"] += n_isl
         if use.mean() < MEMBRANE_MIN_GROUND:
             rec["skipped_rock_rim"] += 1
             continue
         # Laplace on the pocket: the ground rim cells next to it hold their measured heights; the rock rim is no neighbor
-        idx = -np.ones(comp.shape, np.int64)
-        ci, cj = np.nonzero(comp)
-        idx[ci, cj] = np.arange(len(ci))
-        rows, cols, vals = [], [], []
-        diag = np.zeros(len(ci))
-        rhs = np.zeros(len(ci))
-        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            ni, nj = ci + di, cj + dj
-            inb = (ni >= 0) & (ni < comp.shape[0]) & (nj >= 0) & (nj < comp.shape[1])
-            ni_, nj_ = np.clip(ni, 0, comp.shape[0] - 1), np.clip(nj, 0, comp.shape[1] - 1)
-            unk = inb & comp[ni_, nj_]
-            fix = inb & ground[ni_, nj_]
-            diag += unk + fix
-            rows.append(np.flatnonzero(unk))
-            cols.append(idx[ni_[unk], nj_[unk]])
-            vals.append(-np.ones(int(unk.sum())))
-            rhs[fix] += Hw[ni_[fix], nj_[fix]]
-        if not (rhs != 0).any() and not ground[ndi.binary_dilation(comp, iterations=1)].any():
+        if not ground[ndi.binary_dilation(comp, iterations=1)].any():
             rec["skipped_rock_rim"] += 1                # the ground rim does not touch the pocket
             continue
-        cur0 = Hw[ci, cj].astype(float)                 # a part of the pocket no ground rim cell reaches (rock on
-        diag = diag + 1e-6                              # every side) keeps its own height: a vanishing pull to it
-        rhs = rhs + 1e-6 * cur0
-        Msp = coo_matrix((np.concatenate(vals + [diag]), (np.concatenate(rows + [np.arange(len(ci))]),
-                                                          np.concatenate(cols + [np.arange(len(ci))]))),
-                         shape=(len(ci), len(ci))).tocsc()
-        try:
-            mem = spsolve(Msp, rhs)
-        except Exception:                               # noqa: BLE001 - the pocket as it is
+        sol = _membrane_solve(comp, ground, Hw)
+        if sol is None:
             continue
-        if not np.all(np.isfinite(mem)):
-            continue
+        ci, cj, mem = sol
         cur = Hw[ci, cj].astype(float)
         drop = cur - mem
+        if n_isl:
+            # 4 Dec 2026, evening: an island at most MEMBRANE_ISLAND_KEEP_M over the membrane is seen ground (Sol0477's
+            # steep, sparsely seen slope: its measured cells stood 3 - 11 cm over the membrane that the low rim's plane
+            # drew under them): it holds the membrane, solved again through it.  One standing higher is lowered when
+            # it would stand taller than wide (a needle: the bubble's stray fused points behind Betty's Rock, 0.5 -
+            # 1.1 m over the pocket's floor); a wider one keeps its height (a small rock whose top was seen)
+            il = isl[ci, cj]
+            on = il > 0
+            dmax = np.full(n_isl + 1, -np.inf)
+            np.maximum.at(dmax, il[on], drop[on])
+            near = dmax <= MEMBRANE_ISLAND_KEEP_M
+            near[0] = False
+            if near.any():
+                held = near[isl] & (isl > 0)
+                comp = comp & ~held
+                ground = ground | held
+                rec["islands_held"] = rec.get("islands_held", 0) + int(near.sum())
+                sol = _membrane_solve(comp, ground, Hw)
+                if sol is None:
+                    continue
+                ci, cj, mem = sol
+                cur = Hw[ci, cj].astype(float)
+                drop = cur - mem
+                il = isl[ci, cj]
+                on = il > 0
+                dmax = np.full(n_isl + 1, -np.inf)
+                np.maximum.at(dmax, il[on], drop[on])
+            cnt = np.bincount(il[on], minlength=n_isl + 1).astype(float)
+            width = 2.0 * np.sqrt(cnt * g * g / np.pi)
+            tall = (dmax > MEMBRANE_ISLAND_TALL * np.maximum(width, g)) & (cnt > 0)
+            tall[0] = False
+            drop = np.where(on & ~tall[il], 0.0, drop)
+            rec["islands_lowered"] += int(tall.sum())
+            rec["island_cells_lowered"] += int((on & tall[il] & (drop > 0)).sum())
         if drop.max() < MEMBRANE_MIN_DROP_M:
             continue
         low = drop > 0
