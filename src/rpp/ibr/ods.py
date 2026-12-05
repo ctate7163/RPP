@@ -232,6 +232,7 @@ class SourceImage:
         self.chroma_blotch = float("nan")                 # ... the measure (chroma_blotch_score)
         self.context = False                              # 0.97.15: a frame from another place or sol (see station_sources)
         self.no_rover = False                             # 0.99.46: never colors the rover model (render_station: rover_zcam)
+        self.relight = None                               # 4 Dec 2026: the rover's shadow relit (rpp.ibr.shadow_fill.relight_factors)
         self._rover: Optional[np.ndarray] = None
         self._adopted = False                             # 0.99.25: the pixel arrays are views of shared memory (adopt)
         self._rover_fixed: Optional[np.ndarray] = None    # ... and the rover mask as sample_rover uses it (or None)
@@ -301,6 +302,9 @@ class SourceImage:
             self._sat = None if sat is None or not sat.any() else cv2.GaussianBlur(sat.astype(np.float32) / 255.0, (0, 0), 1.5)
             if getattr(self, "color_flat", False):               # 1.1.1: a blotched frame's chroma made one (rate_color)
                 img = flat_chroma(img, keep=None if sat is None else sat > 0)
+            if getattr(self, "relight", None) is not None:       # 4 Dec 2026: the rover's shadow relit
+                from .shadow_fill import apply_relight
+                img = apply_relight(img, self.relight)
             self._rgb = np.ascontiguousarray(img)
         if self._rgb is None:
             import cv2
@@ -312,6 +316,9 @@ class SourceImage:
             img = img[..., ::-1].copy()
             if getattr(self, "color_flat", False):               # 1.1.1 (rate_color)
                 img = np.clip(np.rint(flat_chroma(img.astype(np.float32), keep=img.max(axis=2) >= 255)), 0, 255).astype(np.uint8)
+            if getattr(self, "relight", None) is not None:       # 4 Dec 2026: the rover's shadow relit
+                from .shadow_fill import apply_relight
+                img = apply_relight(img, self.relight)
             self._rgb = img
         return self._rgb
 
@@ -429,8 +436,8 @@ class SourceImage:
     def light_state(self) -> Dict[str, Any]:
         """The source without its pixel arrays and masks, for a worker process that adopts the shared ones."""
         st = dict(self.__dict__)
-        for k in ("_rgb", "_low", "_dist", "_sat", "_mask", "_rover", "_rover_fixed", "extra_mask", "model_rover"):
-            st[k] = None
+        for k in ("_rgb", "_low", "_dist", "_sat", "_mask", "_rover", "_rover_fixed", "extra_mask", "model_rover", "relight"):
+            st[k] = None                                  # (relight: the shared arrays hold the relit pixels)
         st["_adopted"] = False
         return st
 
@@ -500,6 +507,10 @@ class SourceImage:
             m = self.mask()
             if m is not None:
                 ok &= m.astype(np.uint8)
+            rl = getattr(self, "relight", None)
+            if rl is not None and tuple(rl["shape"]) == ok.shape:   # 4 Dec 2026: the relit shadow given back
+                from .shadow_fill import _unpack
+                ok |= _unpack(rl["admit"], rl["shape"]).astype(np.uint8)
             if self.extra_mask is not None:
                 em = self.extra_mask
                 if em.shape != ok.shape:
@@ -3003,6 +3014,17 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         for s_ in sources:                               # colors it only in a run with a dedicated stereo deck pan
             if s_.name[:1].upper() == "Z":
                 s_.no_rover = True
+    relit_rec = None
+    if use_masks:                                        # 4 Dec 2026: the rover's shadow relit in the station's own frames
+        try:                                             # (the rover masked out; rpp.ibr.shadow_fill.relight_sources)
+            from . import shadow_fill as _sf
+            if _sf.RELIGHT_SOURCES:
+                relit_rec = _sf.relight_sources(sources, out / "photometry")
+        except Exception as e:                           # noqa: BLE001 - the frames as they were
+            log.warning("ods: the rover's shadow was not relit in the frames (%s: %s)", type(e).__name__, e)
+            relit_rec = {"failed": f"{type(e).__name__}: {e}"}
+            for s_ in sources:
+                s_.relight = None
     axes = dict(up=station.up, north=station.north, east=station.east)
     t0 = time.time()
 
@@ -3031,6 +3053,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                                                  "median": (round(float(np.nanmedian([s.chroma_blotch for s in sources])), 3)
                                                             if any(np.isfinite(getattr(s, "chroma_blotch", np.nan)) for s in sources) else None)},
                                "context_sources": [s.name for s in sources if s.context],
+                               "shadow_relit": relit_rec,
                                "near_blend": {"range_m": NEAR_BLEND_M, "parallax_power_colour": NEAR_LOW_POWER, "parallax_power_detail": NEAR_PARALLAX_POWER},
                                "eyes": {}}
     mark = None

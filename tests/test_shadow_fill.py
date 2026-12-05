@@ -150,3 +150,127 @@ def test_sources_over_the_memory_budget_take_context_frames_at_half_scale(monkey
     monkeypatch.setattr(ods, "SOURCE_BUDGET_GB", 0.5)             # all context lowered, then the Hazcam fill
     s = ods.source_scales(rec, by_name, names, fill, ctx, 1.0, 0.5)
     assert all(s[n] == 0.5 for n in ctx) and s["FLF_0.png"] == 0.5 and all(s[n] == 0.5 for n in names)
+
+
+def _relight_scene(H=360, W=480, offset=4):
+    """Lit ground with texture; the rover's shadow a rectangle whose depth varies across it (the sky it sees), its
+    modeled outline ``offset`` px off the real one; the photometric cube's arrays."""
+    from rpp.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_TERRAIN
+    rng = np.random.default_rng(3)
+    albedo = 0.7 + 0.3 * rng.random((H, W, 1))
+    lit = (np.array([170.0, 115.0, 80.0]) * albedo).astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W]
+    real = (xx > 120) & (xx < 380) & (yy > 100) & (yy < 300)
+    g = np.stack([1.8 + 0.6 * (xx - 120) / 260.0, 2.0 + 0.6 * (xx - 120) / 260.0, 2.2 + 0.6 * (xx - 120) / 260.0], -1)
+    img = np.where(real[..., None], lit / g, lit).astype(np.float32)
+    model = (xx > 120 + offset) & (xx < 380 + offset) & (yy > 100 - offset) & (yy < 300 - offset)
+    pm = {"surface": np.full((H, W), SURFACE_TERRAIN, np.uint8),
+          "shadow_all": np.where(model, SHADOW_SHADOW, SHADOW_LIT).astype(np.uint8),
+          "shadow": np.full((H, W), SHADOW_LIT, np.uint8)}
+    return img, lit, real, pm
+
+
+def _small_relight_constants(SF):
+    keep = (SF.RING_PX, SF.TILE_PX, SF.TILE_MIN_PX, SF.SNAP_RING_PX, SF.SNAP_SIGMA_PX, SF.GAIN_RING_SIGMA_PX)
+    SF.RING_PX, SF.TILE_PX, SF.TILE_MIN_PX, SF.SNAP_RING_PX, SF.SNAP_SIGMA_PX, SF.GAIN_RING_SIGMA_PX = (6, 30), 60, 120, 30, 16, 12
+    return keep
+
+
+def _restore(SF, keep):
+    SF.RING_PX, SF.TILE_PX, SF.TILE_MIN_PX, SF.SNAP_RING_PX, SF.SNAP_SIGMA_PX, SF.GAIN_RING_SIGMA_PX = keep
+
+
+def test_relight_snaps_the_outline_and_follows_the_shadows_depth():
+    """4 Dec 2026, evening (Sol0474's renders): the relit shadow meets the lit ground along the real outline - no
+    bright rim where the model's outline is off, no dark penumbra line - and where the shadow is deeper the gain is
+    higher (one gain per frame left patches lighter or darker than their lit neighbors)."""
+    from rpp.ibr import shadow_fill as SF
+    img, lit, real, pm = _relight_scene()
+    usable = ~real                                              # the mask took the real shadow away
+    keep = _small_relight_constants(SF)
+    try:
+        params, rec = SF.relight_factors(img, pm, usable, np.zeros(real.shape, bool))
+    finally:
+        _restore(SF, keep)
+    assert params is not None and rec["snapped_px"] > 0
+    new = SF.apply_relight(img, params)
+    ratio = new / lit
+    inside = real.copy()
+    inside[:, :] &= True
+    yy, xx = np.mgrid[0:real.shape[0], 0:real.shape[1]]
+    for x0, x1 in ((130, 200), (300, 370)):                     # the shallow and the deep side, both matched
+        sel = real & (xx > x0) & (xx < x1) & (yy > 110) & (yy < 290)
+        assert np.median(ratio[sel], axis=0) == pytest.approx([1.0, 1.0, 1.0], abs=0.08)
+    rim = (np.abs(xx - 120) <= 2) & (yy > 110) & (yy < 290)     # the real outline, where the model was 4 px off
+    assert abs(float(np.median(ratio[rim])) - 1.0) < 0.12
+    admit = SF._unpack(params["admit"], params["shape"])
+    assert admit[real & (xx > 130) & (yy > 110) & (yy < 290)].mean() > 0.95 and not admit[~real & (np.abs(xx - 120) > 6)].any()
+
+
+def test_relight_keeps_uint8_frames_uint8():
+    from rpp.ibr import shadow_fill as SF
+    img, lit, real, pm = _relight_scene()
+    keep = _small_relight_constants(SF)
+    try:
+        params, _ = SF.relight_factors(img, pm, ~real, np.zeros(real.shape, bool))
+    finally:
+        _restore(SF, keep)
+    out = SF.apply_relight(np.clip(img, 0, 255).astype(np.uint8), params)
+    assert out.dtype == np.uint8 and out[real].mean() > img[real].mean() * 1.5
+
+
+def test_a_source_relit_in_place_gives_its_shadow_back(tmp_path):
+    """The relit frame takes part in every render: SourceImage.rgb applies the factors and edge_distance counts the
+    shadow the mask took away as usable."""
+    import cv2
+    from types import SimpleNamespace
+    from rpp.ibr import shadow_fill as SF
+    from rpp.ibr.ods import SourceImage
+    img, lit, real, pm = _relight_scene()
+    H, W = real.shape
+    f_img, f_mask = tmp_path / "NLF_test.png", tmp_path / "NLF_test.png.png"
+    cv2.imwrite(str(f_img), np.clip(img[..., ::-1], 0, 255).astype(np.uint8))
+    cv2.imwrite(str(f_mask), np.where(real, 0, 255).astype(np.uint8))
+    cam = SimpleNamespace(width=W, height=H)
+    src = SourceImage("NLF_test.png", cam, np.eye(3), np.zeros(3), f_img, f_mask, 1.0)
+    before = src.edge_distance().copy()
+    src.release()
+    keep = _small_relight_constants(SF)
+    try:
+        rec = SF.relight_source_in_place(src, pm)
+    finally:
+        _restore(SF, keep)
+    assert src.relight is not None and rec["relit_share"] > 0.2
+    assert src._rgb is None and src._dist is None                # released: the next read applies the relight
+    yy, xx = np.mgrid[0:H, 0:W]
+    deep = real & (xx > 140) & (xx < 360) & (yy > 120) & (yy < 280)
+    assert (before[deep] <= 0).all() and (src.edge_distance()[deep] > 0).all()
+    assert src.rgb()[deep].mean() > 1.6 * img[deep].mean()
+    assert SF.relit_in_sources([src]) and src.light_state()["relight"] is None
+
+
+def test_relight_sources_takes_the_stations_own_frames_not_the_context(tmp_path):
+    import cv2
+    from types import SimpleNamespace
+    from rpp.ibr import shadow_fill as SF
+    from rpp.ibr.ods import SourceImage
+    img, lit, real, pm = _relight_scene()
+    H, W = real.shape
+    phot = tmp_path / "photometry"
+    phot.mkdir()
+    srcs = []
+    for name, ctx in (("NLF_own.png", False), ("NRF_ctx.png", True)):
+        f_img, f_mask = tmp_path / name, tmp_path / (name + ".png")
+        cv2.imwrite(str(f_img), np.clip(img[..., ::-1], 0, 255).astype(np.uint8))
+        cv2.imwrite(str(f_mask), np.where(real, 0, 255).astype(np.uint8))
+        np.savez_compressed(phot / (name[:-4] + ".npz"), **{k: v for k, v in pm.items()})
+        s = SourceImage(name, SimpleNamespace(width=W, height=H), np.eye(3), np.zeros(3), f_img, f_mask, 1.0)
+        s.context = ctx
+        srcs.append(s)
+    keep = _small_relight_constants(SF)
+    try:
+        rec = SF.relight_sources(srcs, phot)
+    finally:
+        _restore(SF, keep)
+    assert rec["relit"] == 1 and srcs[0].relight is not None and srcs[1].relight is None
+    assert [r["frame"] for r in rec["frames"]] == ["NLF_own.png"]

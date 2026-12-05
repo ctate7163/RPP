@@ -2889,7 +2889,9 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     sky = tex.pop("sky", None)
     shadow_rec = None
     from . import shadow_fill as _sf
-    if _sf.SHADOW_FILL and photometry_dir is not None:          # 3 Dec 2026: the rover's shadow, relit (rpp.ibr.shadow_fill)
+    if _sf.relit_in_sources(sources):                           # 4 Dec 2026: relit in the frames themselves (RELIGHT_SOURCES)
+        shadow_rec = {"relit_in_the_frames": int(sum(1 for s in sources if getattr(s, "relight", None) is not None))}
+    elif _sf.SHADOW_FILL and photometry_dir is not None:        # 3 Dec 2026: the rover's shadow, relit (rpp.ibr.shadow_fill)
         try:
             want = _sf.near_texels(size, rpx, theta_max, knee, C, P, up, cells)
             if sky is not None:

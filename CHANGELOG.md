@@ -15,6 +15,26 @@ The development history before 1.0 is in
 next version will be v1.1.1".  1.1.1 is the 1.1.0 development below - never tagged on its own - with the work of 2-3
 Dec.  The review of every reported issue against its fix: project doc `claude/review-2026-12-03-v1p1p1-...`.)
 
+### Changed
+- The rover's shadow is relit in the station's own frames (4 Dec 2026, evening; Christian: "Use the comparison of the
+  original and rendered images to know if the process is really working and how to improve it"). Sol0474's renders
+  against its frames: where the rover's shadow lies by Betty's Rock, the full 3D ground and the panorama were smeared
+  streaks with the mast head's shadow as a pale "ghost" - the masks take the shadow out, and 68 context frames of four
+  other stations, 10 - 20 m off and at grazing angles, colored that ground before 3 Dec's relit pass came (it found
+  17 texels left to color); the front Hazcam's render was smears over most of its foreground. Now the station's own
+  Navcam and front Hazcam frames are relit before the panorama is rendered (the rover masked out:
+  `shadow_fill.relight_sources`, `SourceImage.relight`), so the panorama, the full 3D texture and the frame renders all
+  take the frame's own ground at full resolution; the old pass is not made then (record: `rover_shadow_fill`
+  `relit_in_the_frames`; `ods.json` `shadow_relit`). `relight_factors`: the modeled outline is snapped to the frame's
+  own within 16 px (the brightness between the shadowed and the lit levels nearby); the gain is a harmonic field in
+  log from the local lit / shadowed ratio along the snapped outline (held within 0.8 - 1.25 x its median), not one gain
+  per frame; the penumbra (3 px) takes the local lit level over its own; a pixel the mask took away comes back only as
+  part of the shadow and with the shadowed regolith's color (log R / B within 0.25: rover hardware the model lacks or
+  misplaces is near neutral). Sol0474 NLF_0474_0709026308, relit ground inside the outline over lit ground outside, per
+  tile: one gain 1.04 - 1.05 with a quarter of the tiles 12 - 15 % off; now 0.97 - 0.98 with 5 - 8 %; FLF 0.95 - 0.96,
+  8 %. 0.5 s a Navcam frame, 3.6 s a 5120 px Hazcam frame; 3 - 11 MB of parameters a frame. Picture:
+  `Sol0474_rover_shadow_relit_frame_vs_model.jpg`.
+
 ### Fixed
 - Saturated whites on the rover, the remade Sol0052 (4 Dec 2026, evening): a blue-violet strip stayed on the deck behind
   the bracket by the mast's foot (RGB 174, 177, 252), and light blue speckles and rims on the whitened deck. The red
