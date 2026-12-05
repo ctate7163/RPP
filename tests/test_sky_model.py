@@ -230,13 +230,43 @@ def test_restore_takes_the_cleaned_sky_for_a_slab_at_the_horizon(tmp_path, monke
 
 
 def test_the_model_of_1_dec_has_no_sure_sky(tmp_path, monkeypatch):
-    """The sure sky is only for a model trained on features 2; the model file is the one of 1 Dec unless RPP_SKY_MODEL
-    is 2."""
+    """The sure sky is only for a model trained on features 2; 1.1.2: the model in use is the one of 5 Dec
+    (Christian: "Sky model v2: promote because it looks better"), the one of 1 Dec with RPP_SKY_MODEL=1."""
     m = _stump_model(tmp_path, "L", -0.5)
     monkeypatch.setattr(SM, "load", lambda path=None: m)
     rgb, label, rng, source, pre, el = _strip_eye()
     assert SM.judge(pre, label, rng)["sure"] is None and SM.sure_eye(SM.judge(pre, label, rng), label.shape) is None
     monkeypatch.delenv("RPP_SKY_MODEL", raising=False)
+    assert SM.MODEL_FILE_2.is_file() and SM.model_file() == SM.MODEL_FILE_2
+    monkeypatch.setenv("RPP_SKY_MODEL", "1")
     assert SM.model_file() == SM.MODEL_FILE
-    monkeypatch.setenv("RPP_SKY_MODEL", "2")
-    assert SM.model_file() == (SM.MODEL_FILE_2 if SM.MODEL_FILE_2.is_file() else SM.MODEL_FILE)
+    SM._MODEL.clear()
+    monkeypatch.delenv("RPP_SKY_MODEL", raising=False)
+    monkeypatch.undo()
+    m2 = SM.load()
+    assert int(m2.get("feature_version", 1)) == 2                       # the packaged model in use has the sure sky
+
+
+def test_viewer_only_and_publish_passed(tmp_path):
+    """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454 and show the
+    recently updated versions if they pass quality tests")."""
+    import json
+    from rpp.ibr import single_sites as S
+    web = tmp_path / "web"; web.mkdir()
+    (web / "panos.json").write_text(json.dumps({"traverse": {"a": 1}, "panos": [{"id": k} for k in ("Sol0052", "Sol0474", "Sol1454", "Sol0009")]}), encoding="utf-8")
+    r = S.viewer_only(web, ["Sol0052", "Sol0474", "Sol1965"])
+    doc = json.loads((web / "panos.json").read_text(encoding="utf-8"))
+    assert [p["id"] for p in doc["panos"]] == ["Sol0052", "Sol0474"] and doc["traverse"] == {"a": 1}
+    assert sorted(r["removed"]) == ["Sol0009", "Sol1454"] and r["missing"] == ["Sol1965"]
+    before = json.loads((web / "panos_before_viewer_only.json").read_text(encoding="utf-8"))
+    assert len(before["panos"]) == 4                                   # the list before, kept once
+    S.viewer_only(web, ["Sol0052"])
+    assert len(json.loads((web / "panos_before_viewer_only.json").read_text(encoding="utf-8"))["panos"]) == 4
+    out = tmp_path / "Sol0052"; out.mkdir()
+    assert S.passed_check(out, "Sol0052") == (False, "no model check")
+    (out / "Sol0052_model_check.json").write_text(json.dumps({"flags": []}), encoding="utf-8")
+    assert S.passed_check(out, "Sol0052") == (True, "no flag")
+    (out / "Sol0052_model_check.json").write_text(json.dumps({"flags": ["the terrain has no measured surface"]}), encoding="utf-8")
+    assert S.passed_check(out, "Sol0052")[0] is False
+    (out / "Sol0052_model_check.json").write_text(json.dumps({"failed": "ValueError: x", "flags": ["the check did not run"]}), encoding="utf-8")
+    assert S.passed_check(out, "Sol0052")[0] is False

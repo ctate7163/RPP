@@ -2107,6 +2107,12 @@ def add_parser(sub) -> None:
                    "16-bit ones already there (no rendering)")
     p.add_argument("--unpublish", nargs="+", default=None, metavar="LABEL", help="take these stations off "
                    "the viewer page (panos.json; with --upload pushed) - a later run of a station puts it back")
+    p.add_argument("--viewer-only", nargs="+", default=None, metavar="LABEL",
+                   help="1.1.2: the viewer page lists these stations and no other (panos.json; with --upload pushed; the "
+                        "other stations' pictures stay where they are hosted) - a later run of a station puts it back")
+    p.add_argument("--publish-passed", action="store_true",
+                   help="1.1.2: with --publish or --upload: a station is published only when its model check raised no "
+                        "flag (<label>_model_check.json); one with a flag, or without a check, keeps what the viewer shows")
     p.add_argument("--recolor", action="store_true", help="no meshing, projection or rendering - the color "
                    "processing of every made station again from its 16-bit panoramas and textures (8-bit eyes, enhanced "
                    "and color products, mesh textures, color skins, the .glb files), then published and uploaded")
@@ -2246,6 +2252,17 @@ def cmd_single_sites(a: argparse.Namespace) -> int:
             print(("uploaded: " if up["ok"] else "NOT uploaded: ") + up["message"])
             return 0 if up["ok"] else 1
         return 0
+    if getattr(a, "viewer_only", None):                  # 1.1.2: the viewer lists these and no other, nothing else
+        from .web import upload, viewer_dir
+        d = a.publish or str(viewer_dir())
+        r = viewer_only(d, a.viewer_only)
+        print(f"single-sites: the viewer lists {', '.join(r['kept']) or 'no station'}; taken off: {len(r['removed'])}"
+              + (f"; not listed before: {', '.join(r['missing'])}" if r["missing"] else ""))
+        if getattr(a, "upload", False) and r["removed"]:
+            up = upload(d, list(r["removed"])[:4])
+            print(("uploaded: " if up["ok"] else "NOT uploaded: ") + up["message"])
+            return 0 if up["ok"] else 1
+        return 0
     wait_h = getattr(a, "wait_for_blocks", None)
     INSTANCE["name"] = getattr(a, "instance", None)
     if getattr(a, "recolor", False):                     # 0.99.50: the made stations once, nothing waited for
@@ -2289,6 +2306,41 @@ def unpublish(web_dir: PathLike, labels: Sequence[str]) -> Dict[str, Any]:
     doc["panos"] = keep
     f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
     return {"removed": removed, "left": len(keep)}
+
+
+def viewer_only(web_dir: PathLike, labels: Sequence[str]) -> Dict[str, Any]:
+    """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454"): ``panos.json``
+    keeps the stations ``labels`` and no other (the pictures stay where they are hosted; the list before is saved as
+    ``panos_before_viewer_only.json`` beside it, once).  Returns {"kept", "removed", "missing"}."""
+    f = Path(web_dir) / "panos.json"
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    want = {short_label(str(x)).upper() for x in labels}
+    hit = lambda p: short_label(str(p.get("id", ""))).upper() in want      # noqa: E731
+    keep = [p for p in doc.get("panos", []) if hit(p)]
+    removed = [p.get("id") for p in doc.get("panos", []) if not hit(p)]
+    have = {short_label(str(p.get("id", ""))).upper() for p in keep}
+    back = f.with_name("panos_before_viewer_only.json")
+    if removed and not back.is_file():
+        back.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    doc["panos"] = keep
+    f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    return {"kept": [p.get("id") for p in keep], "removed": removed,
+            "missing": [str(x) for x in labels if short_label(str(x)).upper() not in have]}
+
+
+def passed_check(out_dir: PathLike, label: str) -> Tuple[bool, str]:
+    """1.1.2 (Christian, 5 Dec 2026: the viewer shows "the recently updated versions if they pass quality tests"): the
+    station's model check (``<label>_model_check.json`` in its folder) raised no flag -> (True, "no flag"); else
+    (False, why): its flags, a check that did not run, or no check at all."""
+    f = Path(out_dir) / f"{label}_model_check.json"
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False, "no model check"
+    if rec.get("failed"):
+        return False, f"the model check did not run ({rec['failed']})"
+    flags = [str(x) for x in (rec.get("flags") or [])]
+    return (not flags), ("; ".join(flags) if flags else "no flag")
 
 
 def freeze_alive(root: PathLike) -> bool:
@@ -2516,6 +2568,18 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                 frame_views(Path(r["out"]))
         if not a.publish:
             return "not published"
+        if getattr(a, "publish_passed", False):                  # 1.1.2: only what passed its model check
+            ok_labels = []
+            for r in runs:
+                if r["label"] in labels:
+                    good, why = passed_check(r["out"], r["label"])
+                    if good:
+                        ok_labels.append(r["label"])
+                    else:
+                        print(f"######## {r['label']}: NOT published - {why} (--publish-passed); the viewer keeps what it shows", flush=True)
+            labels = ok_labels
+            if not labels:
+                return "not published: no station passed its model check"
         _console_log()
         titles = {k: {"title": v.get("title") or viewer_name(v, k),   # 0.98.19: the page puts "Sol 0xxx" before it
                       "site_name": viewer_name(v, k),     # 0.99.36: before the mark's name (made with the panorama)

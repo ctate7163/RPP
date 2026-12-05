@@ -18,8 +18,8 @@ authors:
     given-names: Christian
     affiliation: "Malin Space Science Systems"
     orcid: "https://orcid.org/0000-0003-3467-0099"
-version: 1.1.1
-date-released: 2026-12-03
+version: 1.1.2
+date-released: 2026-12-05
 doi: 10.5281/zenodo.24408629   # the concept DOI: every version, resolves to the newest
 license: Apache-2.0
 repository-code: "https://github.com/ctate7163/RPP"

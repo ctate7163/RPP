@@ -42,14 +42,15 @@ MODEL_FILE_2 = MODEL_FILE.with_name("terrain_sky_model_v2.npz")
 
 
 def model_file() -> Path:
-    """The model in use: MODEL_FILE, or MODEL_FILE_2 when RPP_SKY_MODEL is 2 and the file is there."""
+    """The model in use: MODEL_FILE_2 (1.1.2; Christian, 5 Dec 2026: "Sky model v2: promote because it looks better"),
+    or MODEL_FILE - the model of 1 Dec - when RPP_SKY_MODEL is 1 or the new file is not there."""
     try:
         from .. import env as rpp_env
         want = str(rpp_env.get("RPP_SKY_MODEL") or "").strip()
     except Exception:                                            # noqa: BLE001
         import os
         want = str(os.environ.get("RPP_SKY_MODEL") or "").strip()
-    return MODEL_FILE_2 if want == "2" and MODEL_FILE_2.is_file() else MODEL_FILE
+    return MODEL_FILE if want == "1" or not MODEL_FILE_2.is_file() else MODEL_FILE_2
 
 
 ENABLED = True
