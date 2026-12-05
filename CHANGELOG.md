@@ -116,6 +116,19 @@ Dec.  The review of every reported issue against its fix: project doc `claude/re
 - Tests: the rover-model test listed the removed parts exactly and failed on 1.1.1's pin and wedge.
 
 ### Added
+- `scripts/dev/photometry/frame_edges.py` (Christian, 5 Dec 2026: "the disagreement between frame edges, which si
+  probably visible in the wide fov ecams and possible z34. study this and keep track of it"): each frame against the
+  model rendered from its own pose, on sunlit measured terrain, the frame's center taken out - the radial profile, the
+  four edge strips, the slopes against the phase and emission angles. First numbers (Sol0052, Sol0474, Sol0477,
+  Sol1965; 10 Navcam and 5 front Hazcam frames): a Navcam frame is 0 - 8 % under the blend beyond 0.7 of its half
+  diagonal (median 2 %), a front Hazcam 8 - 21 % beyond 0.8; no consistent slope with the phase angle inside a frame
+  (within 3 % per 10 deg, both signs); red against blue + 1 to 5 % at the edges.
+- `scripts/dev/pf3/deck_rig_tri.py` (the audit's note of 5 Dec: "Triangulating with the deck rig would test it"): the
+  surveyed deck targets triangulated from test 6's detections with the block law's rig and the deck law's. 642 pairs:
+  the rig in use - 509 +- 48 ppm; with the deck joint's yaw rates (5.8 mdeg lower after sol 250) - 145 +- 52 (sol 250
+  on: - 66 +- 59); with the deck law as fitted (its intercept + 2.95 mdeg: 2.4 mdeg lower) - 339 +- 49. - 67 ppm per
+  mdeg of rig yaw. Against the targets' range the offset does not grow as a yaw error would (+ 275 +- 306 ppm per m;
+  yaw alone - 419, a baseline error 0): a baseline 0.22 mm longer fits as well.
 - `src/rpp/data/terrain_sky_model_v2.npz`: the terrain / sky model trained on every processing state of the 22
   painted strips (Christian, 5 Dec 2026: "the training set should learn the annotations of the images under several
   different processing conditions from raw un blended to patially cleaned"): the finished panorama of each, and for the
