@@ -319,7 +319,8 @@ def terrain_support(folder: PathLike, prefix: str) -> Optional[int]:
 # (``watch``: warnings that publish anyway - the steps that fell back, a rover fit without Hazcam points although Hazcam
 # frames were given, a rover shadow not relit, the sky model's record, the brightness of the terrain against its phase
 # angle about the antisolar point).  Nothing here changes a pixel or the publishing gate.
-WATCH_VERSION = 1
+WATCH_VERSION = 2
+PLANE_SHARE_WARN = 0.0005     # z98: a 0.99.20 ground plane ends with the mesh; any panorama share drawn on it is the bug
 PHASE_BINS_DEG = (2.0, 5.0, 10.0, 15.0, 25.0, 40.0, 60.0)
 WALLS_WARN = 150                 # 1.1.2 z84: unsupported walls left after the sheet's wall guard (Sol0474 near the rock: 48)
 OPPOSITION_WARN = 1.30           # median brightness at 2-10 deg phase over that at 25-40 deg (the opposition surge left)
@@ -490,6 +491,17 @@ def watch(folder: PathLike, prefix: str, eye_path: Optional[PathLike] = None, az
         od = json.loads((d / "ods.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         od = {}
+    try:                                                         # z98: the ground plane beyond the mesh (should draw nothing)
+        gp = json.loads((d / "ground_plane.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        gp = {}
+    cov = ((od.get("eyes") or {}).get("left") or {}).get("coverage") or {}
+    rim = (od.get("far_field") or {}).get("mesh_rim") or {}
+    rec["beyond_mesh"] = {"plane_share": cov.get("plane"), "plane_tilt_deg": gp.get("tilt_deg"), "plane_rms_m": gp.get("rms_m"),
+                          "mesh_rim_plane": gp.get("fit_radius_m") is not None, "rim_ground_share": rim.get("rim_ground_share")}
+    if gp.get("fit_radius_m") is not None and (cov.get("plane") or 0.0) > PLANE_SHARE_WARN:
+        warn.append(f"the ground plane draws {100 * cov['plane']:.2f} % of the panorama beyond the mesh (tilt {gp.get('tilt_deg', 0):.1f} deg):"
+                    " streaks or slabs above the crests")
     sr = (od.get("shadow_relit") or {}).get("frames") if isinstance(od.get("shadow_relit"), dict) else None
     if sr:
         relit = [f for f in sr if not f.get("skipped") and f.get("tiles")]

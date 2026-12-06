@@ -119,7 +119,14 @@ class Scene:
             self.sky_radius_m = None
             return
         self.sky_radius_m = float(radius_m)
-        self.plane["radius_m"] = float(radius_m)
+        # z98 (6 Dec 2026, Christian: "Bell Island still has the large vertical [fringes] ... What is the cause?"): a
+        # 0.99.20 plane ends with the mesh and catches no ray.  Widening it to the sphere here (0.97.0, before 0.99.20)
+        # gave it a 75-300 m ring again: a fitted whole-block plane can be steep (Bell Island 14.9 deg, 6.7 m rms;
+        # Marble Mountain 9.3 deg, 9.4 m), so the ring stood above the near crests, and the frames' crest colors were
+        # drawn on it as vertical streaks (sky-colored slabs where it rose into the sky).  It also handed
+        # ods.far_rim_blend 300 m for the mesh radius, so the far field never joined the rim as ground.
+        if not self.plane.get("mesh_rim"):
+            self.plane["radius_m"] = float(radius_m)
 
     def far_inverse_radius(self, dirs: np.ndarray) -> Optional[np.ndarray]:
         """0.97.13: 1 / radius (1 / m; 0 = infinity) of the far surface along the unit directions ``dirs``, from
@@ -189,6 +196,7 @@ class Scene:
         h = v - (v @ pl["up"])[:, None] * pl["up"]
         hr = np.linalg.norm(h, axis=1)
         ok &= (hr <= pl["radius_m"]) & (hr >= float(pl.get("inner_m", PLANE_FROM_M)))
+        ok &= (d @ pl["up"]) < 0.0                              # z98: no ground for a ray that points up
         t[ok] = tt[ok]
         return t, ok
 

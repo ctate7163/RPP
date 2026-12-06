@@ -15,6 +15,18 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z98 (6 Dec 2026, 14:05, Christian: "Bell Island still has the large vertical [fringes] like what appears on marble
+  mountain. What is the cause?" / "Rerun the six primary ones first to prove we have a clean process"): **no ground plane
+  beyond the mesh**.  The streaks above Bell Island's crest are drawn on the fitted ground plane (panorama depth label 4,
+  88-280 m), not on the mesh.  0.99.20 ends the plane with the mesh (radius = inner = 75 m: it catches no ray), but
+  `Scene.set_sky_sphere` (0.97.0) widened it to the 300 m sphere again, so a 75-300 m ring of a steep whole-block
+  plane (Bell Island 14.9 deg, 6.7 m rms; Marble Mountain 9.3 deg, 9.4 m rms) stood above the near crests; the frames'
+  crest colors were laid on it as vertical streaks, and where it rose into the sky as sky-colored slabs and arcs.  It
+  also passed 300 m to `ods.far_rim_blend` as the mesh radius, so the far field never joined the rim as ground
+  (Bell Island rim ground share 0.06).  Now the plane keeps the mesh's radius, and no plane ray points up.  Model check
+  watch v2: `beyond_mesh` (plane share, tilt, rim ground share), warning above 0.05 % of the panorama.  Special remake
+  `z98_six`: the six again, panorama step only (mesh.py unchanged since z90; depth maps and mesh.ply kept).
+  `scripts/dev/remake_check/check_remakes.py`: one table of each fix's measure per station after a remake.
 - Bundle z97 (6 Dec 2026). Hazcam 0 points, from the remakes' `lost_at` counts (Sol0474, Sol1454): of ~667 sample
   points a Hazcam sees, 579-614 are seen by that one frame only - the other Hazcam eye never sees the same spot, so
   no point can form (the 3 px limit of z90 never came into play). Likely cause: the visibility ray starts at the

@@ -56,10 +56,11 @@ def test_failed_remake_not_retried_for_tag(tmp_path, monkeypatch):
     assert len(tried) == 1
 
 
-def test_default_lists_the_six_mesh_and_panoramas_only():
+def test_default_lists_the_six_panoramas_only():
     assert S.SPECIAL_REMAKE["labels"][:2] == ["Sol0474", "Sol1412_Z34"]
     assert sorted(S.SPECIAL_REMAKE["labels"]) == ["Sol0052", "Sol0474", "Sol1412_Z34", "Sol1454", "Sol1965", "Sol2022"]
-    assert S.SPECIAL_REMAKE["steps"] == ["mesh", "ods"]
+    assert S.SPECIAL_REMAKE["steps"] == ["ods"]           # z98: mesh.py unchanged since z90
+    assert S.SPECIAL_REMAKE["tag"] == "z98_six"
 
 
 def test_steps_filter_keeps_the_depth_maps(tmp_path, monkeypatch):

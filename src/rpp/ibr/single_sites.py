@@ -2523,7 +2523,12 @@ SPECIAL_FILE = "special_tasks.json"
 # Add south arm to the early remake list"): the mesh and the panoramas again (the z84 spike rule is in the mesh step;
 # the panoramas are rendered from the mesh); the per-image depth maps kept - nothing after them reads them, and the
 # mesh changes only where unsupported slivers go.  South Arm (Sol1412_Z34) second, so the wall guard is seen there.
-SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z90_six", "steps": ["mesh", "ods"],
+# z98 (6 Dec, 14:05, Christian: "Rerun the six primary ones first to prove we have a clean process"): the panorama
+# step only - mesh.py has not changed since the z90 remake, so their mesh.ply and depth maps stand; the ods step holds
+# every change since (z92-z95 rock faces, z97 Hazcam rover fit, z98 no plane beyond the mesh, z91 rear Hazcam context).
+# Marble Mountain's Mastcam-Z version (taken down 13:57) is not here: it is 1.1.0.dev0, older than the z84 mesh-step
+# spike guards, so it needs every step - --remake-older 1.1.2 makes it whole in its turn and z91 lists it again.
+SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z98_six", "steps": ["ods"],
                                   "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
