@@ -2444,6 +2444,53 @@ PUBLISH_EVERY_FINISHED = True    # 1.1.2 z85 (Christian, 5 Dec 2026, 18:07: "Eve
 #                                  says, and prints the flags; a station comes down only by name (viewer panos_hidden.json)
 
 
+# 1.1.2 z86 (Christian, 5 Dec 2026, 18:16: "Publish them as they finish unless there is something terribly wrong"):
+# what holds a finished station back.  Everything else - the model check's ordinary flags - goes live with its flags
+# printed.  Several times the flag limits, so a near-miss is published and a broken station is not.
+TERRIBLE = {"shell_mean": 12.0,          # levels the shell is off its own panorama (flag at 4)
+            "shell_bad": 0.20,           # share of the shell's pixels off the panorama (flag at 2 %)
+            "terrain_mean": 18.0,        # levels the near terrain is off (flag at 6)
+            "wrong_deg2": 200.0,         # square degrees in one piece not drawn or far off, from the pivot (flag at 5)
+            "holes": 0.05}               # share of the view in holes from the viewer's eyes (flag at 0.2 %)
+
+
+def terribly_wrong(out_dir: PathLike, label: str) -> List[str]:
+    """1.1.2 z86: why the finished station ``label`` (folder ``out_dir``) must not go live even under
+    :data:`PUBLISH_EVERY_FINISHED` - [] when nothing is terribly wrong: no panorama or no model check (the run did not
+    get that far), a check that did not run, a terrain with no measured surface (a fitted plane), a rover model away from
+    the pivot (another frame of the block), or a check value past :data:`TERRIBLE`."""
+    d = Path(out_dir)
+    if not d.is_dir():
+        return ["no station folder"]
+    if not (d / "ods.json").is_file():
+        return ["no panorama (ods.json)"]
+    try:
+        rec = json.loads((d / f"{label}_model_check.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ["no model check"]
+    if rec.get("failed"):
+        return [f"the model check did not run ({rec['failed']})"]
+    why = []
+    if rec.get("terrain_support_points") == 0:
+        why.append("the terrain has no measured surface (a fitted ground plane)")
+    for f in rec.get("flags") or []:
+        if "rover model is" in str(f):
+            why.append(str(f))
+    pv = rec.get("pivot") or {}
+    sh, te = pv.get("shell") or {}, pv.get("terrain") or {}
+    if (sh.get("mean") or 0) > TERRIBLE["shell_mean"]:
+        why.append(f"the shell is {sh['mean']} levels off the panorama")
+    if (sh.get("bad") or 0) > TERRIBLE["shell_bad"]:
+        why.append(f"{100 * sh['bad']:.0f} % of the shell is off the panorama")
+    if (te.get("mean") or 0) > TERRIBLE["terrain_mean"]:
+        why.append(f"the near terrain is {te['mean']} levels off the panorama")
+    if (pv.get("largest_wrong_deg2") or 0) > TERRIBLE["wrong_deg2"]:
+        why.append(f"{pv['largest_wrong_deg2']} square degrees in one piece not drawn or far off")
+    if ((rec.get("off_pivot") or {}).get("worst_holes") or 0) > TERRIBLE["holes"]:
+        why.append(f"holes off the pivot: {100 * rec['off_pivot']['worst_holes']:.1f} % of the view")
+    return why
+
+
 def passed_check(out_dir: PathLike, label: str) -> Tuple[bool, str]:
     """1.1.2 (Christian, 5 Dec 2026: the viewer shows "the recently updated versions if they pass quality tests"): the
     station's model check (``<label>_model_check.json`` in its folder) raised no flag -> (True, "no flag"); else
@@ -2691,10 +2738,13 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                     good, why = passed_check(r["out"], r["label"])
                     if good:
                         ok_labels.append(r["label"])
-                    elif PUBLISH_EVERY_FINISHED and Path(r["out"]).is_dir():
-                        ok_labels.append(r["label"])              # 1.1.2 z85: live anyway; the flags are printed
+                    elif PUBLISH_EVERY_FINISHED and not terribly_wrong(r["out"], r["label"]):
+                        ok_labels.append(r["label"])              # 1.1.2 z85/z86: live anyway; the flags are printed
                         print(f"######## {r['label']}: published although its model check says: {why} "
                               "(PUBLISH_EVERY_FINISHED; panos_hidden.json takes a station down)", flush=True)
+                    elif PUBLISH_EVERY_FINISHED:
+                        print(f"######## {r['label']}: NOT published - terribly wrong: "
+                              f"{'; '.join(terribly_wrong(r['out'], r['label']))}; the viewer keeps what it shows", flush=True)
                     else:
                         print(f"######## {r['label']}: NOT published - {why} (--publish-passed); the viewer keeps what it shows", flush=True)
             labels = ok_labels

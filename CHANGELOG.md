@@ -15,6 +15,11 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z86 (Christian, 5 Dec 2026, 18:16: "Publish them as they finish unless there is something terribly wrong").
+  `single_sites.terribly_wrong` holds a finished station back only for: no panorama or model check, a check that did not
+  run, a fitted ground plane, the rover model away from the pivot, or check values several times past the flag limits
+  (`TERRIBLE`). Other flags are published and printed. Launcher `_transfer\publish_sol1454_when_done_v1p12.cmd` waits
+  for Bell Island's "Sol1454 done" and publishes it (the main launcher makes it with --no-upload).
 - Bundle z85 (Christian, 5 Dec 2026, 18:07-18:10).
   - "Every finished station should go live until I ask to take it down": `single_sites.PUBLISH_EVERY_FINISHED` -
     `--publish-passed` publishes a finished station whatever its model check says and prints the flags; a station comes
