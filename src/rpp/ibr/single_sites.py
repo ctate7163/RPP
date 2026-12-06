@@ -2844,6 +2844,14 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
             labels = ok_labels
             if not labels:
                 return "not published: no station passed its model check"
+            try:                                                 # z91: a hidden station remade since is let back in
+                from .web import unhide_remade
+                rem = {r["label"]: _read(Path(r["out"]) / REMADE_FILE).get("finished") for r in runs if r["label"] in labels}
+                back = unhide_remade(Path(a.publish), {k: v for k, v in rem.items() if v})
+                for lab in back:
+                    print(f"######## {lab}: remade since it was taken down - listed in the viewer again", flush=True)
+            except Exception as e:                               # noqa: BLE001
+                print(f"######## the hidden list was not looked at ({type(e).__name__}: {e})", flush=True)
         _console_log()
         titles = {k: {"title": v.get("title") or viewer_name(v, k),   # 0.98.19: the page puts "Sol 0xxx" before it
                       "site_name": viewer_name(v, k),     # 0.99.36: before the mark's name (made with the panorama)

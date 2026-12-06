@@ -15,6 +15,14 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z91 (Christian, 5 Dec 2026, 21:18).
+  - "Include rear hazcams only for context": every `--fill-cameras` of `single_sites.json` gains R (F -> FR,
+    NF -> NFR) - the rear Hazcam frames of the station, taken within 2 h of its frames, color only ground the
+    panorama's own frames do not see; their rover mask, else the posed rover model's silhouette, is applied. The
+    dense clouds are not changed.
+  - "Upload all remade stations once complete and checked out. Don't make me ask you to add them back in":
+    `web.unhide_remade` - a station in `panos_hidden.json` that was remade after it was hidden (`remade.json`
+    "finished" later than its `hidden_at`, else the file's time) and passes the publish rule is listed again.
 - Bundle z90 (Christian, 5 Dec 2026, 20:44-20:46).
   - The early remake (`SPECIAL_REMAKE`, tag `z90_six`) remakes the mesh and the panoramas only; the per-image depth
     maps are kept (nothing downstream reads them). South Arm (`Sol1412_Z34`) added second.

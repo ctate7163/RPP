@@ -80,6 +80,38 @@ def hidden_labels(web: Path) -> List[str]:
         return []
 
 
+def unhide_remade(web: Path, remade_at: Dict[str, str]) -> List[str]:
+    """1.1.2 z91 (Christian, 5 Dec 2026, 21:18: "Upload all remade stations once complete and checked out. Don't make
+    me ask you to add them back in. If I spot a problem, I'll ask to take it down"): the labels of ``remade_at``
+    ({label: ISO time the station was remade}) remade after they were hidden leave ``panos_hidden.json`` - when each was
+    hidden is its "hidden_at" entry, else the file's own time.  Returns the labels let back in."""
+    import datetime
+    f = Path(web) / HIDDEN_FILE
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    hidden = [str(x) for x in (rec.get("hidden") or [])]
+    at = rec.get("hidden_at") or {}
+    file_t = datetime.datetime.fromtimestamp(f.stat().st_mtime)
+    back = []
+    for lab in hidden:
+        if lab not in remade_at:
+            continue
+        try:
+            done = datetime.datetime.fromisoformat(str(remade_at[lab]))
+            since = datetime.datetime.fromisoformat(str(at[lab])) if lab in at else file_t
+        except (ValueError, TypeError):
+            continue
+        if done > since:
+            back.append(lab)
+    if back:
+        rec["hidden"] = [x for x in hidden if x not in back]
+        rec.setdefault("let_back", {}).update({lab: f"remade {remade_at[lab]}" for lab in back})
+        f.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    return back
+
+
 def disc_site(lines: Sequence[str]) -> Optional[str]:
     """The site's name on a station's blue disc: the part after "Sol N - " in its second line, or None."""
     for ln in lines or []:

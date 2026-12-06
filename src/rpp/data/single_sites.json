@@ -17,7 +17,7 @@
   "--bits",
   "16",
   "--fill-cameras",
-  "F"
+  "FR"
  ],
  "zcam_sols": {
   "_doc": "0.99.47 (Christian, 19 Nov 2026: 'For both examples, use both sols so that it has a full 360'): the Mastcam-Z 34 mm 360s taken over more than one sol - station key: [sols]; the Z34 version of that station uses the frames of all of them (else the one sol with the most frames)",
@@ -222,7 +222,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains",
     "--images",
     "Z?0_1155_*_N0522644ZCAM*_048*"
@@ -386,7 +386,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains",
     "--rover-zcam"
    ],
@@ -756,7 +756,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains",
     "--images",
     "Z?0_0011_*_N0030000ZCAM*_034*"
@@ -966,7 +966,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains",
     "--images",
     "Z?0_0298_*_N0090000ZCAM08323_034*",
@@ -1017,7 +1017,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains",
     "--images",
     "Z?0_0320_*_N0090000ZCAM08341_034*"
@@ -1562,7 +1562,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains",
     "--images",
     "Z?0_1178_*_N0540000ZCAM0921[9]_063*",
@@ -1904,7 +1904,7 @@
     "--zcam-scale",
     "0.5",
     "--fill-cameras",
-    "NF",
+    "NFR",
     "--no-gains"
    ],
    "note": "0.99.16 (Christian, 17 Nov 2026: \"what is a z34 360 that was taken at a similar time of day as its ncam eod 360? I'd like to make an ods of that site and remeasure the ncam to z34 color relation\"): Three Forks South, the 34 mm 360 ZCAM08667 of sol 670 (114 pairs, 14:05-14:38 LMST, sun 60 degrees up) - taken on the same sol as the station's Navcam end-of-drive 360 (NCAM02670 / 03670 / 12670, 14:46-15:04 LMST, sun 53 degrees up), 8 degrees of sun apart: the closest of the 21 Z34 / Navcam 360 pairs in the blocks (next: Wildcat Ridge S026D1222, 13 degrees, 16 sols apart). The terrain is the block's Navcam terrain (dense_block_N, as Sol0670_S032D0672); the Navcam and front Hazcam frames fill what Mastcam-Z did not see; no per-image gains. Run only when named. For the color: python -m rpp.ibr.nzcolor D:\\rover_blocks\\mars2020_sol_0432_threeforks_south_zcam --max-dt-min 60",
