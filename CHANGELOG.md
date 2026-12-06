@@ -15,6 +15,19 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z99 (6 Dec 2026, 14:25, Christian: "Build a test and put in the rpv run after the pda [test]"): the pointing split.
+  `scripts/dev/pf3/pointing_split.py` takes every pf3 test 6 deck image with 3+ rigid targets: the targets through the
+  label CAHVOR(E) and through the RPP model (promoted Navcam law + deck_joint chain at the label's RSM resolver angles),
+  each as is and with the image's own rotation fitted (pointing removed, intrinsics kept); the resection is the floor.
+  The fitted rotations are then explained by nested models of where the error enters the chain (camera mounting per eye
+  or on the head, RSM azimuth/elevation zeros, a ROVER_NAV_FRAME rotation, cos(el) droop and temperature), each judged
+  cross-validated over sols, in rotation and in pixels.  Writes pointing_split.md/.json, per-image CSV,
+  pointing_corrections.json (proposals; nothing reads it) and two figures.  Special task `pointing_split`
+  (`_transfer\pointing_split_v1p12.cmd`) waits for deck_promptda_large_2's exit line, then runs.  First run on the
+  531 images whose RSM angles were cached: label 4.33 px as labelled, 1.89 px with each image's rotation fitted (floor
+  0.42 px); RPP model 1.29 px, 0.54 px with each image's rotation fitted.  The first look's "constant -82/+99/-26 mdeg"
+  compared the deck resection (law camera axes) with the label's axes and so held a camera-frame difference, not only
+  pointing.
 - z98 (6 Dec 2026, 14:05, Christian: "Bell Island still has the large vertical [fringes] like what appears on marble
   mountain. What is the cause?" / "Rerun the six primary ones first to prove we have a clean process"): **no ground plane
   beyond the mesh**.  The streaks above Bell Island's crest are drawn on the fitted ground plane (panorama depth label 4,

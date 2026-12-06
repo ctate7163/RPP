@@ -2539,6 +2539,9 @@ SPECIAL_TASKS = [
      "unless": "../rover_hardware_promptda/added_promptda.npz"},
     # z96: that run read the Small run's cache (every pair SGBM) and computed nothing; once more, with caches per model
     {"name": "deck_promptda_large_2", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": []},
+    # z99 (6 Dec, 14:25, Christian: "Build a test and put in the rpv run after the pda [test]"): RSM pointing vs the
+    # camera models on the deck targets; its launcher waits for deck_promptda_large_2 to finish
+    {"name": "pointing_split", "kind": "launch", "cmd": "pointing_split_v1p12.cmd", "args": []},
 ]
 
 
