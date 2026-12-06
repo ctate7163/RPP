@@ -15,6 +15,12 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z90 (Christian, 5 Dec 2026, 20:44-20:46).
+  - The early remake (`SPECIAL_REMAKE`, tag `z90_six`) remakes the mesh and the panoramas only; the per-image depth
+    maps are kept (nothing downstream reads them). South Arm (`Sol1412_Z34`) added second.
+  - "Hazcams are important and should not be dropped": in the rover fit's triangulation a Hazcam observation is
+    held to its own limit (`RESID_MAX_HAZCAM_PX` = 3 px against 1.5 for the Navcams), and the observation dropped
+    first is the worst against its own camera's limit. The body placement still uses Navcam points alone.
 - Bundle z89 (Christian, 5 Dec 2026, 20:30).
   - "At the next update regenerate all five": `single_sites.SPECIAL_REMAKE` - Sol0474, Sol1454, Sol0052, Sol1965,
     Sol2022 made again whole (the dense cloud stays) first in the heavy pass, once for the tag `z89_five`

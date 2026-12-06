@@ -1744,7 +1744,7 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
         if done_file and todo:
             Path(done_file).unlink(missing_ok=True)
         state: Dict[str, Any] = {}
-        state["special_tag"], state["special_labels"] = state_tag, sp_labels
+        state["special_tag"], state["special_labels"], state["special_steps"] = state_tag, sp_labels, list(sp.get("steps") or ())
         rc = _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say, state)
         if done_file and not state.get("stopped") and not state.get("good"):
             Path(done_file).write_text(json.dumps({"finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "stations": len(runs),
@@ -1788,7 +1788,8 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
         if r["label"] in todo_remake:
             print(f"######## {r['label']}: made again by a normal run (asked for: --remake)", flush=True)
             say(f"finishing pass: {r['label']} is made again by a normal run (--remake)")
-            rc_ = remaker(r)
+            steps_ = (state.get("special_steps") or ()) if r["label"] in (state.get("special_labels") or ()) else ()
+            rc_ = remaker(dict(r, commands=[c for c in r.get("commands", []) if c.get("step") in steps_]) if steps_ else r)
             if rc_ == 0 and _ods_stamps(r) is not None:
                 rec_ok = {"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
                           "moved": station_moved(r) or mesh_unclean(r)}
@@ -2518,7 +2519,12 @@ def terribly_wrong(out_dir: PathLike, label: str) -> List[str]:
 SPECIAL_FILE = "special_tasks.json"
 # z89 (Christian, 5 Dec 2026, 20:30): the five of 5 Dec made again whole (mesh, maps, panoramas, model; the dense cloud
 # stays) with the newest code - the spike and wall guards of z84 among it - first in the heavy pass, once for this tag
-SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z89_five", "labels": ["Sol0474", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
+# z90 (20:44: "Do the mesh and depth maps need to be remade? It would save a lot of time if those could be reused.
+# Add south arm to the early remake list"): the mesh and the panoramas again (the z84 spike rule is in the mesh step;
+# the panoramas are rendered from the mesh); the per-image depth maps kept - nothing after them reads them, and the
+# mesh changes only where unsupported slivers go.  South Arm (Sol1412_Z34) second, so the wall guard is seen there.
+SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z90_six", "steps": ["mesh", "ods"],
+                                  "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
     {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],

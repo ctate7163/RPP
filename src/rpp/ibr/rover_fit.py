@@ -58,6 +58,11 @@ MAX_SLIDE_M = 0.03              # ... within this distance of the model point
 FACING_MIN = 0.4                # |cos| of the view angle to the surface (grazing views out)
 VISIBLE_TOL_M = 0.003           # the model point is the first hit of the ray
 RESID_MAX_PX = 1.5              # a triangulated point: every observation within this (native px)
+# z90 (Christian, 5 Dec 2026, 20:45: "Hazcams are important and should not be dropped"): a Hazcam observation is
+# held to a limit of its own (the Hazcams' fisheye models and body-fixed poses are looser than the Navcams' at the
+# rover's own range), and the observation dropped first is the worst against ITS camera's limit - before, the
+# Hazcam was almost always the worst in pixels and went first, so its points never formed
+RESID_MAX_HAZCAM_PX = 3.0
 # 3 Dec 2026 (Christian: "Use the front hazcam images to place and texture the arm and wheels surfaces viewed from their
 # perspective"): the station's front Hazcam pair joins the fit's frames.  Its points (the turret, the stowed arm's
 # underside, the front wheels and their suspension) count for the arm's and the wheels' moves; the body's placement,
@@ -291,8 +296,9 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
             except np.linalg.LinAlgError:
                 break
             res = {nm: float(np.linalg.norm(byname[nm].project(Y[None])[0][0] - uvw)) for nm, uvw in obs.items()}
-            worst = max(res, key=res.get)
-            if res[worst] <= RESID_MAX_PX:
+            rel = {nm: r_ / (RESID_MAX_HAZCAM_PX if _is_hazcam(nm) else RESID_MAX_PX) for nm, r_ in res.items()}
+            worst = max(rel, key=rel.get)
+            if rel[worst] <= 1.0:
                 out.append({"i": i, "Y": Y, "frames": list(obs), "res_px": res})
                 st["hazcam_kept"] += int(any(_is_hazcam(k) for k in obs))
                 break

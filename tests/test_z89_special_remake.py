@@ -56,5 +56,18 @@ def test_failed_remake_not_retried_for_tag(tmp_path, monkeypatch):
     assert len(tried) == 1
 
 
-def test_default_lists_the_five():
-    assert sorted(S.SPECIAL_REMAKE["labels"]) == ["Sol0052", "Sol0474", "Sol1454", "Sol1965", "Sol2022"]
+def test_default_lists_the_six_mesh_and_panoramas_only():
+    assert S.SPECIAL_REMAKE["labels"][:2] == ["Sol0474", "Sol1412_Z34"]
+    assert sorted(S.SPECIAL_REMAKE["labels"]) == ["Sol0052", "Sol0474", "Sol1412_Z34", "Sol1454", "Sol1965", "Sol2022"]
+    assert S.SPECIAL_REMAKE["steps"] == ["mesh", "ods"]
+
+
+def test_steps_filter_keeps_the_depth_maps(tmp_path, monkeypatch):
+    runs = _setup(tmp_path, monkeypatch, ["Sol0474"])
+    runs[0]["commands"] = [{"step": s, "variant": "masked", "argv": [s]} for s in ("mesh", "depthmaps", "ods")]
+    got = []
+    _finish.calls = []
+    S.finishing_pass(runs, "1.1.2", _finish, upload=False, out_root=tmp_path,
+                     remaker=lambda r: got.append([c["step"] for c in r["commands"]]) or 0,
+                     special_remake={"tag": "t", "labels": ["Sol0474"], "steps": ["mesh", "ods"]})
+    assert got == [["mesh", "ods"]]
