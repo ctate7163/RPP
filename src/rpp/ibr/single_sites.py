@@ -2532,6 +2532,8 @@ SPECIAL_TASKS = [
     # z94: the 5 Dec run loaded no model (every pair kept SGBM); again with the Large weights, the GPU if it is there
     {"name": "deck_promptda_large", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": [],
      "unless": "../rover_hardware_promptda/added_promptda.npz"},
+    # z96: that run read the Small run's cache (every pair SGBM) and computed nothing; once more, with caches per model
+    {"name": "deck_promptda_large_2", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": []},
 ]
 
 

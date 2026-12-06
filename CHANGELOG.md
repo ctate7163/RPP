@@ -15,6 +15,11 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z96 (6 Dec 2026). The Large Prompt Depth Anything run of 10:37 computed no pair: it read the cache the 5 Dec
+  Small run had written while no model loaded (every pair SGBM). `added_hardware.py` keeps one cache per weights
+  (`stereo_promptda_vitl`), records in each how many pairs the model made, and makes again a cache with none. Special
+  task `deck_promptda_large_2` runs it once more. `aligning_v1p10.txt`: Chal Rocks Large, Airey Hill and Hippo Pools
+  commented out (Christian, 13:23: "build this from their current alignments").
 - Bundle z95 (Christian, 6 Dec 2026, 09:35-09:38: "a round two to fix the remaining side face problems"; "clarify the
   precise differences between the mesh and the surface ... compile notes about this process and terminology").
   - `docs/3d-assets.md`: the terms (MVS depth maps, fused point cloud, reconstruction mesh `mesh.ply`, rendered

@@ -429,6 +429,16 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
 def station_points(folder, min_share, work):
     """All deck pairs of one station: [(X, s, eyes)], cached in work/<station>.npz."""
     cache = work / (folder.name + ".npz")
+    n_pda0 = DEPTH.get("n_pda", 0)
+    # z96: a Prompt Depth Anything cache written while no model loaded (every pair SGBM) is no Prompt Depth Anything
+    # result: such a cache is made again
+    if DEPTH["method"] == "promptda" and cache.is_file():
+        try:
+            z_ = np.load(cache, allow_pickle=False)
+            if "n_pda" not in z_.files or int(z_["n_pda"]) == 0:
+                cache.unlink()
+        except Exception:                                        # noqa: BLE001 - unreadable: made again
+            cache.unlink()
     pose = json.loads((folder / "with_rover" / "rover_deck.json").read_text(encoding="utf-8"))
     if cache.is_file():
         z = np.load(cache, allow_pickle=False)
@@ -460,7 +470,8 @@ def station_points(folder, min_share, work):
         log(f"  {folder.name} {nL[:19]}: rover {share:.2f} of the picture, {len(X)} points, "
             f"{(np.abs(s[h]) < 0.01).mean():.2f} within 1 cm of the model ({time.time() - t0:.0f} s)")
         out.append((X, s, eyes))
-    np.savez_compressed(cache, n=len(out), **{f"X{i}": o[0].astype(np.float32) for i, o in enumerate(out)},
+    n_pda = DEPTH.get("n_pda", 0) - n_pda0 if DEPTH["method"] == "promptda" else 0
+    np.savez_compressed(cache, n=len(out), n_pda=n_pda, **{f"X{i}": o[0].astype(np.float32) for i, o in enumerate(out)},
                         **{f"s{i}": o[1].astype(np.float32) for i, o in enumerate(out)},
                         **{f"e{i}": o[2] for i, o in enumerate(out)})
     return out, pose
@@ -693,7 +704,10 @@ def main():
     DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs, device=a.pda_device,
                  fiducials=not a.no_fiducial_prompts)
     if a.depth == "promptda" and a.work is None:          # its own cache: never mixed with the SGBM points
-        a.work = a.out.parent / "stereo_promptda"
+        # z96: one cache per weights and device class - the 6 Dec Large run read the 5 Dec Small run's cache, whose
+        # pairs had all kept SGBM (no model loaded), so it computed nothing ("0 pairs, SGBM kept on 0")
+        tag = next((e for e in ("vits", "vitb", "vitl", "vitg") if e in a.pda_model), "model")
+        a.work = a.out.parent / f"stereo_promptda_{tag}"
     from scipy import ndimage
     import open3d as o3d
     from rpp.ibr import rover_model as RM
