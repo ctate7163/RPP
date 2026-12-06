@@ -15,6 +15,11 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z97 (6 Dec 2026). Hazcam 0 points, from the remakes' `lost_at` counts (Sol0474, Sol1454): of ~667 sample
+  points a Hazcam sees, 579-614 are seen by that one frame only - the other Hazcam eye never sees the same spot, so
+  no point can form (the 3 px limit of z90 never came into play). Likely cause: the visibility ray starts at the
+  camera center, inside the CAD model's camera housing. `rover_fit.triangulate` starts it `VIS_START_M` (10 cm) out
+  along the ray, and records `sees_by_frame` to confirm.
 - Bundle z96 (6 Dec 2026). The Large Prompt Depth Anything run of 10:37 computed no pair: it read the cache the 5 Dec
   Small run had written while no model loaded (every pair SGBM). `added_hardware.py` keeps one cache per weights
   (`stereo_promptda_vitl`), records in each how many pairs the model made, and makes again a cache with none. Special

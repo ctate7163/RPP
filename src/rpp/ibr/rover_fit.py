@@ -63,6 +63,11 @@ RESID_MAX_PX = 1.5              # a triangulated point: every observation within
 # rover's own range), and the observation dropped first is the worst against ITS camera's limit - before, the
 # Hazcam was almost always the worst in pixels and went first, so its points never formed
 RESID_MAX_HAZCAM_PX = 3.0
+# z97: the remakes of 5-6 Dec counted where the Hazcam observations go (lost_at): of ~667 sample points a Hazcam sees,
+# 92 % were seen by that one frame only - the other Hazcam eye, 25 cm away, never "saw" the same wheel face.  The
+# visibility ray starts at the camera center, which on the Hazcams likely lies inside the CAD model's camera housing, so the
+# ray would hit the housing at once (to be confirmed by sees_by_frame).  It now starts VIS_START_M out along the ray.
+VIS_START_M = 0.10
 # 3 Dec 2026 (Christian: "Use the front hazcam images to place and texture the arm and wheels surfaces viewed from their
 # perspective"): the station's front Hazcam pair joins the fit's frames.  Its points (the turret, the stowed arm's
 # underside, the front wheels and their suspension) count for the arm's and the wheels' moves; the body's placement,
@@ -204,10 +209,14 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
         vis = np.zeros(N, bool)
         if ins.any():
             import open3d as o3d
-            r = scene.cast_rays(o3d.core.Tensor(np.hstack([np.repeat(f.C[None], int(ins.sum()), 0), dd[ins]]).astype(np.float32)))
-            th = r["t_hit"].numpy()
+            s0 = np.minimum(VIS_START_M, 0.5 * L[ins])                   # z97: out of the camera's own housing
+            org = f.C[None] + dd[ins] * s0[:, None]
+            r = scene.cast_rays(o3d.core.Tensor(np.hstack([org, dd[ins]]).astype(np.float32)))
+            th = r["t_hit"].numpy() + s0
             vis[ins] = (th > L[ins] - visible_tol_m) & (th < L[ins] + visible_tol_m)
         see[f.name] = vis & (np.abs((-dd * n).sum(1)) > FACING_MIN)
+        if stats is not None:                                            # z97: who sees how much, per frame
+            stats.setdefault("sees_by_frame", {})[f.name] = int(see[f.name].sum())
     up = np.array([0.0, 0.0, 1.0])
     e1 = np.cross(n, up)
     bad = np.linalg.norm(e1, axis=1) < 0.2
