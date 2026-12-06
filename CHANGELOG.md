@@ -15,6 +15,8 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z87: `added_hardware.py --pda-device cpu` and `deck_promptda_v1p12.cmd quick` (the small model on the CPU, beside
+  a dense step on the GPU; Christian, 18:17: "a lighter ... version of prompt depth anything to get initial estimates").
 - Bundle z86 (Christian, 5 Dec 2026, 18:16: "Publish them as they finish unless there is something terribly wrong").
   `single_sites.terribly_wrong` holds a finished station back only for: no panorama or model check, a check that did not
   run, a fitted ground plane, the rover model away from the pivot, or check values several times past the flag limits

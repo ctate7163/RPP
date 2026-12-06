@@ -224,7 +224,8 @@ def _promptda():
     if DEPTH["net"] is None:
         import torch
         from promptda.promptda import PromptDA
-        dev = "cuda" if torch.cuda.is_available() else "cpu"
+        dev = DEPTH.get("device") or "auto"                     # --pda-device cpu: off the GPU (beside a dense step)
+        dev = ("cuda" if torch.cuda.is_available() else "cpu") if dev == "auto" else dev
         DEPTH["net"] = (PromptDA.from_pretrained(DEPTH["model"]).to(dev).eval(), dev)
         log(f"Prompt Depth Anything {DEPTH['model']} on {dev}")
     return DEPTH["net"]
@@ -632,12 +633,13 @@ def main():
     ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
     ap.add_argument("--depth", choices=("sgbm", "promptda"), default="sgbm", help="step 2's depth (see the module)")
     ap.add_argument("--pda-model", default=DEPTH["model"], help="Hugging Face name of the Prompt Depth Anything weights")
+    ap.add_argument("--pda-device", default="auto", choices=["auto", "cpu", "cuda"])
     ap.add_argument("--pda-agree", type=float, default=DEPTH["agree"], help="share of range within which it must agree with SGBM")
     ap.add_argument("--save-depth", type=Path, help="pictures of the depths of the first pairs of each station")
     ap.add_argument("--save-pairs", type=int, default=DEPTH["save_pairs"])
     ap.add_argument("--no-fiducial-prompts", action="store_true", help="prompt with stereo and model only")
     a = ap.parse_args()
-    DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs,
+    DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs, device=a.pda_device,
                  fiducials=not a.no_fiducial_prompts)
     if a.depth == "promptda" and a.work is None:          # its own cache: never mixed with the SGBM points
         a.work = a.out.parent / "stereo_promptda"
