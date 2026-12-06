@@ -1565,6 +1565,97 @@ def simplify_in_steps(V: np.ndarray, F: np.ndarray, target: int, pivot, up, step
     return V, F, passes
 
 
+WALL_GUARD = True                # 1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "The 474 rock looks less spicky, but it still has
+#                                  spikes. Please nip those in the bud wherever in the processing chain those are added"; the
+#                                  rule of 3 Dec: "If they aren't in the original mvs mesh, then they are not real and should NOT
+#                                  be added by any subsequent processing step")
+WALL_STEEP_COS = 0.2             # a wall: |normal . up| below this ...
+WALL_TALL_M = 0.10               # ... and taller than this
+WALL_SAMPLES = 10                # points per triangle tested against the fused MVS points
+WALL_SUPPORT_SHARE = 0.5         # supported: at least this share of its points within max(3 cm, 1 % of range) of one
+WALL_RINGS = 2                   # the unsupported vertices this many rings around a wall move with it
+WALL_ITER = 60                   # Laplacian steps (heights only, along up) on those vertices; the supported ones stay
+
+
+def _wall_tol(r: np.ndarray) -> np.ndarray:
+    return np.maximum(0.03, 0.01 * np.asarray(r, float))
+
+
+def unsupported_walls(V: np.ndarray, F: np.ndarray, tree, pivot, up, rng=None) -> np.ndarray:
+    """(m,) bool: the steep, tall triangles of the sheet (WALL_STEEP_COS, WALL_TALL_M) that the fused MVS points do
+    not carry - fewer than WALL_SUPPORT_SHARE of WALL_SAMPLES points on the triangle lie within max(3 cm, 1 % of range)
+    of a point (as rpp.ibr.model_check and the spike study of 3 Dec 2026 measure them)."""
+    from .mesh import horizontal_distance
+    P, u = np.asarray(pivot, float), _unit(up)
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    n = np.cross(b - a, c - a)
+    nz = np.abs(n @ u) / np.maximum(np.linalg.norm(n, axis=1), 1e-12)
+    hz = np.stack([a @ u, b @ u, c @ u], 1)
+    cand = np.nonzero((nz < WALL_STEEP_COS) & (hz.max(1) - hz.min(1) > WALL_TALL_M))[0]
+    out = np.zeros(len(F), bool)
+    if not len(cand):
+        return out
+    w = (rng or np.random.default_rng(0)).dirichlet([1.0, 1.0, 1.0], WALL_SAMPLES)
+    S = (w[None, :, 0:1] * a[cand, None] + w[None, :, 1:2] * b[cand, None] + w[None, :, 2:3] * c[cand, None]).reshape(-1, 3)
+    d, _ = tree.query(S, distance_upper_bound=1.0)
+    ok = (d <= _wall_tol(horizontal_distance(S, P, u))).reshape(len(cand), WALL_SAMPLES).mean(1)
+    out[cand[ok < WALL_SUPPORT_SHARE]] = True
+    return out
+
+
+def relax_unsupported_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """1.1.2 z84: the sheet's walls that no MVS point carries let down to the surface round them.  The vertices of an
+    unsupported wall (:func:`unsupported_walls`) that are themselves away from every fused point, and such vertices
+    WALL_RINGS rings round them, take the mean height of their neighbours (along ``up`` only), WALL_ITER times; every
+    vertex near a fused point stays where it is.  A wall the points measure stays (a rock's seen face); a sheet
+    stretched over the blind side of a rock (Rockytop Sol0474: 278 such slivers at 2-4 m behind the rock, 0.6 m tall)
+    becomes a slope from the rock's top to the ground behind it.  Returns (V, record)."""
+    rec: Dict[str, Any] = {"on": bool(WALL_GUARD and support is not None and len(support) and len(F))}
+    if not rec["on"]:
+        return V, rec
+    from scipy.spatial import cKDTree
+    from .mesh import horizontal_distance
+    P, u = np.asarray(pivot, float), _unit(up)
+    tree = cKDTree(np.asarray(support, float))
+    walls = unsupported_walls(V, F, tree, P, u)
+    rec["walls_before"] = int(walls.sum())
+    if not walls.any():
+        rec["walls_after"] = 0
+        return V, rec
+    d, _ = tree.query(V, distance_upper_bound=1.0)
+    free = d > _wall_tol(horizontal_distance(V, P, u))           # vertices no point holds
+    mov = np.zeros(len(V), bool)
+    mov[F[walls].ravel()] = True
+    mov &= free
+    # neighbours (undirected edges) for the rings and the Laplacian
+    E = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    E = np.vstack([E, E[:, ::-1]])
+    for _ in range(int(WALL_RINGS)):
+        grow = np.zeros(len(V), bool)
+        grow[E[mov[E[:, 0]], 1]] = True
+        mov |= grow & free
+    idx = np.nonzero(mov)[0]
+    rec["vertices_moved"] = int(len(idx))
+    if not len(idx):
+        rec["walls_after"] = rec["walls_before"]
+        return V, rec
+    V = np.array(V, float, copy=True)
+    h = V @ u
+    deg = np.bincount(E[:, 0], minlength=len(V)).astype(float)
+    h0 = h[idx].copy()
+    for _ in range(int(WALL_ITER)):
+        s_ = np.bincount(E[:, 0], weights=h[E[:, 1]], minlength=len(V))
+        h[idx] = s_[idx] / np.maximum(deg[idx], 1.0)
+    dh = h[idx] - h0
+    V[idx] += dh[:, None] * u
+    rec["moved_m_p95"] = round(float(np.percentile(np.abs(dh), 95)), 3)
+    rec["moved_m_max"] = round(float(np.abs(dh).max()), 3)
+    rec["walls_after"] = int(unsupported_walls(V, F, tree, P, u).sum())
+    log.info("station mesh: %d unsupported walls -> %d (%d vertices let down, at most %.2f m)", rec["walls_before"],
+             rec["walls_after"], rec["vertices_moved"], rec["moved_m_max"])
+    return V, rec
+
+
 def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TARGET_TRIANGLES, ceiling=None,
                  ceiling_key=None, support: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """(V, F, record) of the scene's mesh within ``radius_m`` of the mast axis, without the rover model, simplified:
@@ -1600,6 +1691,11 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
             else:
                 Vt, Ft, top = top_sheet(V, F[kw], pivot, up, radius_m, target, fill=None if fill is None else fill[kw],
                                         ceiling=ceiling, support=support)
+                if len(Ft):                                     # 1.1.2 z84: no wall the MVS points do not carry
+                    try:
+                        Vt, top["wall_guard"] = relax_unsupported_walls(Vt, Ft, support, pivot, up)
+                    except Exception as e:                      # noqa: BLE001 - the sheet as it is
+                        top["wall_guard"] = {"failed": f"{type(e).__name__}: {e}"}
                 try:
                     scene._top_sheet = (key, (Vt, Ft, top))
                 except Exception:                               # noqa: BLE001 - a scene that takes no attribute

@@ -15,6 +15,28 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z84 (Christian, 5 Dec 2026, 17:42).
+  - **Spikes stopped where they are made** ("The 474 rock looks less spicky, but it still has spikes. Please nip those
+    in the bud wherever in the processing chain those are added"; the rule of 3 Dec: not in the MVS, not real). At the
+    Rockytop rock (Sol0474, azimuth 345-5 deg, 2-4 m) the station's 3-view MVS points carry none of the 147 tall
+    slivers in `mesh.ply` and 29 of the 307 in the published terrain; all of them stand in the rock's blind side.
+    - `rpp.ibr.mesh.clean_arrays`: the support step judged a triangle by its centroid less half its longest edge, so a
+      0.6 m sliver standing on one point passed. A steep triangle longer than twice the tolerance now needs half of 10
+      points on it within the tolerance of an MVS point (`SUPPORT_SLIVERS`). Sol0474: 107 of the 147 slivers dropped,
+      0.07 % of the triangles within 6 m, all steep, long and unsupported.
+    - The rock faces' Poisson patch in the near zone is checked the same way after its rim is snapped onto the height
+      field (the snap moves vertices after the support step).
+    - `rpp.ibr.station_mesh.relax_unsupported_walls` (`WALL_GUARD`): the sheet's steep, tall triangles that the fused
+      points do not carry are let down - their vertices away from every point, and such vertices two rings round them,
+      take their neighbours' mean height (along up only); every vertex near a point stays. Sol0474 near the rock (the
+      station's MVS points standing in for the block cloud): 432 unsupported walls to 48, at most 0.97 m moved; the 48
+      left have all their corners on points (a gap between the rock's top and the ground behind it). Recorded as
+      `top_sheet.wall_guard`; the model check warns above 150 left.
+  - **Viewer** ("Take down which hazel and Taylorfillet panaramas ... The name in the station bar should match the blue
+    circle name"): `panos_hidden.json` beside `panos.json` lists stations publish leaves out and takes off the list
+    (Sol1412_Z34, Sol1618_Z34). A station's blue disc is drawn again with the station list's name when its panorama was
+    rendered under another (`web.disc_named`: Sol1412_Z34 "Witch Hazel Hill" -> "South Arm"), as
+    `<prefix>_nadir_mark_<name>.png`.
 - Bundle z83 (Christian, 5 Dec 2026, 12:22: "Take the most straight forward improvements and deliver a new rpv process
   version that the run can pick up"). The model check's record (`<label>_model_check.json`, and one line a station in
   `model_checks.json`) now carries, beside its flags, `provenance` - the RPP version, the git commit of the checkout

@@ -68,7 +68,57 @@ MARK_SCALE = 1.30                  # the viewer's ground disc is this much wider
 #                                    until 0.98.3 (Christian, 14 Nov 2026: "The blue disk should be a little larger")
 
 
-def ground_mark(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+HIDDEN_FILE = "panos_hidden.json"   # 1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "Take down which hazel and Taylorfillet
+#                                    panaramas"): {"hidden": [labels]} beside panos.json - publish lists none of them
+
+
+def hidden_labels(web: Path) -> List[str]:
+    """The stations the viewer must not list (``panos_hidden.json`` in the viewer folder): [] without the file."""
+    try:
+        return [str(x) for x in (json.loads((Path(web) / HIDDEN_FILE).read_text(encoding="utf-8")).get("hidden") or [])]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def disc_site(lines: Sequence[str]) -> Optional[str]:
+    """The site's name on a station's blue disc: the part after "Sol N - " in its second line, or None."""
+    for ln in lines or []:
+        g = re.match(r"^Sols? [0-9][0-9,\s\-]*? - (.+)$", str(ln).strip())
+        if g:
+            return g.group(1).strip()
+    return None
+
+
+def disc_named(folder: Path, mark: Dict[str, Any], name: str, dst_dir: Path) -> Optional[Path]:
+    """1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "The name in the station bar should match the blue circle name"): the
+    disc's picture drawn again with ``name`` in place of the site on its second line - the station list's name, which
+    the station bar shows - when the panorama was rendered under another one (Sol1412_Z34: "Witch Hazel Hill" on the
+    disc, "South Arm" in the bar).  Same size, text place and compass; written as ``<texture stem>_<name>.png`` so a
+    browser that holds the old picture takes the new one.  None when the record lacks what the drawing needs."""
+    from . import nadir as _nadir
+    lines = [str(x) for x in (mark.get("lines") or [])]
+    old = disc_site(lines)
+    if not old or old == name or not mark.get("radius_deg"):
+        return None
+    lines = [ln.replace(" - " + old, " - " + name, 1) if disc_site([ln]) == old else ln for ln in lines]
+    az0 = 0.0
+    for j in sorted(Path(folder).glob("*ods.json")):
+        try:
+            az0 = float(json.loads(j.read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
+            break
+        except (OSError, ValueError, TypeError):
+            pass
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_").lower() or "named"
+    dst = Path(dst_dir) / f"{Path(str(mark['texture'])).stem}_{slug}.png"
+    rec = {"size": (4096, 2048), "lines": lines, "radius_deg": float(mark["radius_deg"]), "azimuth0_deg": az0,
+           "centre_azimuth_deg": float(mark.get("text_centre_azimuth_deg") or 0.0), "alpha": np.zeros((1, 1), np.float32)}
+    _nadir.write_texture(rec, dst)
+    log.info("publish: %s - the disc said %r; drawn again as %r (the station bar's name)", Path(folder).parent.name
+             if Path(folder).name in ("with_rover", "") else Path(folder).name, old, name)
+    return dst
+
+
+def ground_mark(folder: Path, web: Path, pano_dir: Optional[Path] = None, name: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """0.97.24 (Christian, 14 Nov 2026: "in the VR viewer, make that a 3d surface on the ground ... a circle a little
     larger than how it appears in the ods at the level of the ground"): the nadir mark of one variant's folder for the
     page - its picture from above copied into ``web/panos`` and {"file", "depth_m" below the eyes, "radius_m" of the
@@ -84,7 +134,14 @@ def ground_mark(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Opt
             dst = (Path(pano_dir) if pano_dir else web / "panos") / tex.name     # 0.99.3: pano_dir, the Hugging Face stage
             if not (dst.is_file() and dst.stat().st_mtime >= tex.stat().st_mtime):
                 shutil.copyfile(tex, dst)
-            return {"file": "panos/" + tex.name, "depth_m": round(float(m["depth_below_pivot_m"]), 4),
+            if name:                                     # 1.1.2 z84: the disc carries the station bar's name
+                try:
+                    nd = disc_named(folder, m, name, dst.parent)
+                    if nd is not None:
+                        dst = nd
+                except Exception as e:                   # noqa: BLE001 - the old disc rather than none
+                    log.warning("publish: the disc of %s could not be drawn again (%s)", folder, e)
+            return {"file": "panos/" + dst.name, "depth_m": round(float(m["depth_below_pivot_m"]), 4),
                     "radius_m": round(MARK_SCALE * float(m["radius_m"]), 4), "mark_radius_m": round(float(m["radius_m"]), 4),
                     "radius_deg": float(m.get("radius_deg") or 10.0),
                     # 0.98.7: where the page cuts the picture into the compass and the text ring - between the two
@@ -757,6 +814,10 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         old = {p["id"]: p for p in json.loads(index.read_text(encoding="utf-8")).get("panos", [])}
     except (OSError, ValueError):
         old = {}
+    hidden = set(hidden_labels(web))                             # 1.1.2 z84: taken down until the file lets them back
+    for k in sorted(hidden & set(old)):
+        old.pop(k)
+        log.info("publish: %s left out (%s)", k, HIDDEN_FILE)
     NAME_KEYS = ("title", "site_name", "sols", "note", "yaw_deg")         # 0.99.36: the names of stations listed before this
     for k, e in old.items():                                     # run follow the station list too (a station renamed
         t = (titles or {}).get(k) or {}                          # since its panoramas were made: Three Forks North)
@@ -788,6 +849,10 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         # viewer lost their pictures at 17:14 (the page said it could not load Sol0052's files)
         if stations is not None and d.name not in stations:
             continue
+        if d.name in hidden:
+            log.info("publish: %s not published (%s)", d.name, HIDDEN_FILE)
+            continue
+        disc_name = re.sub(r"\s*\(zcam\)\s*$", "", str((((titles or {}).get(d.name) or {}).get("site_name")) or ""), flags=re.I).strip() or None
         third = fourth = fifth = sixth = None
         entry: Dict[str, Any] = {"id": d.name, "title": d.name, "variants": [], "mppp": __version__, "rpp": __version__, "author": "Christian Tate",
                                  "published": time.strftime("%Y-%m-%d")}
@@ -820,7 +885,7 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
                     if cv.get("full"):                   # its 16K copy, for a GPU that can hold it
                         var["center_full"] = {"standard": cv["full"]}
                     n += len(cv)
-                gm = ground_mark(d / sub, web, pano_dir)
+                gm = ground_mark(d / sub, web, pano_dir, name=disc_name)
                 if gm:
                     var["ground_mark"] = gm
                 entry["variants"].append(var)

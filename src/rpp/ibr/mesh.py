@@ -213,6 +213,28 @@ def fit_ground_plane(points: np.ndarray, pivot: Sequence[float], up: Sequence[fl
     return rep
 
 
+SUPPORT_SLIVERS = True     # 1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "nip those in the bud wherever in the processing
+#                            chain those are added"; 3 Dec: not in the MVS -> not real): the support step judged a triangle
+#                            by its centroid less half its longest edge, so a 0.6 m sliver standing on one point passed
+#                            (Rockytop Sol0474: 147 tall slivers behind the rock in mesh.ply, none carried by the MVS).  A
+#                            steep triangle longer than twice the tolerance must have SLIVER_SUPPORT_SHARE of
+#                            SLIVER_SAMPLES points on it within the tolerance of a point.
+SLIVER_STEEP_COS = 0.3
+SLIVER_SAMPLES = 10
+SLIVER_SUPPORT_SHARE = 0.5
+
+
+def support_share(V: np.ndarray, F: np.ndarray, tree, pivot) -> np.ndarray:
+    """(m,) the share of SLIVER_SAMPLES fixed points on each triangle (barycentric, the same for every triangle) that
+    lie within tau(range) of a point of ``tree`` (a cKDTree of the MVS points)."""
+    w = np.random.default_rng(0).dirichlet([1.0, 1.0, 1.0], SLIVER_SAMPLES)
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    S = (w[None, :, 0:1] * a[:, None] + w[None, :, 1:2] * b[:, None] + w[None, :, 2:3] * c[:, None]).reshape(-1, 3)
+    d, _ = tree.query(S, k=1)
+    r = np.linalg.norm(S - np.asarray(pivot, float), axis=1)
+    return (d <= tau_m(r)).reshape(len(F), SLIVER_SAMPLES).mean(1)
+
+
 def clean_arrays(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], points: Optional[np.ndarray] = None,
                  radius_m: float = DEFAULT_RADIUS_M, component_fraction: float = COMPONENT_FRACTION,
                  grazing: float = GRAZING, up: Optional[Sequence[float]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
@@ -244,12 +266,23 @@ def clean_arrays(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], points: O
     # 3 support
     if len(F) and points is not None and len(points):
         from scipy.spatial import cKDTree
-        cen, _, longest = triangle_geometry(V, F)
-        d, _ = cKDTree(np.asarray(points, float)).query(cen, k=1)
+        cen, nrm_, longest = triangle_geometry(V, F)
+        tree = cKDTree(np.asarray(points, float))
+        d, _ = tree.query(cen, k=1)
         r = np.linalg.norm(cen - P, axis=1)
         d_eff = np.maximum(0.0, d - 0.5 * longest)          # a triangle's own size: its centroid is never on a point
         keep = d_eff <= tau_m(r)
-        rep["steps"].append({"step": "support", "removed": int((~keep).sum()), "median_distance_m": float(np.median(d))})
+        slivers = 0
+        if SUPPORT_SLIVERS and up is not None:          # 1.1.2 z84: the half-edge allowance let tall slivers through
+            u_ = np.asarray(up, float) / np.linalg.norm(up)
+            steep = (np.abs(nrm_ @ u_) < SLIVER_STEEP_COS) & keep
+            cand = np.nonzero(steep & (longest > 2.0 * tau_m(r)))[0]
+            if len(cand):
+                ok = support_share(V, F[cand], tree, P) >= SLIVER_SUPPORT_SHARE
+                keep[cand[~ok]] = False
+                slivers = int((~ok).sum())
+        rep["steps"].append({"step": "support", "removed": int((~keep).sum()), "median_distance_m": float(np.median(d)),
+                             "steep_long_unsupported": slivers})
         V, F = keep_triangles(V, F, keep)
     # 4 radius
     if len(F) and radius_m:
@@ -683,6 +716,17 @@ def zoned_poisson(points: np.ndarray, normals: Optional[np.ndarray], pivot: Sequ
                     V2, F2 = keep_triangles(V2, F2, st_["inside"](cen2))
                     if "snap" in st_ and len(V2):                # 0.99.51: no crack round the patch
                         V2 = st_["snap"](V2)
+                    if SUPPORT_SLIVERS and len(F2):              # 1.1.2 z84: the snap moves vertices after the support
+                        from scipy.spatial import cKDTree        # step - its steep, long triangles checked again
+                        c2, n2, l2 = triangle_geometry(V2, F2)
+                        u_ = np.asarray(up, float) / np.linalg.norm(up)
+                        cand = np.nonzero((np.abs(n2 @ u_) < SLIVER_STEEP_COS) & (l2 > 2.0 * tau_m(np.linalg.norm(c2 - P, axis=1))))[0]
+                        if len(cand):
+                            okc = support_share(V2, F2[cand], cKDTree(np.asarray(points[sel], float)), P) >= SLIVER_SUPPORT_SHARE
+                            drop = np.zeros(len(F2), bool)
+                            drop[cand[~okc]] = True
+                            V2, F2 = keep_triangles(V2, F2, ~drop)
+                            how["face_slivers_dropped_after_snap"] = int(drop.sum())
                     F = np.vstack([np.asarray(F, np.int64), np.asarray(F2, np.int64) + len(V)]) if len(F2) else F
                     V = np.vstack([V, V2]) if len(F2) else V
                 how = dict(how, method="height field + poisson on the faces", poisson_face_triangles=int(len(F2)))

@@ -321,6 +321,7 @@ def terrain_support(folder: PathLike, prefix: str) -> Optional[int]:
 # angle about the antisolar point).  Nothing here changes a pixel or the publishing gate.
 WATCH_VERSION = 1
 PHASE_BINS_DEG = (2.0, 5.0, 10.0, 15.0, 25.0, 40.0, 60.0)
+WALLS_WARN = 150                 # 1.1.2 z84: unsupported walls left after the sheet's wall guard (Sol0474 near the rock: 48)
 OPPOSITION_WARN = 1.30           # median brightness at 2-10 deg phase over that at 25-40 deg (the opposition surge left)
 FALLBACK_FILES = ("ods.json", "mesh_report.json", "maps_report.json", "photometry_report.json", "frame_views.json",
                   "lr_sway.json", "post_display.json", "station.json")
@@ -507,6 +508,14 @@ def watch(folder: PathLike, prefix: str, eye_path: Optional[PathLike] = None, az
             if str(sm.get("verdict") or "").startswith("fail"):
                 warn.append(f"the sky model's verdict failed in the {eye} eye")
     rec["sky"] = sky or None
+    try:                                                         # 1.1.2 z84: the walls no MVS point carries
+        tr = json.loads((d / f"{prefix}_station_mesh_terrain.json").read_text(encoding="utf-8"))
+        wg = (tr.get("top_sheet") or {}).get("wall_guard")
+        rec["wall_guard"] = wg
+        if isinstance(wg, dict) and wg.get("walls_after") is not None and int(wg["walls_after"]) > WALLS_WARN:
+            warn.append(f"{wg['walls_after']} steep triangles no MVS point carries are left in the terrain (were {wg.get('walls_before')})")
+    except (OSError, ValueError, TypeError):
+        rec["wall_guard"] = None
     try:
         sun = _sun_enu(d)
         if sun is None:
