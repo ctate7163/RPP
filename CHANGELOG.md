@@ -15,6 +15,19 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z95 (Christian, 6 Dec 2026, 09:35-09:38: "a round two to fix the remaining side face problems"; "clarify the
+  precise differences between the mesh and the surface ... compile notes about this process and terminology").
+  - `docs/3d-assets.md`: the terms (MVS depth maps, fused point cloud, reconstruction mesh `mesh.ply`, rendered
+    depth maps, ODS panoramas, viewer terrain mesh, rover model, full-3D model), the chain that makes each, and which
+    asset a code change reaches.
+  - `view_face_patches` from several viewpoints: after the mast, the other places the panorama's frames were taken
+    (`VIEW_PATCH_OTHER`); a face square whose corners lie within 3 cm of an earlier patch is not made again.
+    Rockytop with Sol0477's and Sol0464's frames: 47 faces (26 from the mast, 17 from 4.1 m, 4 from 5.6 m).
+  - `split_held_walls` before the wall guard: unsupported walls pinned by two or three measured corners are cut
+    (longest-edge bisection, edges to 6 cm), and the pieces by the mast's rocks that still carry under 25 % fused
+    points are taken out (`WALL_OPEN`): an unmeasured rock side is left open, not draped to the ground. Rockytop:
+    58 pinned walls, 204 pieces (1.2 m2) opened. The guard moves vertices along up only, so it could not turn a
+    curtain whose foot is held straight below its top into a slope.
 - Bundle z94 (Christian, 6 Dec 2026, 09:35).
   - Sol2022 was not remade because Hippo Pools is in `aligning_v1p10.txt` (waiting for an alignment after pf3), so
     the heavy pass left all four Hippo Pools stations out. A station of `SPECIAL_REMAKE` no longer waits there: it is

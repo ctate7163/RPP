@@ -56,3 +56,38 @@ def test_no_support_no_change():
     V, F = _sheet_with_block()
     V2, F2, rec = SM.view_face_patches(V, F, None, [0, 0, 0], [0, 1, 0])
     assert rec["on"] is False and V2 is V
+
+
+def _curtain(n=10, x0=3.0, h=0.6):
+    """A vertical curtain 1 m wide at x = x0, from y=-1.5 up h, between a held top edge and a held foot."""
+    zs, ys = np.linspace(-0.5, 0.5, n), np.linspace(-1.5, -1.5 + h, n)
+    Z, Yy = np.meshgrid(zs, ys)
+    V = np.stack([np.full(Z.size, x0), Yy.ravel(), Z.ravel()], 1)
+    F = []
+    for i in range(n - 1):
+        for j in range(n - 1):
+            a, b, c, d = i * n + j, i * n + j + 1, (i + 1) * n + j, (i + 1) * n + j + 1
+            F += [(a, b, c), (b, d, c)]
+    return V, np.array(F)
+
+
+def test_unmeasured_curtain_is_opened_and_a_measured_wall_kept():
+    V, F = _curtain()
+    rng = np.random.default_rng(0)
+    edges = np.vstack([np.c_[np.full(400, 3.0), np.full(400, -0.9), rng.uniform(-0.5, 0.5, 400)],     # the top edge
+                       np.c_[np.full(400, 3.0), np.full(400, -1.5), rng.uniform(-0.5, 0.5, 400)]])    # the foot
+    V2, F2, rec = SM.split_held_walls(V, F, edges, [0, 0, 0], [0, 1, 0])
+    assert rec.get("opened", 0) > 0.5 * len(F)                      # only the edges measured: the curtain goes
+    face = np.c_[np.full(20000, 3.0), rng.uniform(-1.5, -0.9, 20000), rng.uniform(-0.5, 0.5, 20000)]
+    V3, F3, rec3 = SM.split_held_walls(V, F, np.vstack([edges, face]), [0, 0, 0], [0, 1, 0])
+    assert rec3.get("opened", 0) == 0 and len(F3) == len(F)         # a measured face stays
+
+
+def test_other_viewpoints_do_not_make_a_face_twice():
+    V, F = _sheet_with_block()
+    S = _points()
+    V1, F1, r1 = SM.view_face_patches(V, F, S, [0, 0, 0], [0, 1, 0], views=None)
+    V2, F2, r2 = SM.view_face_patches(V, F, S, [0, 0, 0], [0, 1, 0], views=[[0.3, 0.0, 0.0]])   # nearly the same place
+    assert len(r2["views"]) == 1                                    # merged into the pivot (within 1 m)
+    V3, F3, r3 = SM.view_face_patches(V, F, S, [0, 0, 0], [0, 1, 0], views=[[1.5, 0.0, 0.0]])
+    assert r3["views"][1]["face_bins"] < 0.5 * r3["views"][0]["face_bins"] + 1    # the same face mostly held already

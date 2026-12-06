@@ -1604,6 +1604,78 @@ def unsupported_walls(V: np.ndarray, F: np.ndarray, tree, pivot, up, rng=None) -
     return out
 
 
+# 1.1.2 z95 (Christian, 6 Dec 2026: "fix the remaining side face problems"): an unsupported wall whose three corners
+# all lie on measured points (the rock's top edge above, the ground below) has no vertex the wall guard may move, so it
+# stayed - Rockytop's large flat triangles on the east side of the rock, over ground no camera measured (not even
+# Sol0477's, 4 m east).  Such a wall is cut along its longest edge until its edges are short; the new vertices lie in
+# the void, no point holds them, and the wall guard lets them down: a slope from the rock's edge to the ground.
+WALL_SPLIT_ROUNDS = 6
+WALL_SPLIT_EDGE_M = 0.06        # ... while its longest edge is longer than this
+# The guard moves vertices along up only, so a curtain whose foot is held by the ground straight below its top edge
+# stays a curtain however it is cut (seen on Rockytop).  So the pieces that are then still walls with almost no fused
+# point on them, by the rocks of the mast, are taken out: where no camera measured the side of a rock it is left open,
+# as an occluding edge is (z93) - the overhang, or the blind side, does not reach down to the ground
+WALL_OPEN = True
+WALL_OPEN_SHARE = 0.25          # a piece with less than this share of its samples near a fused point
+WALL_OPEN_SAMPLES = 24
+
+
+def split_held_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """1.1.2 z95: the unsupported walls (:func:`unsupported_walls`) with two or three corners held by fused points, cut
+    (conforming longest-edge bisection, :func:`_bisect`) up to WALL_SPLIT_ROUNDS times while an edge is longer than
+    WALL_SPLIT_EDGE_M, so :func:`relax_unsupported_walls` can let them down.  Returns (V, F, record)."""
+    rec: Dict[str, Any] = {"on": bool(WALL_GUARD and support is not None and len(support) and len(F))}
+    if not rec["on"]:
+        return V, F, rec
+    from scipy.spatial import cKDTree
+    from .mesh import horizontal_distance
+    P, u = np.asarray(pivot, float), _unit(up)
+    tree = cKDTree(np.asarray(support, float))
+    n0 = len(F)
+    rec["walls_held"] = 0
+    for k in range(int(WALL_SPLIT_ROUNDS)):
+        walls = unsupported_walls(V, F, tree, P, u)
+        if not walls.any():
+            break
+        d, _ = tree.query(V, distance_upper_bound=1.0)
+        held = d <= _wall_tol(horizontal_distance(V, P, u))
+        a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        L = np.max(np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)], 1), 1)
+        cut = walls & (held[F].sum(1) >= 2) & (L > WALL_SPLIT_EDGE_M)    # two held corners pin it as well
+        if k == 0:
+            rec["walls_held"] = int(cut.sum())
+        if not cut.any():
+            break
+        V, F, _ = _bisect(V, F, np.nonzero(cut)[0])
+    rec["triangles_added"] = int(len(F) - n0)
+    if WALL_OPEN and len(F):
+        a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        n = np.cross(b - a, c - a)
+        ar = np.linalg.norm(n, axis=1) / 2.0
+        nz = np.abs(n @ u) / np.maximum(2.0 * ar, 1e-12)
+        hz = np.stack([a @ u, b @ u, c @ u], 1)
+        cen = (a + b + c) / 3.0
+        cand = np.nonzero((nz < WALL_STEEP_COS) & (hz.max(1) - hz.min(1) > WALL_TALL_M / 2)
+                          & (horizontal_distance(cen, P, u) <= VIEW_TO_M) & (horizontal_distance(cen, P, u) >= VIEW_FROM_M))[0]
+        if len(cand):
+            w = np.random.default_rng(1).dirichlet([1.0, 1.0, 1.0], WALL_OPEN_SAMPLES)
+            S_ = (w[None, :, 0:1] * a[cand, None] + w[None, :, 1:2] * b[cand, None] + w[None, :, 2:3] * c[cand, None]).reshape(-1, 3)
+            d, _ = tree.query(S_, distance_upper_bound=1.0)
+            share = (d <= _wall_tol(horizontal_distance(S_, P, u))).reshape(len(cand), WALL_OPEN_SAMPLES).mean(1)
+            gone = cand[share < WALL_OPEN_SHARE]
+            if len(gone):
+                keep = np.ones(len(F), bool)
+                keep[gone] = False
+                rec["opened"] = int(len(gone))
+                rec["opened_m2"] = round(float(ar[gone].sum()), 3)
+                F = F[keep]
+                used = np.unique(F)
+                m_ = -np.ones(len(V), np.int64)
+                m_[used] = np.arange(len(used))
+                V, F = V[used], m_[F].astype(F.dtype)
+    return V, F, rec
+
+
 def relax_unsupported_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up) -> Tuple[np.ndarray, Dict[str, Any]]:
     """1.1.2 z84: the sheet's walls that no MVS point carries let down to the surface round them.  The vertices of an
     unsupported wall (:func:`unsupported_walls`) that are themselves away from every fused point, and such vertices
@@ -1897,16 +1969,49 @@ def _bin_dirs(ie: np.ndarray, ia: np.ndarray, vi: Dict[str, Any]) -> np.ndarray:
             + np.sin(el)[:, None] * vi["u"])
 
 
-def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    """1.1.2 z93: the faces of the rocks by the mast from the mast's own range image (see VIEW_PATCH).  Returns
-    (V, F, record)."""
+VIEW_PATCH_OTHER = True         # z95: then the same from the other places frames were taken (the side faces the mast
+#                                 sees edge on or not at all), a face already in a patch not made twice
+VIEW_PATCH_COVERED_M = 0.03     # a face square whose corners all lie this near an earlier patch is that face again
+
+
+def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up,
+                      views: Optional[Sequence[Sequence[float]]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """1.1.2 z93: the faces of the rocks by the mast from the mast's own range image (see VIEW_PATCH); z95: then
+    from each other viewpoint (:func:`view_points`: where context frames were taken) - Rockytop's east faces, edge on
+    from Sol0474's mast, face Sol0477's.  The rocks stay those within VIEW_TO_M of the mast axis.  Returns (V, F,
+    record)."""
     rec: Dict[str, Any] = {"on": bool(VIEW_PATCH and support is not None and len(support) and len(F))}
     if not rec["on"]:
         return V, F, rec
+    from scipy.spatial import cKDTree
+    from .mesh import horizontal_distance
+    P0, u = np.asarray(pivot, float), _unit(up)
+    S = np.asarray(support, float)
+    S = S[horizontal_distance(S, P0, u) <= VIEW_TO_M + 0.5]
+    rec["views"] = []
+    covered = None
+    for k, Pv in enumerate(view_points(P0, views if VIEW_PATCH_OTHER else None)):
+        before = len(V)
+        V, F, r_ = _face_patch_from(V, F, S, Pv, P0, u, covered, first=(k == 0))
+        r_["from_m"] = round(float(np.linalg.norm(Pv - P0)), 2)
+        rec["views"].append(r_)
+        new = r_.pop("_new_points", None)
+        if new is not None and len(new):
+            covered = cKDTree(np.vstack([covered.data, new]) if covered is not None else new)
+        del before
+    for key in ("faces", "face_bins", "sheet_removed", "patch_triangles", "ring_triangles"):
+        rec[key] = int(sum(x.get(key, 0) for x in rec["views"]))
+    return V, F, rec
+
+
+def _face_patch_from(V, F, S, P, P0, u, covered, first=True):
+    """:func:`view_face_patches` from one viewpoint ``P`` over the support ``S`` (the rocks by the mast axis
+    through ``P0``); ``covered``: a KD-tree of the earlier patches' vertices."""
     from scipy import ndimage
     from scipy.spatial import Delaunay
-    P, u = np.asarray(pivot, float), _unit(up)
-    vi = view_range_image(support, P, u)
+    from .mesh import horizontal_distance
+    rec: Dict[str, Any] = {}
+    vi = view_range_image(S, P, u, to_m=1e9, from_m=0.3) if not first else view_range_image(S, P, u)
     img = vi["img"]
     nel, naz = img.shape
     st = np.radians(vi["step"])
@@ -1934,6 +2039,17 @@ def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray
     face = np.zeros(jump_ok.shape, bool)                      # on the squares' grid: (nel - 1, naz)
     face[qe[steep], qa[steep]] = True
     face = ndimage.binary_closing(face, iterations=1) & jump_ok
+    if not first:                                               # z95: only the rocks by the mast; no face twice
+        qq = np.nonzero(face)
+        cq = (G[gidx[qq[0], qq[1]]] + G[gidx[qq[0] + 1, (qq[1] + 1) % naz]]) / 2.0
+        far_ = horizontal_distance(cq, P0, u) > VIEW_TO_M
+        face[qq[0][far_], qq[1][far_]] = False
+        if covered is not None:
+            qq = np.nonzero(face)
+            corners = [gidx[qq[0], qq[1]], gidx[qq[0], (qq[1] + 1) % naz], gidx[qq[0] + 1, qq[1]], gidx[qq[0] + 1, (qq[1] + 1) % naz]]
+            d_ = np.max([covered.query(G[c])[0] for c in corners], axis=0)
+            held = d_ <= VIEW_PATCH_COVERED_M
+            face[qq[0][held], qq[1][held]] = False
     lab, nlab = ndimage.label(face)
     keep = np.zeros(nlab + 1, bool)
     hgt = G @ u
@@ -1948,6 +2064,7 @@ def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray
     rec["faces"] = int(keep.sum())
     rec["face_bins"] = int(face.sum())
     if not face.any():
+        rec["_new_points"] = np.zeros((0, 3))
         return V, F, rec
     # the sheet's triangles in front of or on the faces go; those behind (the blind side) stay
     near = ndimage.binary_dilation(face, iterations=1)
@@ -1983,6 +2100,7 @@ def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray
     remap = -np.ones(len(G), np.int64)
     remap[used] = len(V) + np.arange(len(used))
     V2 = np.vstack([V, G[used]])
+    rec["_new_points"] = G[used]
     PF = remap[PF]
     Fk = F[~drop]
     # the ring: Delaunay of the hole's edge (sheet vertices of removed triangles still used by kept ones) and the
@@ -2032,8 +2150,9 @@ def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray
     m2 = -np.ones(len(V2), np.int64)
     m2[used2] = np.arange(len(used2))
     V2, F2 = V2[used2], m2[F2].astype(F.dtype)
-    log.info("station mesh: %d rock face(s) from the mast's range image - %d sheet triangles out, %d in (%d ring)",
-             rec["faces"], rec["sheet_removed"], len(NF), rec["ring_triangles"])
+    log.info("station mesh: %d rock face(s) from the range image %s - %d sheet triangles out, %d in (%d ring)",
+             rec["faces"], "of the mast" if first else f"from {np.linalg.norm(P - P0):.1f} m away", rec["sheet_removed"],
+             len(NF), rec["ring_triangles"])
     return V2, F2, rec
 
 
@@ -2080,9 +2199,14 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
                         top["view_faces"] = {"failed": f"{type(e).__name__}: {e}"}
                 if len(Ft):                                     # 1.1.2 z93: the faces from the mast's range image
                     try:
-                        Vt, Ft, top["view_patches"] = view_face_patches(Vt, Ft, support, pivot, up)
+                        Vt, Ft, top["view_patches"] = view_face_patches(Vt, Ft, support, pivot, up, views=views)
                     except Exception as e:                      # noqa: BLE001 - the sheet as it is
                         top["view_patches"] = {"failed": f"{type(e).__name__}: {e}"}
+                if len(Ft):                                     # 1.1.2 z95: held walls cut so the guard can act
+                    try:
+                        Vt, Ft, top["wall_split"] = split_held_walls(Vt, Ft, support, pivot, up)
+                    except Exception as e:                      # noqa: BLE001 - the sheet as it is
+                        top["wall_split"] = {"failed": f"{type(e).__name__}: {e}"}
                 if len(Ft):                                     # 1.1.2 z84: no wall the MVS points do not carry
                     try:
                         Vt, top["wall_guard"] = relax_unsupported_walls(Vt, Ft, support, pivot, up)
