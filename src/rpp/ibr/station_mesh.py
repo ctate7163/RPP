@@ -42,6 +42,7 @@ panorama.
 """
 from __future__ import annotations
 
+import os
 import json
 import logging
 import struct
@@ -1867,6 +1868,175 @@ def _view_faces_from(V, F, S, P, P0, u):
     return V, F, rec
 
 
+# 1.1.2 z93 (Christian, 6 Dec 2026, 06:26: "along-the-view surface as real geometry: replace the draped face with a
+# mesh built directly from the mast's range image, joined to the rock top along its edge. That removes the columns
+# entirely"): where the mast's range image (view_range_image) shows a steep face - a rock's side seen from the mast -
+# the sheet's triangles there (the drape's columns, and any in front of the measured surface) are taken out and a mesh
+# made of the range image's own grid put in: a vertex per ray bin at its measured range, two triangles per bin square,
+# none across a jump in range (an occluding edge: Turk & Levoy 1994's rule for meshing range images).  The ring
+# between that patch and the sheet left around it - the rock top above, the ground below, the sides - is closed by
+# triangles between the two edges (a Delaunay triangulation of both edges' vertices in the view's angles, kept where it
+# falls in the ring).  The sheet's triangles behind the measured face (the blind side) stay, for the wall guard.
+VIEW_PATCH = os.environ.get("RPP_VIEW_PATCH", "1") != "0"     # RPP_VIEW_PATCH=0 turns it off without a new bundle
+VIEW_PATCH_STEEP_COS = 0.5      # a bin square of the range image is a face where |normal . up| is below this
+VIEW_PATCH_JUMP = (0.03, 4.0)   # no square across a range jump larger than max(m, x the bin's width at its range)
+VIEW_PATCH_MIN_BINS = 30        # a face this many bins or more (smaller: a pebble's side, the sheet is fine)
+VIEW_PATCH_MIN_TALL_M = 0.12    # ... and at least this tall
+VIEW_PATCH_BEHIND_M = 0.03      # a sheet triangle more than max(this, 1 % of range) behind the face is behind it ...
+VIEW_PATCH_FRONT_BINS = 4       # a steep sheet triangle within this many bins of a face and in front of the measured
+#                                 surface goes, whatever its size
+VIEW_PATCH_INSIDE_M = 0.20      # ... but a steep one less than this behind is the drape inside the rock (its columns
+#                                 seen from the side): it goes too; further back is the blind side, kept
+VIEW_PATCH_RING_EDGE_M = 0.10   # a ring triangle with an edge longer than this is left out (it would bridge too far)
+
+
+def _bin_dirs(ie: np.ndarray, ia: np.ndarray, vi: Dict[str, Any]) -> np.ndarray:
+    st = np.radians(vi["step"])
+    az, el = (ia + 0.5) * st, (ie + 0.5) * st - np.pi / 2
+    return (np.cos(el)[:, None] * (np.cos(az)[:, None] * vi["e1"] + np.sin(az)[:, None] * vi["e2"])
+            + np.sin(el)[:, None] * vi["u"])
+
+
+def view_face_patches(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """1.1.2 z93: the faces of the rocks by the mast from the mast's own range image (see VIEW_PATCH).  Returns
+    (V, F, record)."""
+    rec: Dict[str, Any] = {"on": bool(VIEW_PATCH and support is not None and len(support) and len(F))}
+    if not rec["on"]:
+        return V, F, rec
+    from scipy import ndimage
+    from scipy.spatial import Delaunay
+    P, u = np.asarray(pivot, float), _unit(up)
+    vi = view_range_image(support, P, u)
+    img = vi["img"]
+    nel, naz = img.shape
+    st = np.radians(vi["step"])
+    fin = np.isfinite(img)
+    # the grid's vertices, and its squares (ie, ia) - (ie+1, ia+1), the azimuth wrapping
+    gidx = -np.ones(img.shape, np.int64)
+    ie, ia = np.nonzero(fin)
+    gidx[ie, ia] = np.arange(len(ie))
+    G = P + _bin_dirs(ie, ia, vi) * img[ie, ia][:, None]
+    r00, r01 = img[:-1, :], np.roll(img, -1, 1)[:-1, :]
+    r10, r11 = img[1:, :], np.roll(img, -1, 1)[1:, :]
+    q4 = np.isfinite(r00) & np.isfinite(r01) & np.isfinite(r10) & np.isfinite(r11)
+    with np.errstate(invalid="ignore"):
+        rmin = np.minimum(np.minimum(r00, r01), np.minimum(r10, r11))
+        rmax = np.maximum(np.maximum(r00, r01), np.maximum(r10, r11))
+        jump_ok = q4 & (rmax - rmin <= np.maximum(VIEW_PATCH_JUMP[0], VIEW_PATCH_JUMP[1] * rmin * st))
+    qe, qa = np.nonzero(jump_ok)
+    if not len(qe):
+        rec["faces"] = 0
+        return V, F, rec
+    i00, i01 = gidx[qe, qa], gidx[qe, (qa + 1) % naz]
+    i10, i11 = gidx[qe + 1, qa], gidx[qe + 1, (qa + 1) % naz]
+    nrm = np.cross(G[i01] - G[i00], G[i10] - G[i00]) + np.cross(G[i10] - G[i11], G[i01] - G[i11])
+    steep = np.abs(nrm @ u) / np.maximum(np.linalg.norm(nrm, axis=1), 1e-12) < VIEW_PATCH_STEEP_COS
+    face = np.zeros(jump_ok.shape, bool)                      # on the squares' grid: (nel - 1, naz)
+    face[qe[steep], qa[steep]] = True
+    face = ndimage.binary_closing(face, iterations=1) & jump_ok
+    lab, nlab = ndimage.label(face)
+    keep = np.zeros(nlab + 1, bool)
+    hgt = G @ u
+    for k in range(1, nlab + 1):
+        ke, ka = np.nonzero(lab == k)
+        if len(ke) < VIEW_PATCH_MIN_BINS:
+            continue
+        corners = np.r_[gidx[ke, ka], gidx[ke + 1, ka], gidx[ke, (ka + 1) % naz], gidx[ke + 1, (ka + 1) % naz]]
+        if np.ptp(hgt[corners]) >= VIEW_PATCH_MIN_TALL_M:
+            keep[k] = True
+    face = keep[lab]
+    rec["faces"] = int(keep.sum())
+    rec["face_bins"] = int(face.sum())
+    if not face.any():
+        return V, F, rec
+    # the sheet's triangles in front of or on the faces go; those behind (the blind side) stay
+    near = ndimage.binary_dilation(face, iterations=1)
+    c = (V[F[:, 0]] + V[F[:, 1]] + V[F[:, 2]]) / 3.0
+
+    def bins_of(X):
+        d = X - P
+        r = np.linalg.norm(d, axis=1)
+        a_, e_ = _view_bins(d, r, vi["e1"], vi["e2"], u, vi["step"], naz, nel)
+        return r, np.minimum(e_, nel - 2), a_
+    rc, ce, ca = bins_of(c)
+    rv, ve, va = bins_of(V)
+    in_face = face[ce, ca] & near[ve[F[:, 0]], va[F[:, 0]]] & near[ve[F[:, 1]], va[F[:, 1]]] & near[ve[F[:, 2]], va[F[:, 2]]]
+    rm = img[ce, ca]
+    behind = rc > rm + np.maximum(VIEW_PATCH_BEHIND_M, 0.01 * rm)
+    tn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    tsteep = np.abs(tn @ u) / np.maximum(np.linalg.norm(tn, axis=1), 1e-12) < VIEW_PATCH_STEEP_COS
+    inside = behind & tsteep & (rc <= rm + VIEW_PATCH_INSIDE_M)
+    # a steep sheet triangle by a face that hangs in front of what the mast measured is the drape reaching from the
+    # face's top down to the ground in front (often one large triangle after the sheet's simplification): it goes too
+    wide = ndimage.binary_dilation(face, iterations=VIEW_PATCH_FRONT_BINS)
+    with np.errstate(invalid="ignore"):
+        front = tsteep & np.isfinite(rm) & (rc < rm - np.maximum(VIEW_PATCH_BEHIND_M, 0.01 * rm)) & wide[ce, ca]
+    drop = (in_face & (~behind | inside)) | front
+    rec["sheet_front_removed"] = int((front & ~in_face).sum())
+    rec["sheet_inside_removed"] = int((in_face & inside).sum())
+    rec["sheet_removed"] = int(drop.sum())
+    # the patch: the face squares, two triangles each, turned to face the mast
+    fq = face[qe, qa]
+    a0, b0, c0, d0 = i00[fq], i01[fq], i10[fq], i11[fq]
+    PF = np.vstack([np.stack([a0, c0, b0], 1), np.stack([b0, c0, d0], 1)])
+    used = np.unique(PF)
+    remap = -np.ones(len(G), np.int64)
+    remap[used] = len(V) + np.arange(len(used))
+    V2 = np.vstack([V, G[used]])
+    PF = remap[PF]
+    Fk = F[~drop]
+    # the ring: Delaunay of the hole's edge (sheet vertices of removed triangles still used by kept ones) and the
+    # patch's edge, in the view's angles about the face; kept where it falls in the hole and outside the patch
+    hole_v = np.intersect1d(np.unique(F[drop]), np.unique(Fk))
+    E = np.sort(np.vstack([PF[:, [0, 1]], PF[:, [1, 2]], PF[:, [2, 0]]]), 1)
+    ue, cnt = np.unique(E, axis=0, return_counts=True)
+    patch_edge_v = np.unique(ue[cnt == 1])
+    ring_v = np.r_[hole_v, patch_edge_v]
+    RF = np.zeros((0, 3), np.int64)
+    if len(hole_v) >= 2 and len(patch_edge_v) >= 2:
+        d = V2[ring_v] - P
+        r = np.linalg.norm(d, axis=1)
+        az = np.arctan2(d @ vi["e2"], d @ vi["e1"])
+        az0 = np.arctan2(np.mean(np.sin(az)), np.mean(np.cos(az)))
+        az = np.angle(np.exp(1j * (az - az0)))                   # unwrapped about the faces' middle
+        el = np.arcsin(np.clip((d @ u) / np.maximum(r, 1e-12), -1, 1))
+        try:
+            tri = Delaunay(np.c_[az, el]).simplices
+        except Exception:                                        # noqa: BLE001 - degenerate: no ring
+            tri = np.zeros((0, 3), np.int64)
+        if len(tri):
+            cand = ring_v[tri]
+            cc = V2[cand].mean(1)
+            _, cce, cca = bins_of(cc)
+            in_hole = near[cce, cca]
+            patch_cover = face[cce, cca]
+            # not wholly on one edge (a triangle of three hole vertices or three patch vertices is not a bridge)
+            on_patch = np.isin(cand, patch_edge_v).sum(1)
+            mixed = (on_patch > 0) & (on_patch < 3)
+            el_ = np.linalg.norm(V2[cand[:, [1, 2, 0]]] - V2[cand], axis=2).max(1)
+            # Turk & Levoy's rule on the ring too: no triangle across a jump in range from the mast - the face's edge
+            # against the ground behind or below it is an occluding edge, left open (an overhang does not reach down)
+            rr = np.linalg.norm(V2[cand] - P, axis=2)
+            jump = rr.max(1) - rr.min(1) > np.maximum(VIEW_PATCH_JUMP[0], VIEW_PATCH_JUMP[1] * rr.min(1) * st)
+            ok = in_hole & ~patch_cover & mixed & (el_ <= VIEW_PATCH_RING_EDGE_M) & ~jump
+            RF = cand[ok]
+    rec["patch_triangles"] = int(len(PF))
+    rec["ring_triangles"] = int(len(RF))
+    NF = np.vstack([PF, RF]) if len(RF) else PF
+    # turn every new triangle to face the mast
+    n = np.cross(V2[NF[:, 1]] - V2[NF[:, 0]], V2[NF[:, 2]] - V2[NF[:, 0]])
+    back = np.einsum("ij,ij->i", n, P - V2[NF].mean(1)) < 0
+    NF[back] = NF[back][:, [0, 2, 1]]
+    F2 = np.vstack([Fk, NF.astype(F.dtype)])
+    used2 = np.unique(F2)                                        # the vertices only removed triangles held go
+    m2 = -np.ones(len(V2), np.int64)
+    m2[used2] = np.arange(len(used2))
+    V2, F2 = V2[used2], m2[F2].astype(F.dtype)
+    log.info("station mesh: %d rock face(s) from the mast's range image - %d sheet triangles out, %d in (%d ring)",
+             rec["faces"], rec["sheet_removed"], len(NF), rec["ring_triangles"])
+    return V2, F2, rec
+
+
 def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TARGET_TRIANGLES, ceiling=None,
                  ceiling_key=None, support: Optional[np.ndarray] = None,
                  views: Optional[Sequence[Sequence[float]]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
@@ -1908,6 +2078,11 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
                         Vt, Ft, top["view_faces"] = view_faces(Vt, Ft, support, pivot, up, views=views)
                     except Exception as e:                      # noqa: BLE001 - the sheet as it is
                         top["view_faces"] = {"failed": f"{type(e).__name__}: {e}"}
+                if len(Ft):                                     # 1.1.2 z93: the faces from the mast's range image
+                    try:
+                        Vt, Ft, top["view_patches"] = view_face_patches(Vt, Ft, support, pivot, up)
+                    except Exception as e:                      # noqa: BLE001 - the sheet as it is
+                        top["view_patches"] = {"failed": f"{type(e).__name__}: {e}"}
                 if len(Ft):                                     # 1.1.2 z84: no wall the MVS points do not carry
                     try:
                         Vt, top["wall_guard"] = relax_unsupported_walls(Vt, Ft, support, pivot, up)

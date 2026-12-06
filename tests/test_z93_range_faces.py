@@ -1,0 +1,58 @@
+"""1.1.2 z93: a rock's faces from the mast's range image in place of the sheet's drape columns."""
+import numpy as np
+
+from rpp.ibr import station_mesh as SM
+
+
+def _sheet_with_block(step=0.05):
+    """A height field 2-5 m north (-z) of the pivot at y=-1.5 with a 0.6 m block from z=-3.0 to -3.8, x in -0.5..0.5:
+    the drape gives a vertical face at z=-3.0 made of columns."""
+    xs = np.arange(-1.0, 1.0001, step)
+    zs = np.arange(-5.0, -2.0001, step)
+    X, Z = np.meshgrid(xs, zs)
+    H = np.where((np.abs(X) <= 0.5) & (Z <= -3.0) & (Z >= -3.8), -0.9, -1.5)
+    V = np.stack([X.ravel(), H.ravel(), Z.ravel()], 1)
+    nx = len(xs)
+    F = []
+    for i in range(len(zs) - 1):
+        for j in range(nx - 1):
+            a, b, c, d = i * nx + j, i * nx + j + 1, (i + 1) * nx + j, (i + 1) * nx + j + 1
+            F += [(a, c, b), (b, c, d)]
+    return V, np.array(F)
+
+
+def _points(undercut=0.15, k=600000, seed=0):
+    """What the mast measured: the ground, the block's top, and its face - undercut ``undercut`` m below its top."""
+    rng = np.random.default_rng(seed)
+    g = np.c_[rng.uniform(-1, 1, k), np.full(k, -1.5), rng.uniform(-5, -2, k)]
+    g = g[~((np.abs(g[:, 0]) <= 0.5) & (g[:, 2] <= -3.0 + undercut) & (g[:, 2] >= -3.8))]
+    top = np.c_[rng.uniform(-0.5, 0.5, k // 4), np.full(k // 4, -0.9), rng.uniform(-3.8, -3.0, k // 4)]
+    y = rng.uniform(-1.5, -0.9, k // 2)
+    face = np.c_[rng.uniform(-0.5, 0.5, k // 2), y, -3.0 + undercut * (y < -1.0)]     # undercut below 0.5 m height
+    return np.vstack([g, top, face])
+
+
+def test_face_patch_replaces_the_columns():
+    V, F = _sheet_with_block()
+    V2, F2, rec = SM.view_face_patches(V, F, _points(), [0, 0, 0], [0, 1, 0])
+    assert rec["faces"] >= 1 and rec["patch_triangles"] > 100 and rec["sheet_removed"] > 0
+    assert len(V2) == len(np.unique(F2))                       # no vertex left unused
+    # the face near the pivot is now where the mast saw it: the undercut part about 15 cm back
+    c = V2[F2].mean(1)
+    n = np.cross(V2[F2[:, 1]] - V2[F2[:, 0]], V2[F2[:, 2]] - V2[F2[:, 0]])
+    steep = np.abs(n[:, 1]) / np.linalg.norm(n, axis=1) < 0.5
+    low = steep & (np.abs(c[:, 0]) < 0.3) & (c[:, 1] < -1.1) & (c[:, 1] > -1.45)
+    assert low.sum() > 20 and abs(np.median(c[low, 2]) - (-2.85)) < 0.05
+
+
+def test_off_switch(monkeypatch):
+    V, F = _sheet_with_block()
+    monkeypatch.setattr(SM, "VIEW_PATCH", False)
+    V2, F2, rec = SM.view_face_patches(V, F, _points(), [0, 0, 0], [0, 1, 0])
+    assert rec["on"] is False and V2 is V and F2 is F
+
+
+def test_no_support_no_change():
+    V, F = _sheet_with_block()
+    V2, F2, rec = SM.view_face_patches(V, F, None, [0, 0, 0], [0, 1, 0])
+    assert rec["on"] is False and V2 is V

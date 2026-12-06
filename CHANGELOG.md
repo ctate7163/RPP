@@ -15,6 +15,18 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z93 (Christian, 6 Dec 2026, 06:26: "along-the-view surface as real geometry: replace the draped face with a
+  mesh built directly from the mast's range image, joined to the rock top along its edge"). `station_mesh.
+  view_face_patches`, after `view_faces` and before the wall guard: the mast's range image (0.25 deg bins) is meshed
+  as a grid - a vertex per bin at its measured range, two triangles per bin square, none across a range jump (Turk &
+  Levoy's rule for range images); its steep squares in connected faces (30+ bins, 12+ cm tall) within 6 m replace
+  the sheet's triangles there: those on or in front of the measured face, the steep ones up to 20 cm behind it (the
+  drape inside the rock), and steep ones hanging in front within 4 bins of a face. The ring between patch and sheet
+  is closed by a Delaunay triangulation of both edges in the view's angles, kept inside the hole, bridging both
+  edges, edges up to 10 cm and no range jump - so a face's lower edge against the ground behind or below it stays
+  open (an overhang does not reach down). Triangles behind the face (the blind side) stay for the wall guard.
+  Rockytop Sol0474: 24 faces, 5,433 sheet triangles out, 14,822 patch and 1,239 ring triangles in, 5.7 s.
+  `RPP_VIEW_PATCH=0` turns it off.
 - Bundle z92 (Christian, 5 Dec 2026, 21:26: "Treat large rocks as both 2.5d from above and 2.5d along the view
   direction"). `station_mesh.view_faces`, before the wall guard: a second 2.5D field - the range of the nearest fused
   point along each ray from the pivot (0.25 deg bins, 10th percentile of at least 3 points) - places the sheet's rock
