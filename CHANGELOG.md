@@ -15,6 +15,13 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z89 (Christian, 5 Dec 2026, 20:30).
+  - "At the next update regenerate all five": `single_sites.SPECIAL_REMAKE` - Sol0474, Sol1454, Sol0052, Sol1965,
+    Sol2022 made again whole (the dense cloud stays) first in the heavy pass, once for the tag `z89_five`
+    (`remade.json` "tag"; a failed remake is not tried again for the tag), then finished and published.
+  - "Tell me about the hazcam 0 points issue": `rover_fit.json` `hazcam_points.lost_at` counts where the Hazcam
+    observations are lost (seen by one frame only, flat reference patch, match failed, dropped on residual, kept).
+    Records only; the fit is unchanged.
 - Bundle z88 (Christian, 5 Dec 2026, 19:28-19:29).
   - Special tasks (`single_sites.SPECIAL_TASKS`, done once each, recorded in `single_sites\special_tasks.json`), run
     at the start of the heavy pass: publish Sol1454 once it is made on 1.1.2 (live unless terribly wrong - the job of

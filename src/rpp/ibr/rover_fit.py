@@ -181,7 +181,7 @@ def model_block(pose: Dict[str, Any], parts: Sequence[str], moves: bool = True) 
 
 # --------------------------------------------------------------------------------------------- matching
 def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, seed_slide_m: float = MAX_SLIDE_M,
-                visible_tol_m: float = VISIBLE_TOL_M) -> List[Dict[str, Any]]:
+                visible_tol_m: float = VISIBLE_TOL_M, stats: Optional[Dict[str, int]] = None) -> List[Dict[str, Any]]:
     """The surface points at ``X`` (block, with normals ``n``) as the frames see them: for each point, the frame
     that sees it most face-on and nearest is the reference; every other frame that sees it is matched to it on the
     tangent plane (phase correlation, then NCC >= NCC_MIN), and the rays are intersected (least squares).  An
@@ -229,15 +229,26 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
         return float(np.corrcoef(p, q)[0, 1])
 
     out = []
+    # 1.1.2 z89 (Christian, 5 Dec 2026: "Tell me about the hazcam 0 points issue"): where the Hazcam observations
+    # are lost - ``stats`` counts, for the sample points a Hazcam frame sees, each step they fail at (records only)
+    st = stats if stats is not None else {}
+    for k in ("hazcam_sees", "hazcam_only_view", "hazcam_ref_flat", "hazcam_is_ref", "hazcam_match_tried",
+              "hazcam_match_failed", "hazcam_dropped_residual", "hazcam_kept"):
+        st.setdefault(k, 0)
     for i in range(N):
         who = [f for f in frames if see[f.name][i]]
+        hz = any(_is_hazcam(f.name) for f in who)
+        st["hazcam_sees"] += int(hz)
         if len(who) < 2:
+            st["hazcam_only_view"] += int(hz)
             continue
         score = [abs(np.dot(n[i], (f.C - X[i]) / np.linalg.norm(f.C - X[i]))) / np.linalg.norm(f.C - X[i]) * f.image.shape[1] for f in who]
         ref = who[int(np.argmax(score))]
         pr = patch(ref, X[i], i)
         if pr is None:
+            st["hazcam_ref_flat"] += int(hz)
             continue
+        st["hazcam_is_ref"] += int(_is_hazcam(ref.name))
         prn = ((pr - pr.mean()) / pr.std()).astype(np.float32)
         obs = {ref.name: ref.project(X[i][None])[0][0]}
         for f in who:
@@ -262,8 +273,12 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
                 center, good = best[1], best[0] > NCC_MIN
                 if np.hypot(dx, dy) < 0.15:
                     break
+            if _is_hazcam(f.name):
+                st["hazcam_match_tried"] += 1
             if good and np.linalg.norm(center - X[i]) < seed_slide_m:
                 obs[f.name] = f.project(center[None])[0][0]
+            elif _is_hazcam(f.name):
+                st["hazcam_match_failed"] += 1
         while len(obs) >= 2:
             A, bb = np.zeros((3, 3)), np.zeros(3)
             for nm, uvw in obs.items():
@@ -279,9 +294,12 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
             worst = max(res, key=res.get)
             if res[worst] <= RESID_MAX_PX:
                 out.append({"i": i, "Y": Y, "frames": list(obs), "res_px": res})
+                st["hazcam_kept"] += int(any(_is_hazcam(k) for k in obs))
                 break
             if len(obs) <= 2:
+                st["hazcam_dropped_residual"] += int(any(_is_hazcam(k) for k in obs))
                 break
+            st["hazcam_dropped_residual"] += int(_is_hazcam(worst))
             obs.pop(worst)
     return out
 
@@ -736,7 +754,8 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     u[m], v[m] = 1 - u[m], 1 - v[m]
     a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
     X = a[ti] + u[:, None] * (b - a)[ti] + v[:, None] * (c - a)[ti]
-    pts = triangulate(frames, X, nrm[ti], scene)
+    hz_stats: Dict[str, int] = {}
+    pts = triangulate(frames, X, nrm[ti], scene, stats=hz_stats)
     for p in pts:
         p["part"] = P[ti[p["i"]]]
     rec["points"] = len(pts)
@@ -752,7 +771,8 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     rec["hazcam_points"] = {"frames": [f.name for f in frames if _is_hazcam(f.name)],
                             "points": int(sum(_hazcam_point(p) for p in pts)),
                             "arm": int(sum(_hazcam_point(p) and p["part"] == pidx["arm"] for p in pts)),
-                            "wheels": int(sum(_hazcam_point(p) and p["part"] in (pidx["wheels"], pidx["suspension"]) for p in pts))}
+                            "wheels": int(sum(_hazcam_point(p) and p["part"] in (pidx["wheels"], pidx["suspension"]) for p in pts)),
+                            "lost_at": hz_stats}                # z89: where the Hazcam observations were lost
     nav = [f for f in frames if not _is_hazcam(f.name)]
     pose = dict(base)
     try:

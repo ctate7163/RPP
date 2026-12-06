@@ -1666,7 +1666,7 @@ def newer_code(next_file: Optional[PathLike] = None, bundles: Optional[str] = No
 def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: bool = True, stop_file: Optional[PathLike] = None,
                    out_root: Optional[PathLike] = None, model_runner=None, stop_check=None,
                    remake: Sequence[str] = (), remaker=None, done_file: Optional[PathLike] = None,
-                   remake_older: Optional[str] = None) -> int:
+                   remake_older: Optional[str] = None, special_remake: Optional[Dict[str, Any]] = None) -> int:
     """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
     depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
     run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
@@ -1685,6 +1685,15 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
         remaker, remake_older, remake = None, None, ()
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
+    # z89 (Christian, 5 Dec 2026, 20:30: "At the next update regenerate all five to make sure they have the best
+    # possible process"): SPECIAL_REMAKE's stations made again once for its tag (remade.json "tag"), first in the pass
+    sp = special_remake if special_remake is not None else ({} if FAST_PASS["on"] else SPECIAL_REMAKE)
+    sp_labels = {r["label"] for r in runs if r["label"] in set(sp.get("labels") or ()) and remaker is not None
+                 and _read(Path(r["out"]) / REMADE_FILE).get("tag") != sp.get("tag")
+                 and _read(Path(r["out"]) / REMADE_FILE).get("failed_tag") != sp.get("tag")}
+    for lab in sorted(sp_labels):
+        _PASS_LOG.warning("finishing pass: %s - made again first (special remake %s)", lab, sp.get("tag"))
+    todo_remake |= sp_labels
     if remaker is not None:                                      # 1.0.9: a station whose block frame moved - made again whole
         for r in runs:
             why = (station_moved(r) or mesh_unclean(r)) if made_since(r, version) else None
@@ -1716,6 +1725,11 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     # after every station that needs more, so the run's own work comes first
     # ... and so is one whose rover surface is still colored from the panorama (1.0.9: from the frames)
     todo += [r for r in runs if r not in todo and made_since(r, version) and (ktx2_wanted(r) or not rover_surface_current(r))]
+    if sp_labels:                                                # z89: the special remakes first, in SPECIAL_REMAKE's order
+        order = list(sp.get("labels") or ())
+        todo = sorted([r for r in todo if r["label"] in sp_labels], key=lambda r: order.index(r["label"])) + \
+            [r for r in todo if r["label"] not in sp_labels]
+    state_tag = sp.get("tag") if sp_labels else None
     say = _PASS_LOG.info                                         # 1.0.8: also in the log file (the console is not kept)
     # 1.0.8: one finishing pass of an instance at a time (a second launcher started by mistake: both would work the
     # same checkout and the same order) - the second ends at once with PASS_BUSY_EXIT and looks again at its next pass
@@ -1730,6 +1744,7 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
         if done_file and todo:
             Path(done_file).unlink(missing_ok=True)
         state: Dict[str, Any] = {}
+        state["special_tag"], state["special_labels"] = state_tag, sp_labels
         rc = _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file, out_root, model_runner, stop_check, remaker, say, state)
         if done_file and not state.get("stopped") and not state.get("good"):
             Path(done_file).write_text(json.dumps({"finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "stations": len(runs),
@@ -1775,11 +1790,16 @@ def _finishing_pass(todo, todo_remake, runs, version, finish, upload, stop_file,
             say(f"finishing pass: {r['label']} is made again by a normal run (--remake)")
             rc_ = remaker(r)
             if rc_ == 0 and _ods_stamps(r) is not None:
-                (base / REMADE_FILE).write_text(json.dumps({"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                                            "moved": station_moved(r) or mesh_unclean(r)}), encoding="utf-8")
+                rec_ok = {"code": code_key(), "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                          "moved": station_moved(r) or mesh_unclean(r)}
+                if r["label"] in (state.get("special_labels") or ()):
+                    rec_ok["tag"] = state.get("special_tag")         # z89: the special remake done
+                (base / REMADE_FILE).write_text(json.dumps(rec_ok), encoding="utf-8")
             else:
                 try:                                      # 1.0.9: not tried again for --remake-older until the code changes
                     rec_ = dict(_read(base / REMADE_FILE), failed=code_key(), failed_exit=rc_, failed_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                    if r["label"] in (state.get("special_labels") or ()):
+                        rec_["failed_tag"] = state.get("special_tag")   # z89: not tried again for this tag
                     base.mkdir(parents=True, exist_ok=True)
                     (base / REMADE_FILE).write_text(json.dumps(rec_), encoding="utf-8")
                 except OSError:
@@ -2496,6 +2516,9 @@ def terribly_wrong(out_dir: PathLike, label: str) -> List[str]:
 # finishing pass (the heavy pass) does at its start, each once (SPECIAL_FILE in the stations' root records it), each
 # in a try of its own - a task that fails is logged and the pass goes on.
 SPECIAL_FILE = "special_tasks.json"
+# z89 (Christian, 5 Dec 2026, 20:30): the five of 5 Dec made again whole (mesh, maps, panoramas, model; the dense cloud
+# stays) with the newest code - the spike and wall guards of z84 among it - first in the heavy pass, once for this tag
+SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z89_five", "labels": ["Sol0474", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
     {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],
