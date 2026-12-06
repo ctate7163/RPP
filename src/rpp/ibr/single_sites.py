@@ -2491,6 +2491,71 @@ def terribly_wrong(out_dir: PathLike, label: str) -> List[str]:
     return why
 
 
+# 1.1.2 z88 (Christian, 5 Dec 2026, 19:28: "Add publish_sol1454_when_done_v1p12 as a special task in the next updated
+# version"; 19:29: "Add a fail prove run of deck_promptda_v1p12 too so that we have results soon"): one-off tasks the
+# finishing pass (the heavy pass) does at its start, each once (SPECIAL_FILE in the stations' root records it), each
+# in a try of its own - a task that fails is logged and the pass goes on.
+SPECIAL_FILE = "special_tasks.json"
+SPECIAL_TASKS = [
+    {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
+    {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],
+     "unless": "../rover_hardware_promptda/added_promptda_vits.npz"},
+]
+
+
+def special_tasks(runs: List[Dict[str, Any]], finish, out_root: PathLike, transfer: Optional[PathLike] = None,
+                  tasks: Optional[List[Dict[str, Any]]] = None, launch=None) -> Dict[str, Any]:
+    """z88: :data:`SPECIAL_TASKS` not yet done.  "publish": the station once a run of ``made_by`` or newer finished
+    it - published by ``finish`` (so under :data:`PUBLISH_EVERY_FINISHED`: live unless :func:`terribly_wrong`); a
+    station not made yet is left for the next start.  "launch": a launcher of ``transfer`` started in a window of its
+    own at low priority, not waited for, unless its result (``unless``, from the stations' root) is there.  Returns the
+    record (also written to SPECIAL_FILE)."""
+    out_root = Path(out_root)
+    f = out_root / SPECIAL_FILE
+    rec = _read(f) or {}
+    for task in (SPECIAL_TASKS if tasks is None else tasks):
+        name = task["name"]
+        if (rec.get(name) or {}).get("done"):
+            continue
+        try:
+            if task["kind"] == "publish":
+                r = next((x for x in runs if x["label"] == task["label"]), None)
+                if r is None:
+                    rec[name] = {"done": False, "note": f"{task['label']} is not among this pass's stations"}
+                elif not made_since(r, task["made_by"]):
+                    rec[name] = {"done": False, "note": f"{task['label']} not made by RPP {task['made_by']} yet"}
+                else:
+                    bad = terribly_wrong(r["out"], r["label"])
+                    msg = "not published - terribly wrong: " + "; ".join(bad) if bad else finish([r["label"]])
+                    rec[name] = {"done": True, "note": str(msg)}
+            elif task["kind"] == "launch":
+                if task.get("unless") and (out_root / task["unless"]).exists():
+                    rec[name] = {"done": True, "note": f"{task['unless']} is there already"}
+                else:
+                    cmd = Path(transfer or r"D:\rover_blocks\_transfer") / task["cmd"]
+                    if not cmd.is_file():
+                        rec[name] = {"done": False, "note": f"{cmd} is not there"}
+                    else:
+                        (launch or _launch_window)(cmd, task.get("args") or [])
+                        rec[name] = {"done": True, "note": f"started {cmd.name} {' '.join(task.get('args') or [])}"}
+        except Exception as e:                                   # noqa: BLE001 - never stops the pass
+            rec[name] = {"done": False, "note": f"failed: {type(e).__name__}: {e}"}
+        rec[name]["when"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        print(f"######## special task {name}: {rec[name]['note']}", flush=True)
+    try:
+        f.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+    return rec
+
+
+def _launch_window(cmd: Path, args: Sequence[str]) -> None:
+    """A Windows launcher in a window of its own, low priority, not waited for."""
+    import subprocess
+    subprocess.Popen(["cmd", "/c", "start", f"special: {cmd.stem}", "/low", "cmd", "/c", str(cmd), *args],
+                     cwd=str(cmd.parent), creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+
+
 def passed_check(out_dir: PathLike, label: str) -> Tuple[bool, str]:
     """1.1.2 (Christian, 5 Dec 2026: the viewer shows "the recently updated versions if they pass quality tests"): the
     station's model check (``<label>_model_check.json`` in its folder) raised no flag -> (True, "no flag"); else
@@ -2813,6 +2878,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
 
     if getattr(a, "finish_made", None):                          # 1.0.7: the finished stations' post steps alone
         FAST_PASS["on"] = bool(getattr(a, "fast", False))
+        if not a.dry_run:                                        # z88: the one-off tasks first
+            sb = getattr(a, "stop_bundles", None)
+            special_tasks(runs, finish, out_root, transfer=Path(sb).parent if sb else None)
         return finishing_pass(runs, a.finish_made, finish, upload=bool(getattr(a, "upload", False)),
                               stop_file=getattr(a, "stop_file", None), out_root=out_root,
                               remake=list(getattr(a, "remake", None) or []), done_file=getattr(a, "done_file", None),

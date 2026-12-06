@@ -220,15 +220,56 @@ DEPTH = {"fiducials": True, "method": "sgbm", "model": "depth-anything/prompt-de
 
 
 def _promptda():
-    """The Prompt Depth Anything network, loaded once (CUDA when there is one)."""
-    if DEPTH["net"] is None:
-        import torch
-        from promptda.promptda import PromptDA
-        dev = DEPTH.get("device") or "auto"                     # --pda-device cpu: off the GPU (beside a dense step)
-        dev = ("cuda" if torch.cuda.is_available() else "cpu") if dev == "auto" else dev
-        DEPTH["net"] = (PromptDA.from_pretrained(DEPTH["model"]).to(dev).eval(), dev)
-        log(f"Prompt Depth Anything {DEPTH['model']} on {dev}")
+    """The Prompt Depth Anything network, loaded once: (predict(img, prompt) -> depth tensor, device), or None when it
+    cannot be had (DEPTH["failed"] says why; the pairs then keep SGBM - z88, Christian 19:29: "a fail prove run").
+    The PromptDA package first; else the transformers port of the same weights ("<name>-hf"); CUDA, else the CPU."""
+    if DEPTH["net"] is None and not DEPTH.get("failed"):
+        try:
+            import torch
+        except Exception as e:                                      # noqa: BLE001
+            DEPTH["failed"] = f"no torch ({type(e).__name__}: {e})"
+            log(f"Prompt Depth Anything could not be loaded - every pair keeps SGBM: {DEPTH['failed']}")
+            return None
+        want = DEPTH.get("device") or "auto"
+        devs = (["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"]) if want == "auto" else [want] + (["cpu"] if want != "cpu" else [])
+        why = []
+        for dev in devs:
+            try:
+                from promptda.promptda import PromptDA
+                net = PromptDA.from_pretrained(DEPTH["model"]).to(dev).eval()
+                DEPTH["net"] = (net.predict, dev)
+                log(f"Prompt Depth Anything {DEPTH['model']} (PromptDA package) on {dev}")
+                break
+            except Exception as e:                                  # noqa: BLE001
+                why.append(f"PromptDA on {dev}: {type(e).__name__}: {str(e)[:160]}")
+            try:
+                DEPTH["net"] = (_hf_predict(DEPTH["model"] + ("" if DEPTH["model"].endswith("-hf") else "-hf"), dev), dev)
+                log(f"Prompt Depth Anything {DEPTH['model']}-hf (transformers) on {dev}")
+                break
+            except Exception as e:                                  # noqa: BLE001
+                why.append(f"transformers on {dev}: {type(e).__name__}: {str(e)[:160]}")
+        if DEPTH["net"] is None:
+            DEPTH["failed"] = " | ".join(why)
+            log(f"Prompt Depth Anything could not be loaded - every pair keeps SGBM: {DEPTH['failed']}")
     return DEPTH["net"]
+
+
+def _hf_predict(name, dev):
+    """The transformers port (PromptDepthAnythingForDepthEstimation): predict(img (1,3,H,W) 0-1, prompt (1,1,h,w) m)."""
+    import torch
+    from transformers import AutoImageProcessor, AutoModelForDepthEstimation
+    proc = AutoImageProcessor.from_pretrained(name)
+    net = AutoModelForDepthEstimation.from_pretrained(name).to(dev).eval()
+
+    def predict(img, pr):
+        rgb = (img[0].permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)
+        mm = (pr[0, 0].cpu().numpy() * 1000.0).astype(np.float32)            # the processor's prompt is in mm
+        x = proc(images=rgb, prompt_depth=mm, return_tensors="pt").to(dev)
+        with torch.no_grad():
+            o = net(**x)
+        H, W = rgb.shape[:2]
+        return proc.post_process_depth_estimation(o, target_sizes=[(H, W)])[0]["predicted_depth"]
+    return predict
 
 
 def model_depth_rect(sc, CL, Rr, f, W, H, step=8):
@@ -272,7 +313,7 @@ def promptda_depth(L, Zs, ok, Zm, fid=()):
     depth ``Zs`` where ``ok`` and the model depth ``Zm`` (low resolution) elsewhere, both at DEPTH["prompt_hw"]."""
     import cv2
     import torch
-    net, dev = _promptda()
+    predict, dev = _promptda()
     H, W = L.shape
     ph, pw = DEPTH["prompt_hw"]
     Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
@@ -294,7 +335,7 @@ def promptda_depth(L, Zs, ok, Zm, fid=()):
     img = torch.from_numpy(rgb).permute(2, 0, 1)[None].float().div(255.0).to(dev)
     pr = torch.from_numpy(prompt.astype(np.float32))[None, None].to(dev)
     with torch.no_grad():
-        out = net.predict(img, pr)
+        out = predict(img, pr)
     D = out.squeeze().float().cpu().numpy()
     return cv2.resize(D, (W, H), interpolation=cv2.INTER_LINEAR), prompt
 
@@ -349,25 +390,32 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
     xr = np.clip(np.rint(xx - dl).astype(int), 0, W - 1)
     ok = (dl > 0.5) & (np.abs(dl - dr[np.arange(H)[:, None], xr]) <= 1.0) & (L > 3)
     Z = f * np.linalg.norm(b) / np.maximum(dl, 1e-3)
-    if DEPTH["method"] == "promptda":
-        step = 8
-        Zm = model_depth_rect(sc, CL, Rr, f, W, H, step)
-        fid = fiducial_prompts(CL, Rr, f, W, H, Zm, step) if DEPTH["fiducials"] else []
-        D, prompt = promptda_depth(L, Z, ok, Zm, fid)
-        if fid:                                                 # how well the result holds the surveyed points
-            res = [D[min(int(v_), H - 1), min(int(u_), W - 1)] - z_ for u_, v_, z_ in fid]
-            log(f"    promptda {nL[:19]}: {len(fid)} fiducials as prompts, result minus survey median {1000 * np.median(res):+.1f} mm")
-        Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
-        agree = ok & (np.abs(D - Z) <= DEPTH["agree"] * Z)
-        near_model = ~ok & (Zm_full > 0) & (np.abs(D - Zm_full) <= MISS_NEAR_M) & (L > 3)
-        st_ = folder.name
-        if DEPTH["save"] and DEPTH["saved"].get(st_, 0) < DEPTH["save_pairs"]:
-            _save_depths(f"{st_}_{nL[:19]}", L, Z, ok, prompt, D, Zm)
-            DEPTH["saved"][st_] = DEPTH["saved"].get(st_, 0) + 1
-        log(f"    promptda {nL[:19]}: SGBM {ok.mean():.2f} of the pixels, agrees on {agree.sum() / max(ok.sum(), 1):.2f} of them; "
-            f"{near_model.mean():.2f} more near the model")
-        Z = np.where(ok, np.where(agree, D, Z), D)
-        ok = (ok | near_model) & (D > 0.05)
+    if DEPTH["method"] == "promptda" and _promptda() is not None:
+        try:                                                      # z88: a pair PromptDA fails on keeps SGBM
+            step = 8
+            Zm = model_depth_rect(sc, CL, Rr, f, W, H, step)
+            fid = fiducial_prompts(CL, Rr, f, W, H, Zm, step) if DEPTH["fiducials"] else []
+            D, prompt = promptda_depth(L, Z, ok, Zm, fid)
+            if fid:                                                 # how well the result holds the surveyed points
+                res = [D[min(int(v_), H - 1), min(int(u_), W - 1)] - z_ for u_, v_, z_ in fid]
+                log(f"    promptda {nL[:19]}: {len(fid)} fiducials as prompts, result minus survey median {1000 * np.median(res):+.1f} mm")
+            Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
+            agree = ok & (np.abs(D - Z) <= DEPTH["agree"] * Z)
+            near_model = ~ok & (Zm_full > 0) & (np.abs(D - Zm_full) <= MISS_NEAR_M) & (L > 3)
+            st_ = folder.name
+            if DEPTH["save"] and DEPTH["saved"].get(st_, 0) < DEPTH["save_pairs"]:
+                _save_depths(f"{st_}_{nL[:19]}", L, Z, ok, prompt, D, Zm)
+                DEPTH["saved"][st_] = DEPTH["saved"].get(st_, 0) + 1
+            log(f"    promptda {nL[:19]}: SGBM {ok.mean():.2f} of the pixels, agrees on {agree.sum() / max(ok.sum(), 1):.2f} of them; "
+                f"{near_model.mean():.2f} more near the model")
+            Z = np.where(ok, np.where(agree, D, Z), D)
+            ok = (ok | near_model) & (D > 0.05)
+            DEPTH["n_pda"] = DEPTH.get("n_pda", 0) + 1
+        except Exception as e:                                    # noqa: BLE001
+            DEPTH["n_fallback"] = DEPTH.get("n_fallback", 0) + 1
+            log(f"    promptda {nL[:19]}: failed ({type(e).__name__}: {str(e)[:160]}) - SGBM kept for this pair")
+            if "out of memory" in str(e).lower() and DEPTH["net"] and DEPTH["net"][1] == "cuda":
+                DEPTH["net"], DEPTH["device"] = None, "cpu"                       # the next pairs on the CPU
     u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
     X = CL + np.stack([(u - W / 2) / f * Z, (v - H / 2) / f * Z, Z], -1)[ok] @ Rr
     near = np.linalg.norm(X - CL, axis=1) < max_range
@@ -780,6 +828,9 @@ def main():
         frame="RMECH meters (x forward, y right, z down, z 0 at the deck top)", items=items, left_out=left_out)))
     np.savez_compressed(a.out, **out)
     log(f"{a.out}: {len(items)} shapes, {sum(i['faces'] for i in items)} faces")
+    if DEPTH["method"] == "promptda":                           # z88: what the depth of the pairs really was
+        log(f"depth: Prompt Depth Anything on {DEPTH.get('n_pda', 0)} pairs, SGBM kept on {DEPTH.get('n_fallback', 0)}"
+            + (f"; the model was not loaded ({DEPTH['failed']})" if DEPTH.get("failed") else ""))
 
 
 if __name__ == "__main__":

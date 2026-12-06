@@ -15,6 +15,15 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z88 (Christian, 5 Dec 2026, 19:28-19:29).
+  - Special tasks (`single_sites.SPECIAL_TASKS`, done once each, recorded in `single_sites\special_tasks.json`), run
+    at the start of the heavy pass: publish Sol1454 once it is made on 1.1.2 (live unless terribly wrong - the job of
+    `publish_sol1454_when_done_v1p12.cmd`); start `deck_promptda_v1p12.cmd quick` in its own low-priority window
+    unless its result is already there. A task that fails is logged and the pass goes on.
+  - Prompt Depth Anything made fail-proof: no torch, no PromptDA package (the transformers port is tried), a model
+    that does not load, a pair it fails on or a GPU out of memory (the next pairs on the CPU) never stops the run;
+    those pairs keep SGBM and the last log line counts the pairs that really were Prompt Depth Anything. The
+    launcher logs every install step and goes on, and writes `_transfer\deck_promptda_status.txt`.
 - Bundle z87: `added_hardware.py --pda-device cpu` and `deck_promptda_v1p12.cmd quick` (the small model on the CPU, beside
   a dense step on the GPU; Christian, 18:17: "a lighter ... version of prompt depth anything to get initial estimates").
 - Bundle z86 (Christian, 5 Dec 2026, 18:16: "Publish them as they finish unless there is something terribly wrong").
