@@ -187,9 +187,10 @@ def label_projector(cm: Dict[str, Any], scale: float):
     R0, t0 = label_pose(cm)
     C = -R0.T @ t0
 
-    def f(X, w):
-        M = R0.T @ rv_to_R(np.asarray(w, float) * MDEG) @ R0
-        Xp = C + (np.asarray(X, float) - C) @ M.T
+    def f(X, w, shift_mm=None):
+        R = rv_to_R(np.asarray(w, float) * MDEG) @ R0
+        Cn = C if shift_mm is None else C + R0.T @ (np.asarray(shift_mm, float) * 1e-3)
+        Xp = C + ((np.asarray(X, float) - Cn) @ R.T) @ R0         # the new camera's view, through the label model at (C, R0)
         return np.asarray([native_to_full(uv, scale) for uv in m.project(Xp)], float)
     return f
 
@@ -205,9 +206,10 @@ def model_projector(chain, eye, az, el, T, sol, cmods):
     proj = Projector(name, par)
     R, C = chain_pose(chain, eye, az, el, T)
 
-    def f(X, w):
+    def f(X, w, shift_mm=None):
         Rn = rv_to_R(np.asarray(w, float) * MDEG) @ R
-        return np.asarray(proj((np.asarray(X, float) - C) @ Rn.T), float)
+        Cn = C if shift_mm is None else C + R.T @ (np.asarray(shift_mm, float) * 1e-3)
+        return np.asarray(proj((np.asarray(X, float) - Cn) @ Rn.T), float)
     return f, R
 
 
@@ -219,6 +221,18 @@ def fit_rotation(f, X, obs) -> Tuple[np.ndarray, float, float]:
     r1 = (f(X, sol.x) - obs).ravel()
     rms = lambda r: float(np.sqrt(np.nanmean(r.reshape(-1, 2) ** 2) * 2))     # noqa: E731
     return sol.x, rms(r0), rms(r1)
+
+
+def fit_pose(f, X, obs) -> Tuple[np.ndarray, float]:
+    """z100: rotation (mdeg) and camera shift (mm), camera axes, through the same camera: (q (6,), rms px).  On the
+    deck (1-2 m) a camera-position error of a few mm is not taken up by a rotation; this leaves the intrinsics."""
+    from scipy.optimize import least_squares
+    if len(X) < 4:
+        return np.full(6, np.nan), float("nan")
+    sol = least_squares(lambda q: (f(X, q[:3], q[3:]) - obs).ravel(), np.zeros(6), x_scale=[50, 50, 50, 1, 1, 1],
+                        loss="soft_l1", f_scale=2.0)
+    r = f(X, sol.x[:3], sol.x[3:]) - obs
+    return sol.x, float(np.sqrt(np.nanmean((r ** 2).sum(1))))
 
 
 def px_rms(f, X, obs, w) -> float:
@@ -345,14 +359,16 @@ def run(pf3: Path, root: Path, chain_arg: Optional[str], out: Path, cmods: Optio
         obs = np.array([[float(d["x_full"]), float(d["y_full"])] for d in ds])
         fl = label_projector(fr["cm"], fr["scale"])
         wl, l0, l1 = fit_rotation(fl, X, obs)
+        ql, l6 = fit_pose(fl, X, obs)
         R0, _ = label_pose(fr["cm"])
         row = {"stem": stem, "eye": eye, "sol": int(fr["sol"]), "T": T, "az": float(az), "el": float(el), "n": len(ds),
-               "w_label": wl, "px_label_raw": l0, "px_label_rot": l1, "resect_rms": resect.get(stem, float("nan")),
+               "w_label": wl, "px_label_raw": l0, "px_label_rot": l1, "px_label_six": l6, "shift_label_mm": ql[3:], "resect_rms": resect.get(stem, float("nan")),
                "X": X, "obs": obs, "f_label": fl, "ax": axes_in_camera(chain, eye, az, el, R0)}
         try:
             fm, _ = model_projector(chain, eye, az, el, T if np.isfinite(T) else None, fr["sol"], cmods)
             wm, m0, m1 = fit_rotation(fm, X, obs)
-            row.update(w_model=wm, px_model_raw=m0, px_model_rot=m1, f_model=fm)
+            qm, m6 = fit_pose(fm, X, obs)
+            row.update(w_model=wm, px_model_raw=m0, px_model_rot=m1, px_model_six=m6, shift_model_mm=qm[3:], f_model=fm)
         except Exception as e:                               # noqa: BLE001 - the label half stands alone
             model_err = f"{type(e).__name__}: {e}"
         rows.append(row)
@@ -367,9 +383,28 @@ def run(pf3: Path, root: Path, chain_arg: Optional[str], out: Path, cmods: Optio
                            "az_deg_range": [float(np.degrees(min(r["az"] for r in rows))), float(np.degrees(max(r["az"] for r in rows)))],
                            "el_deg_range": [float(np.degrees(min(r["el"] for r in rows))), float(np.degrees(max(r["el"] for r in rows)))],
                            "px_median": {"label_as_is": med("px_label_raw"), "label_rotation_fitted": med("px_label_rot"),
+                                         "label_pose_fitted": med("px_label_six"),
                                          "model_as_is": med("px_model_raw"), "model_rotation_fitted": med("px_model_rot"),
+                                         "model_pose_fitted": med("px_model_six"),
                                          "resection_floor": med("resect_rms")},
                            "options": {}}
+    for opt in ("label", "model"):                              # z100: the camera-position part (mm, camera axes)
+        sh = np.array([r[f"shift_{opt}_mm"] for r in rows if f"shift_{opt}_mm" in r and np.all(np.isfinite(r[f"shift_{opt}_mm"]))])
+        if len(sh):
+            res[f"{opt}_camera_shift_mm"] = {"median": np.median(sh, 0).round(2).tolist(),
+                                             "robust_sd": (1.4826 * np.median(np.abs(sh - np.median(sh, 0)), 0)).round(2).tolist(), "n": len(sh)}
+    for opt in ("label", "model"):                              # z100: the fitted rotation against temperature, per eye
+        for eye in ("L", "R"):
+            u = [r for r in rows if r["eye"] == eye and f"w_{opt}" in r and np.isfinite(r["T"])]
+            if len(u) < 20:
+                continue
+            Tt = np.array([r["T"] for r in u]); W = np.array([r[f"w_{opt}"] for r in u]); A = np.c_[np.ones(len(Tt)), Tt]
+            sl = []
+            for k in range(3):
+                y = W[:, k]; keep = np.abs(y - np.median(y)) < 4 * max(robust_sd(y), 1.0)
+                c, *_ = np.linalg.lstsq(A[keep], y[keep], rcond=None); rr = y[keep] - A[keep] @ c
+                sl.append([round(float(c[1]), 3), round(float(np.sqrt(np.linalg.inv(A[keep].T @ A[keep])[1, 1] * rr.var())), 3)])
+            res.setdefault("rotation_per_C", {})[f"{opt}_N{eye}"] = {"x": sl[0], "y": sl[1], "z": sl[2], "T_range": [float(Tt.min()), float(Tt.max())]}
     px_by: Dict[str, Dict[str, List[float]]] = {}
     for opt in ("label", "model"):
         use = [r for r in rows if f"w_{opt}" in r]
@@ -394,12 +429,14 @@ def run(pf3: Path, root: Path, chain_arg: Optional[str], out: Path, cmods: Optio
         res["options"][opt] = o
     rec_rows = []
     for r in rows:
-        rec = {k: r[k] for k in ("stem", "eye", "sol", "T", "n", "px_label_raw", "px_label_rot", "resect_rms")}
+        rec = {k: r[k] for k in ("stem", "eye", "sol", "T", "n", "px_label_raw", "px_label_rot", "px_label_six", "resect_rms")}
         rec.update(az_deg=float(np.degrees(r["az"])), el_deg=float(np.degrees(r["el"])))
         for opt in ("label", "model"):
             if f"w_{opt}" in r:
                 rec.update({f"w_{opt}_{c}": float(v) for c, v in zip("xyz", r[f"w_{opt}"])})
                 rec[f"px_{opt}_raw"], rec[f"px_{opt}_rot"] = r[f"px_{opt}_raw"], r[f"px_{opt}_rot"]
+                rec[f"px_{opt}_six"] = r.get(f"px_{opt}_six")
+                rec.update({f"shift_{opt}_{c}_mm": float(v) for c, v in zip("xyz", r.get(f"shift_{opt}_mm", [np.nan] * 3))})
         rec_rows.append(rec)
     lab = res["options"]["label"]["models"]
     best = min(MODELS[1:], key=lambda m: lab[m]["px_median_cv"] if lab[m]["px_median_cv"] is not None else 1e9)
@@ -430,7 +467,8 @@ def _reading(res, best) -> str:
          "(law camera, each image's own resection)."]
     pt = np.sqrt(max(px["label_as_is"] ** 2 - px["label_rotation_fitted"] ** 2, 0.0))
     cm = np.sqrt(max(px["label_rotation_fitted"] ** 2 - px["resection_floor"] ** 2, 0.0))
-    s.append(f"In quadrature: pointing {pt:.2f} px, the label camera model (intrinsics) {cm:.2f} px.")
+    s.append(f"In quadrature: rotation {pt:.2f} px; after the rotation {px['label_rotation_fitted']:.2f} px, of which the camera "
+             f"position takes it to {px['label_pose_fitted']:.2f} px (label intrinsics) against the floor {px['resection_floor']:.2f} px.")
     s.append(f"A constant rotation per camera (cross-validated over sols) takes the label to {lab['eye']['px_median_cv']:.2f} px; "
              f"the best model ({best}) to {lab[best]['px_median_cv']:.2f} px.")
     gains = {m: lab["head+eye"]["px_median_cv"] - lab[m]["px_median_cv"] for m in ("joints", "frame", "all", "all+droop")}
@@ -444,7 +482,8 @@ def _reading(res, best) -> str:
                  "is fixed in the camera head.")
     if res["options"].get("model"):
         pm = res["px_median"]
-        s.append(f"RPP model: {pm['model_as_is']:.2f} px as is, {pm['model_rotation_fitted']:.2f} px with each image's rotation fitted.")
+        s.append(f"RPP model: {pm['model_as_is']:.2f} px as is, {pm['model_rotation_fitted']:.2f} px with each image's rotation fitted, "
+                 f"{pm['model_pose_fitted']:.2f} px with its pose fitted (our intrinsics).")
     return " ".join(s)
 
 
@@ -466,6 +505,11 @@ def _report(res, out: Path) -> None:
           + str(res["options"]["label"]["median_mdeg"])]
     if res["options"].get("model"):
         L.append("RPP model " + str(res["options"]["model"]["mean_mdeg"]) + " / " + str(res["options"]["model"]["median_mdeg"]))
+    for opt in ("label", "model"):
+        if res.get(f"{opt}_camera_shift_mm"):
+            L.append(f"{opt} camera shift from the 6-parameter fit (mm, camera x, y, z): median {res[f'{opt}_camera_shift_mm']['median']}, robust sd {res[f'{opt}_camera_shift_mm']['robust_sd']}")
+    if res.get("rotation_per_C"):
+        L.append("Fitted rotation per degC ([slope, se] mdeg/C): " + json.dumps(res["rotation_per_C"]))
     L += ["", "Skipped: " + json.dumps(res["skipped"]), "", "Parameters of each model: pointing_split.json; the best model's: pointing_corrections.json."]
     (out / "pointing_split.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 

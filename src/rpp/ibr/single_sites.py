@@ -2542,6 +2542,9 @@ SPECIAL_TASKS = [
     # z99 (6 Dec, 14:25, Christian: "Build a test and put in the rpv run after the pda [test]"): RSM pointing vs the
     # camera models on the deck targets; its launcher waits for deck_promptda_large_2 to finish
     {"name": "pointing_split", "kind": "launch", "cmd": "pointing_split_v1p12.cmd", "args": []},
+    # z100 (15:22, Christian: "Does fitted correction largely remove the mast offset ... of the label?"): again with the
+    # 6-parameter fit through each camera, the camera shift and the temperature slopes (the 14:40 run loaded z99)
+    {"name": "pointing_split_2", "kind": "launch", "cmd": "pointing_split_v1p12b.cmd", "args": []},
 ]
 
 

@@ -15,6 +15,14 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z100 (6 Dec 2026, 15:40; Christian, 15:22: "Does fitted correction largely remove the mast offset and rotation
+  differences of the label and this parameters?"): pointing_split also fits each image's full pose (rotation + camera
+  shift) through the same camera, so the label's and the model's intrinsics are scored apart from their camera
+  positions (on the deck, 1-2 m, a few mm is not taken up by a rotation); it reports the camera shift and the fitted
+  rotation's slope with temperature per eye.  Cloud run (531 images): label 4.33 / 1.89 / 0.63 px (as is / rotation /
+  pose), RPP model 1.29 / 0.54 / 0.47 px, floor 0.42 px; label camera shift median (0.0, 2.1, -2.3) mm in camera axes,
+  ours (0.1, 0.2, 0.0) mm; RPP rotation vs temperature about 0.6-1.0 mdeg/C at 3-4 sigma (NL pitch, NR pitch and yaw).
+  Special task `pointing_split_2` (`_transfer\pointing_split_v1p12b.cmd`, output pointing_split_z100).
 - z99 (6 Dec 2026, 14:25, Christian: "Build a test and put in the rpv run after the pda [test]"): the pointing split.
   `scripts/dev/pf3/pointing_split.py` takes every pf3 test 6 deck image with 3+ rigid targets: the targets through the
   label CAHVOR(E) and through the RPP model (promoted Navcam law + deck_joint chain at the label's RSM resolver angles),
