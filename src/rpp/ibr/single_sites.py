@@ -2529,6 +2529,9 @@ SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
     {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],
      "unless": "../rover_hardware_promptda/added_promptda_vits.npz"},
+    # z94: the 5 Dec run loaded no model (every pair kept SGBM); again with the Large weights, the GPU if it is there
+    {"name": "deck_promptda_large", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": [],
+     "unless": "../rover_hardware_promptda/added_promptda.npz"},
 ]
 
 
@@ -2718,6 +2721,16 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     waiting = waiting_for_align(runs, getattr(a, "wait_align", None))      # 1.0.9: blocks queued for an alignment
     for r, why in waiting:
         print(f"single-sites: {r['label']} skipped - {why}")
+    # z94 (Christian, 6 Dec 2026, 09:35: "Find out why 2022 [did not] run"): Hippo Pools is in aligning_v1p10.txt,
+    # waiting for an alignment after pf3 that pf3's stop did not bring, so the heavy pass left Sol2022 out and the
+    # special remake never saw it.  A station of SPECIAL_REMAKE is made from the alignment its block has (the one its
+    # live version was made from) - its remake does not wait
+    if getattr(a, "finish_made", None) and waiting:
+        sp_ = set(SPECIAL_REMAKE.get("labels") or ())
+        let = [w for w in waiting if w[0]["label"] in sp_]
+        for r, _ in let:
+            print(f"single-sites: {r['label']} not skipped after all - a special remake (made from its block as aligned)")
+        waiting = [w for w in waiting if w not in let]
     runs = [r for r in runs if r not in [w[0] for w in waiting]]
     under_run = under_run + [w[0] for w in waiting]
     if not getattr(a, "any_block", False):                      # 0.99.28 (Christian, 18 Nov 2026: "The next ods should use

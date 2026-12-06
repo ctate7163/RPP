@@ -236,7 +236,10 @@ def _promptda():
         for dev in devs:
             try:
                 from promptda.promptda import PromptDA
-                net = PromptDA.from_pretrained(DEPTH["model"]).to(dev).eval()
+                # z94: PromptDA builds a Large (ViT-L) network unless told otherwise, so the Small weights would not load
+                # ("Missing key(s) in state_dict: pretrained.blocks.12..." on 5 Dec): the encoder from the weights' name
+                enc = next((e for e in ("vits", "vitb", "vitl", "vitg") if e in DEPTH["model"]), "vitl")
+                net = PromptDA.from_pretrained(DEPTH["model"], model_kwargs={"encoder": enc}).to(dev).eval()
                 DEPTH["net"] = (net.predict, dev)
                 log(f"Prompt Depth Anything {DEPTH['model']} (PromptDA package) on {dev}")
                 break

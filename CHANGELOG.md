@@ -15,6 +15,15 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z94 (Christian, 6 Dec 2026, 09:35).
+  - Sol2022 was not remade because Hippo Pools is in `aligning_v1p10.txt` (waiting for an alignment after pf3), so
+    the heavy pass left all four Hippo Pools stations out. A station of `SPECIAL_REMAKE` no longer waits there: it is
+    remade from the alignment its block has.
+  - Prompt Depth Anything: the 5 Dec run loaded no model - PromptDA builds a Large network unless told the encoder,
+    so the Small weights failed ("Missing key(s) ... pretrained.blocks.12") and every pair kept SGBM.
+    `added_hardware.py` now passes the encoder from the weights' name. "Load the base sized weights, not the tiny":
+    PromptDA publishes Large and Small only, so both launcher modes take Large (`quick` = Large on the CPU). New
+    special task `deck_promptda_large` runs it once (the GPU if there).
 - Bundle z93 (Christian, 6 Dec 2026, 06:26: "along-the-view surface as real geometry: replace the draped face with a
   mesh built directly from the mast's range image, joined to the rock top along its edge"). `station_mesh.
   view_face_patches`, after `view_faces` and before the wall guard: the mast's range image (0.25 deg bins) is meshed
