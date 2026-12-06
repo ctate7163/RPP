@@ -17,6 +17,16 @@ stereo reconstruction quality".  Steps:
    the moving parts, written as a list to review): voxelized, thickened up to 2 cm away from the mast but not past the
    model behind, carved by every station's sight lines to surfaces seen on the model, marching cubes, <= 3000 faces.
 
+--depth promptda (5 Dec 2026; Christian, 18:07: "test Prompt Depth Anything ... Can you use the GPU to estimate a new
+version of this added geometry?"): step 2's depth from Prompt Depth Anything (Lin et al., CVPR 2025; github
+DepthAnything/PromptDA) on the rectified left picture, prompted with the pair's own SGBM depth where its left-right check
+holds and the posed model's depth elsewhere, at the model's low resolution; a pixel is kept where the result agrees with
+the SGBM depth (within --pda-agree of range) or where SGBM has nothing but the result lies within 25 cm of the model.
+The voting across stations (step 4) then keeps what two stations agree on.  Needs torch with CUDA and
+``pip install git+https://github.com/DepthAnything/PromptDA`` (the weights come from Hugging Face on first use).
+--save-depth DIR writes, for the first --save-pairs pairs of each station, the rectified picture and the SGBM, prompt and
+result depths side by side.
+
 --hold-out STATION builds without that station and reports how much of its candidates the shapes explain and how
 much of what it sees on the model they hide (the check in rover_model.py's comment).
 
@@ -205,6 +215,112 @@ def rect_maps(cam, R, Rr, f, W, H):
     return uv[:, 0].reshape(H, W).astype(np.float32), uv[:, 1].reshape(H, W).astype(np.float32)
 
 
+DEPTH = {"fiducials": True, "method": "sgbm", "model": "depth-anything/prompt-depth-anything-vitl", "agree": 0.01, "save": None,
+         "save_pairs": 3, "saved": {}, "net": None, "prompt_hw": (192, 256)}
+
+
+def _promptda():
+    """The Prompt Depth Anything network, loaded once (CUDA when there is one)."""
+    if DEPTH["net"] is None:
+        import torch
+        from promptda.promptda import PromptDA
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
+        DEPTH["net"] = (PromptDA.from_pretrained(DEPTH["model"]).to(dev).eval(), dev)
+        log(f"Prompt Depth Anything {DEPTH['model']} on {dev}")
+    return DEPTH["net"]
+
+
+def model_depth_rect(sc, CL, Rr, f, W, H, step=8):
+    """The posed model's depth along the rectified left camera's axis at every step-th pixel (nan where no hit)."""
+    import open3d as o3d
+    u, v = np.meshgrid(np.arange(0, W, step) + 0.5, np.arange(0, H, step) + 0.5)
+    d = np.stack([(u - W / 2) / f, (v - H / 2) / f, np.ones_like(u)], -1).reshape(-1, 3)
+    dw = d @ Rr
+    n = np.linalg.norm(dw, axis=1)
+    r = sc.cast_rays(o3d.core.Tensor(np.concatenate([np.broadcast_to(CL, dw.shape), dw / n[:, None]], 1).astype(np.float32)))
+    t_ = r["t_hit"].numpy()
+    Z = np.where(np.isfinite(t_), t_ / n, np.nan)          # range along the ray -> depth along the axis
+    return Z.reshape(u.shape)
+
+
+def fiducial_prompts(CL, Rr, f, W, H, Zm, step=8, tol=0.02):
+    """Christian, 5 Dec 2026, 18:10: "You can use the fiducials and VFs as the metric prompts".  The surveyed deck
+    targets and the vicarious fiducials (rpp/data/rover/rover_vf_points.json, RNAV, about 0.04 mm; the differential
+    bar's targets are not in it - they stay a check no step uses) in the rectified left camera: [(u, v, depth)] for
+    those in the picture and on the posed model's surface there (within ``tol``; an occluded one is left out)."""
+    from rpp.ibr.rover_deck import MECH_IN_RNAV_M
+    from rpp.ibr.rover_fit import VF_FILE
+    pts = json.loads(Path(VF_FILE).read_text(encoding="utf-8"))["points"]
+    X = np.array([v["rnav_m"] for v in pts.values()], float) - MECH_IN_RNAV_M          # RMECH
+    q = (X - CL) @ Rr.T
+    z = q[:, 2]
+    ok = z > 0.1
+    u = np.where(ok, q[:, 0] / np.where(ok, z, 1) * f + W / 2, -1)
+    v = np.where(ok, q[:, 1] / np.where(ok, z, 1) * f + H / 2, -1)
+    ok &= (u >= 0) & (u < W) & (v >= 0) & (v < H)
+    out = []
+    for i in np.flatnonzero(ok):
+        zm = Zm[min(int(v[i] // step), Zm.shape[0] - 1), min(int(u[i] // step), Zm.shape[1] - 1)]
+        if np.isfinite(zm) and abs(zm - z[i]) <= tol + 0.01 * z[i]:
+            out.append((float(u[i]), float(v[i]), float(z[i])))
+    return out
+
+
+def promptda_depth(L, Zs, ok, Zm, fid=()):
+    """Prompt Depth Anything's depth (H, W) for the rectified left picture ``L`` (uint8 gray), prompted with the SGBM
+    depth ``Zs`` where ``ok`` and the model depth ``Zm`` (low resolution) elsewhere, both at DEPTH["prompt_hw"]."""
+    import cv2
+    import torch
+    net, dev = _promptda()
+    H, W = L.shape
+    ph, pw = DEPTH["prompt_hw"]
+    Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
+    P = np.where(ok, Zs, Zm_full).astype(np.float32)
+    have = (P > 0.05) & np.isfinite(P)
+    # a median of the valid values per prompt cell (holes from the cells' neighbours)
+    cy, cx = H // ph, W // pw
+    Pc = np.where(have, P, np.nan)[:ph * cy, :pw * cx].reshape(ph, cy, pw, cx)
+    with np.errstate(all="ignore"), __import__("warnings").catch_warnings():
+        __import__("warnings").simplefilter("ignore", RuntimeWarning)
+        prompt = np.nanmedian(Pc, axis=(1, 3))
+    if np.isnan(prompt).any():
+        fill = np.nanmedian(prompt) if np.isfinite(prompt).any() else 1.0
+        prompt = np.where(np.isfinite(prompt), prompt, fill)
+    for (u_, v_, z_) in fid:                                    # the surveyed points outrank stereo and model
+        prompt[min(int(v_ // cy), ph - 1), min(int(u_ // cx), pw - 1)] = z_
+    H14, W14 = (H // 14) * 14, (W // 14) * 14
+    rgb = cv2.cvtColor(cv2.resize(L, (W14, H14), interpolation=cv2.INTER_AREA), cv2.COLOR_GRAY2RGB)
+    img = torch.from_numpy(rgb).permute(2, 0, 1)[None].float().div(255.0).to(dev)
+    pr = torch.from_numpy(prompt.astype(np.float32))[None, None].to(dev)
+    with torch.no_grad():
+        out = net.predict(img, pr)
+    D = out.squeeze().float().cpu().numpy()
+    return cv2.resize(D, (W, H), interpolation=cv2.INTER_LINEAR), prompt
+
+
+def _save_depths(name, L, Zs, ok, prompt, D, Zm):
+    import cv2
+    d = Path(DEPTH["save"])
+    d.mkdir(parents=True, exist_ok=True)
+    lo, hi = np.nanpercentile(D, [2, 98])
+
+    def col(Z, m=None):
+        z = np.clip((np.nan_to_num(Z, nan=hi) - lo) / max(hi - lo, 1e-6), 0, 1)
+        c = cv2.applyColorMap((255 * (1 - z)).astype(np.uint8), cv2.COLORMAP_TURBO)
+        if m is not None:
+            c[~m] = 0
+        return c
+    H, W = L.shape
+    tiles = [cv2.cvtColor(L, cv2.COLOR_GRAY2BGR), col(Zs, ok), col(cv2.resize(prompt, (W, H), interpolation=cv2.INTER_NEAREST)),
+             col(D), col(cv2.resize(np.nan_to_num(Zm, nan=0.0), (W, H), interpolation=cv2.INTER_NEAREST), cv2.resize(np.isfinite(Zm).astype(np.uint8), (W, H)) > 0)]
+    tiles = [cv2.resize(x, (W // 2, H // 2)) for x in tiles]
+    for x, lab in zip(tiles, ("rectified left", "SGBM (left-right checked)", "prompt", "Prompt Depth Anything", "posed model")):
+        cv2.putText(x, lab, (12, 36), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 2)
+    row1 = np.hstack(tiles[:3])
+    row2 = np.hstack(tiles[3:] + [np.zeros_like(tiles[0])])
+    cv2.imwrite(str(d / f"{name}_promptda.jpg"), np.vstack([row1, row2]), [cv2.IMWRITE_JPEG_QUALITY, 88])
+
+
 def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44, block=5, max_range=4.0):
     """RMECH points of one Navcam pair, their signed distance to the model, both eyes' centers."""
     import cv2
@@ -232,6 +348,25 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
     xr = np.clip(np.rint(xx - dl).astype(int), 0, W - 1)
     ok = (dl > 0.5) & (np.abs(dl - dr[np.arange(H)[:, None], xr]) <= 1.0) & (L > 3)
     Z = f * np.linalg.norm(b) / np.maximum(dl, 1e-3)
+    if DEPTH["method"] == "promptda":
+        step = 8
+        Zm = model_depth_rect(sc, CL, Rr, f, W, H, step)
+        fid = fiducial_prompts(CL, Rr, f, W, H, Zm, step) if DEPTH["fiducials"] else []
+        D, prompt = promptda_depth(L, Z, ok, Zm, fid)
+        if fid:                                                 # how well the result holds the surveyed points
+            res = [D[min(int(v_), H - 1), min(int(u_), W - 1)] - z_ for u_, v_, z_ in fid]
+            log(f"    promptda {nL[:19]}: {len(fid)} fiducials as prompts, result minus survey median {1000 * np.median(res):+.1f} mm")
+        Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
+        agree = ok & (np.abs(D - Z) <= DEPTH["agree"] * Z)
+        near_model = ~ok & (Zm_full > 0) & (np.abs(D - Zm_full) <= MISS_NEAR_M) & (L > 3)
+        st_ = folder.name
+        if DEPTH["save"] and DEPTH["saved"].get(st_, 0) < DEPTH["save_pairs"]:
+            _save_depths(f"{st_}_{nL[:19]}", L, Z, ok, prompt, D, Zm)
+            DEPTH["saved"][st_] = DEPTH["saved"].get(st_, 0) + 1
+        log(f"    promptda {nL[:19]}: SGBM {ok.mean():.2f} of the pixels, agrees on {agree.sum() / max(ok.sum(), 1):.2f} of them; "
+            f"{near_model.mean():.2f} more near the model")
+        Z = np.where(ok, np.where(agree, D, Z), D)
+        ok = (ok | near_model) & (D > 0.05)
     u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
     X = CL + np.stack([(u - W / 2) / f * Z, (v - H / 2) / f * Z, Z], -1)[ok] @ Rr
     near = np.linalg.norm(X - CL, axis=1) < max_range
@@ -495,7 +630,17 @@ def main():
     ap.add_argument("--min-on-model", type=float, default=0.35, help="share of a station's points within 1 cm of the model")
     ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
     ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
+    ap.add_argument("--depth", choices=("sgbm", "promptda"), default="sgbm", help="step 2's depth (see the module)")
+    ap.add_argument("--pda-model", default=DEPTH["model"], help="Hugging Face name of the Prompt Depth Anything weights")
+    ap.add_argument("--pda-agree", type=float, default=DEPTH["agree"], help="share of range within which it must agree with SGBM")
+    ap.add_argument("--save-depth", type=Path, help="pictures of the depths of the first pairs of each station")
+    ap.add_argument("--save-pairs", type=int, default=DEPTH["save_pairs"])
+    ap.add_argument("--no-fiducial-prompts", action="store_true", help="prompt with stereo and model only")
     a = ap.parse_args()
+    DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs,
+                 fiducials=not a.no_fiducial_prompts)
+    if a.depth == "promptda" and a.work is None:          # its own cache: never mixed with the SGBM points
+        a.work = a.out.parent / "stereo_promptda"
     from scipy import ndimage
     import open3d as o3d
     from rpp.ibr import rover_model as RM

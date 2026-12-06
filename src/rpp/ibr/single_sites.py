@@ -2439,6 +2439,11 @@ def zcam_rovers(web_dir: PathLike, out_root: PathLike, files_dir: Optional[PathL
     return {"changed": changed, "donors": donors, "skipped": skipped}
 
 
+PUBLISH_EVERY_FINISHED = True    # 1.1.2 z85 (Christian, 5 Dec 2026, 18:07: "Every finished station should go live until I ask
+#                                  to take it down"): --publish-passed publishes a finished station whatever its model check
+#                                  says, and prints the flags; a station comes down only by name (viewer panos_hidden.json)
+
+
 def passed_check(out_dir: PathLike, label: str) -> Tuple[bool, str]:
     """1.1.2 (Christian, 5 Dec 2026: the viewer shows "the recently updated versions if they pass quality tests"): the
     station's model check (``<label>_model_check.json`` in its folder) raised no flag -> (True, "no flag"); else
@@ -2686,6 +2691,10 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                     good, why = passed_check(r["out"], r["label"])
                     if good:
                         ok_labels.append(r["label"])
+                    elif PUBLISH_EVERY_FINISHED and Path(r["out"]).is_dir():
+                        ok_labels.append(r["label"])              # 1.1.2 z85: live anyway; the flags are printed
+                        print(f"######## {r['label']}: published although its model check says: {why} "
+                              "(PUBLISH_EVERY_FINISHED; panos_hidden.json takes a station down)", flush=True)
                     else:
                         print(f"######## {r['label']}: NOT published - {why} (--publish-passed); the viewer keeps what it shows", flush=True)
             labels = ok_labels

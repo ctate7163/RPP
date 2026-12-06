@@ -15,6 +15,15 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z85 (Christian, 5 Dec 2026, 18:07-18:10).
+  - "Every finished station should go live until I ask to take it down": `single_sites.PUBLISH_EVERY_FINISHED` -
+    `--publish-passed` publishes a finished station whatever its model check says and prints the flags; a station comes
+    down by name only (`panos_hidden.json`).
+  - `scripts/dev/rover_model_study/added_hardware.py --depth promptda`: the deck pairs' depth from Prompt Depth Anything,
+    prompted with the pair's SGBM depth, the posed model and - "You can use the fiducials and VFs as the metric
+    prompts" - the surveyed deck targets and vicarious fiducials of `rover_vf_points.json` visible in the picture (the
+    differential bar's targets are not in it and stay a check). Writes a new file; the package's added-hardware data is
+    not touched. Launcher `_transfer\deck_promptda_v1p12.cmd` (GPU; PromptDA in its own environment).
 - Bundle z84 (Christian, 5 Dec 2026, 17:42).
   - **Spikes stopped where they are made** ("The 474 rock looks less spicky, but it still has spikes. Please nip those
     in the bud wherever in the processing chain those are added"; the rule of 3 Dec: not in the MVS, not real). At the
