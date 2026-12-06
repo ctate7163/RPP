@@ -1656,8 +1656,220 @@ def relax_unsupported_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.n
     return V, rec
 
 
+# 1.1.2 z92 (Christian, 5 Dec 2026, 21:26: "The 2.5d drape on tall standing rocks is the issue. Treat large rocks as
+# both 2.5d from above and 2.5d along the view direction to get most of the full 3d effect"): the sheet is a height
+# field (2.5D from above); on a tall rock its faces are where the drape falls, not where the rock is.  A second 2.5D
+# field - the range of the nearest measured surface along each ray from the pivot (the mast's own view) - places the
+# rock's faces: a wall vertex of the sheet nearer the pivot than the measured surface on its ray is moved back along
+# the ray onto it (the overhang's drape becomes the undercut face the mast saw).  Tops stay on the height field; the
+# blind side is left to the wall guard.  Rockytop Sol0474 before: 46 rock-wall triangles (0.71 m2) in front of the
+# surface the mast measured.
+VIEW_FACES = True
+VIEW_TO_M = 6.0                 # the rocks by the rover: within this of the mast axis (TOP_ROCKS_TO_M)
+VIEW_FROM_M = 0.8               # ... and beyond this (the rover's own deck and wheels)
+VIEW_STEP_DEG = 0.25            # the ray bins (azimuth x elevation about the pivot)
+VIEW_MIN_POINTS = 3             # a bin with fewer fused points is no measurement
+VIEW_PCT = 0.1                  # the bin's range: this quantile of its points' ranges (the nearest surface, not one outlier)
+VIEW_MAX_PUSH = (0.30, 0.05)    # a vertex moves back at most this (m, + x its range): further is another surface behind
+
+
+def view_range_image(points: np.ndarray, pivot, up, to_m: float = VIEW_TO_M, from_m: float = VIEW_FROM_M,
+                     step_deg: float = VIEW_STEP_DEG) -> Dict[str, Any]:
+    """The 2.5D field along the view direction: per ray bin about ``pivot`` the range (VIEW_PCT quantile) of the fused
+    points in it, within ``from_m``-``to_m`` of the mast axis.  {"img" (nel, naz) range or inf, "e1", "e2", "u", "step"}."""
+    P, u = np.asarray(pivot, float), _unit(up)
+    e1 = np.cross(u, [1.0, 0.0, 0.0])
+    if np.linalg.norm(e1) < 0.2:
+        e1 = np.cross(u, [0.0, 1.0, 0.0])
+    e1 = e1 / np.linalg.norm(e1)
+    e2 = np.cross(u, e1)
+    d = np.asarray(points, float) - P
+    h = np.hypot(d @ e1, d @ e2)
+    d = d[(h >= from_m) & (h <= to_m)]
+    naz, nel = int(round(360 / step_deg)), int(round(180 / step_deg))
+    img = np.full((nel, naz), np.inf)
+    if not len(d):
+        return {"img": img, "e1": e1, "e2": e2, "u": u, "step": step_deg}
+    r = np.linalg.norm(d, axis=1)
+    ia, ie = _view_bins(d, r, e1, e2, u, step_deg, naz, nel)
+    b = ie * naz + ia
+    o = np.lexsort((r, b))
+    b, r = b[o], r[o]
+    first = np.r_[0, np.nonzero(np.diff(b))[0] + 1]
+    cnt = np.diff(np.r_[first, len(b)])
+    ok = cnt >= VIEW_MIN_POINTS
+    pick = first[ok] + np.floor(VIEW_PCT * (cnt[ok] - 1)).astype(int)
+    img.ravel()[b[first[ok]]] = r[pick]
+    return {"img": img, "e1": e1, "e2": e2, "u": u, "step": step_deg}
+
+
+def _view_bins(d, r, e1, e2, u, step_deg, naz, nel):
+    az = np.degrees(np.arctan2(d @ e2, d @ e1)) % 360.0
+    el = np.degrees(np.arcsin(np.clip((d @ u) / np.maximum(r, 1e-12), -1.0, 1.0)))
+    return (az / step_deg).astype(int) % naz, np.clip(((el + 90.0) / step_deg).astype(int), 0, nel - 1)
+
+
+VIEW_TALL_M = 0.02              # a face triangle: steep (WALL_STEEP_COS) and at least this tall - a rock face is many
+#                                 small triangles near the rover, not one tall one
+VIEW_SPLIT_ROUNDS = 4           # a face triangle whose middle hangs in front of the measured surface is cut this many times
+
+
+def _view_lookup(X: np.ndarray, P: np.ndarray, vi: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """(range of X from P, the measured range on its ray - inf where none)."""
+    d = np.asarray(X, float) - P
+    r = np.linalg.norm(d, axis=1)
+    img = vi["img"]
+    ia, ie = _view_bins(d, r, vi["e1"], vi["e2"], vi["u"], vi["step"], img.shape[1], img.shape[0])
+    return r, img[ie, ia]
+
+
+def _bisect(V: np.ndarray, F: np.ndarray, tris: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Longest-edge bisection of the triangles ``tris`` (conforming: the neighbour across a cut edge is cut too; one
+    edge per triangle per call).  Returns (V, F, the new vertices' indices)."""
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    L = np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)], 1)
+    k = L[tris].argmax(1)
+    e = np.stack([F[tris, k], F[tris, (k + 1) % 3]], 1)
+    e = np.unique(np.sort(e, 1), axis=0)
+    # every triangle's three edges, to find who holds a cut edge; a triangle takes at most one cut
+    E = np.sort(np.stack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), 2)            # (m, 3, 2)
+    key = lambda x: x[..., 0].astype(np.int64) * (len(V) + 1) + x[..., 1]
+    ek = key(e)
+    pos = {int(v): i for i, v in enumerate(ek)}
+    Ek = key(E)
+    hit = np.isin(Ek, ek)
+    owners: Dict[int, List[Tuple[int, int]]] = {}
+    for ti, s in zip(*np.nonzero(hit)):
+        owners.setdefault(pos[int(Ek[ti, s])], []).append((int(ti), int(s)))
+    used = np.zeros(len(F), bool)
+    keep_edges = []
+    for i in sorted(owners):                           # an edge is cut only if none of its triangles is cut already
+        if not any(used[t_] for t_, _ in owners[i]):
+            keep_edges.append(i)
+            for t_, _ in owners[i]:
+                used[t_] = True
+    newV, newF, nidx = [], [], []
+    nV = len(V)
+    drop = np.zeros(len(F), bool)
+    for i in keep_edges:
+        ow = owners[i]
+        m = nV + len(newV)
+        newV.append((V[e[i, 0]] + V[e[i, 1]]) / 2.0)
+        nidx.append(m)
+        for t_, s in ow:
+            drop[t_] = True
+            f = F[t_]
+            p0, p1, p2 = f[s], f[(s + 1) % 3], f[(s + 2) % 3]      # the cut edge is p0-p1, p2 opposite
+            newF.append((p0, m, p2))
+            newF.append((m, p1, p2))
+    if not newV:
+        return V, F, np.zeros(0, np.int64)
+    V2 = np.vstack([V, np.asarray(newV)])
+    F2 = np.vstack([F[~drop], np.asarray(newF, F.dtype)])
+    return V2, F2, np.asarray(nidx, np.int64)
+
+
+VIEW_OTHER_POINTS = False       # off until tested on a station with context frames: from a far viewpoint a ray through a
+#                                 rock's unmeasured back meets the ground beyond, and the push would hollow the rock
+VIEW_POINTS_WITHIN_M = 30.0     # other viewpoints: the camera centers of the panorama's sources (context and fill
+VIEW_POINTS_MERGE_M = 1.0       # frames from other drives and sols) within this of the pivot, merged within this
+
+
+def view_points(pivot, centers: Optional[Sequence[Sequence[float]]]) -> List[np.ndarray]:
+    """The pivot, then the other places frames were taken from (``centers``), one per VIEW_POINTS_MERGE_M, nearest
+    first, within VIEW_POINTS_WITHIN_M."""
+    P = np.asarray(pivot, float)
+    out = [P]
+    if centers is None:
+        return out
+    C = np.asarray(list(centers), float).reshape(-1, 3)
+    C = C[np.argsort(np.linalg.norm(C - P, axis=1))]
+    for c in C:
+        if np.linalg.norm(c - P) <= VIEW_POINTS_WITHIN_M and all(np.linalg.norm(c - q) > VIEW_POINTS_MERGE_M for q in out):
+            out.append(c)
+    return out
+
+
+def view_faces(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up,
+               views: Optional[Sequence[Sequence[float]]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """1.1.2 z92: the sheet's rock faces onto the surface the mast measured (see VIEW_FACES).  Within VIEW_TO_M of the
+    mast axis, the steep triangles (WALL_STEEP_COS, VIEW_TALL_M) whose vertices or middle lie nearer the pivot
+    than the measured range on their ray (by more than max(3 cm, 1 % of the range)): their vertices move back along
+    the ray onto it, and a triangle whose middle still hangs in front is cut along its longest edge, the new vertex
+    put on the measured surface - VIEW_SPLIT_ROUNDS times.  No move larger than VIEW_MAX_PUSH (another surface
+    behind).  Then the same along the rays from the other ``views`` (:func:`view_points`: where context frames were
+    taken - the blind side of a rock from the pivot is the seen side from there); the rocks stay those within
+    VIEW_TO_M of the mast axis.  Returns (V, F, record)."""
+    rec: Dict[str, Any] = {"on": bool(VIEW_FACES and support is not None and len(support) and len(F))}
+    if not rec["on"]:
+        return V, F, rec
+    from .mesh import horizontal_distance
+    P0, u = np.asarray(pivot, float), _unit(up)
+    V, F = np.array(V, float, copy=True), np.asarray(F)
+    S = np.asarray(support, float)
+    near = horizontal_distance(S, P0, u) <= VIEW_TO_M + 0.5
+    S = S[near]
+    rec["views"] = []
+    tri0 = int(len(F))
+    for P in view_points(P0, views if VIEW_OTHER_POINTS else None):
+        V, F, r_ = _view_faces_from(V, F, S, P, P0, u)
+        r_["from_m"] = round(float(np.linalg.norm(P - P0)), 2)
+        rec["views"].append(r_)
+    rec["triangles_added"] = int(len(F) - tri0)
+    rec["vertices_moved"] = int(sum(x.get("vertices_moved", 0) for x in rec["views"]))
+    rec["faces_in_front_before"] = rec["views"][0].get("faces_in_front_before")
+    rec["faces_in_front_after"] = rec["views"][0].get("faces_in_front_after")
+    log.info("station mesh: rock faces onto the measured surface from %d viewpoints - %d vertices moved, %d triangles "
+             "added", len(rec["views"]), rec["vertices_moved"], rec["triangles_added"])
+    return V, F, rec
+
+
+def _view_faces_from(V, F, S, P, P0, u):
+    """:func:`view_faces` along the rays from one viewpoint ``P``; the rocks are those within VIEW_TO_M of the mast
+    axis through ``P0``."""
+    from .mesh import horizontal_distance
+    rec: Dict[str, Any] = {}
+    vi = view_range_image(S, P, u, to_m=1e9, from_m=0.3)
+
+    def faces_in_front(V, F):
+        a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+        n = np.cross(b - a, c - a)
+        nz = np.abs(n @ u) / np.maximum(np.linalg.norm(n, axis=1), 1e-12)
+        hz = np.stack([a @ u, b @ u, c @ u], 1)
+        cen = (a + b + c) / 3.0
+        hd = horizontal_distance(cen, P0, u)
+        w = (nz < WALL_STEEP_COS) & (hz.max(1) - hz.min(1) > VIEW_TALL_M) & (hd >= VIEW_FROM_M) & (hd <= VIEW_TO_M)
+        r, rm = _view_lookup(cen, P, vi)
+        return w, w & np.isfinite(rm) & (r < rm - _wall_tol(r)) & (rm - r <= VIEW_MAX_PUSH[0] + VIEW_MAX_PUSH[1] * r)
+
+    def push(V, idx):
+        if not len(idx):
+            return 0
+        r, rm = _view_lookup(V[idx], P, vi)
+        go = np.isfinite(rm) & (r < rm - _wall_tol(r)) & (rm - r <= VIEW_MAX_PUSH[0] + VIEW_MAX_PUSH[1] * r)
+        if go.any():
+            k = idx[go]
+            V[k] = P + (V[k] - P) * (rm[go] / r[go])[:, None]
+        return int(go.sum())
+
+    walls, front = faces_in_front(V, F)
+    rec["faces_in_front_before"] = int(front.sum())
+    rec["vertices_moved"] = push(V, np.unique(F[walls].ravel()))
+    rec["triangles_before"] = int(len(F))
+    for _ in range(int(VIEW_SPLIT_ROUNDS)):
+        walls, front = faces_in_front(V, F)
+        if not front.any():
+            break
+        V, F, new = _bisect(V, F, np.nonzero(front)[0])
+        rec["vertices_moved"] += push(V, new)
+    rec["faces_in_front_after"] = int(faces_in_front(V, F)[1].sum())
+    rec["triangles_added"] = int(len(F) - rec["triangles_before"])
+    return V, F, rec
+
+
 def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TARGET_TRIANGLES, ceiling=None,
-                 ceiling_key=None, support: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+                 ceiling_key=None, support: Optional[np.ndarray] = None,
+                 views: Optional[Sequence[Sequence[float]]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """(V, F, record) of the scene's mesh within ``radius_m`` of the mast axis, without the rover model, simplified:
     as one sheet (1.0.5, :func:`top_sheet`), or - ``TOP_SHEET`` off, or the sheet failed - its triangles simplified."""
     from .mesh import decimate_and_smooth, horizontal_distance, keep_triangles
@@ -1691,6 +1903,11 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
             else:
                 Vt, Ft, top = top_sheet(V, F[kw], pivot, up, radius_m, target, fill=None if fill is None else fill[kw],
                                         ceiling=ceiling, support=support)
+                if len(Ft):                                     # 1.1.2 z92: rock faces where the mast saw them
+                    try:
+                        Vt, Ft, top["view_faces"] = view_faces(Vt, Ft, support, pivot, up, views=views)
+                    except Exception as e:                      # noqa: BLE001 - the sheet as it is
+                        top["view_faces"] = {"failed": f"{type(e).__name__}: {e}"}
                 if len(Ft):                                     # 1.1.2 z84: no wall the MVS points do not carry
                     try:
                         Vt, top["wall_guard"] = relax_unsupported_walls(Vt, Ft, support, pivot, up)
@@ -2912,7 +3129,13 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     support = None                                               # 3 Dec 2026: the fused MVS points (SUPPORT_GATE)
     if SUPPORT_GATE and photometry_dir is not None:
         support = load_support(Path(photometry_dir).parent, P, up, float(radius_m) + 1.0)
-    V, F, rec = terrain_mesh(scene, P, up, radius_m, target, ceiling=ceiling, ceiling_key=ceiling_key, support=support)
+    views = []                                                   # 1.1.2 z92: where the frames were taken from
+    for s in sources or []:
+        c = getattr(s, "C", None)
+        if c is not None:
+            views.append(np.asarray(c, float))
+    V, F, rec = terrain_mesh(scene, P, up, radius_m, target, ceiling=ceiling, ceiling_key=ceiling_key, support=support,
+                             views=views)
     rec["mvs_support_points"] = None if support is None else int(len(support))
     from . import wheel_seat as _ws
     if _ws.SEAT and photometry_dir is not None:                 # 4 Dec 2026: the sheet held below the model's wheels too

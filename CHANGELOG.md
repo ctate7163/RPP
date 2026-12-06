@@ -15,6 +15,14 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- Bundle z92 (Christian, 5 Dec 2026, 21:26: "Treat large rocks as both 2.5d from above and 2.5d along the view
+  direction"). `station_mesh.view_faces`, before the wall guard: a second 2.5D field - the range of the nearest fused
+  point along each ray from the pivot (0.25 deg bins, 10th percentile of at least 3 points) - places the sheet's rock
+  faces within 6 m of the mast: a face vertex nearer than the measured surface on its ray moves back onto it, and a
+  face triangle whose middle still hangs in front is cut along its longest edge (conforming bisection, up to 4
+  times) with the new vertex put on the measured surface; no move beyond 0.30 m + 5 % of the range. Rockytop Sol0474
+  (its own frames' depth maps): 70 faces in front -> 32, 114 vertices moved (median 8 cm, at most 19 cm), 178
+  triangles added, 1.7 s. Other viewpoints (the context frames' centers) are written but off (`VIEW_OTHER_POINTS`).
 - Bundle z91 (Christian, 5 Dec 2026, 21:18).
   - "Include rear hazcams only for context": every `--fill-cameras` of `single_sites.json` gains R (F -> FR,
     NF -> NFR) - the rear Hazcam frames of the station, taken within 2 h of its frames, color only ground the
