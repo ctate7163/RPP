@@ -752,6 +752,7 @@
     "--cameras",
     "Z",
     "--sols",
+    "3",
     "11",
     "--zcam-scale",
     "0.5",
@@ -759,6 +760,7 @@
     "NFR",
     "--no-gains",
     "--images",
+    "Z?0_0003_*_N0010052AUT_04096_034*",
     "Z?0_0011_*_N0030000ZCAM*_034*"
    ],
    "depthmaps_variants": [
@@ -775,7 +777,7 @@
     "NLF_0014_0668191860_522RAD_N0030110NCAM00304_0A0195J01.png",
     "NRF_0014_0668191860_522RAD_N0030110NCAM00304_0A0195J01.png"
    ],
-   "note": "0.99.46 (Christian, 19 Nov 2026: \"add Sol0011_S003D0000 and a _Z34 for every z34 360\"): Butler Landing, the Mastcam-Z 34 mm 360 of sol 11 at S003D0000 (54 pairs) at half size; fill: the station's Navcam frames of sols 9, 10 and 12, its front Hazcam frames and the Navcam station's context frames; run right after Sol0009_S003D0000."
+   "note": "0.99.46 (Christian, 19 Nov 2026: \"add Sol0011_S003D0000 and a _Z34 for every z34 360\"): Butler Landing, the Mastcam-Z 34 mm 360 of sol 11 at S003D0000 (54 pairs) at half size; fill: the station's Navcam frames of sols 9, 10 and 12, its front Hazcam frames and the Navcam station's context frames; run right after Sol0009_S003D0000. | z102 (Christian, 6 Dec 2026, 18:00: \"Oeb zcam should use both the z34 mosaics\"): sol 3's 34 mm 360 (142 pairs, sequence AUT_04096, named site 1 drive 52 from before the site counter moved to 3) added to sol 11's 54 pairs; the label stays Sol0011_Z34 (the viewer's id)."
   },
   "Sol0180": {
    "old_label": "Sol0180_S007D0000",

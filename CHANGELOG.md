@@ -15,6 +15,11 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z102 (6 Dec 2026, 18:05; Christian, 18:00: "Oeb zcam should use both the z34 mosaics"): Sol0011_Z34 (Butler Landing,
+  Mastcam-Z) takes sol 3's 34 mm 360 (142 pairs, sequence AUT_04096, named site 1 drive 52 from before the site counter
+  moved to 3 without a drive) with sol 11's 54 pairs: `--sols 3 11` and both patterns (392 frames, checked against the
+  block).  Label kept.  Added to the z98_six special remake (panorama step; its terrain is the block's).  Open: the
+  automatic Z34-station rule (`zcam_companions`) still misses AUT_ sequences and frames named before a site change.
 - z101 (6 Dec 2026, 17:30; Christian, 16:58: "Prepare a test to measure those [temperature terms] from both the deck and
   block joints"): `scripts/dev/pf3/thermal_split.py`.  A: the deck per-image rotations (pointing_split_z100) against
   temperature - pooled, with the sol trend held, within sol, head/rig parts.  B: every finished block's Navcam frames,

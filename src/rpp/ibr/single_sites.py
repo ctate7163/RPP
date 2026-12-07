@@ -2526,10 +2526,12 @@ SPECIAL_FILE = "special_tasks.json"
 # z98 (6 Dec, 14:05, Christian: "Rerun the six primary ones first to prove we have a clean process"): the panorama
 # step only - mesh.py has not changed since the z90 remake, so their mesh.ply and depth maps stand; the ods step holds
 # every change since (z92-z95 rock faces, z97 Hazcam rover fit, z98 no plane beyond the mesh, z91 rear Hazcam context).
+# z102 (18:00, Christian: "Oeb zcam should use both the z34 mosaics"): Sol0011_Z34 after the six, its panorama step with
+# sol 3's 34 mm 360 added (its terrain is the block's, so no mesh step); the six keep their z98_six remakes.
 # Marble Mountain's Mastcam-Z version (taken down 13:57) is not here: it is 1.1.0.dev0, older than the z84 mesh-step
 # spike guards, so it needs every step - --remake-older 1.1.2 makes it whole in its turn and z91 lists it again.
 SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z98_six", "steps": ["ods"],
-                                  "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
+                                  "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022", "Sol0011_Z34"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
     {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],
