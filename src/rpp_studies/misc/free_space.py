@@ -22,6 +22,18 @@ Categories:
   such a file once and gives, per folder, the bytes that the folder's removal alone would free.  ``copies`` are image
   files with the same name and size stored more than once (not as links): candidates for "redundant".
 
+* ``stereo-photometric`` (z111, 7 Dec 2026, Christian: "make a command to save space by removing large unnecessary
+  files in rover_blocks_f3") - patch-match's first-pass maps, ``stereo\\{depth_maps,normal_maps,consistency_graphs}\\
+  *.photometric.bin`` in a dense workspace.  The fusion reads the geometric maps, and the cache test of the dense step
+  (``rpp.sfm.dense.stereo_cached``) asks only for the geometric depth and normal maps, so a station run neither reads
+  them nor makes them again.  Removed only where the same frame's ``.geometric.bin`` is beside it (a workspace made
+  without the consistency pass keeps its maps).  What they would still be wanted for: making again, after the fact,
+  the geometric map of a frame whose map failed or of a frame added later - the consistency pass reads its source
+  frames' photometric maps.  Such a frame then takes its whole stereo again.
+
+The report also lists the dense workspaces that no station's ``dense_workspace.json`` names (``single_sites``),
+with their size: candidates, not removed by any category.
+
 A removal is permanent (no recycle bin).  It needs ``--confirm DELETE``, takes only the categories named, skips files
 that are open, and writes the list of what it removed beside the report.
 """
@@ -37,8 +49,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 DB_SUFFIXES = (".db", ".db-wal", ".db-shm", ".db-journal")
 IMAGE_SUFFIXES = (".png", ".tif", ".tiff", ".jpg", ".jpeg", ".img", ".exr", ".npy", ".npz", ".bin")
-DELETABLE = ("colmap-db", "dense")
-SKIP_TOP = ("_transfer", "mppp_pipeline", "camera_analysis")      # not block folders: never touched by a removal
+DELETABLE = ("colmap-db", "dense", "stereo-photometric")
+CATEGORIES = ("colmap-db", "stereo-photometric", "dense", "images", "other")
+SKIP_TOP = ("_transfer", "mppp_pipeline", "camera_analysis", "single_sites")   # not block folders: never touched by a removal
+MAP_DIRS = ("depth_maps", "normal_maps", "consistency_graphs")
 
 
 def category(rel: Tuple[str, ...]) -> str:
@@ -47,6 +61,9 @@ def category(rel: Tuple[str, ...]) -> str:
     low = [p.lower() for p in rel[:-1]]
     if name.endswith(DB_SUFFIXES):
         return "colmap-db"
+    if (name.endswith(".photometric.bin") and len(low) >= 3 and low[-1] in MAP_DIRS and low[-2] == "stereo"
+            and "colmap" in low and any(p.startswith("dense") for p in low[low.index("colmap") + 1:])):
+        return "stereo-photometric"
     if "colmap" in low and any(p.startswith("dense") for p in low[low.index("colmap") + 1:]):
         return "dense"
     if name.endswith(IMAGE_SUFFIXES) and not ("sparse" in low):
@@ -80,6 +97,8 @@ def scan(root: Path, progress: bool = True) -> List[Dict[str, Any]]:
             links = int(getattr(st, "st_nlink", 1) or 1)
             key = (st.st_dev, st.st_ino) if links > 1 and st.st_ino else None
             out.append({"rel": r, "size": int(st.st_size), "cat": cat, "key": key, "links": links})
+            if cat == "stereo-photometric":                      # z111: removable only beside its geometric map
+                out[-1]["twin"] = os.path.isfile(e.path[: -len(".photometric.bin")] + ".geometric.bin")
         if progress and len(out) % 20000 < len(it) and time.time() - t0 > 5:
             print(f"  {len(out):,} files ...", flush=True)
     return out
@@ -116,21 +135,79 @@ def _gb(n: float) -> str:
     return f"{n / 2 ** 30:,.1f}"
 
 
+def removable(f: Dict[str, Any], cat: str) -> bool:
+    """A file a removal of ``cat`` takes: of that category (a photometric map only beside its geometric one)."""
+    return f["cat"] == cat and (cat != "stereo-photometric" or bool(f.get("twin")))
+
+
+def used_workspaces(root: Path) -> set:
+    """z111: the dense workspaces (block folder, workspace name) that a station's records name: ``dense_workspace.json``
+    (``points``, ``block_workspace``) and ``mesh_report.json`` (``points_file``) in ``single_sites`` and its
+    ``with_rover`` folders."""
+    import json
+    used = set()
+    ss = root / "single_sites"
+    if not ss.is_dir():
+        return used
+    for f in list(ss.glob("*/dense_workspace.json")) + list(ss.glob("*/mesh_report.json")) + \
+            list(ss.glob("*/with_rover/dense_workspace.json")) + list(ss.glob("*/with_rover/mesh_report.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for k in ("points", "points_file"):
+            v = str(d.get(k) or "").replace("/", "\\")
+            parts = [x for x in v.split("\\") if x]
+            if "colmap" in parts and len(parts) > parts.index("colmap") + 1:
+                i = parts.index("colmap")
+                used.add((parts[i - 1].lower(), parts[i + 1].lower()))
+    return used
+
+
+def unused_workspaces(root: Path, files: Sequence[Dict[str, Any]]) -> List[str]:
+    """Report lines: the dense workspaces with a fused cloud that no station names, by size."""
+    used = used_workspaces(root)
+    if not used:
+        return []
+    ws: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
+    has_cloud = set()
+    for f in files:
+        r = f["rel"]
+        if len(r) > 3 and r[1].lower() == "colmap" and r[2].lower().startswith("dense") and r[0] not in SKIP_TOP:
+            k = (r[0], r[2])
+            ws[k].append(f)
+            if len(r) == 4 and r[3].lower().startswith("fused") and r[3].lower().endswith(".ply"):
+                has_cloud.add(k)
+    rows = [(k, on_disk(fs)) for k, fs in ws.items() if k in has_cloud and (k[0].lower(), k[1].lower()) not in used]
+    L = ["", "## Dense workspaces with a cloud that no station names (not removed by any category)", ""]
+    if not rows:
+        return L + ["none"]
+    L += ["| block | workspace | GB |", "|---|---|---|"]
+    L += [f"| {k[0]} | {k[1]} | {_gb(n)} |" for k, n in sorted(rows, key=lambda x: -x[1])]
+    L.append(f"| all | {len(rows)} | {_gb(sum(n for _, n in rows))} |")
+    return L
+
+
 def report(root: Path, files: Sequence[Dict[str, Any]], top: int = 30) -> str:
     L = [f"# Space in {root}", "",
          f"{len(files):,} files, {_gb(on_disk(files))} GB on disk (a hard-linked file counted once; "
          f"{_gb(sum(f['size'] for f in files))} GB by the sum of the names).", "",
          "## By category", "", "| category | files | GB on disk | GB freed by removing the category alone |", "|---|---|---|---|"]
-    for cat in ("colmap-db", "dense", "images", "other"):
+    for cat in CATEGORIES:
         mine = [f for f in files if f["cat"] == cat]
-        L.append(f"| {cat} | {len(mine):,} | {_gb(on_disk(mine))} | {_gb(freed_by(files, lambda f, c=cat: f['cat'] == c))} |")
+        L.append(f"| {cat} | {len(mine):,} | {_gb(on_disk(mine))} | {_gb(freed_by(files, lambda f, c=cat: removable(f, c)))} |")
+    nt = [f for f in files if f["cat"] == "stereo-photometric" and not f.get("twin")]
+    if nt:
+        L += ["", f"stereo-photometric: {len(nt):,} files ({_gb(on_disk(nt))} GB) have no geometric map beside them and stay."]
     blocks: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for f in files:
         blocks[f["rel"][0] if len(f["rel"]) > 1 else "(files in the root)"].append(f)
-    L += ["", f"## The {top} largest blocks", "", "| block | GB on disk | colmap-db | dense | images | other |", "|---|---|---|---|---|---|"]
+    L += ["", f"## The {top} largest blocks", "", "| block | GB on disk | " + " | ".join(CATEGORIES) + " |",
+          "|---|---|" + "---|" * len(CATEGORIES)]
     for b, fs in sorted(blocks.items(), key=lambda kv: -on_disk(kv[1]))[:top]:
         L.append(f"| {b} | {_gb(on_disk(fs))} | " + " | ".join(_gb(on_disk([f for f in fs if f["cat"] == c]))
-                                                             for c in ("colmap-db", "dense", "images", "other")) + " |")
+                                                             for c in CATEGORIES) + " |")
+    L += unused_workspaces(root, files)
     folders: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for f in files:
         if len(f["rel"]) > 2:
@@ -170,7 +247,7 @@ def delete(root: Path, files: Sequence[Dict[str, Any]], cats: Sequence[str], lis
     done, skipped, freed = [], [], 0
     left: Dict[Any, int] = defaultdict(int)
     for f in files:
-        if f["cat"] not in cats or f["rel"][0] in SKIP_TOP or f["rel"][0].lower().startswith(tuple(k.lower() for k in keep) or ("\0",)):
+        if not any(removable(f, c) for c in cats) or f["rel"][0] in SKIP_TOP or f["rel"][0].lower().startswith(tuple(k.lower() for k in keep) or ("\0",)):
             continue
         p = root.joinpath(*f["rel"])
         try:
