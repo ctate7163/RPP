@@ -2551,6 +2551,9 @@ SPECIAL_TASKS = [
     {"name": "thermal_split", "kind": "launch", "cmd": "thermal_split_v1p12.cmd", "args": []},
     # z104 (18:14, Christian: "Run a test using the z34 deck pans and judge if it agrees with ncam")
     {"name": "zcam_pointing", "kind": "launch", "cmd": "zcam_pointing_v1p12.cmd", "args": []},
+    # z108 (7 Dec 09:42, Christian: "Roll from stereo correspondences test"): Navcam and front Hazcam rigs from the
+    # 2-D correspondences of every finished block
+    {"name": "stereo_roll", "kind": "launch", "cmd": "stereo_roll_v1p12.cmd", "args": []},
 ]
 
 
