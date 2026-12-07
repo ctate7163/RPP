@@ -2545,6 +2545,8 @@ SPECIAL_TASKS = [
     # z100 (15:22, Christian: "Does fitted correction largely remove the mast offset ... of the label?"): again with the
     # 6-parameter fit through each camera, the camera shift and the temperature slopes (the 14:40 run loaded z99)
     {"name": "pointing_split_2", "kind": "launch", "cmd": "pointing_split_v1p12b.cmd", "args": []},
+    # z101 (16:58, Christian: "Prepare a test to measure those [temperature terms] from both the deck and block joints")
+    {"name": "thermal_split", "kind": "launch", "cmd": "thermal_split_v1p12.cmd", "args": []},
 ]
 
 

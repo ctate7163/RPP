@@ -15,6 +15,14 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z101 (6 Dec 2026, 17:30; Christian, 16:58: "Prepare a test to measure those [temperature terms] from both the deck and
+  block joints"): `scripts/dev/pf3/thermal_split.py`.  A: the deck per-image rotations (pointing_split_z100) against
+  temperature - pooled, with the sol trend held, within sol, head/rig parts.  B: every finished block's Navcam frames,
+  adjusted pose vs the chain at its RSM angles with the station frame out, against T with station fixed effects.
+  C: each frame's tie points fitted with a rotation and a principal-point shift together (separable over the full
+  field), the shift against T with block fixed effects - tells a thermal principal-point error from a thermal mounting
+  rotation.  Deck part on the full PC run (1,610 images): NL yaw -0.32 +- 0.10, NR pitch +0.38 +- 0.11 mdeg/C with the
+  sol trend held (T and sol uncorrelated, r = 0.0); within-sol slopes too weak to tell.  Special task `thermal_split`.
 - z100 (6 Dec 2026, 15:40; Christian, 15:22: "Does fitted correction largely remove the mast offset and rotation
   differences of the label and this parameters?"): pointing_split also fits each image's full pose (rotation + camera
   shift) through the same camera, so the label's and the model's intrinsics are scored apart from their camera
