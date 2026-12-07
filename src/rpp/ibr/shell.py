@@ -52,7 +52,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-SHELL_VERSION = 9               # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc; 8 (1.1.0): from 35 m, within its share of the model's triangles; 9 (1.1.0, 2 Dec): the land read from the left eye where it shows each point (EYE_PARALLAX)
+SHELL_VERSION = 10              # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc; 8 (1.1.0): from 35 m, within its share of the model's triangles; 9 (1.1.0, 2 Dec): the land read from the left eye where it shows each point (EYE_PARALLAX); 10 (z112, 7 Dec 2026): the circle's angle slope-limited and the knee table kept in the npz, for the holes' fill - the z110 remake skipped the panorama step (its key had not changed), so the shell of before was kept; the version makes every station's next finish build it again
 SEED_NUDGE_DEG = 0.12           # see build_shell
 PART = "station_scape_shell"
 AZ_STEP_DEG = 0.5

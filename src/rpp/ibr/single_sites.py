@@ -2556,7 +2556,10 @@ SPECIAL_FILE = "special_tasks.json"
 # surfaces and vertical wrinkles (not wiggles) are priority"): the seven again, panorama step only, for the shell's two
 # fixes (the circle's angle limited in slope over azimuth, the near terrain's holes closed with disc texture); the shell
 # is rebuilt with its new table when the panorama step changes what it is made from.
-SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z110_six", "steps": ["ods"],
+# z112 (7 Dec, 12:50): the z110 remake changed nothing - the panorama step's key had not changed (shell.py is outside
+# the code key), so the step was skipped and the shell of before stood (Sol0474: no knee table, terrain_holes None).
+# shell.SHELL_VERSION 10 now makes the post step build each station's shell again; the seven again under a new tag.
+SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z112_six", "steps": ["ods"],
                                   "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022", "Sol0011_Z34"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
