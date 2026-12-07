@@ -16,6 +16,36 @@ place on Mars, trust it, and show it to others.
 - Station products and RPV as experimental parts.
 - A citable release: a DOI for the software and a software paper.
 
+## Now, in 1.1.2
+
+Changes that remake no station by themselves: tools, measures and named fixes with before/after numbers.
+
+- **A crop re-rendered in minutes** from a station's existing frames, masks and depth maps, any setting switched, so
+  a fix is seen the same day rather than after the heavy pass.
+- **Frozen artifact test cases with numbers.** Crops of the Bell Island crest and east horizon, the black patches in
+  the full 3D texture, the Sol0474 rock, the Rockytop rock, under the arm at Van Zyl and Marble Mountain, each with a
+  number. An artifact counts as closed only with a before and an after number on its case.
+- **The black patches in the full 3D texture:** small dark surfaces textured from the model's off-disc cells yet seen
+  from the pivot, over ground the pivot sees. Traced on their frozen crop before any fix.
+- **Bell Island:** the crest fringes that remain after the ground-plane fix, and the east horizon (checked against the
+  orbital horizon from the MSR terrain mosaic).
+- **Every triangle tagged measured, interpolated or invented** by a script, reported per station by distance.
+- **The prune list:** settings that newer decisions overrode and dead switches such as `FLAT_EXTENSION`; those whose
+  removal leaves every product the same go now, proven on the frozen crops.
+
+## 1.1.3: one batch, one remake
+
+The changes that make every station again land together, once, at the start of 1.1.3.
+
+- **Limits on invented geometry in one place:** height above support, slope, distance from support, and never in front
+  of measured ground as seen from the pivot, checked by one function for every product, with the triangle tags
+  written by the products themselves.
+- **Every face the pivot sees colored from its panorama ray;** off-disc cells only for faces the pivot cannot see.
+- **The prune batch:** the remaining overridden settings.
+- **CI on the frozen cases:** their inputs stored as fixtures and rendered by the crop tool on every code change.
+- **The scene-model prototype** on Bell Island and Sol0474, judged against 1.1.2 on the frozen cases.
+- **Rover:** Hazcam-pair points in the rover fit; the suspension posed from the steering-cap targets before texturing.
+
 ## 1.2: next
 
 Planned for the release after 1.1.1, in this order within each part. Each item says what it is for.
@@ -53,19 +83,16 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
   the parts and cables on the rockers sit where the frames show them.
 - The corrected rover, textured from good Navcam frames, as a download (GLB) for others to use, and as the version
   RPP fetches.
-- **The starboard wheels placed from their fiducials.** The targets on the right-hand wheels found in the Navcam
-  frames and triangulated in stereo give each wheel's position and rotation at the station, so the wheels sit where
-  the frames show them before the model is textured.
-- **Hazcam points in the rover fit.** Points the two front Hazcams see together are triangulated from that pair,
-  not only those a Navcam also sees, with each point checked against the rover model before it is used.
+- **The steering angles from the cap targets.** The quadrant target on each corner wheel's steering cap sits on the
+  steering axis; its rotation in the frames gives the wheel's steering angle at the station.
 
 **Pipeline**
 
-- **Artifact test cases with numbers.** Fixed crops of known artifacts (the Bell Island crest, the Sol0474 rock, the
-  Rockytop rock, under the arm at Van Zyl) measured on every change, so a fix is closed by a number.
-- **A crop re-rendered in minutes** from a station's existing depth maps, so a fix is seen the same day.
-- **One scene model with an "unknown" state,** from which the panoramas, the viewer terrain and the full 3D model
-  are all made, in place of three geometries that each fill unseen space their own way (prototype first).
+- **One scene model with an "unknown" state** as the production path, if the 1.1.3 prototype wins on the frozen
+  cases: every frame's depth fused into one volume that also records the space the cameras saw through. What was
+  seen gets a surface, what was seen through is empty, and what was never seen is "unknown" and drawn by one rule
+  everywhere (the far field or the sky), never as a made-up surface. The panoramas, the viewer terrain and the full
+  3D model are all made from it, and the repair passes for unseen space go.
 
 **Masks**
 
