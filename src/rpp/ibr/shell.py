@@ -45,7 +45,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, List, Dict, Optional, Tuple, Union
 
 import numpy as np
 
@@ -1070,6 +1070,77 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
     log.info("shell: %s - %d triangles (%d back-layer quads at %d step quads), texture %d x %d, %d skins (%.1f s)", stem, rec["triangles"],
              rec["back_quads"], rec["step_quads"], tex.shape[1], tex.shape[0], len(skins), rec["seconds"])
     return rec
+
+
+# z114 (Christian, 7 Dec 2026, 14:24: "on the normal text, white out values above the skyline"): the skyline of a station
+# as the viewer needs it to draw the sky white in the normal (and distance) view of the full 3D model - the shell's sky
+# part carries far-field or dome distances and its triangles' normals, which painted the sky in normal-map colors.  Per
+# SKYLINE_STEP_DEG of azimuth from north (east positive), the elevation (deg) of the highest land: what is not sky in
+# the panorama's center depth (no depth and above the panorama's own skyline - the hills beyond the far field have no
+# depth - as write_disc decides it) and not the clean sky's smooth sky.  The highest of each bin, so no land is above
+# its bin's value.  Kept in ``<prefix>_station_scape_skyline.json`` and made again when its inputs change.
+SKYLINE_STEP_DEG = 0.5
+SKYLINE_FILE = "station_scape_skyline.json"
+
+
+def skyline_table(folder: PathLike, prefix: str, step_deg: float = SKYLINE_STEP_DEG) -> Optional[List[float]]:
+    """The station's skyline (deg per ``step_deg`` of azimuth from north), from its cache file when current."""
+    import cv2
+    d = Path(folder)
+    p = f"{prefix + '_' if prefix else ''}"
+    dep, eye_f = d / f"{p}ods_centre_depth.npz", _left_eye(d, prefix)
+    if eye_f is None or not dep.is_file():
+        return None
+    sc = d / f"{p}ods_sky_clean.npz"
+    made_from = [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye_f, sc) if f.is_file()]
+    cache = d / f"{p}{SKYLINE_FILE}"
+    try:
+        c = json.loads(cache.read_text(encoding="utf-8"))
+        if c.get("made_from") == made_from and float(c.get("step_deg", -1)) == float(step_deg):
+            return list(c["skyline_deg"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
+    except (OSError, ValueError):
+        az0 = 0.0
+    with np.load(dep) as z:
+        rng = np.asarray(z["range"], np.float32)
+    H, W = rng.shape
+    rng = ground_joined(np.where(np.isfinite(rng) & (rng > 0), rng, np.inf).astype(np.float32))   # no mesh hanging in the sky
+    sky = ~np.isfinite(rng)
+    el_rows = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    try:
+        from .station_mesh import pano_skyline
+        eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
+        sk = pano_skyline(eye[..., ::-1]) if eye is not None else None
+    except Exception as e:                                       # noqa: BLE001 - the depth's land alone
+        log.warning("skyline: no skyline of the panorama (%s)", e)
+        sk = None
+    if sk is not None:
+        sk_d = np.interp((np.arange(W) + 0.5) / W, (np.arange(len(sk)) + 0.5) / len(sk), sk, period=1.0)
+        sky &= el_rows[:, None] >= sk_d[None, :]
+    if sc.is_file():
+        try:
+            with np.load(sc, allow_pickle=True) as z:
+                al = z["alpha"].astype(np.float32) / 255.0
+            sky |= cv2.resize(al, (W, H), interpolation=cv2.INTER_AREA) > 0.5
+        except Exception as e:                                   # noqa: BLE001 - the depth's sky alone
+            log.warning("skyline: the clean sky's alpha was not read (%s)", e)
+    land = ~sky
+    has = land.any(axis=0)
+    top = np.where(has, el_rows[np.argmax(land, axis=0)] + 0.5 * 180.0 / H, -90.0)
+    n = int(round(360.0 / step_deg))
+    az = (az0 + (np.arange(W) + 0.5) / W * 360.0) % 360.0
+    out = np.full(n, -90.0)
+    np.maximum.at(out, (az / step_deg).astype(np.int64) % n, top)
+    vals = [round(float(x), 2) for x in out]
+    try:
+        cache.write_text(json.dumps({"made_from": made_from, "step_deg": step_deg, "azimuth": "deg from north, east positive; "
+                                     "bin k covers [k, k+1) x step_deg", "skyline_deg": vals}), encoding="utf-8")
+    except OSError:
+        pass
+    return vals
 
 
 def skin_files(folder: PathLike) -> Dict[str, Path]:

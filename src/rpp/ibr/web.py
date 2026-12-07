@@ -331,6 +331,14 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
         skins[key] = "panos/" + f.name
     out = {"file": "panos/" + glb.name, "triangles": rec.get("triangles"), "move_limit_m": lim, "fade_m": rec.get("fade_m") or [8.0, 10.0],
            "dome_m": rec.get("dome_m") or 3000.0, "whole": True, "experimental": True, "parts": list(rec.get("parts") or [])}
+    if rec.get("one_texture"):                                   # z114: the skyline, for a white sky in the normal view
+        try:
+            from .shell import SKYLINE_STEP_DEG, skyline_table
+            sk = skyline_table(folder, glb.name[: -len("_station_scape.glb")])
+            if sk:
+                out["skyline_deg"], out["skyline_step_deg"] = sk, SKYLINE_STEP_DEG
+        except Exception as e:                                   # noqa: BLE001 - the page then colors the sky's normals
+            log.warning("publish: %s - no skyline (%s: %s)", folder.name, type(e).__name__, e)
     if rec.get("one_texture"):                                   # 1.0.9: the shell on the terrain's disc - one picture,
         from .shell import skin_files as shell_skin_files        # whose skins are the disc's (the viewer puts the terrain's
         skins = {}                                               # skin on the shell when the entry has no "shell")
@@ -889,6 +897,14 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         entry: Dict[str, Any] = {"id": d.name, "title": d.name, "variants": [], "mppp": __version__, "rpp": __version__, "author": "Christian Tate",
                                  "published": time.strftime("%Y-%m-%d")}
         entry.update({k: v for k, v in ((titles or {}).get(d.name) or {}).items() if v is not None})
+        # z114 (Christian, 7 Dec 2026: "in rpv viewer, add the time that the render complete as well as the date"): when
+        # the station's panoramas or full 3D model were last written (the newer of ods.json and *_station_scape.glb), UTC
+        try:
+            ts = [f.stat().st_mtime for f in [d / "ods.json", *d.glob("*_station_scape.glb")] if f.is_file()]
+            if ts:
+                entry["rendered"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(max(ts)))
+        except OSError:
+            pass
         try:                                                     # 1.0.7: the version that RENDERED the panoramas (a station
             sw = str(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("software") or "")   # finished by
             if sw.startswith("RPP ") and sw[4:].strip() != __version__:      # --finish-made keeps its 1.0.6 panoramas)

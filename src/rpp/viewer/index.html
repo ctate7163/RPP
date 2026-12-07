@@ -80,6 +80,10 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   #foot { position: fixed; left: 10px; bottom: 10px; right: 170px; color: #bbb; font-size: 12px; z-index: 2; text-shadow: 0 0 4px #000;
           display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
   #ver { color: #999; }
+  /* z114 (Christian, 7 Dec 2026: "Turn the text black when mouse goes over the lower left screen text"): its lines take
+     the pointer (the strip beside them still passes it to the view); over any of them, all four lines black */
+  #foot > div { pointer-events: auto; width: fit-content; }
+  #foot.hover, #foot.hover > div { color: #000 !important; text-shadow: 0 0 3px #fff; }
   /* 1.0.6, 22 Nov (Christian: "remove those statements. put a frames per second and resolution on the lower left on top
      of the view version and 3d asset info ... Move the max texture note to the left side of the frame as a forth
      line"): the lower left, top to bottom - frames per second and the drawing size (#perf); the viewer's version and
@@ -155,6 +159,9 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
 </div>
 <div id="msg">loading the list ...</div>
 <div id="foot"><div id="perf"></div><div id="ver"></div><div id="note"></div><div id="dev" title="what this device can show"></div></div>
+<script>{ const f = document.getElementById('foot');            // z114: the lower-left text black under the pointer
+  for (const c of f.children) { c.addEventListener('pointerenter', () => f.classList.add('hover'));
+                                c.addEventListener('pointerleave', () => f.classList.remove('hover')); } }</script>
 <div id="credit"></div>
 <script type="module">
 import * as THREE from 'three';
@@ -519,11 +526,24 @@ const MESH_FRAG = `
 const NORMAL_VERT = `
   varying vec3 vP; varying vec3 vN; varying float vR;
   void main() { vP = position; vN = normal; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// z114 (Christian, 7 Dec 2026: "on the normal text, white out values above the skyline"): the horizon part above the
+// station's skyline (its list entry's skyline_deg, rpp.ibr.shell.skyline_table: per azimuth bin the highest land's
+// elevation from the pivot) is drawn white, as the panoramas' normal and distance maps draw the sky
+const SKY_GLSL = `
+  uniform sampler2D skyT; uniform float skyOn;
+  bool aboveSkyline(vec3 p) {
+    if (skyOn < 0.5) return false;
+    float az = mod(degrees(atan(p.x, -p.z)) + 360.0, 360.0);
+    float el = degrees(atan(p.y, length(p.xz)));
+    return el > texture2D(skyT, vec2(az / 360.0, 0.5)).r + 0.3;
+  }`;
 const NORMAL_FRAG = `
   precision highp float;
   varying vec3 vP; varying vec3 vN; varying float vR;
   uniform vec2 fade;
+  ${SKY_GLSL}
   void main() {
+    if (aboveSkyline(vP)) { gl_FragColor = vec4(1.0); return; }
     vec3 n = length(vN) > 1e-6 ? normalize(vN) : normalize(cross(dFdx(vP), dFdy(vP)) + vec3(0.0, 1e-9, 0.0));
     if (!gl_FrontFacing && dot(n, vP) > 0.0) n = -n;          // a surface seen from its back: its side toward the eye
     vec3 c = 0.5 * (1.0 + vec3(n.x, -n.z, n.y));
@@ -548,7 +568,9 @@ const DIST_FRAG = `
                 dot(v4, vec4(0.09140261, 2.19418839, 4.84296658, -14.18503333)) + dot(v2, vec2(4.27729857, 2.82956604)),
                 dot(v4, vec4(0.10667330, 12.64194608, -60.58204836, 110.36276771)) + dot(v2, vec2(-89.90310912, 27.34824973)));
   }
+  ${SKY_GLSL}
   void main() {
+    if (aboveSkyline(vP)) { gl_FragColor = vec4(1.0); return; }
     float t = (log(clamp(vD, 0.5, 200.0)) / log(10.0) - log(0.5) / log(10.0)) / (log(200.0) / log(10.0) - log(0.5) / log(10.0));
     vec3 c = length(vP) > 1500.0 ? vec3(1.0) : turbo(t);
     gl_FragColor = vec4(c, fade.y > fade.x ? 1.0 - smoothstep(fade.x, fade.y, vR) : 1.0);
@@ -829,6 +851,14 @@ async function showRover(rs, opt = {}) {
     if (id === roverId) { for (const m of made) { m.geometry.dispose(); for (const o of m.userData.textures) o.dispose(); m.material.dispose(); } dropRover(); }
   }
 }
+function skylineTexture(rs) {                                  // z114: rs.skyline_deg as a 1-row float texture
+  const s = rs && rs.skyline_deg;
+  if (!Array.isArray(s) || s.length < 8) return null;
+  const t = new THREE.DataTexture(new Float32Array(s), s.length, 1, THREE.RedFormat, THREE.FloatType);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
 async function loadSurface(rs, opt) {                            // -> {made: [meshes], fade: the terrain's fade uniform}
   {
     const buf = await fetchGlb(new URL(rs.file, base).href);          // 1.0.6: perhaps fetched ahead
@@ -871,8 +901,11 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
             transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
         } else {
           if (!opt.distance) g.computeVertexNormals();               // 1.1.0: the vertex normals of the normal map
+          const skyT = horizon ? skylineTexture(rs) : null;          // z114: the sky white above the skyline
+          if (skyT) texs.push(skyT);
           mat = new THREE.ShaderMaterial({ vertexShader: opt.distance ? DIST_VERT : NORMAL_VERT, fragmentShader: opt.distance ? DIST_FRAG : NORMAL_FRAG, side: THREE.DoubleSide,
-            uniforms: { fade: { value: fade } }, transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
+            uniforms: { fade: { value: fade }, skyT: { value: skyT }, skyOn: { value: skyT ? 1.0 : 0.0 } },
+            transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
         }
         const m = new THREE.Mesh(g, mat);
         m.userData.textures = texs; m.userData.kind = kind;
@@ -1034,7 +1067,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.1.2';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '30 Nov 20:20';
+const RPV_PAGE = '7 Dec 14:40';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -1485,6 +1518,14 @@ async function loadCenter() {
   }
 }
 const dayOf = iso => { const d = new Date(iso + 'T12:00:00Z'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+// z114 (Christian, 7 Dec 2026: "add the time that the render complete as well as the date"): the station's "rendered"
+// (UTC, when its panoramas or full 3D model were last written) in the viewer's own time zone; the day alone without it
+const whenOf = p => {
+  const d = p.rendered ? new Date(p.rendered) : null;
+  if (!d || isNaN(d)) return p.published ? dayOf(p.published) : '';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' +
+         d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+};
 var noteParts = null;                                            // [station, its note, variant, size, rendered with] (var: setEye may ask first)
 function setNote() {
   if (!noteParts) return;
@@ -1747,7 +1788,7 @@ async function show() {
     if (faceAfterLoad) { faceAz(faceAfterLoad); faceAfterLoad = null; }
     if (infoPanel.visible) drawInfo();
     noteParts = [tidyName(p.title) || p.id, p.note, modeLabel(), whole ? `${(vr.station_mesh.triangles || 0).toLocaleString()} triangles` : size,
-                 (p.rpp || p.mppp) ? (p.panorama_rpp ? `panoramas RPP ${p.panorama_rpp}, 3D model RPP ${p.rpp || p.mppp}` : `rendered with RPP ${p.rpp || p.mppp}`) + (p.published ? ` (${dayOf(p.published)})` : '') : ''];   // 1.0.7: a station finished from an earlier version's panoramas
+                 (p.rpp || p.mppp) ? (p.panorama_rpp ? `panoramas RPP ${p.panorama_rpp}, 3D model RPP ${p.rpp || p.mppp}` : `rendered with RPP ${p.rpp || p.mppp}`) + (whenOf(p) ? ` (${whenOf(p)})` : '') : ''];   // 1.0.7: a station finished from an earlier version's panoramas
     setNote();
     msg('');
     prefetchNeighbors();                                         // 1.0.6: the next and previous stations' 3D files

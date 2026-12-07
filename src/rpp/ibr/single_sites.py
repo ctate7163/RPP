@@ -2569,8 +2569,10 @@ SPECIAL_FILE = "special_tasks.json"
 # shell.SHELL_VERSION 10 now makes the post step build each station's shell again; the seven again under a new tag.
 # z113 (14:18, Christian: "remove Sol1412_Z34 from the short list"): the same tag, without South Arm's Z34 version
 # (the stations already remade under z112_six are not made again: their remade.json carries the tag).
+# z114 (14:24, Christian: "remove Sol0011_Z34 from the list. It'll be the second station remade once it start from the
+# first station and goes in chronological order"): the four left.
 SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z112_six", "steps": ["ods"],
-                                  "labels": ["Sol0474", "Sol1454", "Sol0052", "Sol1965", "Sol2022", "Sol0011_Z34"]}
+                                  "labels": ["Sol0474", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
     {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],
