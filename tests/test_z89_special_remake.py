@@ -57,8 +57,8 @@ def test_failed_remake_not_retried_for_tag(tmp_path, monkeypatch):
 
 
 def test_default_lists_the_six_panoramas_only():
-    assert S.SPECIAL_REMAKE["labels"][:2] == ["Sol0474", "Sol1412_Z34"]
-    assert sorted(S.SPECIAL_REMAKE["labels"]) == ["Sol0011_Z34", "Sol0052", "Sol0474", "Sol1412_Z34", "Sol1454", "Sol1965", "Sol2022"]   # z102: OEB zcam added
+    assert S.SPECIAL_REMAKE["labels"][:2] == ["Sol0474", "Sol1454"]           # z113: South Arm Z34 off the list
+    assert sorted(S.SPECIAL_REMAKE["labels"]) == ["Sol0011_Z34", "Sol0052", "Sol0474", "Sol1454", "Sol1965", "Sol2022"]
     assert S.SPECIAL_REMAKE["steps"] == ["ods"]           # z98: mesh.py unchanged since z90
     assert S.SPECIAL_REMAKE["tag"] == "z112_six"           # z112: the shell fixes, shell version 10
 

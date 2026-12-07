@@ -2099,10 +2099,16 @@ def rover_surface_current(run: Dict[str, Any]) -> bool:
     return not d.is_dir() or not list(d.glob("*" + rover_surface.SUFFIX)) or rover_surface.current(d)
 
 
+# z113 (Christian, 7 Dec 2026, 14:18: "let's skip the compressed textures for now to save time"): no KTX2 copies in the
+# station runs - about 10 minutes a station.  The viewer list takes only KTX2 files not older than their .glb
+# (ktx2.listed), so a station whose model is made again is shown with the .glb's own JPEG pictures.  True: as before.
+KTX2_IN_PASS = False
+
+
 def ktx2_wanted(run: Dict[str, Any]) -> bool:
     """1.0.9: the station's 3D files have no KTX2 record of this version while an encoder is there."""
     from . import ktx2
-    if not ktx2.wanted() or ktx2.encoder()[0] is None:
+    if not KTX2_IN_PASS or not ktx2.wanted() or ktx2.encoder()[0] is None:
         return False
     base = Path(run["out"])
     for d in (base, base / "with_rover"):
@@ -2117,6 +2123,8 @@ def make_ktx2(base: Path) -> None:
     """1.0.9 (Christian, 26 Nov 2026: "add UASTC compressed textures to the standard processing" ... "use ETC1S and
     UASTC"): the KTX2 copies of the 3D files' pictures of both variants (:mod:`rpp.ibr.ktx2`).  Never fails."""
     from . import ktx2
+    if not KTX2_IN_PASS:                                         # z113: off for now
+        return
     for d in (base, base / "with_rover"):
         if d.is_dir() and any(d.glob(p) for p in ktx2.GLB_PATTERNS):
             try:
@@ -2559,8 +2567,10 @@ SPECIAL_FILE = "special_tasks.json"
 # z112 (7 Dec, 12:50): the z110 remake changed nothing - the panorama step's key had not changed (shell.py is outside
 # the code key), so the step was skipped and the shell of before stood (Sol0474: no knee table, terrain_holes None).
 # shell.SHELL_VERSION 10 now makes the post step build each station's shell again; the seven again under a new tag.
+# z113 (14:18, Christian: "remove Sol1412_Z34 from the short list"): the same tag, without South Arm's Z34 version
+# (the stations already remade under z112_six are not made again: their remade.json carries the tag).
 SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z112_six", "steps": ["ods"],
-                                  "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022", "Sol0011_Z34"]}
+                                  "labels": ["Sol0474", "Sol1454", "Sol0052", "Sol1965", "Sol2022", "Sol0011_Z34"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},
     {"name": "deck_promptda_quick", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": ["quick"],

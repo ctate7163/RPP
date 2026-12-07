@@ -77,3 +77,12 @@ def test_station_steps_run_with_12_render_workers(monkeypatch):
 
 def test_the_shell_and_runner_stay_outside_the_station_code_key():
     assert "shell.py" in S.NOT_IN_CODE_KEY and "single_sites.py" in S.NOT_IN_CODE_KEY
+
+
+def test_ktx2_off_in_the_station_runs(tmp_path):
+    """z113 (Christian, 7 Dec 2026: "let's skip the compressed textures for now to save time")."""
+    assert S.KTX2_IN_PASS is False
+    (tmp_path / "X_station_scape.glb").write_bytes(b"x")
+    assert S.ktx2_wanted({"out": str(tmp_path)}) is False
+    S.make_ktx2(tmp_path)
+    assert not (tmp_path / "ktx2.json").exists()
