@@ -127,14 +127,83 @@ def _sym_cost(g: np.ndarray, cx: int, cy: int, R: int) -> Tuple[float, float]:
     return 1.0 - c, sd
 
 
+# z106 (Christian, 7 Dec 2026: "make a Sub-pixel fiducial refinement method and test it against current results.  How
+# much better is it?  How can we inject it into the standard fiducial finding process?").  The quadrant target is
+# point-symmetric about its centre, and an affine view (foreshortening) keeps that, so the centre c minimises
+# sum_p w(p) [I(c + p) - I(c - p) - 2 g.p]^2 over a disk (g: an odd brightness gradient across the target), solved by
+# Levenberg-Marquardt on a cubic-spline image.  Tested on 38 deck frames (19 pairs, sols 123-2009): the 6-parameter
+# resection residual per fiducial (scaled for the fitted parameters) falls from 0.74 to 0.60 px median (251 -> 203 µrad),
+# better in 70 % of the images; radius 10-14 full px and the taper hardly matter, wider windows (28-40 px) are worse.
+REFINE_RADIUS_FULL_PX = 14.0     # disk radius of the least-squares point-symmetry fit (full-resolution px)
+REFINE_MAX_MOVE_PX = 1.0         # native px: the refined centre is kept only this close to the detector's
+REFINE_MAX_SD_PX = 0.25          # native px: and only with this formal precision or better
+REFINE_DEFAULT: Optional[str] = None   # "lsq" turns it on in detect_target (off in v1p10: changes every deck fit)
+
+
+def refine_point_symmetry(gray: np.ndarray, x: float, y: float, scale: float = 1.0,
+                          radius_full_px: float = REFINE_RADIUS_FULL_PX, gradient: bool = True
+                          ) -> Optional[Dict[str, float]]:
+    """
+    Least-squares point-symmetry centre of a quadrant target near native pixel (x, y): -> {"x", "y" (native),
+    "sd" (formal 1-sigma, native px, both axes in quadrature), "move" (native px from (x, y))}, or None (off the
+    image, no convergence, or moved more than 2 native px).
+    """
+    from scipy import ndimage
+    from scipy.optimize import least_squares
+    R = max(4.0, float(radius_full_px) * float(scale))
+    sigma = R / 2.0
+    r = int(np.ceil(R)) + 4
+    x0, y0 = int(round(x)), int(round(y))
+    if y0 - r - 4 < 0 or x0 - r - 4 < 0:
+        return None
+    P = np.asarray(gray[y0 - r - 4:y0 + r + 5, x0 - r - 4:x0 + r + 5], np.float64)
+    if P.shape != (2 * r + 9, 2 * r + 9):
+        return None
+    C = ndimage.spline_filter(P, order=3)
+    oy, ox = y0 - r - 4, x0 - r - 4
+    yy, xx = np.mgrid[-R:R + 1:1.0, -R:R + 1:1.0]
+    m = (xx ** 2 + yy ** 2 <= R * R) & ((yy > 0) | ((yy == 0) & (xx > 0)))    # half the disk: p and -p are one pair
+    px, py = xx[m], yy[m]
+    sw = np.exp(-(px ** 2 + py ** 2) / (4 * sigma ** 2))
+
+    def samp(cx, cy, sx, sy):
+        return ndimage.map_coordinates(C, [cy + sy - oy, cx + sx - ox], order=3, prefilter=False, mode="nearest")
+
+    def f(q):
+        d = samp(q[0], q[1], px, py) - samp(q[0], q[1], -px, -py)
+        if gradient:
+            d = d - 2.0 * (q[2] * px + q[3] * py)
+        return sw * d
+    q0 = np.array([x, y, 0.0, 0.0]) if gradient else np.array([x, y], float)
+    try:
+        sol = least_squares(f, q0, x_scale=np.r_[0.5, 0.5, 1e-3, 1e-3][:len(q0)], method="lm")
+    except Exception:                                                        # noqa: BLE001
+        return None
+    if not np.all(np.isfinite(sol.x)):
+        return None
+    move = float(np.hypot(sol.x[0] - x, sol.x[1] - y))
+    if move > 2.0:
+        return None
+    dof = max(len(sol.fun) - len(q0), 1)
+    try:
+        cov = np.linalg.inv(sol.jac.T @ sol.jac) * float((sol.fun ** 2).sum()) / dof
+        sd = float(np.hypot(*np.sqrt(np.diag(cov))[:2]))
+    except np.linalg.LinAlgError:
+        sd = float("nan")
+    return {"x": float(sol.x[0]), "y": float(sol.x[1]), "sd": sd, "move": move}
+
+
 def detect_target(gray: np.ndarray, x: float, y: float, scale: float = 1.0,
-                  search_full_px: float = SEARCH_FULL_PX, max_cost: float = MAX_COST) -> Optional[Dict[str, float]]:
+                  search_full_px: float = SEARCH_FULL_PX, max_cost: float = MAX_COST,
+                  refine: Optional[str] = "default") -> Optional[Dict[str, float]]:
     """
     The center of a quadrant target near native pixel (x, y) (center origin): the window position whose content
     best matches its own 180-degree rotation (point symmetry), to sub-pixel by phase correlation of the window with
     its rotation, then ``cv2.cornerSubPix`` (the center is a saddle) where that stays within ``MAX_CORNER_PX``
     (``method`` "corner", else "symmetry").  None when no symmetric, contrasted window is found or the best one is
-    on the search border.
+    on the search border.  ``refine`` "lsq" (or REFINE_DEFAULT = "lsq" with "default"): then the least-squares
+    point-symmetry centre (:func:`refine_point_symmetry`) where it stays within REFINE_MAX_MOVE_PX with a formal sd
+    within REFINE_MAX_SD_PX (``method`` "lsq"; the detector's centre kept in x_detector / y_detector).
     """
     import cv2
     g = gray if gray.dtype == np.float32 else gray.astype(np.float32)
@@ -172,7 +241,15 @@ def detect_target(gray: np.ndarray, x: float, y: float, scale: float = 1.0,
     method = "corner" if dcs <= MAX_CORNER_PX else "symmetry"
     if method == "corner":
         xs, ys = float(cs[0]), float(cs[1])
-    return {"x": float(xs), "y": float(ys), "cost": cost, "sd": float(SD[j, i]), "corner_dev": dcs, "method": method}
+    out = {"x": float(xs), "y": float(ys), "cost": cost, "sd": float(SD[j, i]), "corner_dev": dcs, "method": method}
+    # z106: the least-squares point-symmetry centre ("lsq"; ``refine`` "default" follows REFINE_DEFAULT, None skips it)
+    mode = REFINE_DEFAULT if refine == "default" else refine
+    if mode == "lsq":
+        rf = refine_point_symmetry(g, xs, ys, s)
+        if rf and rf["move"] <= REFINE_MAX_MOVE_PX and rf["sd"] <= REFINE_MAX_SD_PX:
+            out.update(x=rf["x"], y=rf["y"], method="lsq", refine_sd=rf["sd"], refine_move=rf["move"],
+                       x_detector=float(xs), y_detector=float(ys))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ cameras
