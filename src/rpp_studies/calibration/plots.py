@@ -1020,18 +1020,33 @@ def plot_deck_baseline(rows: Sequence[Dict[str, Any]], path: PathLike, fit: Opti
 NAVCAM_FULL_FRAME = (5120, 3840)          # full-resolution px (corner origin)
 
 
-def fiducial_coverage_rows(detections_csv: PathLike) -> List[Dict[str, Any]]:
-    """The passing deck-target detections of a pf3 test 6 ``deck_detections.csv``: [{"eye", "x", "y"}] (full px)."""
+FIDUCIAL_TARGETS = ("AFT1", "RPFA1", "RPFA2", "TDF1", "TDF2", "TDF3", "TDF4")   # the six surveyed rigid targets + TDF4
+
+
+def fiducial_coverage_rows(detections_csv: PathLike, targets: Optional[Sequence[str]] = FIDUCIAL_TARGETS,
+                           min_per_image: int = 1) -> List[Dict[str, Any]]:
+    """
+    The deck-fiducial detections of a pf3 test 6 ``deck_detections.csv``: [{"eye", "x", "y", "image", "target"}]
+    (full px).  z106 (Christian, 7 Dec: "The fiducial navcam frame figure can include this seventh fiducial too"):
+    the seven rigid targets (TDF4 at its fitted position; not the differential-bar targets LDIFF / RDIFF, which move),
+    from both detection passes (the column ``pass`` is the pass number, 1 or 2, not a flag; z105 kept pass 1 only);
+    ``min_per_image``: only images with at least this many of ``targets``.  ``targets`` None: every target.
+    """
     import csv
     rows = []
     with open(detections_csv, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
-            if str(r.get("pass", "True")).strip().lower() not in ("true", "1", "yes"):
+            if targets is not None and r.get("target") not in targets:
                 continue
             try:
-                rows.append({"eye": r["eye"], "x": float(r["x_full"]), "y": float(r["y_full"]), "image": r.get("image")})
+                rows.append({"eye": r["eye"], "x": float(r["x_full"]), "y": float(r["y_full"]), "image": r.get("image"),
+                             "target": r.get("target")})
             except (KeyError, ValueError):
                 continue
+    if min_per_image > 1:
+        from collections import Counter
+        c = Counter(r["image"] for r in rows)
+        rows = [r for r in rows if c[r["image"]] >= min_per_image]
     return rows
 
 
@@ -1042,7 +1057,7 @@ def plot_fiducial_coverage(rows: Sequence[Dict[str, Any]], path: PathLike, cell_
     make_figures format ... The color axis can be relative and show zero as the lowest values. Use 128 pixel
     cells"): the deck-target detections counted per ``cell_px`` cell of the full NL and NR frames, side by side on one
     colour axis relative to the densest cell of either eye, zero included (empty cells at the bottom of the scale);
-    the frame's horizontal centre dashed.  Returns the coverage numbers (per eye: detections, images, share in the top
+    the frame's centre lines dashed (7 Dec 09:42: no suptitle, short titles).  Returns the coverage numbers (per eye: detections, images, share in the top
     half and top third, share of cells with no detection), or None without rows."""
     rows = list(rows or [])
     if not rows:
@@ -1060,24 +1075,19 @@ def plot_fiducial_coverage(rows: Sequence[Dict[str, Any]], path: PathLike, cell_
                             "top_third": round(float((y < H / 3).mean()), 4) if len(y) else None,
                             "empty_cells": round(float((h == 0).mean()), 4), "max_per_cell": int(h.max()) if h.size else 0}
     vmax = max(float(h.max()) for h in hist.values()) or 1.0
-    fig, axs = plt.subplots(1, 2, figsize=(13.5, 5.4), sharey=True, squeeze=False, constrained_layout=True)
+    fig, axs = plt.subplots(1, 2, figsize=(13.5, 5.0), sharey=True, squeeze=False, constrained_layout=True)
     for ax, eye in zip(axs[0], ("L", "R")):
         im = ax.imshow(hist[eye] / vmax, origin="upper", extent=[0, W, H, 0], cmap="viridis", vmin=0.0, vmax=1.0,
                        interpolation="nearest", aspect="equal")
         ax.axhline(H / 2, color="white", lw=0.9, ls="--")
-        s = stats[f"N{eye}"]
-        ax.set_title(f"N{eye}: {s['detections']:,} detections in {s['images']:,} images\n"
-                     f"{100 * s['top_half']:.0f} % in the top half, {100 * s['top_third']:.0f} % in the top third, "
-                     f"{100 * s['empty_cells']:.0f} % of cells empty", fontsize=9, loc="left")
+        ax.axvline(W / 2, color="white", lw=0.9, ls="--")
+        ax.set_title(f"N{eye}: {stats[f'N{eye}']['detections']:,} detections", fontsize=9, loc="left")
         ax.set_xticks(np.arange(0, W + 1, 1024)); ax.set_yticks(np.arange(0, H + 1, 768))
         ax.set_xlabel("image column (full-resolution px)", fontsize=9)
     axs[0][0].set_ylabel("image row (full-resolution px)", fontsize=9)
     panel_letters(axs)
     cb = fig.colorbar(im, ax=list(axs[0]), shrink=0.85, pad=0.02)
     cb.set_label(f"detections per {cell_px}-px cell, relative to the densest cell ({int(vmax)})", fontsize=9)
-    fig.suptitle(f"Where the deck fiducials fall in the Navcam frames{(' ' + label) if label else ''}\n"
-                 f"passing target detections per {cell_px} x {cell_px} px cell of the {W} x {H} frame (pf3 test 6); "
-                 f"dashed: the frame's horizontal centre", fontsize=10)
     fig.savefig(path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
     return {"cell_px": cell_px, "max_per_cell": int(vmax), "eyes": stats, "figure": Path(path).name}

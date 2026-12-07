@@ -35,7 +35,7 @@ Writes, into ``--out`` (default ``<RPP>/Claude outputs``):
                                          (data/vf_points_20261115.json: the 15 Nov replacements green, the tag corners
                                          VF01a-d each labeled)
   navcam_baseline_deck_joint_<tag>.png   0.97.0: the deck joint's Navcam baseline against temperature and sol
-  navcam_fiducial_coverage_<tag>.png     1.1.2: where the deck targets fall in the NL and NR frames (128-px cells, pf3
+  navcam_fiducial_coverage_<tag>.png     1.1.2: where the seven deck fiducials fall in the NL and NR frames, images with 4+ (128-px cells, pf3
                                          test 6's deck_detections.csv; + .json) - --deck-detections
   site_map_<tag>.png                     the traverse map: figure 2 of ``rpp maps`` (crater | traverse, block table,
                                          1 m DTM where M20_DEMS has it); --site-map simple: plot_site_map
@@ -318,7 +318,7 @@ def main(argv=None) -> int:
             dd = Path(a.deck_detections) if a.deck_detections else (
                 Path(rpp_env.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3") / "camera_analysis" / "pf3" / "tests" / "T6" / "deck_detections.csv")
             if dd.is_file():
-                cov = C.plot_fiducial_coverage(C.fiducial_coverage_rows(dd), out / f"navcam_fiducial_coverage_{tag}.png",
+                cov = C.plot_fiducial_coverage(C.fiducial_coverage_rows(dd, min_per_image=4), out / f"navcam_fiducial_coverage_{tag}.png",
                                                cell_px=128, label=a.label, dpi=a.dpi)
                 if cov:
                     cov["source"] = str(dd)

@@ -5,7 +5,7 @@ from rpp_studies.calibration import plots as C
 def test_coverage_counts_and_figure(tmp_path):
     f = tmp_path / "deck_detections.csv"
     f.write_text("block,image,eye,target,x_full,y_full,pass\n"
-                 "b,i1,L,AFT1,100,3000,True\nb,i1,L,TDF1,200,500,True\nb,i2,R,AFT1,4000,3500,True\nb,i2,R,TDF1,10,10,False\n")
+                 "b,i1,L,AFT1,100,3000,1\nb,i1,L,TDF1,200,500,2\nb,i2,R,AFT1,4000,3500,1\nb,i2,R,LDIFF,10,10,1\n")
     rows = C.fiducial_coverage_rows(f)
     assert len(rows) == 3
     rec = C.plot_fiducial_coverage(rows, tmp_path / "cov.png")

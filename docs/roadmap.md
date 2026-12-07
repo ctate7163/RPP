@@ -53,6 +53,19 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
   the parts and cables on the rockers sit where the frames show them.
 - The corrected rover, textured from good Navcam frames, as a download (GLB) for others to use, and as the version
   RPP fetches.
+- **The starboard wheels placed from their fiducials.** The targets on the right-hand wheels found in the Navcam
+  frames and triangulated in stereo give each wheel's position and rotation at the station, so the wheels sit where
+  the frames show them before the model is textured.
+- **Hazcam points in the rover fit.** Points the two front Hazcams see together are triangulated from that pair,
+  not only those a Navcam also sees, with each point checked against the rover model before it is used.
+
+**Pipeline**
+
+- **Artifact test cases with numbers.** Fixed crops of known artifacts (the Bell Island crest, the Sol0474 rock, the
+  Rockytop rock, under the arm at Van Zyl) measured on every change, so a fix is closed by a number.
+- **A crop re-rendered in minutes** from a station's existing depth maps, so a fix is seen the same day.
+- **One scene model with an "unknown" state,** from which the panoramas, the viewer terrain and the full 3D model
+  are all made, in place of three geometries that each fill unseen space their own way (prototype first).
 
 **Masks**
 
@@ -67,6 +80,17 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 - A list of imaging activities to propose to the rover teams that would measure what the calibration cannot yet
   pin (deck pans of more targets, a zoom ladder and a focus sweep at the deck, sky frames), ranked by what each adds
   per megabyte.
+- **Sub-pixel fiducial positions.** A least-squares template fit of every deck target, in the target's own plane,
+  in the standard fiducial finding, to lower the measurement floor (now 149 µrad per Navcam image).
+- **Vicarious fiducials re-measured,** with at least three well-spread points in every Mastcam-Z 34 mm deck frame, so
+  the deck pans measure the mast's azimuth pointing as well as its elevation.
+- **The rigs' pitch and roll from stereo correspondences.** The vertical disparity of simultaneous left and right
+  tie points does not depend on range, so every pair measures the rig's pitch and roll; the trends against sol and
+  temperature for Navcam, Mastcam-Z and the front Hazcams.
+- **The mast's thermal pointing term** (about −9 µrad/°C in yaw, shared by both Navcams) in the mast model, and the
+  RSM's pointing precision (241 µrad in elevation, 164 µrad in azimuth, 1σ) confirmed with Mastcam-Z 110 mm.
+- **Deck frames that put the fiducials high in the frame and in its corners** proposed to the rover teams: 85 % of
+  today's Navcam detections fall in the lower half of the frame.
 
 ## 1.x: make it easy to use
 
@@ -104,6 +128,8 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 
 ## Later
 
+- Deck surfaces from monocular depth (Prompt Depth Anything) prompted by the block's tie points or the multi-view
+  stereo depth rather than the few fiducials, which proved too sparse (Dec 2026).
 - Appearance: separate the material of the terrain from the lighting, so that images taken at different times of
   day agree, and a model can be shown under another sun.
 - Photometry products in the layout of the Mastcam-Z photometry archive (reflectance with incidence, emission, phase,
