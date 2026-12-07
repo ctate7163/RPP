@@ -42,7 +42,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 MDEG = np.radians(1e-3)
-F_PX = 2305.0                       # Navcam full-res focal length (px) for mdeg <-> px; the report states it
+F_PX = 2952.0                       # z103: the promoted Navcam law's full-res focal length (THIN_PRISM_FISHEYE fx: NL 2956,
+                                    # NR 2949 px); 2305 (a 96 deg pinhole) was wrong by 28 %.  1 px = 19.4 mdeg
 
 
 def rv(R):
