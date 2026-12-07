@@ -13,6 +13,7 @@ REM   zcam_focus_lines_vs_temperature_<tag>.png   the Mastcam-Z blocks' focus li
 REM   deck_fiducials_label_vs_constrained_<tag>.png  0.97.0: the deck fiducials of the sol 1642 Navcam frame (_early_: sol 448, all nine)
 REM   deck_fiducials_and_vfs_<tag>.png            0.98.10: the same with the vicarious fiducials (_early_: sol 448)
 REM   navcam_baseline_deck_joint_<tag>.png        0.97.0: the deck joint's Navcam baseline against temperature and sol
+REM   navcam_fiducial_coverage_<tag>.png          1.1.2: where the deck fiducials fall in the NL and NR frames (128-px cells)
 REM   site_map_<tag>.png                          figure 2 of make_maps (crater | traverse, the official blocks)
 REM   zcam<zoom>_efl_vs_focus_<joint>.png         0.95.2: efl vs focus of the newest 34, 48 and 63 mm joints
 REM   hazcam_rig_trends_<F|R>_<fit>.png           0.95.2: the newest Hazcam fit: rig trends of each pair

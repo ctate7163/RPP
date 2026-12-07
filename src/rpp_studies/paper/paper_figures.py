@@ -35,6 +35,8 @@ Writes, into ``--out`` (default ``<RPP>/Claude outputs``):
                                          (data/vf_points_20261115.json: the 15 Nov replacements green, the tag corners
                                          VF01a-d each labeled)
   navcam_baseline_deck_joint_<tag>.png   0.97.0: the deck joint's Navcam baseline against temperature and sol
+  navcam_fiducial_coverage_<tag>.png     1.1.2: where the deck targets fall in the NL and NR frames (128-px cells, pf3
+                                         test 6's deck_detections.csv; + .json) - --deck-detections
   site_map_<tag>.png                     the traverse map: figure 2 of ``rpp maps`` (crater | traverse, block table,
                                          1 m DTM where M20_DEMS has it); --site-map simple: plot_site_map
   undistorted_example.png                with --frame (rpp.colmap.plot_undistorted_example)
@@ -216,6 +218,9 @@ def main(argv=None) -> int:
     ap.add_argument("--deck-joint", default=os.environ.get("EOD_WORK", r"D:\rover_frame_eod"),
                     help="0.97.0: the deck_joint work folder (jr_<run>.json, eod_report.json) for the Navcam baseline "
                          "figure (default EOD_WORK or D:\\rover_frame_eod); without it the shipped DJ32 fit alone")
+    ap.add_argument("--deck-detections", default=None,
+                    help="1.1.2: pf3 test 6's deck_detections.csv for the fiducial coverage figure (default "
+                         "<RPP_FREEZE_ROOT or D:\\rover_blocks_f3>\\camera_analysis\\pf3\\tests\\T6\\deck_detections.csv); - for none")
     ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--site-map", choices=["maps", "simple", "none"], default="maps")
     ap.add_argument("--joss", choices=["all", "none"], default="all", help="1.0: the JOSS figures 1-4 "
@@ -307,6 +312,23 @@ def main(argv=None) -> int:
             print(f"validation test 4: {df.name}")
     except Exception as e:                                                 # noqa: BLE001
         print(f"validation figures: skipped ({type(e).__name__}: {e})")
+    # ---- 1.1.2 (Christian, 7 Dec 2026): where the deck fiducials fall in the Navcam frames
+    if a.deck_detections != "-":
+        try:
+            dd = Path(a.deck_detections) if a.deck_detections else (
+                Path(rpp_env.get("RPP_FREEZE_ROOT") or r"D:\rover_blocks_f3") / "camera_analysis" / "pf3" / "tests" / "T6" / "deck_detections.csv")
+            if dd.is_file():
+                cov = C.plot_fiducial_coverage(C.fiducial_coverage_rows(dd), out / f"navcam_fiducial_coverage_{tag}.png",
+                                               cell_px=128, label=a.label, dpi=a.dpi)
+                if cov:
+                    cov["source"] = str(dd)
+                    (out / f"navcam_fiducial_coverage_{tag}.json").write_text(json.dumps(cov, indent=1), encoding="utf-8")
+                    print("fiducial coverage: " + ", ".join(f"{k} {v['detections']} detections, {100 * v['top_half']:.0f} % in the top half"
+                                                            for k, v in cov["eyes"].items()))
+            else:
+                print(f"fiducial coverage figure: no {dd} - skipped")
+        except Exception as e:                                             # noqa: BLE001 - the other figures still made
+            print(f"fiducial coverage figure: skipped ({type(e).__name__}: {e})")
     # ---- rig trends and intrinsics vs temperature (the study's refined formats)
     if study and (study / "navcam_joint" / "consensus.json").is_file():
         cons = json.loads((study / "navcam_joint" / "consensus.json").read_text(encoding="utf-8"))

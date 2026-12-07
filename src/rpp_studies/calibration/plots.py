@@ -1014,3 +1014,70 @@ def plot_deck_baseline(rows: Sequence[Dict[str, Any]], path: PathLike, fit: Opti
     fig.tight_layout(rect=(0, 0, 1, 0.94)); fig.savefig(path, dpi=dpi)
     plt.close(fig)
     return Path(path)
+
+
+# ------------------------------------------------------------------ 1.1.2 z105: where the deck fiducials fall in the Navcam frames
+NAVCAM_FULL_FRAME = (5120, 3840)          # full-resolution px (corner origin)
+
+
+def fiducial_coverage_rows(detections_csv: PathLike) -> List[Dict[str, Any]]:
+    """The passing deck-target detections of a pf3 test 6 ``deck_detections.csv``: [{"eye", "x", "y"}] (full px)."""
+    import csv
+    rows = []
+    with open(detections_csv, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            if str(r.get("pass", "True")).strip().lower() not in ("true", "1", "yes"):
+                continue
+            try:
+                rows.append({"eye": r["eye"], "x": float(r["x_full"]), "y": float(r["y_full"]), "image": r.get("image")})
+            except (KeyError, ValueError):
+                continue
+    return rows
+
+
+def plot_fiducial_coverage(rows: Sequence[Dict[str, Any]], path: PathLike, cell_px: int = 128, label: str = "",
+                           dpi: int = FIG_DPI) -> Optional[Dict[str, Any]]:
+    """1.1.2 (Christian, 7 Dec 2026: "a heat map of the left and right navcam where the fiducials are imaged in their
+    frames. this will justify getting new deck images of the fiducials in other parts of their frame"; 09:33: "the
+    make_figures format ... The color axis can be relative and show zero as the lowest values. Use 128 pixel
+    cells"): the deck-target detections counted per ``cell_px`` cell of the full NL and NR frames, side by side on one
+    colour axis relative to the densest cell of either eye, zero included (empty cells at the bottom of the scale);
+    the frame's horizontal centre dashed.  Returns the coverage numbers (per eye: detections, images, share in the top
+    half and top third, share of cells with no detection), or None without rows."""
+    rows = list(rows or [])
+    if not rows:
+        return None
+    plt = _plt()
+    W, H = NAVCAM_FULL_FRAME
+    bx, by = np.arange(0, W + cell_px, cell_px), np.arange(0, H + cell_px, cell_px)
+    hist, stats = {}, {}
+    for eye in ("L", "R"):
+        x = np.array([r["x"] for r in rows if r["eye"] == eye]); y = np.array([r["y"] for r in rows if r["eye"] == eye])
+        h, _, _ = np.histogram2d(x, y, bins=[bx, by])
+        hist[eye] = h.T
+        stats[f"N{eye}"] = {"detections": int(len(x)), "images": len({r.get("image") for r in rows if r["eye"] == eye}),
+                            "top_half": round(float((y < H / 2).mean()), 4) if len(y) else None,
+                            "top_third": round(float((y < H / 3).mean()), 4) if len(y) else None,
+                            "empty_cells": round(float((h == 0).mean()), 4), "max_per_cell": int(h.max()) if h.size else 0}
+    vmax = max(float(h.max()) for h in hist.values()) or 1.0
+    fig, axs = plt.subplots(1, 2, figsize=(13.5, 5.4), sharey=True, squeeze=False, constrained_layout=True)
+    for ax, eye in zip(axs[0], ("L", "R")):
+        im = ax.imshow(hist[eye] / vmax, origin="upper", extent=[0, W, H, 0], cmap="viridis", vmin=0.0, vmax=1.0,
+                       interpolation="nearest", aspect="equal")
+        ax.axhline(H / 2, color="white", lw=0.9, ls="--")
+        s = stats[f"N{eye}"]
+        ax.set_title(f"N{eye}: {s['detections']:,} detections in {s['images']:,} images\n"
+                     f"{100 * s['top_half']:.0f} % in the top half, {100 * s['top_third']:.0f} % in the top third, "
+                     f"{100 * s['empty_cells']:.0f} % of cells empty", fontsize=9, loc="left")
+        ax.set_xticks(np.arange(0, W + 1, 1024)); ax.set_yticks(np.arange(0, H + 1, 768))
+        ax.set_xlabel("image column (full-resolution px)", fontsize=9)
+    axs[0][0].set_ylabel("image row (full-resolution px)", fontsize=9)
+    panel_letters(axs)
+    cb = fig.colorbar(im, ax=list(axs[0]), shrink=0.85, pad=0.02)
+    cb.set_label(f"detections per {cell_px}-px cell, relative to the densest cell ({int(vmax)})", fontsize=9)
+    fig.suptitle(f"Where the deck fiducials fall in the Navcam frames{(' ' + label) if label else ''}\n"
+                 f"passing target detections per {cell_px} x {cell_px} px cell of the {W} x {H} frame (pf3 test 6); "
+                 f"dashed: the frame's horizontal centre", fontsize=10)
+    fig.savefig(path, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+    return {"cell_px": cell_px, "max_per_cell": int(vmax), "eyes": stats, "figure": Path(path).name}

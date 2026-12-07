@@ -15,6 +15,12 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z105 (7 Dec 2026, 09:40; Christian: "a heat map of the left and right navcam where the fiducials are imaged in their
+  frames" / 09:33: "the make_figures format ... include it in make_figures. The color axis can be relative and show
+  zero as the lowest values. Use 128 pixel cells"): `plots.plot_fiducial_coverage` / `fiducial_coverage_rows`, made by
+  make_figures (`navcam_fiducial_coverage_<tag>.png` + .json, `--deck-detections`, default pf3 test 6's
+  deck_detections.csv under RPP_FREEZE_ROOT).  pf3 test 6: 15 % of each eye's detections in the top half, 3 % in the
+  top third; 28 % (NL) and 32 % (NR) of the 128-px cells empty.
 - z104 (6 Dec 2026, 18:40; Christian, 18:14: "Run a test using the z34 deck pans and judge if it agrees with ncam"):
   `scripts/dev/pf3/zcam_pointing.py`: each Mastcam-Z 34 mm deck frame (19 Nov targets; sol 965 deck pan with the 24 Nov
   rigid VFs) predicted through the chain at its RSM angles, the Z34 focus law and the sol 965 refit's mounts; a rotation
