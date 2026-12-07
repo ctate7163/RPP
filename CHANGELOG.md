@@ -15,6 +15,12 @@ The development history before 1.0 is in
 of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--remake-older 1.1.2`.)
 
 ### Added
+- z104 (6 Dec 2026, 18:40; Christian, 18:14: "Run a test using the z34 deck pans and judge if it agrees with ncam"):
+  `scripts/dev/pf3/zcam_pointing.py`: each Mastcam-Z 34 mm deck frame (19 Nov targets; sol 965 deck pan with the 24 Nov
+  rigid VFs) predicted through the chain at its RSM angles, the Z34 focus law and the sol 965 refit's mounts; a rotation
+  fitted per frame; the RSM pointing precision from the scatter within each pan (fit noise out) and from ZL/ZR pairs,
+  judged against the Navcam's 13.8 / 9.4 mdeg.  Cloud first look on the 15 frames whose labels were cached: pitch 11.5,
+  yaw 9.2 mdeg (Navcam 13.8, 9.4) - agrees, but too few frames to lean on.  Special task `zcam_pointing`.
 - z103 (6 Dec 2026, 18:20): thermal_split converts px <-> mdeg with the law's focal length (2952 px, 1 px = 19.4 mdeg at
   the image center), not 2305 px.  The pointing_split pixel numbers project through the real cameras and are unchanged.
 - z102 (6 Dec 2026, 18:05; Christian, 18:00: "Oeb zcam should use both the z34 mosaics"): Sol0011_Z34 (Butler Landing,

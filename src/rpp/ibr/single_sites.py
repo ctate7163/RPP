@@ -2549,6 +2549,8 @@ SPECIAL_TASKS = [
     {"name": "pointing_split_2", "kind": "launch", "cmd": "pointing_split_v1p12b.cmd", "args": []},
     # z101 (16:58, Christian: "Prepare a test to measure those [temperature terms] from both the deck and block joints")
     {"name": "thermal_split", "kind": "launch", "cmd": "thermal_split_v1p12.cmd", "args": []},
+    # z104 (18:14, Christian: "Run a test using the z34 deck pans and judge if it agrees with ncam")
+    {"name": "zcam_pointing", "kind": "launch", "cmd": "zcam_pointing_v1p12.cmd", "args": []},
 ]
 
 
