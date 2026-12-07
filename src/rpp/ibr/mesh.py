@@ -1012,16 +1012,15 @@ FILL_EXTRAPOLATE_NEIGHBORS = 24       # beyond the covered cells' hull: the plan
 # 0.99.20 ("remove the flat extension ... render the multi station full block mesh out to 75 instead"): the mesh ends
 # at its radius - no apron falling to the regional ground plane, and the plane's reach for the rays is the mesh radius
 # too (it only catches a ray that slips through the mesh).  Beyond the mesh the far field takes over (rpp.ibr.ods).
-FLAT_EXTENSION = False
+# (z110 prune: the switch FLAT_EXTENSION, off since 0.99.20, and its FILL_APRON_TO_M are gone; an apron is made only
+# when a caller passes apron_to_m.)
 # 0.97.0 (Christian, 12 Nov 2026, Van Zyl: "the mesh preview still has some holes near the horizon ... so that they
 # don't appear as holes in the stereo view"): far from the mast the Poisson mesh is ragged - gaps smaller than a grid
 # cell, which the hole rule below does not see.  From FILL_UNDERLAY_FROM_M on every cell of the grid gets its two
 # triangles, FILL_UNDERLAY_DROP_M below the cell heights: a ray through a gap ends on it, at the terrain's range.
-# Past the mesh radius the grid goes on to FILL_APRON_TO_M (the ground plane's reach), its height falling to the plane's:
-# mesh and plane meet without a step.
+# Past the mesh radius the grid goes on to the caller's apron_to_m when one is given, its height falling to the plane's.
 FILL_UNDERLAY_FROM_M = 20.0
 FILL_UNDERLAY_DROP_M = 0.05
-FILL_APRON_TO_M = 200.0               # with FLAT_EXTENSION only
 # 0.97.13: nearer than FILL_UNDERLAY_FROM_M every cell gets a second sheet of the interpolated surface,
 # FILL_NEAR_DROP_M below the cell heights (deep enough not to cover a hollow beside a rock; a ray through a gap of the
 # mesh ends on it, not on the regional ground plane, which no longer reaches within raycast.PLANE_FROM_M of the axis).
@@ -1313,8 +1312,7 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
     edges = [0.0, FILL_RING0_M]
     while edges[-1] < radius_m:
         edges.append(min(edges[-1] * FILL_RING_RATIO, float(radius_m)))
-    apron_m = (max(float(radius_m), float(apron_to_m if apron_to_m is not None else FILL_APRON_TO_M))
-               if underlay and (FLAT_EXTENSION or apron_to_m is not None) else float(radius_m))
+    apron_m = max(float(radius_m), float(apron_to_m)) if underlay and apron_to_m is not None else float(radius_m)
     while edges[-1] < apron_m:                                  # the apron: past the mesh, down to the plane
         edges.append(min(edges[-1] * FILL_RING_RATIO, apron_m))
     edges = np.array(edges)
@@ -1463,9 +1461,8 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
 TIDY = True
 TIDY_UNDER_M = 0.35              # a triangle with another part of the mesh this near straight above it is the lower sheet
 TIDY_UNDER_MIN_M = 0.001         # ... the ray starts this far above the triangle
-TIDY_SAME_PIECE_MIN_M = 0.02     # within one piece (a pocket behind a rock) the sheet above is at least this far
-TIDY_SAME_PIECE = False          # 1.0.4, measured on Van Zyl: dropping the lower sheet within one piece takes the
-#                                  ground under a rock's overhang and opens the fill beneath - left off
+# (z110 prune: TIDY_SAME_PIECE, off since 1.0.4 - dropping the lower sheet within one piece took the ground under a
+# rock's overhang on Van Zyl - is gone with its TIDY_SAME_PIECE_MIN_M: only a sheet of another piece is a lower sheet.)
 TIDY_WHOLLY = True               # a lower triangle goes only when its three corners are covered too
 TIDY_LEVEL = 0.3                 # only triangles this level (|normal . up|) are a lower sheet: a steep face, whose own
 #                                  bumps stand over it, stays
@@ -1473,7 +1470,7 @@ TIDY_SLIVER_TO_M = 10.0          # slivers are looked for within this of the mas
 TIDY_SLIVER_GRAZE = 0.15         # a sliver: seen this edge-on from the pivot (|normal . view ray|) ...
 TIDY_SLIVER_EDGE = 3.0           # ... with an edge this many times the median edge at its range
 TIDY_SLIVER_ASPECT = 12.0        # or this long for its height, at twice the grazing limit
-TIDY_DROP_FILL = False           # the fill's underlay stays (see tidy_sheets)
+# (z110 prune: TIDY_DROP_FILL, off - the fill's underlay stays - is gone.)
 TIDY_FRAGMENT_TRIANGLES = 60     # a piece of fewer triangles (after the steps above) is a flap: dropped
 TIDY_LOOP_EDGES = 80             # a hole with at most this many edges ...
 TIDY_LOOP_DIAMETER_M = 0.30      # ... and this wide (x (1 + range / 10 m)) is closed with a flat fan
@@ -1648,7 +1645,7 @@ def tidy_sheets(V: np.ndarray, F: np.ndarray, n_measured: int, pivot: Sequence[f
     hit_level = np.zeros(len(idx), bool)
     hit_level[under] = level[idx[hit[under]]]
     low_meas = (under & ~is_fill[idx] & ~hit_fill & level[idx] & hit_level     # measured under measured: the lower goes
-                & (other | (TIDY_SAME_PIECE & (t > TIDY_SAME_PIECE_MIN_M))))
+                & other)
     if TIDY_WHOLLY and low_meas.any():                         # ... when all of it is covered: no crack opens at the
         li = idx[low_meas]                                     # line where two sheets cross
         mall = idx[~is_fill[idx]]
@@ -1657,15 +1654,8 @@ def tidy_sheets(V: np.ndarray, F: np.ndarray, n_measured: int, pivot: Sequence[f
             tt, hh = above(F[mall], T[li, k])
             ok &= (tt < TIDY_UNDER_M) & (piece[mall[np.where(tt < TIDY_UNDER_M, hh, 0)]] != piece[li])
         low_meas[np.flatnonzero(low_meas)[~ok]] = False
-    mi = np.flatnonzero(keep & ~is_fill)
     fi = np.flatnonzero(keep & is_fill)
     low_fill = np.zeros(len(fi), bool)
-    if TIDY_DROP_FILL and len(fi) and len(mi):
-        ok = np.ones(len(fi), bool)
-        for pts in (cen[fi], T[fi, 0], T[fi, 1], T[fi, 2]):
-            tt, _ = above(F[mi], pts)
-            ok &= tt < TIDY_UNDER_M
-        low_fill = ok
     keep[idx[low_meas]] = False
     keep[fi[low_fill]] = False
     rep["lower_sheet"] = {"measured": int(low_meas.sum()), "fill": int(low_fill.sum()), "within_m": TIDY_UNDER_M}
@@ -1797,7 +1787,7 @@ def build_station_mesh(points: np.ndarray, pivot: Sequence[float], out_dir: Path
     terrain_tris = [0, int(len(F))]                             # 0.98.30: the surface from the cloud (not fill, floor, model)
     if fill:                                                    # 0.97.0: no holes, flattish ground under the rover
         V, F, fill_rep = fill_terrain(V, F, pivot, up, plane, radius_m, rover=rover_pose if rover_pose is not None else deck,
-                                      rover_keep_m=rover_keep_m, apron_to_m=plane_radius_m if FLAT_EXTENSION else None)
+                                      rover_keep_m=rover_keep_m, apron_to_m=None)
         log.info("mesh: terrain fill - %d of %d cells had no surface (%d triangles); %d triangles under the rover replaced",
                  fill_rep["filled"], fill_rep["cells"], fill_rep["triangles"], fill_rep["under_rover_triangles_removed"])
         if TIDY and len(F):                                     # 1.0.4: the terrain as one sheet
@@ -1859,12 +1849,11 @@ def build_station_mesh(points: np.ndarray, pivot: Sequence[float], out_dir: Path
         log.info("mesh: the rover deck floor - %d points below it dropped, %d vertices lifted onto it, %d floor triangles",
                  deck_rep["points_below_dropped"], moved, len(Fd))
     write_mesh(out / "mesh.ply", V, F)
-    if not FLAT_EXTENSION:                                      # 0.99.20: the plane reaches no farther than the mesh
-        plane["fit_radius_m"] = plane.get("radius_m")
-        plane["radius_m"] = float(radius_m)
-        plane["inner_m"] = float(radius_m)                      # ... and catches no ray: the fill leaves no cell open, and
-        #                                                         a whole-block cloud's plane can be steep (Rockytop: 14
-        #                                                         degrees, 11 m rms) - a wall in front of the sky
+    # 0.99.20: the plane reaches no farther than the mesh ... and catches no ray: the fill leaves no cell open, and a
+    # whole-block cloud's plane can be steep (Rockytop: 14 degrees, 11 m rms) - a wall in front of the sky
+    plane["fit_radius_m"] = plane.get("radius_m")
+    plane["radius_m"] = float(radius_m)
+    plane["inner_m"] = float(radius_m)
     (out / "ground_plane.json").write_text(json.dumps(plane, indent=1, default=float), encoding="utf-8")
     files = {"mesh": str(out / "mesh.ply"), "ground_plane": str(out / "ground_plane.json")}
     sphere = None

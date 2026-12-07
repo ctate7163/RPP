@@ -18,20 +18,26 @@ place on Mars, trust it, and show it to others.
 
 ## Now, in 1.1.2
 
-Changes that remake no station by themselves: tools, measures and named fixes with before/after numbers.
+Changes that remake no station by themselves: tools, measures and named fixes with before/after numbers.  Status of
+7 Dec 2026 (z110) in brackets.
 
-- **A crop re-rendered in minutes** from a station's existing frames, masks and depth maps, any setting switched, so
-  a fix is seen the same day rather than after the heavy pass.
-- **Frozen artifact test cases with numbers.** Crops of the Bell Island crest and east horizon, the black patches in
-  the full 3D texture, the Sol0474 rock, the Rockytop rock, under the arm at Van Zyl and Marble Mountain, each with a
-  number. An artifact counts as closed only with a before and an after number on its case.
-- **The black patches in the full 3D texture:** small dark surfaces textured from the model's off-disc cells yet seen
-  from the pivot, over ground the pivot sees. Traced on their frozen crop before any fix.
-- **Bell Island:** the crest fringes that remain after the ground-plane fix, and the east horizon (checked against the
-  orbital horizon from the MSR terrain mosaic).
+- **A crop re-rendered in minutes** from a station's existing files, any setting switched, so a fix is seen the same
+  day rather than after the heavy pass. [Stage 1 done: `scripts/dev/crop_loop` renders the published Full 3D model and
+  shell from any eye in seconds. Stage 2, re-rendering from frames, masks and depth maps, is open.]
+- **Frozen artifact test cases with numbers.** An artifact counts as closed only with a before and an after number on
+  its case. [`scripts/dev/artifact_cases`: three cases measured. Chal Rocks holes 3.74 → 0 deg², Van Zyl 2.44 → 0,
+  Bell Island land-in-sky 59.9 → 0 deg², offline on the published files. Five cases listed without a metric yet.]
+- **The black patches in Full 3D:** [traced. They are holes in the near terrain sheet, 81 to 105 open rims inside the
+  rim per station, through which the viewer's black background shows. They are not texture. Closed in the shell
+  (z110).]
+- **Bell Island:** [the vertical wrinkles are fixed in z110. The circle's angle jumped up to 18° per degree of
+  azimuth; it is now limited to 1°/°. The east horizon is open; see 1.1.3.]
 - **Every triangle tagged measured, interpolated or invented** by a script, reported per station by distance.
-- **The prune list:** settings that newer decisions overrode and dead switches such as `FLAT_EXTENSION`; those whose
-  removal leaves every product the same go now, proven on the frozen crops.
+  [`scripts/dev/triangle_tags`: written and tested on a synthetic sheet. It runs on the PC, because it reads the
+  fused cloud.]
+- **The prune list:** settings that newer decisions overrode and dead switches. Those whose removal leaves every
+  product the same go now. [z110 removed FLAT_EXTENSION, FILL_APRON_TO_M, TIDY_SAME_PIECE, TIDY_DROP_FILL,
+  RANGE_MERGE, FLOAT_PIECES and SEED_FAR_COLOR, pinned as same products. The rest are in the 1.1.3 batch.]
 
 ## 1.1.3: one batch, one remake
 
@@ -45,6 +51,47 @@ The changes that make every station again land together, once, at the start of 1
 - **CI on the frozen cases:** their inputs stored as fixtures and rendered by the crop tool on every code change.
 - **The scene-model prototype** on Bell Island and Sol0474, judged against 1.1.2 on the frozen cases.
 - **Rover:** Hazcam-pair points in the rover fit; the suspension posed from the steering-cap targets before texturing.
+  Wheels, suspension and arm always move by the rover's kinematics, joint by joint, to match each station's images:
+  rocker and bogie angles, steering, arm joints. No part is translated freely. The six test stations are remade with
+  the fix.
+- **The Full 3D artifacts that 1.1.2 does not fix,** each handled by a rule, not by a per-station patch, and each with
+  its frozen case:
+  - *The cell ring:* 7.5-8 % of the terrain the pivot sees within 10 m is colored from off-disc cells, because the
+    visibility test with four points is too strict. Rule: color from the disc every face whose centroid ray from the
+    pivot reaches it first (the pivot-ray item above).
+  - *Invented slivers and the normal skin's cyan:* faces with no measured point near them get flat normals. Rule: the
+    triangle tags written by the mesh step; invented faces get the normals of their measured neighbors, or are left
+    out where the pivot sees them edge-on.
+  - *Bell Island's east horizon (az 115-130):* shell faces off the terrain (104 deg²) and hanging (138 deg²). Rule:
+    shell geometry only where the panorama's skyline and the far field agree; elsewhere the far field's surface.
+  - *The shell's azimuth step:* it falls back from 0.5° to 2° at the triangle cap. Rule: give the cap by solid angle
+    of land, not one number, so that steep skylines keep the fine step.
+  - *Rims left open by close_holes:* those that touch the outer radius and those that are neither simple nor compact.
+    Rule: the scene model's unknown state. A hole is unknown, not background, and is drawn as such.
+  - *FILL_RIM_BOUND:* it is off, but its rim bound still applies when a station has no measured triangle
+    (`fill_height_bounds` returns the rim early). Decide, then delete.
+- **Special studies:** a study runner of its own beside the heavy pass (see "Special studies after the heavy pass"
+  below).
+
+### Special studies after the heavy pass (review of 7 Dec 2026)
+
+Since z88, a study rides on a code bundle: SPECIAL_TASKS in the runner is started once, at the start of the next heavy
+pass. Record of 5 to 7 Dec:
+
+- It worked for publish_sol1454, two pointing-split runs, the thermal split and the Z34 pointing test. Each started
+  within seconds of its pass, ran in 3 to 20 minutes and left a status line.
+- It got in the way four times:
+  - The PromptDA deck study ran three times with no result. The model did not load (a state_dict error), then it
+    found 0 pairs, then it exited with 2. Each retry cost a bundle and a pass.
+  - pointing_split waited 75 minutes behind it ("waiting for deck_promptda_large_2").
+  - A study waits for the running pass to end. stereo_roll (z108, 09:52) still waits behind the z105 pass, which
+    takes 3 to 14 hours.
+  - Every study needs a new bundle, so the heavy pass's code changes for a study that changes no product.
+- For 1.1.3: a separate study runner on its own checkout. Christian starts it once. It polls `_transfer\studies\`
+  for task files every 10 minutes and runs one at a time, at low priority, with 4 cores. It never touches the heavy
+  pass's checkout. A failed study writes its error and is not retried until its file changes. A short dry run, such
+  as loading the model and counting pairs, comes before any long run. The heavy pass keeps only the tasks that need
+  its products: publish and remake.
 
 ## 1.2: next
 

@@ -30,12 +30,14 @@ REM first free checkout of D:\code\RPP_rpv, RPP_rpv_b, RPP_rpv_c, RPP_rpv_d - fr
 REM (--instance rpv, rpv_b, ...) is going - so that the code of a run never changes under it.  Before a run its checkout
 REM is brought to this tree's branch (cloned from this tree the first time).
 REM Stop station runs of RPP 0.99.52 or older first: they take no locks.
-REM Settings: RPP_RPV_ROOT (default D:\rover_blocks_f3); "set RPP_IBR_WORKERS=4" for fewer render processes beside a
+REM Settings: RPP_RPV_ROOT (default D:\rover_blocks_f3); RPP_IBR_WORKERS (default 12; the runner's RPV_WORKERS wins) for a
 REM freeze.  Log: <root>\single_sites\rpv_process_log_<checkout>.txt; status: single_sites_status_<checkout>.json there.
 REM ======================================================================================================
 setlocal EnableExtensions EnableDelayedExpansion
 for %%I in ("%~dp0..\..") do set "TREE=%%~fI"
 if not defined RPP_RPV_ROOT set "RPP_RPV_ROOT=D:\rover_blocks_f3"
+REM z110 (Christian, 7 Dec 2026: "use 12 cores"): 12 render processes unless set (the station runner also sets 12)
+if not defined RPP_IBR_WORKERS set "RPP_IBR_WORKERS=12"
 set "ROOT=%RPP_RPV_ROOT%"
 if not exist "%ROOT%" ( echo %ROOT% not found - set RPP_RPV_ROOT to the blocks' root & exit /b 1 )
 if not exist "%ROOT%\single_sites" mkdir "%ROOT%\single_sites"

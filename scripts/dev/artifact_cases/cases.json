@@ -1,0 +1,65 @@
+{
+ "about": "Frozen artifact cases (z110, 7 Dec 2026). Baselines: the published files of 7 Dec 2026, before the z110 shell fixes; measured by measure.py. target: what the fix must reach. A case without a metric is listed so it is not forgotten; its number comes when its metric is written. Holes: deg2 of background seen through the terrain, worst of four eyes (pivot; 0.3,0,0.3; 0,0,0.6; -0.5,0,0.2 m), elevations -60 to -3, 0.08 deg/px. Wrinkles: deg2 of shell triangles above the circle (+2 deg) whose interpolated texture falls on the land part of the disc.",
+ "cases": [
+  {
+   "name": "chal_rocks_black_holes",
+   "label": "Sol0073",
+   "metric": "holes",
+   "artifact": "black jagged patches on and beside rocks in Full 3D (the 'bird' at az 87, el -18, 4.7-5.5 m)",
+   "baseline": 3.736,
+   "target": 0.05,
+   "after_z110_offline": "0.000 deg2 with shell.close_holes (z110, 79 of 82 rims closed)"
+  },
+  {
+   "name": "van_zyl_black_specks",
+   "label": "Sol0052",
+   "metric": "holes",
+   "artifact": "black specks on rocks in Full 3D",
+   "baseline": 2.436,
+   "target": 0.05,
+   "after_z110_offline": "0.000 deg2 with shell.close_holes (z110, 102 of 105 rims closed; a narrow slit at 1.6 m closed by its 0.7 m span)"
+  },
+  {
+   "name": "bell_island_vertical_wrinkles",
+   "label": "Sol1454",
+   "metric": "shell_land_in_sky",
+   "artifact": "a spike and streaks running up the sky at az 10, 25, 186, 201; folded crest band",
+   "baseline": 59.94,
+   "target": 0.5,
+   "after_z110_offline": "0 deg2 with the knee table slope-limited to 1 deg/deg (z110); 6.75 deg2 at 2 deg/deg"
+  },
+  {
+   "name": "bell_island_east_horizon",
+   "label": "Sol1454",
+   "metric": null,
+   "artifact": "floating terrain patches in the shell, az 115-130 (off_terrain 104 deg2, hanging 138 deg2 in the shell record)",
+   "note": "metric to write: shell faces off the terrain and hanging, from the shell record, within az 100-140"
+  },
+  {
+   "name": "chal_rocks_cell_ring",
+   "label": "Sol0073",
+   "metric": null,
+   "artifact": "a ring at 6-10 m where 7.5-8 % of the terrain the pivot sees is textured from cells, not the disc",
+   "note": "metric to write: share of terrain pixels within 10 m, seen from the pivot, on faces outside the disc (1.1.3: texture what the pivot sees from the disc)"
+  },
+  {
+   "name": "normal_skin_cyan_slivers",
+   "label": "Sol0073",
+   "metric": null,
+   "artifact": "cyan slivers in the normal skin",
+   "note": "metric to write with the triangle tags: area of invented faces with flat normals seen from the pivot"
+  },
+  {
+   "name": "sol0474_rock",
+   "label": "Sol0474",
+   "metric": null,
+   "artifact": "the rock in the shadow-relit residue review (5 Dec)"
+  },
+  {
+   "name": "van_zyl_under_the_arm",
+   "label": "Sol0052",
+   "metric": null,
+   "artifact": "the terrain under the arm"
+  }
+ ]
+}

@@ -114,7 +114,8 @@ SKY_RADIUS_M: Optional[float] = 300.0       # 0.97.13 (Christian: "Maybe move th
                                             # lot"); None on 12 Nov ("the sky sphere can be at infinity")
 RANGE_MERGE_FROM_M = 75.0                   # the eye separation full to the mesh's reach ...
 RANGE_MERGE_TO_M = 200.0                    # ... and zero from the ground plane's rim on: the plane blends terrain and sky
-RANGE_MERGE = False                         # 0.97.13: off - true disparity at every range (at 300 m it is 0.3 px of 8K)
+# (z110 prune: RANGE_MERGE, off since 0.97.13 - true disparity at every range - is gone: the fade runs only when a
+# caller passes range_merge_m.)
 
 
 def range_merge(range_m, to_m: Optional[float] = RANGE_MERGE_TO_M, from_m: float = RANGE_MERGE_FROM_M) -> np.ndarray:
@@ -1384,7 +1385,7 @@ def render_rows(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[fl
     if isinstance(near_merge_m, str):
         near_merge_m = NEAR_MERGE_M
     if isinstance(range_merge_m, str):
-        range_merge_m = (RANGE_MERGE_FROM_M, RANGE_MERGE_TO_M) if RANGE_MERGE else None
+        range_merge_m = None
     if (range_merge_m or near_merge_m) and eye in ("left", "right"):     # the range from the pivot's own ray
         oc, dc = ods_rays(width, height, (r0, r1), P, 0.0, "centre", up, north, east, azimuth0_deg)
         tc = scene.cast(oc, dc)["t"]
@@ -3063,7 +3064,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         scene.set_sky_sphere(SKY_RADIUS_M if isinstance(sky_radius_m, str) else sky_radius_m)
     rec_out: Dict[str, Any] = {"station": station.to_json(), "prefix": prefix, "width": width, "height": height, "ipd_m": ipd_m,
                                "width_rule": width_rule or {"rule": "given", "width": width},
-                               "sky_radius_m": getattr(scene, "sky_radius_m", None), "range_merge_m": ([RANGE_MERGE_FROM_M, RANGE_MERGE_TO_M] if RANGE_MERGE else None), "near_merge_m": NEAR_MERGE_M,
+                               "sky_radius_m": getattr(scene, "sky_radius_m", None), "range_merge_m": None, "near_merge_m": NEAR_MERGE_M,
                                "pole_merge_deg": ({"up": POLE_MERGE_DEG, "down": POLE_MERGE_DOWN_DEG} if isinstance(pole_merge_deg, str)
                                                   else pole_merge_deg if isinstance(pole_merge_deg, dict)
                                                   else (list(pole_merge_deg) if pole_merge_deg else None)),

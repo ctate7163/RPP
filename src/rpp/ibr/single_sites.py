@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import logging
 import re
 import shutil
@@ -755,6 +756,12 @@ SAME_PRODUCTS: Dict[str, str] = {
     # two unused names, rpp/ibr/rover_swap.py an unused import, rpp/ibr/frame_views.py and lr_sway.py the unused imports
     # main had (CI).  The same meshes, maps and panoramas: the stations z82 made stand.
     "f84c6068e5ceb209": "9dd81a53ad046ba4",
+    # 1.1.2 z110 against z109 (ff461e58f51c8aee): the prune of switches whose removal provably changes nothing -
+    # rpp/ibr/mesh.py loses FLAT_EXTENSION (off since 0.99.20; the apron only for a caller's apron_to_m, which the
+    # station run never passes) with FILL_APRON_TO_M, TIDY_SAME_PIECE (off since 1.0.4: "other | (False & ...)") with
+    # its _MIN_M, TIDY_DROP_FILL (off: its block never ran); rpp/ibr/ods.py loses RANGE_MERGE (off since 0.97.13: the
+    # merge was None and is None).  The same meshes, maps and panoramas: the stations z109 made stand.
+    "8a7b1027b2efeb9f": "ff461e58f51c8aee",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rpp/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
 }
@@ -1114,12 +1121,27 @@ def _status(out_root: Path, **kw) -> None:
         pass
 
 
+# z110 (Christian, 7 Dec 2026: "rpv process can use more cpu workers. use 12 cores"): the render processes of a station's
+# steps (rpp.ibr.parallel, RPP_IBR_WORKERS), set here for every step this runner starts - over the 8 the heavy and main
+# launchers set - so that it holds from the next pass without a launcher being changed while it runs.  0: as the
+# launcher or the environment says.  (This file is outside the station code key: no station is remade for it.)
+RPV_WORKERS = 12
+
+
+def _step_env() -> Optional[Dict[str, str]]:
+    """The environment of a step's process: this one's, with RPP_IBR_WORKERS = :data:`RPV_WORKERS` when that is set."""
+    if not RPV_WORKERS:
+        return None
+    return dict(os.environ, RPP_IBR_WORKERS=str(int(RPV_WORKERS)))
+
+
 def _run(argv: List[str], log_fh) -> int:
     """``python -m rpp <argv>`` with its output to the console and the log."""
     cmd = [sys.executable, "-m", "rpp", *argv]
     log_fh.write(f"\n===== {time.strftime('%Y-%m-%dT%H:%M:%S')}  {' '.join(cmd)}\n")
     log_fh.flush()
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1,
+                         env=_step_env())
     for line in p.stdout:
         sys.stdout.write(line)
         log_fh.write(line)
@@ -2530,7 +2552,11 @@ SPECIAL_FILE = "special_tasks.json"
 # sol 3's 34 mm 360 added (its terrain is the block's, so no mesh step); the six keep their z98_six remakes.
 # Marble Mountain's Mastcam-Z version (taken down 13:57) is not here: it is 1.1.0.dev0, older than the z84 mesh-step
 # spike guards, so it needs every step - --remake-older 1.1.2 makes it whole in its turn and z91 lists it again.
-SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z98_six", "steps": ["ods"],
+# z110 (7 Dec, Christian: "at the next update, go back an remake what you need in the test six stations"; "the black
+# surfaces and vertical wrinkles (not wiggles) are priority"): the seven again, panorama step only, for the shell's two
+# fixes (the circle's angle limited in slope over azimuth, the near terrain's holes closed with disc texture); the shell
+# is rebuilt with its new table when the panorama step changes what it is made from.
+SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z110_six", "steps": ["ods"],
                                   "labels": ["Sol0474", "Sol1412_Z34", "Sol1454", "Sol0052", "Sol1965", "Sol2022", "Sol0011_Z34"]}
 SPECIAL_TASKS = [
     {"name": "publish_sol1454", "kind": "publish", "label": "Sol1454", "made_by": "1.1.2"},

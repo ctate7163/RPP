@@ -46,7 +46,7 @@ PAINT_TOL = 0.05                # painted: within this (log) of the local backgr
 PAINT_PASSES = 8
 SMOOTH_MIN, SMOOTH_X_SKY = 0.015, 4.0   # a painted piece's median local contrast (log, sigma 2 px): at most this, or x the sky's
 PAINT_MAX_M = 16.0              # painted pixels count within this distance over the ground (the terrain part's)
-FLOAT_PIECES = False            # in_front is not run: off_terrain finds what stands in front of the terrain part
+# (z110 prune: FLOAT_PIECES, off - off_terrain finds what stands in front of the terrain part - is gone; in_front stays.)
 OFF_RADIUS_M, OFF_FRONT, OFF_MIN_DEG2, OFF_MIN_EL_DEG = 19.0, 0.75, 0.1, -60.0
 FLOAT_ROWS_DEG = (60.0, -75.0)
 FLOAT_STEP, FLOAT_BEHIND, FLOAT_SHARE = 1.12, 1.3, 0.92
@@ -167,7 +167,7 @@ def find(rng: np.ndarray, eye: np.ndarray, weight: Optional[np.ndarray] = None) 
     j = ground_joined(r2)
     out["hanging"] = np.isfinite(r2) & (r2 > 0) & ~np.isfinite(j)
     r2[out["hanging"]] = np.inf
-    out["floating"] = in_front(r2) if FLOAT_PIECES else np.zeros((H, W), bool)
+    out["floating"] = np.zeros((H, W), bool)
     return out
 
 

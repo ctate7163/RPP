@@ -65,7 +65,6 @@ STEP_MIN_M = 1.0                # ... and this many meters ...
 STEP_NEAR_MAX_M = 300.0         # ... with its near corner within this distance is a depth step (the far field's rim is
 #                                 at 300 m: 120 m left a dotted line of curtains along it)
 FLOOR_FAR_COLOR = True          # 1.0.9: see build_shell
-SEED_FAR_COLOR = False
 BACK_FLOORS = True              # False (1.0.9): the back layer's quads that join its far side to the near surface are left out
 RISE_M = 1.0                    # the eye's distance from the pivot the back layer is made for (the viewer's move limit)
 SKIRT_MAX_RINGS = 24            # the back layer behind a near surface: at most this many rings (6 deg)
@@ -83,6 +82,13 @@ DISC_MAXF_DEG = 2.0             # ... over this much azimuth either side ...
 DISC_SMOOTH_DEG = 0.6           # ... smoothed by this (a Gaussian)
 DISC_KNEE_MAX_DEG = 75.0        # ... and at most this high
 DISC_KNEE_SAMPLES = 1440        # the table of the circle's angle over azimuth
+# z110 (Christian, 7 Dec 2026: Bell Island's "vertical wrinkles" - a spike and streaks running up the sky, a folded band
+# at the crest): the circle's angle jumped up to 18 deg in one degree of azimuth at the hills (12 -> 30 -> 75 deg), and a
+# shell triangle (2 deg wide when the triangle share forces the coarse step) spans the jump: its texture coordinates,
+# interpolated straight across it, run through the land's texels, so land colors stand in the sky in narrow vertical
+# strips.  The table may now change by at most this many degrees per degree of azimuth (raised, never lowered, so no land
+# loses its place below the circle); across a 2 deg triangle that is at most 2 deg.
+DISC_KNEE_MAX_SLOPE = 1.0
 DISC_FLOOR_DEG = 12.0           # ... and at least this high everywhere (6 % fewer texels a degree outward at a station whose
 #                                 old circle was at 5.75 deg): pale distant hills pass for sky in the panorama's skyline
 #                                 (Enchanted Lake, az 315: a butte to 9.6 deg read as sky), and above the circle a hill
@@ -270,8 +276,7 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
             de = EL.ravel()[fi] - EL[sd]
             da = (AZ.ravel()[fi] - AZ[sd] + 180.0) % 360.0 - 180.0
             f = np.minimum(1.0, SEED_NUDGE_DEG / np.maximum(np.hypot(de, da * np.cos(np.radians(EL[sd]))), 1e-6))
-            if SEED_FAR_COLOR:                                   # (tried 29 Nov: the seed wholly the far side's - white drips
-                f = np.ones_like(f)                              # down rock faces where a ledge's step shows from the side)
+            # (tried 29 Nov: the seed wholly the far side's, SEED_FAR_COLOR - white drips down rock faces; z110: gone)
             col_el[sd] = EL[sd] + f * de
             col_az[sd] = AZ[sd] + f * da
     # directions and positions
@@ -486,8 +491,28 @@ def knee_table(rng: np.ndarray, tk_old: float, azimuth0_deg: float = 0.0, skylin
     step = 360.0 / n
     el = maximum_filter1d(el, size=2 * int(round(DISC_MAXF_DEG / step)) + 1, mode="wrap")
     el = gaussian_filter1d(el + DISC_MARGIN_DEG, DISC_SMOOTH_DEG / step, mode="wrap")
+    el = np.clip(el, DISC_FLOOR_DEG, DISC_KNEE_MAX_DEG)
+    if DISC_KNEE_MAX_SLOPE:                                    # z110: no steeper than this in azimuth
+        el = slope_limited(el, DISC_KNEE_MAX_SLOPE * step)
     th = np.radians(90.0 + np.clip(el, DISC_FLOOR_DEG, DISC_KNEE_MAX_DEG))
     return np.maximum(th, tk_old)
+
+
+def slope_limited(x: np.ndarray, max_step: float) -> np.ndarray:
+    """z110: the smallest circular sequence >= ``x`` whose neighbours differ by at most ``max_step`` (the upper envelope
+    of cones of that slope on every sample): two sweeps each way, twice around for the wrap."""
+    y = np.asarray(x, float).copy()
+    n = len(y)
+    for _ in range(2):
+        for i in range(1, 2 * n):
+            j, k = i % n, (i - 1) % n
+            if y[k] - max_step > y[j]:
+                y[j] = y[k] - max_step
+        for i in range(2 * n - 2, -1, -1):
+            j, k = i % n, (i + 1) % n
+            if y[k] - max_step > y[j]:
+                y[j] = y[k] - max_step
+    return y
 
 
 def warp_uv(uv: np.ndarray, size: int, rpx: float, tk_old: float, fr: float, table: np.ndarray) -> np.ndarray:
@@ -775,7 +800,8 @@ def write_disc(d: Path, p: str, sh: Dict[str, Any], rng: np.ndarray, eye: np.nda
     # 1.0.9 (29 Nov): the shell's vertices take the picture of the direction they are COLORED by (sh["el"], sh["az"]) -
     # a back-layer vertex the far side's beyond its step - not of the direction they stand in: a back vertex stands
     # behind the near rock, and its own direction's texel is the rock (seen from the side: a second, stretched rock)
-    return {"uv": disc_uv(_dirs(sh["el"], sh["az"]), S, rpx, fr, table), "terrain_uv": warp_uv(tuv, S, rpx, tk_old, fr, table), "record": rec}
+    return {"uv": disc_uv(_dirs(sh["el"], sh["az"]), S, rpx, fr, table), "terrain_uv": warp_uv(tuv, S, rpx, tk_old, fr, table), "record": rec,
+            "knee_table": np.asarray(table, np.float64), "disc_params": np.array([S, rpx, fr], np.float64)}
 
 
 def _dirs(el_deg: np.ndarray, az_deg: np.ndarray) -> np.ndarray:
@@ -981,7 +1007,8 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
             disc = None
     if disc is not None:
         del eye, rng_clean
-        np.savez_compressed(d / (stem + ".npz"), V=sh["V"], F=sh["F"], uv=disc["uv"], layer=sh["layer"], terrain_uv=disc["terrain_uv"])
+        np.savez_compressed(d / (stem + ".npz"), V=sh["V"], F=sh["F"], uv=disc["uv"], layer=sh["layer"], terrain_uv=disc["terrain_uv"],
+                            knee_table=disc["knee_table"], disc_params=disc["disc_params"])   # z110: for the holes' texture
         dr = disc["record"]
         rec = dict(sh["record"], kind="shell", texture_kind="disc", files=[stem + ".npz", dr["file"]], texture=dr,
                    texture_px=[dr["texture_px"], dr["texture_px"]], skins=dr["skins"], azimuth0_deg=float(azimuth0_deg),
@@ -1083,6 +1110,91 @@ def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.
     return F, dropped
 
 
+# z110 (Christian, 7 Dec 2026: "black surfaces" - black jagged patches on and beside rocks in Full 3D at Van Zyl and Chal
+# Rocks): open holes in the near terrain sheet (the cuts of the carving, the view patches and the wall guard leave
+# boundary loops that are not sewn shut: Chal Rocks 81 loops inside the rim, up to 0.9 m across within 10 m of the mast).
+# Through a hole the viewer shows its black background - there is nothing below the one sheet, and the shell begins at
+# 35 m.  Each hole is closed here, where the viewer's file is put together: a fan from the hole's centroid over its
+# rim, the new triangles textured from the disc in their own direction (the picture the pivot saw there).
+CLOSE_HOLES = True
+HOLE_MAX_RIM_M = 12.0           # a loop longer than this is not a hole (the outer rim, a large opening) and stays
+HOLE_RIM_KEEP_M = 1.0           # nor one that reaches within this of the terrain's outer radius
+HOLE_WELD_M = 1e-4              # vertices this close count as one when the rims are found
+HOLE_MAX_SPAN_M = 1.5           # a rim that is not one simple loop (several loops touching at a corner, a T-junction's slit)
+#                                 is closed too when it is this compact: Chal Rocks' largest visible hole is such a rim
+
+
+def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: float = HOLE_MAX_RIM_M,
+                rim_keep_m: float = HOLE_RIM_KEEP_M, weld_m: float = HOLE_WELD_M) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
+    """z110: the terrain sheet's holes closed.  The rims are the edges of one triangle only, found with the vertices
+    welded (a cell's triangle has its own copies of its corners); each rim that is one simple loop, no longer than
+    ``max_rim_m`` and not near the outer radius (or not simple but within ``HOLE_MAX_SPAN_M``), gets a fan of triangles
+    from its centroid, on new vertices whose
+    texture coordinates are ``uv_of`` (positions -> uv on the disc).  -> (V, F, uv, record)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    V = np.asarray(V)
+    F = np.asarray(F, np.int64)
+    q = np.round(np.asarray(V, float) / weld_m).astype(np.int64)
+    _, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+    inv = inv.ravel()
+    Fw = inv[F]
+    Vw = np.asarray(V, float)[first]
+    E = np.concatenate([Fw[:, [0, 1]], Fw[:, [1, 2]], Fw[:, [2, 0]]])
+    Es = np.sort(E, axis=1)
+    key = Es[:, 0] * (len(Vw) + 1) + Es[:, 1]
+    u, cnt = np.unique(key, return_counts=True)
+    one = np.isin(key, u[cnt == 1])
+    B = E[one]                                                   # directed as in their triangle
+    rec: Dict[str, Any] = {"rim_edges": int(len(B)), "loops": 0, "closed": 0, "triangles_added": 0, "m2": 0.0,
+                           "left_open": {"long": 0, "not_simple": 0, "at_the_rim": 0}}
+    if not len(B):
+        return V, F, uv, rec
+    n = len(Vw)
+    g = coo_matrix((np.ones(len(B)), (B[:, 0], B[:, 1])), shape=(n, n))
+    _, lab = connected_components(g, directed=False)
+    comp = lab[B[:, 0]]
+    outer = float(np.hypot(Vw[:, 0], Vw[:, 2]).max())
+    newV, newUV, newF = [], [], []
+    base = len(V)
+    for ci in np.unique(comp):
+        e = B[comp == ci]
+        rec["loops"] += 1
+        vv, deg = np.unique(e.ravel(), return_counts=True)
+        P = Vw[vv]
+        if np.hypot(P[:, 0], P[:, 2]).max() > outer - rim_keep_m:
+            rec["left_open"]["at_the_rim"] += 1
+            continue
+        if np.any(deg != 2) and float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))) > HOLE_MAX_SPAN_M:
+            rec["left_open"]["not_simple"] += 1
+            continue
+        rec["not_simple_closed"] = rec.get("not_simple_closed", 0) + int(np.any(deg != 2))
+        length = float(np.linalg.norm(Vw[e[:, 0]] - Vw[e[:, 1]], axis=1).sum())
+        span = float(np.linalg.norm(P.max(axis=0) - P.min(axis=0)))
+        if length > max_rim_m and span > HOLE_MAX_SPAN_M:        # a jagged slit (Van Zyl at 1.6 m: 15 m of rim, 0.7 m
+            #                                                      across) is a hole by its span
+            rec["left_open"]["long"] += 1
+            continue
+        c = Vw[vv].mean(axis=0)
+        loc = {int(v): i for i, v in enumerate(vv)}
+        k0 = base + sum(len(x) for x in newV)
+        pts = np.vstack([Vw[vv], c[None]])
+        newV.append(pts)
+        newUV.append(np.asarray(uv_of(pts), np.float32))
+        ic = k0 + len(vv)
+        for a, b in e:                                           # opposite to the rim's own direction: the same side up
+            newF.append((k0 + loc[int(b)], k0 + loc[int(a)], ic))
+            rec["m2"] += 0.5 * float(np.linalg.norm(np.cross(Vw[a] - c, Vw[b] - c)))
+        rec["closed"] += 1
+    if newF:
+        V = np.concatenate([V, np.concatenate(newV).astype(V.dtype)])
+        uv = np.concatenate([np.asarray(uv), np.concatenate(newUV).astype(np.asarray(uv).dtype)])
+        F = np.concatenate([F, np.asarray(newF, F.dtype)])
+        rec["triangles_added"] = len(newF)
+    rec["m2"] = round(rec["m2"], 3)
+    return V, F, uv, rec
+
+
 # 1.0.9 (Christian, 30 Nov 2026: "by default, render the full-3d model without the shell"): the full 3D file holds the
 # terrain and the rover; the shell is still made (its files beside the model, for the check and for later) but left out.
 # 1.1.0 (Christian, 1 Dec 2026: "show the full full-3d mesh and horizon by default so that you don't need to load an
@@ -1146,12 +1258,24 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     recs: Dict[str, Any] = {}
     with np.load(tp[0]) as z:
         tV, tF, tuv = z["V"], z["F"], z["uv"]
-    tF, dropped = terrain_faces(d, stem, tV, tF)
+    holes_rec = None
     with np.load(sp[0]) as zs:
         if on_disc and "terrain_uv" in zs.files and len(zs["terrain_uv"]) == len(tV):
-            parts = [("terrain", tV, tF, zs["terrain_uv"], sp[1].read_bytes()), ("horizon", zs["V"], zs["F"], zs["uv"], "terrain")]
+            tuv_d = zs["terrain_uv"]
+            # z110: the near terrain's holes closed first; the sky side's skins are then left out as before (a hole a
+            # dropped skin leaves is the sky's, and the fill over it is dropped with it)
+            if CLOSE_HOLES and "knee_table" in zs.files and "disc_params" in zs.files:
+                S_, rpx_, fr_ = (float(x) for x in zs["disc_params"])
+                table_ = zs["knee_table"]
+                try:
+                    tV, tF, tuv_d, holes_rec = close_holes(tV, tF, tuv_d, lambda X: disc_uv(X, int(S_), rpx_, fr_, table_))
+                except Exception as e:                           # noqa: BLE001 - the terrain as it was made
+                    log.warning("shell: the terrain's holes were not closed (%s: %s)", type(e).__name__, e)
+            tF, dropped = terrain_faces(d, stem, tV, tF)
+            parts = [("terrain", tV, tF, tuv_d, sp[1].read_bytes()), ("horizon", zs["V"], zs["F"], zs["uv"], "terrain")]
         else:
             on_disc = False
+            tF, dropped = terrain_faces(d, stem, tV, tF)
             parts = [("terrain", tV, tF, tuv, tp[1].read_bytes()),
                      ("horizon", zs["V"], zs["F"], zs["uv"], (d / f"{stem}{PART}.jpg").read_bytes())]
     for key, f in (("terrain", tp[2]), ("shell", sp[2])):
@@ -1177,6 +1301,7 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
            "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
     rec["terrain_triangles_in_the_sky_left_out"] = dropped
+    rec["terrain_holes"] = holes_rec
     rec["one_texture"] = bool(on_disc)
     # 1.1.0: the land and sky together (the near terrain and the shell) against the model's limit
     rec["land_sky_triangles"] = int(sum(len(q[2]) for q in parts if q[0] in ("terrain", "horizon")))

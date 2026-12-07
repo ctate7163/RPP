@@ -1828,7 +1828,7 @@ def test_ods_pole_merging():
     P = np.zeros(3)
     e = np.radians([0.0, 30.0, -30.0, 45.0, -60.0, 90.0, -90.0])
     assert np.allclose(O.pole_merge(e, O.POLE_MERGE_DEG, O.POLE_MERGE_DOWN_DEG), np.cos(e), atol=1e-12)
-    assert O.NEAR_MERGE_M is None and O.RANGE_MERGE is False
+    assert O.NEAR_MERGE_M is None and not hasattr(O, "RANGE_MERGE")    # z110 prune
     assert np.allclose(O.near_merge([1.0, 2.5, 10.0, 0.0, np.inf, 0.1], 2.5), [0.4, 1, 1, 1, 1, O.NEAR_MERGE_MIN])   # the 0.97.5 rule, kept
     assert np.allclose(O.near_merge([1.0], None), 1.0) and np.allclose(O.near_merge([1.0]), 1.0)
     assert np.allclose(O.pole_merge(np.radians([20.0, 30.0, -70.0]), (30.0, 80.0), (60.0, 88.0))[:2], 1.0)   # the old rule on request
@@ -1974,7 +1974,7 @@ def test_far_underlay_and_apron():
     F = np.arange(len(V)).reshape(-1, 3)
     plane = {"normal": [0, 0, 1], "offset": -2.0, "centre": [0, 0, 0], "up": [0, 0, 1], "radius_m": 100.0}
     V2, F2, rep = M.fill_terrain(V, F, (0, 0, 0), (0, 0, 1), plane, 50.0, apron_to_m=100.0)
-    assert rep["underlay"]["apron_to_m"] == 100.0 and M.FILL_APRON_TO_M == 200.0 and M.DEFAULT_RADIUS_M == 75.0
+    assert rep["underlay"]["apron_to_m"] == 100.0 and not hasattr(M, "FILL_APRON_TO_M") and M.DEFAULT_RADIUS_M == 75.0
     sc = Scene((V2, F2), plane=plane, sky=True)
     az = np.radians(np.arange(0, 360, 1.0))
     for r, aim, lo, hi in ((35.0, -1.6, -1.65, -1.4), (75.0, -1.9, -1.95, -1.6), (99.0, -2.05, -2.01, -1.9)):
@@ -3555,7 +3555,7 @@ def test_fill_is_smooth_fine_and_ends_at_the_mesh():
     1 degree by 3 % rings; a hole in sloping ground is closed on the slope (not on a flat step); nothing is built past
     the mesh radius; the plane the rays use ends there too, so the far field starts at the rim."""
     from rpp.ibr import mesh as M, ods as O
-    assert M.FILL_AZ_STEP_DEG == 1.0 and M.FILL_RING_RATIO == 1.03 and M.FLAT_EXTENSION is False
+    assert M.FILL_AZ_STEP_DEG == 1.0 and M.FILL_RING_RATIO == 1.03 and not hasattr(M, "FLAT_EXTENSION")
     n = 220
     xs = np.linspace(-30, 30, n)
     gx, gy = np.meshgrid(xs, xs)
