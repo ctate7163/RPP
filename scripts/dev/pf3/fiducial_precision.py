@@ -74,10 +74,11 @@ def pooled(rows: List[Dict[str, Any]], key: str, p: int) -> float:
 
 
 def run(pf3: Path, root: Path, out: Path, min_targets: int = 4, tdf4: bool = True, tdf4_mm: Optional[Sequence[float]] = None,
-        label_states: Optional[Path] = None, log=print) -> Dict[str, Any]:
+        label_states: Optional[Path] = None, log=print, t6: Optional[Path] = None) -> Dict[str, Any]:
     from rpp_studies.calibration.fiducials import RIGID, UNSURVEYED_NAV_MM, survey_nav_m
     out.mkdir(parents=True, exist_ok=True)
-    dets = list(csv.DictReader(open(pf3 / "tests" / "T6" / "deck_detections.csv", encoding="utf-8")))
+    t6 = Path(t6) if t6 else pf3 / "tests" / "T6"          # z116: --t6 reads another test 6 folder (T6_lsq)
+    dets = list(csv.DictReader(open(t6 / "deck_detections.csv", encoding="utf-8")))
     scan = ps.load_scan(root)
     chain, chain_file = ps.find_chain(pf3, None)
     cache: Dict[str, Any] = {}
@@ -217,9 +218,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--min-targets", type=int, default=4)
     ap.add_argument("--no-tdf4", action="store_true")
+    ap.add_argument("--t6", type=Path, default=None, help="the test 6 folder with deck_detections.csv (default pf3/tests/T6)")
     a = ap.parse_args(argv)
     out = a.out or a.pf3 / "tests" / "T6" / "fiducial_precision_z106"
-    res = run(a.pf3, a.root, out, a.min_targets, not a.no_tdf4)
+    res = run(a.pf3, a.root, out, a.min_targets, not a.no_tdf4, t6=a.t6)
     print(json.dumps({k: res[k] for k in ("images", "stages", "rsm")}, indent=1, default=float))
     return 0
 

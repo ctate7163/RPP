@@ -300,10 +300,11 @@ def wait_for(after_task: str, special: Path, status: Path, max_wait_h: float, lo
 
 
 # ------------------------------------------------------------------------------------------------ the test
-def run(pf3: Path, root: Path, chain_arg: Optional[str], out: Path, cmods: Optional[str] = None, log=print) -> Dict[str, Any]:
+def run(pf3: Path, root: Path, chain_arg: Optional[str], out: Path, cmods: Optional[str] = None, log=print,
+        t6: Optional[Path] = None) -> Dict[str, Any]:
     from rpp_studies.calibration.fiducials import RIGID, label_pose, survey_nav_m
     from rpp_studies.calibration.rover_frame.labels import read_state
-    t6 = pf3 / "tests" / "T6"
+    t6 = Path(t6) if t6 else pf3 / "tests" / "T6"          # z116: --t6 reads another test 6 folder (T6_lsq)
     out.mkdir(parents=True, exist_ok=True)
     pairs = list(csv.DictReader(open(t6 / "deck_pairs.csv", encoding="utf-8")))
     dets = list(csv.DictReader(open(t6 / "deck_detections.csv", encoding="utf-8")))
@@ -563,13 +564,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--special", default=r"D:\rover_blocks_f3\single_sites\special_tasks.json")
     ap.add_argument("--status", default=r"D:\rover_blocks\_transfer\deck_promptda_status.txt")
     ap.add_argument("--max-wait-h", type=float, default=8.0)
+    ap.add_argument("--t6", default=None, help="the test 6 folder with deck_pairs.csv and deck_detections.csv (default pf3/tests/T6)")
     a = ap.parse_args(argv)
     pf3 = Path(a.pf3)
     root = Path(a.root) if a.root else pf3.parents[1]
     out = Path(a.out) if a.out else pf3 / "tests" / "T6" / "pointing_split"
     if a.after_task:
         print(wait_for(a.after_task, Path(a.special), Path(a.status), a.max_wait_h), flush=True)
-    res = run(pf3, root, a.chain, out, cmods=a.cmods)
+    res = run(pf3, root, a.chain, out, cmods=a.cmods, t6=Path(a.t6) if a.t6 else None)
     print(res["verdict"]["reading"])
     return 0
 
