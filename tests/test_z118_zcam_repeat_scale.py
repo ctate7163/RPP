@@ -44,3 +44,23 @@ def test_candidate_pairs_same_spot_and_pointing():
     rows = [row("ZCAM1", 1), row("ZCAM2", 2), row("ZCAM3", 3, C=(1, 0, 0)), row("ZCAM4", 4, v=(0, 0.1, 1))]
     p = zrs.candidate_pairs(rows, 0.05, 0.3, 3)
     assert {(a["sequence"], b["sequence"]) for a, b, _ in p} == {("ZCAM1", "ZCAM2")}
+
+
+def test_law_hold_compare_flags_a_sequence(tmp_path):
+    spec2 = importlib.util.spec_from_file_location("zlh", Path(__file__).resolve().parents[1] / "scripts" / "dev" / "pf3" / "zcam_law_hold_compare.py")
+    zlh = importlib.util.module_from_spec(spec2)
+    spec2.loader.exec_module(zlh)
+    def run(d, med_rock):
+        d.mkdir()
+        seqs = [{"block": "rockytop", "sequence": "ZCAM08530", "sol": 507, "eye": "ZL063", "state": "regular", "observations": 9000,
+                 "median_px": med_rock, "rms_px": 2 * med_rock, "p95_px": 4 * med_rock},
+                {"block": "hippo", "sequence": "ZCAM09993", "sol": 1949, "eye": "ZL063", "state": "backlash", "observations": 30000,
+                 "median_px": 0.21, "rms_px": 0.4, "p95_px": 0.8}]
+        (d / "zcam_joint.json").write_text(json.dumps({"zcam": {"sequences": seqs, "zcam_median_px": 0.22, "zcam_rms_px": 0.4,
+                                                                  "zcam_p95_px": 0.8}, "final_cost": 1.0, "residuals": {},
+                                                         "sequence_offsets": [{"block": "rockytop", "sequence": "ZCAM08530", "sol": 507,
+                                                                               "eye": "ZL063", "ppm": 5300.0}]}), encoding="utf-8")
+        return d
+    rec = zlh.compare(run(tmp_path / "f", 0.20), run(tmp_path / "h", 0.60), tmp_path / "o")
+    assert [r["sequence"] for r in rec["flagged"]] == ["ZCAM08530"]
+    assert rec["flagged"][0]["free_offset_ppm"] == 5300.0
