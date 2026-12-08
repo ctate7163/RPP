@@ -41,6 +41,7 @@ nav:
       - RPV, the viewer: viewer.md
       - Station products: station-products.md
       - Rover model: rover-model.md
+      - 3D asset terms: 3d-assets.md
   - Reference:
       - Command line: cli.md
       - API reference: api.md
