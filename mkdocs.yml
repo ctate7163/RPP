@@ -30,6 +30,7 @@ nav:
   - Home: index.md
   - Get started:
       - Installation: installation.md
+      - Just want a camera model?: camera-model.md
       - Quick start: quickstart.md
       - What is validated: status.md
   - Pipeline:

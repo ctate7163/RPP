@@ -36,6 +36,25 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev4 (bundle d, 8 Dec 2026):
+  - **`rpp cmod build PRODUCT.IMG ...`** (`rpp.cmod_build`; Christian, 8 Dec 2026: "Make these easy giving cahvor
+    model formatted like a pds header saved in a text file with the {filename}.cahvor name"): RPP's camera model for
+    one Navcam, Hazcam or Mastcam-Z product, written as the `GEOMETRIC_CAMERA_MODEL` group of a PDS label in
+    `<product>.cahvor`, with comment lines for the model's source, its inputs and residuals. From the label alone:
+    the Navcam / Hazcam law at the label's temperature and sol, or the Mastcam-Z zoom model at the focus count and
+    backlash state, in the product's own pixels (downsampling and sub-frame); a CAHVOR (Mastcam-Z) or CAHVORE
+    (Navcam, Hazcam) fitted to it; placed at the label's position and pointed to agree best with the label model's
+    rays. `EXTRAPOLATED` notes (a sol after the last calibrated one, a focus count outside the calibrated range). No
+    model, no file. `--json` adds the inputs, the COLMAP form and both residuals; `read_cahvor` loads a file.
+  - It runs on the base install: `rpp.colmap` projects THIN_PRISM_FISHEYE in numpy where pycolmap is not installed
+    (equal to pycolmap's to 2e-12 px; with pycolmap installed nothing changes). The CI wheel job runs the command's
+    help and a Navcam CAHVORE fit and checks that torch, pycolmap and open3d were not imported.
+  - Docs: "Just want a camera model?" (`docs/camera-model.md`, in the README and the install page), `docs/cli.md`.
+    `tests/test_cmod_build.py`.
+  - Not in this version: the mast, rig and stereo corrections of RPP's own solution (the pose is the label's), a
+    covariance, a product ID in place of a file, `rpp cmod stereo`. The package still ships the camera models of
+    20 Oct to 16 Nov 2026; the pf3 set is to be shipped from the PC's models in use.
+
 - dev3 (bundle c, 8 Dec 2026):
   - **The mask work of 7 and 8 Dec merged from `D:\code\RPP_mask`** (a working tree on 1.1.1; hand-over note of 7 Dec).
     `rpp.mask.sun_input`: the geometry input in versions 2 (33 values: the Sun, the camera and the field of view in

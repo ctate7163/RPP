@@ -65,6 +65,8 @@ jobs:
           "$PY" -m rpp --version
           "$PY" -m rpp --help
           "$PY" -m rpp sites list
+          "$PY" -m rpp cmod build --help
+          "$PY" -c "import sys, rpp.cmod_build as b; from rpp import calib; from rpp.cmod import fit_to_colmap; n, p, _ = calib.camera_at(calib.load_camera('N', 'L'), -20.0, 500); m, r = fit_to_colmap(n, p, 5120, 3840, 'CAHVORE', 2); assert r['rms_px'] < 0.5, r; assert not [x for x in ('torch', 'pycolmap', 'open3d') if x in sys.modules], 'rpp cmod build must not need the heavy packages'"
           "$PY" -c "import rpp.viewer as v; assert (v.page_dir() / 'index.html').is_file() and (v.page_dir() / 'vendor' / 'three.module.min.js').is_file()"
           "$PY" -c "import importlib.util as u; assert u.find_spec('rpp_studies') is None, 'the studies are not for the wheel'"
 

@@ -2,6 +2,9 @@
 
 RPP needs Python 3.10 or later. It runs on Windows, Linux and macOS. A GPU is optional.
 
+If all you want is RPP's camera model for a frame, `pip install rover-photogrammetry` is enough: see
+[Just want a camera model?](camera-model.md).
+
 ## From PyPI
 
 Install RPP into a conda environment of its own (Miniforge, Miniconda or Anaconda). The commands are the same in a

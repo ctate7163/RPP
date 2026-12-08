@@ -18,6 +18,20 @@ stop at a time. RPP combines the images of nearby stops: it turns the public ima
 - **Rover mask model:** <https://huggingface.co/ctate7163/rpp-mask>
 - **Cite:** [doi:10.5281/zenodo.24408629](https://doi.org/10.5281/zenodo.24408629) (Zenodo; resolves to the newest version); see [Citing RPP](https://ctate7163.github.io/RPP/citing/)
 
+## Just want a camera model?
+
+You do not need the pipeline, a GPU, COLMAP or the mask model. Three commands give RPP's camera model for one
+Navcam, Hazcam or Mastcam-Z frame as a CAHVOR(E) text file laid out like the camera-model group of a PDS label:
+
+```
+pip install rover-photogrammetry
+rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
+type ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor
+```
+
+The file carries the model's source, its residuals and an `EXTRAPOLATED` note where that applies. What it is and how
+to load it: [Just want a camera model?](https://ctate7163.github.io/RPP/camera-model/)
+
 ## What RPP does
 
 RPP takes a **block**, a set of rover stations within a few tens of meters of each other, through five steps:

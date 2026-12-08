@@ -19,6 +19,7 @@ The ``rpp`` command: the pipeline (:mod:`rpp.pipeline`) and its bookkeeping from
     rpp align WORK [--variant NAME] [--set ...] [--settings FILE] [--gui] [--stop-after STEP] [--force] [--status]
     rpp run SITE|WORK [...]                  process, then align
     rpp sites [list | check | folder SITE]   the site definitions (rpp/data/sites.json)
+    rpp cmod build PRODUCT.IMG ...                    RPP's camera model for a product, as <product>.cahvor
     rpp cmods [list | promote PATH ... --note TEXT]   the camera models in use
     rpp mask [list | fetch [NAME] | install FILE]      the terrain mask model
     rpp example [fetch [--dest DIR] | build --pds DIR --zcam DIR --out DIR]   the Mars 2020 example data (Rockytop)
@@ -164,6 +165,29 @@ options:
   --sites-file FILE
   --root DIR           folder: the scapes root (default: RPP_SCAPES)
   --zcam               folder: the Navcam + Mastcam-Z block
+```
+
+## rpp cmod
+
+RPP's camera model for one product as a CAHVOR(E) text file; see
+[Just want a camera model?](camera-model.md).
+
+```text
+usage: rpp cmod [-h] [--out OUT] [--kind {CAHVOR,CAHVORE,cahvor,cahvore}] [--cmods CMODS] [--json]
+                {build} products [products ...]
+
+positional arguments:
+  {build}
+  products              PDS products (.IMG) or labels of Navcam, Hazcam or Mastcam-Z frames
+
+options:
+  -h, --help            show this help message and exit
+  --out OUT             folder for the .cahvor files (default: beside each product)
+  --kind {CAHVOR,CAHVORE,cahvor,cahvore}
+                        the model type written (default: the type of the label's own model -
+                        CAHVOR for Mastcam-Z, CAHVORE for the Navcams and Hazcams)
+  --cmods CMODS         a camera-model folder (default: the models in use, rpp cmods status)
+  --json                also write <product>.cahvor.json: inputs, residuals, provenance
 ```
 
 ## rpp cmods

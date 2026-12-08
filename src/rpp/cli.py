@@ -149,6 +149,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     from .pds import add_parser as _pds_parser
     _pds_parser(sub)                          # 0.99.5: rpp pds fetch
+    from .cmod_build import add_parser as _cmod_parser
+    _cmod_parser(sub)                         # 1.1.3: rpp cmod build (a product's camera model as a .cahvor file)
     _study_parsers(sub)                       # 0.96.0: calib, zcam-states (rpp_studies.calibration), maps (rpp_studies.sites)
     from .ibr.cli import add_parsers as _ibr_parsers
     _ibr_parsers(sub)                         # 0.96.0: mesh, depthmaps, ods (rpp.ibr)
@@ -1113,8 +1115,13 @@ def _ibr_command(name: str):
     return run
 
 
+def _cmod_command(a: argparse.Namespace) -> int:
+    from .cmod_build import cmd
+    return cmd(a)
+
+
 COMMANDS = {"gui": cmd_gui, "process": cmd_process, "align": cmd_align, "run": cmd_run, "sites": cmd_sites, "cmods": cmd_cmods,
-            "mask": cmd_mask, "example": cmd_example, "waypoints": cmd_waypoints, "pds": _pds_command, "maps": _study_command("maps"), "calib": _study_command("calib"), "doctor": cmd_doctor,
+            "cmod": _cmod_command, "mask": cmd_mask, "example": cmd_example, "waypoints": cmd_waypoints, "pds": _pds_command, "maps": _study_command("maps"), "calib": _study_command("calib"), "doctor": cmd_doctor,
             "zcam-states": _study_command("zcam-states"), "dense": cmd_dense, "fusion-compare": cmd_fusion_compare, "metashape": cmd_metashape, "nerfstudio": cmd_nerfstudio,
             "mesh": _ibr_command("mesh"), "depthmaps": _ibr_command("depthmaps"), "ods": _ibr_command("ods"),
             "single-sites": _ibr_command("single-sites"), "hf-check": _ibr_command("hf-check"),

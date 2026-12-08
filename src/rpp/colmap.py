@@ -76,6 +76,33 @@ def _project_pycolmap(model: str, p: np.ndarray, x: np.ndarray) -> np.ndarray:
     return out.reshape(np.asarray(x).shape[:-1] + (2,))
 
 
+def _project_thin_prism_fisheye(p: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """1.1.3: COLMAP's THIN_PRISM_FISHEYE (fx, fy, cx, cy, k1, k2, p1, p2, k3, k4, sx1, sy1) in numpy, for an install
+    without pycolmap (``rpp cmod build``): equidistant fisheye, a radial polynomial in theta^2, tangential and
+    thin-prism terms.  Points behind the camera give NaN, as :func:`_project_pycolmap`."""
+    X = np.asarray(x, float)
+    fx, fy, cx, cy, k1, k2, p1, p2, k3, k4, sx1, sy1 = (float(v) for v in np.asarray(p, float)[:12])
+    z = X[..., 2]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = np.hypot(X[..., 0], X[..., 1])
+        theta = np.arctan2(r, z)
+        s = np.where(r > 1e-12, theta / np.where(r > 1e-12, r, 1.0), 1.0 / np.where(np.abs(z) > 0, z, 1.0))
+        uu, vv = X[..., 0] * s, X[..., 1] * s
+        t2 = uu * uu + vv * vv
+        radial = k1 * t2 + k2 * t2 ** 2 + k3 * t2 ** 3 + k4 * t2 ** 4
+        du = uu * radial + 2 * p1 * uu * vv + p2 * (t2 + 2 * uu * uu) + sx1 * t2
+        dv = vv * radial + 2 * p2 * uu * vv + p1 * (t2 + 2 * vv * vv) + sy1 * t2
+        out = np.stack([fx * (uu + du) + cx, fy * (vv + dv) + cy], axis=-1)
+    bad = ~(np.all(np.isfinite(X), axis=-1) & (z > 0))
+    out[bad] = np.nan
+    return out
+
+
+def _have_pycolmap() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("pycolmap") is not None
+
+
 def project_camera(model: str, p: Sequence[float], x: np.ndarray) -> np.ndarray:
     """
     COLMAP projection of camera-frame point(s) ``x`` (..., 3) WITH lens
@@ -86,6 +113,8 @@ def project_camera(model: str, p: Sequence[float], x: np.ndarray) -> np.ndarray:
     x = np.asarray(x, float)
     p = np.asarray(p, float)
     if model not in _NUMPY_MODELS:
+        if model == "THIN_PRISM_FISHEYE" and not _have_pycolmap():     # 1.1.3: the light install (no pycolmap)
+            return _project_thin_prism_fisheye(p, x)
         return _project_pycolmap(model, p, x)
     u, v = x[..., 0] / x[..., 2], x[..., 1] / x[..., 2]
     if model in ("SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL"):
