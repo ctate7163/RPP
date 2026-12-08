@@ -48,6 +48,73 @@ def run_check(loo: Path, out: Path, points: int, python: str = sys.executable) -
     return subprocess.run(cmd).returncode
 
 
+def run_per_block(loo: Path, out: Path, points: int, python: str = sys.executable, run=subprocess.run) -> int:
+    """1.1.3: each left-out block alone, with two laws - the one fitted without it and the full one - in its own folder
+    ``<out>/<block>``, then merged into ``<out>/law_validation.json``.  The held-out test reads each without_<b> law
+    on b only; :func:`run_check` holds all 13 laws on all 12 blocks, about an hour a law on the PC (8 Dec 2026: 13 h
+    for what 12 single-block checks give).  A block whose folder has its result is not run again.  A block whose
+    check fails is reported and left out; the return code is then 3."""
+    plan = json.loads((loo / "loo_plan.json").read_text(encoding="utf-8"))
+    laws = law_args(loo)
+    out.mkdir(parents=True, exist_ok=True)
+    failed: List[str] = []
+    todo = [b for b in plan["left_out"] if f"without_{b}" in laws and b in plan["blocks"]]
+    missing = [b for b in plan["left_out"] if b not in todo]
+    if missing:
+        print(f"loo lawcheck: no leave-one-out law or no block for {', '.join(missing)} - not checked", flush=True)
+    for i, b in enumerate(todo, 1):
+        ob = out / b
+        if (ob / "law_validation.json").is_file():
+            continue
+        ob.mkdir(parents=True, exist_ok=True)
+        # the block alone first; if the law check does not take one block, with one companion (a block's law-held
+        # result does not depend on the other blocks of its run: the law is held and every block has its own poses,
+        # points and units)
+        others = [c for c in sorted(plan["blocks"]) if c != b]
+        tries = [("alone", [b], ["--one-block-ok"])] + ([("with " + others[0], [b, others[0]], [])] if others else [])
+        rc = None
+        for how, names_, extra in tries:
+            bf = ob / "blocks.txt"
+            bf.write_text("".join(f"{n}={plan['blocks'][n]}\n" for n in names_), encoding="utf-8")
+            cmd = [python, "-m", "rpp", "--log", str(ob / "lawcheck_log.txt"), "calib", "lawcheck", "--blocks-file", str(bf),
+                   "--root", str(plan.get("root") or loo.parents[1]), "--out", str(ob), "--points", str(points),
+                   "--law", f"full={laws['full']}", "--law", f"without_{b}={laws[f'without_{b}']}"] + extra
+            print(f"loo lawcheck: block {i} of {len(todo)}, {b} ({how}): the full law and the law without it -> {ob}", flush=True)
+            rc = run(cmd).returncode
+            if rc == 0 and (ob / "law_validation.json").is_file():
+                break
+            print(f"loo lawcheck: {b} ({how}) ended with {rc} and no law_validation.json", flush=True)
+        if not (ob / "law_validation.json").is_file():
+            failed.append(b)
+    merged = merge_blocks(out, todo)
+    if not merged["held"].get("full", {}).get("blocks"):
+        return 2
+    (out / "law_validation.json").write_text(json.dumps(merged, indent=1, default=float), encoding="utf-8")
+    return 3 if (failed or missing) else 0
+
+
+def merge_blocks(out: Path, blocks: Sequence[str]) -> Dict[str, Any]:
+    """The per-block results as one ``law_validation`` record with the keys :func:`summarize` reads: ``held`` {law:
+    {"blocks": {block: ...}}} and ``deviations`` {law: {"cameras": [...], "rigs": [...]}}."""
+    res: Dict[str, Any] = {"held": {}, "deviations": {}, "per_block": True, "blocks_checked": [], "blocks_failed": []}
+    for b in blocks:
+        f = out / b / "law_validation.json"
+        if not f.is_file():
+            res["blocks_failed"].append(b)
+            continue
+        d = json.loads(f.read_text(encoding="utf-8"))
+        res["blocks_checked"].append(b)
+        for law, h in (d.get("held") or {}).items():
+            hb = (h.get("blocks") or {}).get(b)
+            if hb:
+                res["held"].setdefault(law, {"blocks": {}})["blocks"][b] = hb
+        for law, dv in (d.get("deviations") or {}).items():
+            t = res["deviations"].setdefault(law, {"cameras": [], "rigs": []})
+            t["cameras"] += _cam_rows(dv, b)
+            t["rigs"] += _rig_rows(dv, b)
+    return res
+
+
 def _cam_rows(dev: Dict[str, Any], block: str) -> List[Dict[str, Any]]:
     return [c for c in (dev.get("cameras") or []) if c.get("scape") == block]
 
@@ -125,13 +192,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--points", type=int, default=4000)
     ap.add_argument("--summary-only", action="store_true")
+    ap.add_argument("--all-laws-all-blocks", action="store_true",
+                    help="the z116 way: every law held on every block in one run (about an hour a law); default since "
+                         "1.1.3: each block alone with the full law and the law fitted without it")
     a = ap.parse_args(argv)
     out = a.out or a.loo / "lawcheck_heldout"
     if not a.summary_only and not (out / "law_validation.json").is_file():
-        rc = run_check(a.loo, out, a.points)
-        if rc != 0 or not (out / "law_validation.json").is_file():
+        rc = run_check(a.loo, out, a.points) if a.all_laws_all_blocks else run_per_block(a.loo, out, a.points)
+        if not (out / "law_validation.json").is_file() or rc not in (0, 3):
             print(f"loo lawcheck: the law check ended with {rc} and no law_validation.json", flush=True)
             return rc or 2
+        if rc == 3:
+            print("loo lawcheck: some blocks were not checked (lines above); the summary has the others", flush=True)
     rec = summarize(out)
     print(json.dumps(rec["summary"], indent=1, default=float))
     return 0

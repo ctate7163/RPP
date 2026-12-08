@@ -36,6 +36,25 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev2 (bundle b, 8 Dec 2026):
+  - Merged z119 of the `v1p10` line (the zoom joint's law-hold test; Cannery Passage in `zcam_consensus`,
+    `zcam48_consensus` and `zcam63_consensus`), so pf3c takes Cannery Passage at 48 and 63 mm once it is aligned.
+  - `scripts/dev/pf3/deck_self_survey.py`: the self-survey of the deck targets on the sub-pixel detections
+    (`T6_lsq`). Every image has its own free pose through the Navcam law; the six surveyed targets carry the survey
+    as a prior (0.15 / 0.15 / 0.30 mm, AFT1 x2) and TDF4 none. Solutions: all at their priors; each target free
+    against the other five; the survey's shape after a similarity; the prior solution with AFT1 at x4. With `--vf`
+    the vicarious fiducials of a `vf_points_*.json` that carry Navcam observations are fitted as free points and
+    filtered (detections and sols, median residual, the NL - NR difference of the mean residual, position sd), and
+    the kept ones enter the adjustment. Jackknife over groups of sols. `tests/test_deck_self_survey.py`.
+  - `scripts/dev/pf3/loo_lawcheck.py`: the held-out Navcam law check runs each left-out block alone with two laws
+    (the full law and the law fitted without it) and merges the results; it used to hold 13 laws on 12 blocks, about
+    an hour a law. `calib lawcheck --one-block-ok`; if the check does not take one block, the block runs with one
+    companion. `--all-laws-all-blocks` is the old way. `scripts/dev/pf3/pre_paper_tests_v1p13.cmd` (steps 2 to 4).
+    `tests/test_loo_lawcheck_per_block.py`.
+  - Not changed: the shipped low-backlash list. An entry (`449:ZCAM03368`, Rose River Falls) changes the list's
+    fingerprint, which is in every Mastcam-Z block's alignment settings, so each such block would be aligned again at
+    its next run. Held for the freeze-4 realignment.
+
 ### Changed
 - `tests/test_package.py`: a development version needs the release's changelog section, not one of its own.
 - `docs/roadmap.md`: the fiducial floor is 273 µrad (0.81 px) and the RSM precision 224 / 175 µrad (were the

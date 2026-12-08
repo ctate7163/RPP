@@ -1,5 +1,5 @@
 @echo off
-rem D:\rover_blocks\_transfer\pf3c_v1p13.cmd (copy of scripts\dev\pf3; 8 Dec 2026, RPP 1.1.3.dev1, bundle a; Christian 12:15:
+rem D:\rover_blocks\_transfer\pf3c_v1p13.cmd (copy of scripts\dev\pf3; 8 Dec 2026, RPP 1.1.3.dev2, bundle b; Christian 12:15:
 rem "we might need a pf3c or something that helps fix the z48 and z63 issues").
 rem pf3c: the Mastcam-Z zoom joints again as a second pass of pf3, in a new folder.  The Navcam, Hazcam and 34 mm
 rem results of pf3 are not touched and nothing is promoted.
@@ -7,7 +7,9 @@ rem   gauge      --zcam-seq-gauge sum_to_zero: each zoom's line goes through the
 rem              sequences; a sequence of under 5 frames no longer sets the line (pf3: 48, 63 and 79 mm sat 600 to
 rem              2,600 ppm below their own data).
 rem   left out   Rose River Falls ZCAM08462 (sol 449) at 63 mm: its frames' vertical scale is off by 4 to 10 %%.
-rem   blocks     as they stand now (Artuby Ridge and Hans Amundsen Workspace are in the 63 mm joint, as in pf3).
+rem   blocks     as they stand now.  Artuby Ridge, Hans Amundsen Workspace and Hippo Pools are in the 63 mm joint and
+rem              Hippo Pools in the 48 mm joint, as in pf3.  Cannery Passage (48 and 63 mm; bundle b) is taken when
+rem              it is aligned: START THIS AFTER zcam_law_hold_v1p12.cmd HAS ENDED (its step 1 aligns Cannery).
 rem   ratios     48, 79 and 100 mm keep the sol 121 ladder's high / low ratios: pf3's ladder stands, none is made.
 rem   variants   four more 63 mm joints, tests only: prior_gauge (the pf3 gauge on the same frames), no_rockytop,
 rem              slope_free (the left focus slope as fitted), rig_rotation (the rig translation held).

@@ -145,6 +145,8 @@ def add_parsers(sub) -> None:
                    help="zcam (0.96): the diagnostic pass's pooled model, which the per-block aspect gate reads - one pool "
                         "per eye and sequence (default), per eye, block and backlash state, or none (the per-bin pass "
                         "alone, the gate on the per-bin lines as before 0.96)")
+    p.add_argument("--one-block-ok", action="store_true",
+                   help="lawcheck (1.1.3): take a single block (the held-out check reads each leave-one-out law on its one block)")
     p.add_argument("--law", action="append", default=None, metavar="LABEL=DIR",
                    help="lawcheck: a Navcam law to check, a cameras folder (repeatable; default in_use=the models in use)")
     p.add_argument("--promote-if-ok", action="store_true", help="promote the candidate when every check passes")
@@ -470,8 +472,8 @@ def _calib_lawcheck(a: argparse.Namespace) -> int:
     import datetime
     from . import lawcheck as L
     blocks = _navcam_blocks(a)
-    if len(blocks) < 2:
-        print(f"ERROR: {len(blocks)} finished block(s); the law check needs several", file=sys.stderr)
+    if len(blocks) < (1 if getattr(a, "one_block_ok", False) else 2):
+        print(f"ERROR: {len(blocks)} finished block(s); the law check needs several (--one-block-ok takes one)", file=sys.stderr)
         return 1
     laws: Dict[str, Optional[str]] = {}
     for item in a.law or ["in_use="]:
