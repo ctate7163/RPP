@@ -138,3 +138,37 @@ def test_zoom_summary_compares_with_the_first_pass(tmp_path):
     assert "| this run | sum_to_zero | ZL063 | 8624.43 | +1650 |" in md
     assert "(held at 0)" in md and "frames left out: rose_river_falls *ZCAM08462*" in md
     assert "| first pass | ZL063 | 507 | ZCAM08530 | low | 6 | -352 |" in md and "- no_rockytop: without Rockytop" in md
+
+
+def test_second_pass_runs_the_zoom_joints_and_nothing_else(tmp_path, capsys):
+    """1.1.3: a second pass (pf3c) from a first pass that took six loops.  Before the fix its loop step took loop 3 for
+    the final one and cleared every later step, so the deck joints of the errors step and the tests would have run
+    again in the second pass's folder.  Dry run: the commands only."""
+    from rpp_studies.calibration import pf3
+    first, out = tmp_path / "pf3", tmp_path / "pf3c"
+    (first / "final").mkdir(parents=True)
+    for n in pf3.NAV_FILES + pf3.HAZ_FILES:
+        (first / "final" / n).write_text("{}")
+    loops = {str(k): {s: {"state": "done"} for s in pf3.LOOP_STEPS} for k in range(1, 7)}
+    for k in range(1, 7):
+        loops[str(k)]["compare"]["converged"] = (k in (3, 6))
+    (first / "pf3_status.json").write_text(json.dumps({
+        "steps": {s: {"state": "done"} for s in pf3.STEPS}, "loops": loops, "final_loop": 6, "extra_loops": 3,
+        "zooms": {"63": {"state": "done", "chosen": "held"}, "ladder": {"exit": 0, "block": "B"}}}))
+    rc = pf3.main(["--root", str(tmp_path / "root"), "--out", str(out), "--pass2-of", str(first), "--pass2-steps", "zooms", "report",
+                   "--cmods-from", str(tmp_path / "cmods"), "--no-wait", "--tests", "none", "--zooms", "48", "63", "--scale-test-zooms",
+                   "--zcam-seq-gauge", "sum_to_zero", "--zcam-leave-out", "63:rose_river_falls:*ZCAM08462*",
+                   "--zoom-variants", "no_rockytop", "--dry-run"])
+    assert rc == 0
+    log = (out / "pf3_log.txt").read_text()
+    assert "joint_ba.py" not in log and "the final loop is now" not in log and "calib navcam" not in log
+    assert "a second pass runs no loop" in log
+    cmds = [l for l in log.splitlines() if " $ " in l]
+    assert len(cmds) == 3 and all("calib zcam" in c and "--no-promote" in c for c in cmds)       # 48, 63, the variant
+    assert cmds[1].endswith("--zcam-seq-gauge sum_to_zero --zcam-leave-out rose_river_falls:*ZCAM08462*")
+    assert "Z063_no_rockytop" in cmds[2] and cmds[2].endswith("rose_river_falls:*ZCAM08462* rockytop:*")
+    st = json.loads((out / "pf3_status.json").read_text())
+    assert st["final_loop"] == 6 and st["pass2_of"] == str(first)
+    assert st["zooms"]["63"]["args"] == ["--zcam-seq-gauge", "sum_to_zero", "--zcam-leave-out", "rose_river_falls:*ZCAM08462*"]
+    assert st["zooms"]["variants"]["no_rockytop"]["zoom"] == 63
+    assert st["zooms"]["ladder"]["block"] == "B" and "zoom ladder:" not in log        # the first pass's ladder stands

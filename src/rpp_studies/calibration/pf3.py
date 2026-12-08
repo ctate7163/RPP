@@ -752,6 +752,13 @@ def step_gauge(r: Run) -> None:
 
 
 def step_loop(r: Run) -> None:
+    if r.status.get("pass2_of"):
+        # 1.1.3 (found by pf3c's dry run): the loop step is entered on every start, and in a second pass's folder it
+        # went through the first pass's copied loop records, took the first converged loop (3) for the final one (6),
+        # and so cleared gauge, errors, zooms and the tests to be made again - the deck joints and all.  A second
+        # pass has no loop of its own: the first pass's final law, copied by start_pass2, stands.
+        r.log(f"loop: the first pass's final law (loop {r.status.get('final_loop')}) stands; a second pass runs no loop")
+        return
     k_final = None
     prev0 = r.status.get("final_loop")
     # 1.1.1 (4 Dec 2026: a restart without the first run's --max-loops 6 took loop 3 as final and began the zooms again
@@ -1343,6 +1350,11 @@ def start_pass2(r: Run) -> None:
     r.status.update(keep)
     r.status["pass2_of"] = str(first)
     r.status["pass2_steps"] = list(a.pass2_steps)
+    lad = (st.get("zooms") or {}).get("ladder")
+    if lad:
+        # 1.1.3: the first pass's zoom ladder stands.  Made again here it would be a new dated folder under the root,
+        # which every later joint (of any run) then reads as the newest ladder
+        r.status["zooms"] = {"ladder": dict(lad, note=f"the first pass's ({first}); not made again")}
     for s_ in STEPS:
         if s_ in a.pass2_steps:
             r.status["steps"].pop(s_, None)

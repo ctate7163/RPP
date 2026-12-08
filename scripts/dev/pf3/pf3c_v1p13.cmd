@@ -8,6 +8,7 @@ rem              sequences; a sequence of under 5 frames no longer sets the line
 rem              2,600 ppm below their own data).
 rem   left out   Rose River Falls ZCAM08462 (sol 449) at 63 mm: its frames' vertical scale is off by 4 to 10 %%.
 rem   blocks     as they stand now (Artuby Ridge and Hans Amundsen Workspace are in the 63 mm joint, as in pf3).
+rem   ratios     48, 79 and 100 mm keep the sol 121 ladder's high / low ratios: pf3's ladder stands, none is made.
 rem   variants   four more 63 mm joints, tests only: prior_gauge (the pf3 gauge on the same frames), no_rockytop,
 rem              slope_free (the left focus slope as fitted), rig_rotation (the rig translation held).
 rem Out: D:\rover_blocks_f3\camera_analysis\pf3c  (zoom_summary.md first; report.md; Z0xx_held\report.md and
