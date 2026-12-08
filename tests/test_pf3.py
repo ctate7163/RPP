@@ -243,7 +243,7 @@ def test_the_zoom_joints_run_on_the_freeze_group(tmp_path, monkeypatch):
     assert pf3.ZOOM_GROUP == freeze.JOINT_GROUP
     import inspect
     src = inspect.getsource(pf3.step_zooms)
-    assert src.count('"--group", ZOOM_GROUP') == 3
+    assert src.count('"--group", ZOOM_GROUP') == 4          # 1.1.3: held, free, the scale test and the variants
 
 
 def test_a_round_off_sd_is_not_judged():

@@ -156,14 +156,14 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
   pin (deck pans of more targets, a zoom ladder and a focus sweep at the deck, sky frames), ranked by what each adds
   per megabyte.
 - **Sub-pixel fiducial positions.** A least-squares template fit of every deck target, in the target's own plane,
-  in the standard fiducial finding, to lower the measurement floor (now 149 µrad per Navcam image).
+  in the standard fiducial finding, to lower the measurement floor (now 273 µrad, 0.81 px, per fiducial).
 - **Vicarious fiducials re-measured,** with at least three well-spread points in every Mastcam-Z 34 mm deck frame, so
   the deck pans measure the mast's azimuth pointing as well as its elevation.
 - **The rigs' pitch and roll from stereo correspondences.** The vertical disparity of simultaneous left and right
   tie points does not depend on range, so every pair measures the rig's pitch and roll; the trends against sol and
   temperature for Navcam, Mastcam-Z and the front Hazcams.
 - **The mast's thermal pointing term** (about −9 µrad/°C in yaw, shared by both Navcams) in the mast model, and the
-  RSM's pointing precision (241 µrad in elevation, 164 µrad in azimuth, 1σ) confirmed with Mastcam-Z 110 mm.
+  RSM's pointing precision (224 µrad in elevation, 175 µrad in azimuth, 1σ) confirmed with Mastcam-Z 110 mm.
 - **Deck frames that put the fiducials high in the frame and in its corners** proposed to the rover teams: 85 % of
   today's Navcam detections fall in the lower half of the frame.
 

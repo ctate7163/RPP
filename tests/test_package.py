@@ -93,10 +93,15 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
 
 def test_version():
     import rpp
-    assert rpp.__version__ == "1.1.2" and rpp.VERSION_TAG == "v1p1"
+    assert rpp.__version__.startswith("1.1.3") and rpp.VERSION_TAG == "v1p1"
+    # 1.1.3: every bundle has its own number (1.1.3.dev1, .dev2, ...); the changelog has one section for the release,
+    # and CITATION.cff names a development version only once it is released
+    import re
+    release = re.sub(r"\.dev\d+$", "", rpp.__version__)
     cff = (ROOT / "CITATION.cff").read_text()
-    assert f"version: {rpp.__version__}" in cff
-    assert f"## {rpp.__version__}" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    if release == rpp.__version__:
+        assert f"version: {rpp.__version__}" in cff
+    assert f"## {release}" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
 
 def test_notebooks_compile_and_have_a_parameters_cell():

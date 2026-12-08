@@ -98,7 +98,15 @@ SLOPE_FLOOR_ZOOMS = (63,)
 # +1140 and +2050 to +2400).  "weighted": besides the priors, the observation-weighted mean of an eye's free offsets
 # is 0 - of the sequences with high-state frames, and of the low-only ones when the eye's ratio is neither held nor
 # measured inside a mixed sequence - so each state's line goes through its data
+#
+# 1.1.3 (pf3c): "sum_to_zero" - the weighted gauge, and a sequence with fewer than MIN_SEQ_IMAGES frames or MIN_SEQ_OBS
+# observations is no longer held at 0: it gets an offset drawn to 0 by the prior alone and stays out of the gauge's sum.
+# Under "prior" and "weighted" such a sequence sits on the line exactly, so its few frames pull the line toward their
+# own focal length.  pf3's 48, 63 and 79 mm lines were set that way by one to four sequences of 1 to 3 frames: the
+# observation-weighted mean of the fitted offsets was +1649 / +599 ppm at 63 mm (ZL / ZR), +2569 / +2133 at 48 mm and
+# +2199 / +1675 at 79 mm, where it should be 0.  The default stays "prior": the pf3 form.
 SEQ_GAUGE = {"mode": "prior"}
+SEQ_GAUGE_MODES = ("prior", "weighted", "sum_to_zero")
 SEQ_GAUGE_SD_PX = 1e-3
 
 
@@ -513,11 +521,18 @@ def ratio_groups(zunits: Dict[int, Dict[str, Any]], by: Optional[str] = None) ->
 
 
 def sequence_groups(zunits: Dict[int, Dict[str, Any]], min_images: Optional[int] = None,
-                    min_obs: Optional[int] = None) -> Tuple[Dict[Tuple[str, str], List[int]], Dict[Tuple[str, str], Dict[str, Any]]]:
+                    min_obs: Optional[int] = None,
+                    few: str = "hold") -> Tuple[Dict[Tuple[str, str], List[int]], Dict[Tuple[str, str], Dict[str, Any]]]:
     """0.95.0: {(eye group, sequence key): [bin camera ids]} of the sequences whose offset is free - at least
     ``min_images`` frames and ``min_obs`` observations in the joint over the sequence's bins (:data:`MIN_SEQ_IMAGES`,
     :data:`MIN_SEQ_OBS`) - and {key: {"images", "observations", "bins", "held"}} of every sequence (the thin ones with
-    ``held`` set: their offset is 0).  Bins without a sequence (focus bins, projects before 0.95.0) have none."""
+    ``held`` set: their offset is 0).  Bins without a sequence (focus bins, projects before 0.95.0) have none.
+
+    1.1.3: ``few`` "prior" (the "sum_to_zero" gauge of :data:`SEQ_GAUGE`) - a thin sequence is not held at 0: it is in
+    the first dictionary too, its row has ``few`` True and ``held`` says "prior only" (so the offsets' statistics,
+    which count the rows without ``held``, leave it out as before)."""
+    if few not in ("hold", "prior"):
+        raise ValueError(f"few {few!r}: hold or prior")
     mi = MIN_SEQ_IMAGES if min_images is None else int(min_images)
     mo = MIN_SEQ_OBS if min_obs is None else int(min_obs)
     groups: Dict[Tuple[str, str], List[int]] = {}
@@ -533,12 +548,14 @@ def sequence_groups(zunits: Dict[int, Dict[str, Any]], min_images: Optional[int]
         F = [u["dF"] for u in us if u.get("focus") is not None]
         row = {"images": n_im, "observations": n_ob, "bins": len(cids), "focus_span": float(np.ptp(F)) if F else 0.0,
                "states": sorted({u["state"] for u in us}), "held": None}
-        if n_im < mi:
-            row["held"] = f"held at 0: {n_im} frames (< {mi})"
-        elif n_ob < mo:
-            row["held"] = f"held at 0: {n_ob} observations (< {mo})"
-        else:
+        why = f"{n_im} frames (< {mi})" if n_im < mi else f"{n_ob} observations (< {mo})" if n_ob < mo else None
+        if why is None:
             free[k] = cids
+        elif few == "prior":
+            row["held"], row["few"] = f"prior only: {why}", True
+            free[k] = cids
+        else:
+            row["held"] = f"held at 0: {why}"
         info[k] = row
     return free, info
 
@@ -581,7 +598,10 @@ def make_zties(sg: Dict[str, Any], zunits: Dict[int, Dict[str, Any]], tie: bool 
     dearly = {eye: np.array(list((sg.get("early_offsets_px") or {}).get(eye, [0.0, 0.0])), float)
               for eye, n in early_n.items() if n >= ZCAM_EARLY_MIN_BINS} if tie else {}
     # 0.95.0: the sequences' offsets (SEQ_OFFSET_SD, MIN_SEQ_IMAGES, MIN_SEQ_OBS)
-    sfree, sinfo = sequence_groups(zunits) if tie else ({}, {})
+    mode = str(sg.get("seq_gauge") or SEQ_GAUGE["mode"])
+    if mode not in SEQ_GAUGE_MODES:
+        raise ValueError(f"sequence gauge {mode!r}: one of {', '.join(SEQ_GAUGE_MODES)}")
+    sfree, sinfo = sequence_groups(zunits, few="prior" if mode == "sum_to_zero" else "hold") if tie else ({}, {})
     dseq = {k: np.array([float(((sg.get("sequence_offsets_px") or {}).get(f"{k[0]}|{k[1]}", 0.0)))]) for k in sfree}
     unit_seq = {cid: k for k, cids in sfree.items() for cid in cids}
     # 0.96 (item F): the weak-geometry sequences' fy offsets (px, drawn to 0 with WEAK_FY_SD x f)
@@ -677,10 +697,11 @@ def make_zties(sg: Dict[str, Any], zunits: Dict[int, Dict[str, Any]], tie: bool 
             if prob.has_parameter_block(d):
                 sd_px = SEQ_OFFSET_SD * float(sg["eyes"][eye]["G"][0])
                 prob.add_residual_block(LinearTie(np.ones((1, 1)), np.array([sd_px]), [1]), None, [d])
-        if tie and (sg.get("seq_gauge") or SEQ_GAUGE["mode"]) == "weighted":      # 1.1.0: see SEQ_GAUGE
+        if tie and mode in ("weighted", "sum_to_zero"):      # 1.1.0: see SEQ_GAUGE (1.1.3: the thin ones not in the sum)
             gauge = {}
             for eye in g:
-                live = [(k, d) for k, d in dseq.items() if k[0] == eye and prob.has_parameter_block(d)]
+                live = [(k, d) for k, d in dseq.items() if k[0] == eye and prob.has_parameter_block(d)
+                        and not (sinfo.get(k) or {}).get("few")]
                 mixed = any(len((sinfo.get(k) or {}).get("states") or []) > 1 for k, _ in live)
                 for cls in ("high", "low"):
                     if cls == "low" and (mixed or sg["eyes"][eye].get("ratio_hold")):
@@ -973,6 +994,28 @@ def globals_result(sg, g, ba, zunits) -> Dict[str, Any]:
                           "max_abs_ppm": max((abs(r["ppm"]) for r in fr), default=None),
                           "prior_sd_pct": 100.0 * SEQ_OFFSET_SD}
         e["f0_sd"] = f0_uncertainty(e, fr)                                    # 0.96 (item D)
+    out["sequence_gauge_check"] = gauge_check(out["sequence_offsets"])            # 1.1.3
+    return out
+
+
+def gauge_check(rows: Sequence[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """1.1.3: per eye, the observation-weighted mean (ppm of f) of the fitted sequence offsets - ``all``, ``high`` (the
+    sequences with high-state frames) and ``low_only`` - with their sequences and observations.  A line that goes
+    through its data has ``high`` near 0; ``low_only`` is then how far the low-state sequences sit from the low-state
+    line, which the high / low ratio places (a held or ladder ratio that the other sequences do not share shows here).
+    Rows with ``held`` set (held at 0, or on the prior alone) are left out."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for eye in sorted({r["eye"] for r in rows}):
+        fr = [r for r in rows if r["eye"] == eye and not r.get("held") and r.get("ppm") is not None]
+        cls = {"all": fr, "high": [r for r in fr if list(r.get("states") or []) != ["regular"]],
+               "low_only": [r for r in fr if list(r.get("states") or []) == ["regular"]]}
+        e: Dict[str, Any] = {}
+        for k, rs in cls.items():
+            w = np.array([max(float(r.get("observations") or 0), 0.0) for r in rs])
+            v = np.array([float(r["ppm"]) for r in rs])
+            e[k] = {"sequences": len(rs), "observations": int(w.sum()),
+                    "weighted_mean_ppm": float((w * v).sum() / w.sum()) if w.sum() > 0 else None}
+        out[eye] = e
     return out
 
 
@@ -2019,8 +2062,13 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
                early_sol: Optional[int] = ZCAM_EARLY_SOL, aspect_hold: Optional[float] = None,
                pool: Optional[str] = DIAG_POOL, focus_below: bool = FOCUS_BELOW_FIT,
                ratio_hold: Optional[float] = None, rig_T_bin_deg: float = 0.0,
-               free_terms: Sequence[str] = (), seq_gauge: Optional[str] = None) -> Dict[str, Any]:
-    """1.1.0: ``seq_gauge`` - "prior" or "weighted" (:data:`SEQ_GAUGE`).  ``free_terms`` - distortion terms the zoom holds (:data:`rpp.calib.forms.ZCAM_FIXED_TERMS`) fitted by
+               free_terms: Sequence[str] = (), seq_gauge: Optional[str] = None,
+               slope_floor_on: bool = True) -> Dict[str, Any]:
+    """1.1.3: ``seq_gauge`` also "sum_to_zero"; ``slope_floor_on`` False - a negative focus slope at a zoom of
+    :data:`SLOPE_FLOOR_ZOOMS` is kept as fitted (the pf3c test of whether the 63 mm left slope is still negative
+    once the line goes through its data).
+
+    1.1.0: ``seq_gauge`` - "prior" or "weighted" (:data:`SEQ_GAUGE`).  ``free_terms`` - distortion terms the zoom holds (:data:`rpp.calib.forms.ZCAM_FIXED_TERMS`) fitted by
     this joint (:func:`fixed_globals`); the candidate lists them per eye (``distortion.fitted``), and the blocks then hold
     them at the model's value instead of the zoom's (:func:`rpp.calib.forms.apply_zcam_fixed_terms`).
 
@@ -2073,6 +2121,8 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
         if verbose:
             log.info(f"Mastcam-Z joint: fy / fx held at {float(aspect_hold):.6f} in every eye")
     if seq_gauge:                                       # 1.1.0
+        if str(seq_gauge) not in SEQ_GAUGE_MODES:
+            raise ValueError(f"seq_gauge {seq_gauge!r}: one of {', '.join(SEQ_GAUGE_MODES)}")
         sg["seq_gauge"] = str(seq_gauge)
     sg["focus_below_fit"] = bool(focus_below)                                   # 0.96
     if verbose and sg.get("weak_sequences"):
@@ -2116,7 +2166,7 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
     t = time.time()
     ba, g, stats = adjust_z(rec, proj, idx, st, units, zunits, sg, iterations=iterations, passes=passes,
                             verbose=verbose, hold=hold)
-    floored = [eye for eye, arr in g.items() if int(zoom) in SLOPE_FLOOR_ZOOMS and float(arr[4]) < 0.0]
+    floored = [eye for eye, arr in g.items() if slope_floor_on and int(zoom) in SLOPE_FLOOR_ZOOMS and float(arr[4]) < 0.0]
     slope_floor = {eye: float(g[eye][4]) for eye in floored}
     if floored:                                       # 1.1.0: SLOPE_FLOOR_ZOOMS - fitted again with the slope at 0
         for eye in floored:
@@ -2128,7 +2178,7 @@ def fit_zjoint(blocks: Dict[str, PathLike], model: Optional[Dict[str, Any]] = No
         ba, g, stats = adjust_z(rec, proj, idx, st, units, zunits, sg, iterations=iterations, passes=passes,
                                 verbose=verbose, hold=hold)
     res = globals_result(sg, g, ba, zunits)
-    res["slope_floor"] = {"zooms": list(SLOPE_FLOOR_ZOOMS), "held_at_0": slope_floor}
+    res["slope_floor"] = {"zooms": list(SLOPE_FLOOR_ZOOMS) if slope_floor_on else [], "held_at_0": slope_floor}
     res["sequence_gauge"] = sg.get("seq_gauge") or SEQ_GAUGE["mode"]
     res["fixed_terms"] = fixed
     res["freed_terms"] = sorted(set(free_terms or ()))
@@ -2819,6 +2869,14 @@ def describe(res: Dict[str, Any]) -> List[str]:
                    + (", the offsets' sd at the prior" if fs.get("prior_bound") else "")
                    + f"); sequence scatter {fs['sequence_scatter_px']:.2f} px ({fs['sequence_scatter_ppm']:.0f} ppm) -> "
                    f"{fs['from_scatter_px']:.2f} px; adopted {fs['adopted_px']:.2f} px ({fs['adopted_ppm']:.0f} ppm, {fs['adopted_source']})")
+    for eye, gc in sorted((res.get("sequence_gauge_check") or {}).items()):     # 1.1.3
+        if not gc["all"]["sequences"]:
+            continue
+        def _m(k, gc=gc):
+            v = gc[k]["weighted_mean_ppm"]
+            return "-" if v is None else f"{v:+.0f} ppm ({gc[k]['sequences']} sequences)"
+        out.append(f"{eye} sequence gauge ({res.get('sequence_gauge') or SEQ_GAUGE['mode']}): observation-weighted mean of the "
+                   f"fitted offsets {_m('all')}; with high-state frames {_m('high')}; low state only {_m('low_only')}")
     for eye, e in res["eyes"].items():               # 0.95.0: the sequences' offsets
         sm = e.get("sequences") or {}
         if not (sm.get("free") or sm.get("held")):
@@ -2826,7 +2884,8 @@ def describe(res: Dict[str, Any]) -> List[str]:
         fr = [r for r in res.get("sequence_offsets") or [] if r["eye"] == eye and not r.get("held")]
         big = sorted(fr, key=lambda r: -abs(r["ppm"] or 0.0))[:3]
         out.append(f"{eye} sequence offsets: {sm['free']} fitted ({sm.get('with_focus_span', 0)} with a focus span >= 300 "
-                   f"counts - the slope's support), {sm['held']} held at 0"
+                   f"counts - the slope's support), {sm['held']} "
+                   + ("on the prior alone, out of the gauge" if res.get("sequence_gauge") == "sum_to_zero" else "held at 0")
                    + (f"; sd {sm['sd_ppm']:.0f} ppm" if sm.get("sd_ppm") is not None else "")
                    + (", largest " + ", ".join(f"{r['block']} {r['sequence']} {r['ppm']:+.0f} ppm" + (f" (z {r['z']:+.1f})" if r.get("z") is not None else "")
                                                for r in big) if big else ""))

@@ -25,7 +25,7 @@ Reads only; nothing in the blocks changes.
 """
 from __future__ import annotations
 
-import os
+from rpp import env as _rpp_env
 
 import csv
 import json
@@ -141,7 +141,7 @@ REFINE_MAX_MOVE_PX = 1.0         # native px: the refined centre is kept only th
 REFINE_MAX_SD_PX = 0.25          # native px: and only with this formal precision or better
 # z116 (Christian, 8 Dec 2026: put the pre-paper tests into one command): the environment variable RPP_FIDUCIAL_REFINE=lsq
 # turns it on for one run (pre_paper_tests_v1p12.cmd writes pf3/tests/T6_lsq that way); unset, nothing changes
-REFINE_DEFAULT: Optional[str] = (os.environ.get("RPP_FIDUCIAL_REFINE") or "").strip().lower() or None
+REFINE_DEFAULT: Optional[str] = (_rpp_env.get("FIDUCIAL_REFINE") or "").strip().lower() or None    # 1.1.3: through rpp.env (the rename gate)
 
 
 def refine_point_symmetry(gray: np.ndarray, x: float, y: float, scale: float = 1.0,

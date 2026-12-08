@@ -120,9 +120,16 @@ def add_parsers(sub) -> None:
                         "block, epoch and lens-temperature bin of DEG (default 4 degC), the rotation against the lens "
                         "temperature within and between the blocks, beside the Navcam rig's rates (report.md, "
                         "zcam_joint.json diagnostics.rig_T_test)")
-    p.add_argument("--zcam-seq-gauge", choices=("prior", "weighted"), default=None,
+    p.add_argument("--zcam-seq-gauge", choices=("prior", "weighted", "sum_to_zero"), default=None,
                    help="zcam (1.1.0): the sequence offsets' gauge - prior (default: the line is the sequences' unweighted "
-                        "mean) or weighted (each state's line through its observation-weighted data; ztied.SEQ_GAUGE)")
+                        "mean), weighted (each state's line through its observation-weighted data; ztied.SEQ_GAUGE) or "
+                        "sum_to_zero (1.1.3, pf3c: weighted, and a sequence of under 5 frames is on the prior alone, "
+                        "not held on the line)")
+    p.add_argument("--zcam-leave-out", nargs="+", default=None, metavar="SITE:GLOB",
+                   help="zcam (1.1.3, pf3c): Mastcam-Z images left out of this joint though their block has them, e.g. "
+                        "rose_river_falls:*ZCAM08462* (added to the site's zcam_joint_exclude_images; the block is not changed)")
+    p.add_argument("--zcam-no-slope-floor", action="store_true",
+                   help="zcam (1.1.3, pf3c): keep a negative focus slope as fitted at the zooms of ztied.SLOPE_FLOOR_ZOOMS (a test)")
     p.add_argument("--zcam-hold-ratio", type=float, default=None, metavar="RATIO",
                    help="zcam (0.97.0, Christian 12 Nov: \"The 79 mm high and low gap might not be separable, so test if "
                         "one state fits both\"): the high / low focal ratio of every eye held at RATIO - 1.0: one state "
@@ -213,6 +220,7 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
     out, skipped = {}, []
     zoom = int(getattr(a, "zoom", 34) or 34)
     wanted = []
+    left_out = leave_out_table(getattr(a, "zcam_leave_out", None), table["sites"]) if zcam else {}
     for n in dict.fromkeys(names):
         site = table["sites"].get(n)
         if not site:
@@ -230,7 +238,7 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
             skipped.append(f"{n} (no Mastcam-Z block)")
             continue
         if zcam:                                            # 1.1.1: single Mastcam-Z images left out of this zoom's joint
-            globs = (site.get("zcam_joint_exclude_images") or {}).get(str(zoom)) or []
+            globs = list((site.get("zcam_joint_exclude_images") or {}).get(str(zoom)) or []) + left_out.get(n, [])
             if globs:
                 from . import joint as _J
                 _J.ZCAM_EXCLUDE_IMAGES[n] = list(globs)
@@ -258,6 +266,20 @@ def _navcam_blocks(a: argparse.Namespace) -> Dict[str, Path]:
         out[n] = work
     if skipped:
         log.info("calib %s: left out: %s", "zcam" if zcam else "navcam", ", ".join(skipped))
+    return out
+
+
+def leave_out_table(specs, sites) -> Dict[str, List[str]]:
+    """1.1.3: ``--zcam-leave-out SITE:GLOB ...`` as {site: [globs]}; a site the table does not have, or a spec without
+    a pattern, is an error (a typo would otherwise leave the frames in without a word)."""
+    out: Dict[str, List[str]] = {}
+    for spec in specs or ():
+        site, sep, glob = str(spec).partition(":")
+        if not sep or not site.strip() or not glob.strip():
+            raise SystemExit(f"--zcam-leave-out {spec!r}: SITE:GLOB, e.g. rose_river_falls:*ZCAM08462*")
+        if site.strip() not in sites:
+            raise SystemExit(f"--zcam-leave-out {spec!r}: no site {site.strip()!r} in the site definitions")
+        out.setdefault(site.strip(), []).append(glob.strip())
     return out
 
 
@@ -377,11 +399,14 @@ def _calib_zcam(a: argparse.Namespace) -> int:
                        focus_below=bool(getattr(a, "zcam_focus_below", False)) or Z.FOCUS_BELOW_FIT,
                        ratio_hold=getattr(a, "zcam_hold_ratio", None),
                        seq_gauge=getattr(a, "zcam_seq_gauge", None),
+                       slope_floor_on=not bool(getattr(a, "zcam_no_slope_floor", False)),
                        rig_T_bin_deg=float(getattr(a, "zcam_rig_T_test", 0.0) or 0.0),
                        free_terms=tuple(getattr(a, "zcam_free", None) or ()))
     from rpp.calib import models_fingerprint
     from rpp.pipeline import run_done
     res["models_fingerprint"] = models_fingerprint()
+    from . import joint as _J
+    res["leave_out_patterns"] = {n: list(g_) for n, g_ in sorted(_J.ZCAM_EXCLUDE_IMAGES.items()) if n in blocks}   # 1.1.3
     res["block_runs"] = {n: run_done(w, "") for n, w in blocks.items()}
     # 0.93: the joint holds the Navcam: a block must have been aligned with the Navcam models in use (a block aligned
     # with an earlier Mastcam-Z model is fine - the joint refits the Mastcam-Z law from its bins)

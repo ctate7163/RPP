@@ -842,7 +842,7 @@ def step_zooms(r: Run) -> None:
             continue
         A = r.out / f"Z{z:03d}_held"
         rc = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
-                    "--wait-h", "0", "--out", str(A)], f"zcam{z}_held.log", fin, a.joint_timeout_h)
+                    "--wait-h", "0", "--out", str(A)] + zoom_args(a, z), f"zcam{z}_held.log", fin, a.joint_timeout_h)
         rec = {"held": {"exit": rc, "folder": str(A)}}
         free: List[str] = []
         if rc == 0 and (A / "zcam_joint.json").is_file():
@@ -850,7 +850,7 @@ def step_zooms(r: Run) -> None:
         if free:
             B = r.out / f"Z{z:03d}_free"
             rc2 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
-                         "--wait-h", "0", "--zcam-free"] + free + ["--out", str(B)], f"zcam{z}_free.log", fin, a.joint_timeout_h)
+                         "--wait-h", "0", "--zcam-free"] + free + ["--out", str(B)] + zoom_args(a, z), f"zcam{z}_free.log", fin, a.joint_timeout_h)
             rec["free"] = {"exit": rc2, "folder": str(B), "terms": free}
         rec["chosen"] = "free" if free and rec.get("free", {}).get("exit") == 0 else "held"
         rec["baseline_mm"] = {"start": _zoom_baseline_mm(fin, z), "held": _zoom_baseline_mm(A, z)}
@@ -867,7 +867,7 @@ def step_zooms(r: Run) -> None:
             rec["scale_test"] = {"factor": SCALE_TEST_FACTOR, "start_mm": _scale_zoom_rig(St, z, SCALE_TEST_FACTOR)}
             T = r.out / f"Z{z:03d}_scale_test"
             rc3 = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
-                         "--wait-h", "0", "--out", str(T)], f"zcam{z}_scale_test.log", St, a.joint_timeout_h)
+                         "--wait-h", "0", "--out", str(T)] + zoom_args(a, z), f"zcam{z}_scale_test.log", St, a.joint_timeout_h)
             rec["scale_test"].update(exit=rc3, end_mm=_zoom_baseline_mm(T, z), folder=str(T))
             st_, en_, he_ = rec["scale_test"]["start_mm"], rec["scale_test"]["end_mm"], rec["baseline_mm"]["held"]
             if None not in (st_, en_, he_) and abs(he_ - st_) > 1e-6:
@@ -875,12 +875,168 @@ def step_zooms(r: Run) -> None:
             r.log(f"zoom {z} mm scale test: held joint {he_} mm; from a start {st_} mm it ended at {en_} mm "
                   f"(recovered {rec['scale_test'].get('recovered')})")
         rec["state"] = "done" if rc == 0 else "failed"
+        if zoom_args(a, z):
+            rec["args"] = zoom_args(a, z)                    # 1.1.3: the gauge and the frames left out, for the record
         zst[key] = rec
         r.save()
         r.log(f"zoom {z} mm: {rec['state']}, {rec['chosen']}" + (f" ({', '.join(free)} free)" if free else ""))
+    # 1.1.3 (pf3c): the named variants of a zoom's joint - tests beside the joint, never gathered into final_zooms
+    vst = zst.setdefault("variants", {})
+    for name in (getattr(a, "zoom_variants", None) or ()):
+        z, extra, why = ZOOM_VARIANTS[name]
+        if z not in a.zooms or ((vst.get(name) or {}).get("state") == "done" and "zooms" not in (a.redo or [])):
+            continue
+        V = r.out / f"Z{z:03d}_{name}"
+        rc = r.rpp(["rpp_studies.calibration", "calib", "zcam", "--zoom", str(z), "--group", ZOOM_GROUP, "--root", str(a.root), "--no-promote",
+                    "--wait-h", "0", "--out", str(V)] + zoom_args(a, z, extra), f"zcam{z}_{name}.log", fin, a.joint_timeout_h)
+        vst[name] = {"zoom": z, "exit": rc, "folder": str(V), "args": zoom_args(a, z, extra), "why": why,
+                     "state": "done" if rc == 0 else "failed"}
+        r.save()
+        r.log(f"zoom {z} mm variant {name}: {vst[name]['state']}")
     if not a.dry_run:
         n_ = gather_zooms(r)
         r.log(f"final_zooms: the final law with {n_} zoom model(s) of this run's joints (the others freeze-3's)")
+        try:
+            zoom_summary(r)
+        except Exception as e:                       # noqa: BLE001 - a table beside the results; the run goes on
+            r.log(f"zoom summary not written: {type(e).__name__}: {e}")
+
+
+# 1.1.3 (pf3c; Christian, 8 Dec 2026: "we might need a pf3c or something that helps fix the z48 and z63 issues").
+# name: (zoom, the calib zcam arguments on top of the run's, what the variant tells)
+ZOOM_VARIANTS: Dict[str, Tuple[int, List[str], str]] = {
+    "prior_gauge": (63, ["--zcam-seq-gauge", "prior"],
+                    "the pf3 gauge with this run's frames: what the gauge alone changes"),
+    "no_rockytop": (63, ["--zcam-leave-out", "rockytop:*"],
+                    "Rockytop's Mastcam-Z frames left out: how far its three sequences pull the law and the others' offsets"),
+    "slope_free": (63, ["--zcam-no-slope-floor"],
+                   "the left eye's focus slope as fitted: is it still negative once the line goes through its data"),
+    "rig_rotation": (63, ["--zcam-rig-fit", "rotation"],
+                     "the rig translation held at its start: do the offsets move with the camera's place along the boresight"),
+}
+
+
+def zoom_args(a: argparse.Namespace, z: int, extra: Sequence[str] = ()) -> List[str]:
+    """The arguments every joint of zoom ``z`` gets on top of the chain's own: ``--zcam-seq-gauge`` and the
+    ``--zcam-leave-out ZOOM:SITE:GLOB`` of this zoom, then a variant's ``extra``.  A variant's gauge replaces the run's;
+    its frames left out are added to the run's (one option: a repeated nargs option would keep only the last)."""
+    extra = list(extra)
+    gauge = getattr(a, "zcam_seq_gauge", None)
+    out_: List[str] = []
+    left = [str(s_).split(":", 1)[1] for s_ in (getattr(a, "zcam_leave_out", None) or ())
+            if str(s_).split(":", 1)[0].strip() == str(int(z))]
+    rest: List[str] = []
+    i = 0
+    while i < len(extra):
+        if extra[i] == "--zcam-seq-gauge":
+            gauge = extra[i + 1]
+            i += 2
+        elif extra[i] == "--zcam-leave-out":
+            i += 1
+            while i < len(extra) and not extra[i].startswith("--"):
+                left.append(extra[i])
+                i += 1
+        else:
+            rest.append(extra[i])
+            i += 1
+    if gauge:
+        out_ += ["--zcam-seq-gauge", str(gauge)]
+    if left:
+        out_ += ["--zcam-leave-out"] + left
+    return out_ + rest
+
+
+def _zoom_row(folder: Path, z: int) -> Optional[Dict[str, Any]]:
+    """One joint's numbers for the summary: per eye fx at the reference focus (high state), the focus slope, the
+    high / low ratio and the gauge check; the residual median; the sequences of Rockytop."""
+    f = Path(folder) / "zcam_joint.json"
+    if not f.is_file():
+        return None
+    d = _read(f)
+    try:
+        from .ztied import gauge_check
+        gc = d.get("sequence_gauge_check") or gauge_check(d.get("sequence_offsets") or [])
+    except Exception:                                # noqa: BLE001
+        gc = {}
+    eyes = {}
+    for eye, e in sorted((d.get("eyes") or {}).items()):
+        t = e.get("terms") or {}
+        hi, lo = t.get("a_fx_backlash"), t.get("a_fx_regular")
+        eyes[eye] = {"fx_high_px": hi, "slope_px_per_count": t.get("b"),
+                     "high_over_low": (float(hi) / float(lo)) if (hi and lo and e.get("regular_bins")) else None,
+                     "ratio_hold": e.get("ratio_hold"), "f0_sd_px": (e.get("f0_sd") or {}).get("adopted_px"),
+                     "gauge": {k: (gc.get(eye) or {}).get(k, {}).get("weighted_mean_ppm") for k in ("all", "high", "low_only")}}
+    res_ = d.get("zcam") or {}
+    return {"folder": str(folder), "gauge": d.get("sequence_gauge"), "blocks": list(d.get("blocks") or []),
+            "left_out": d.get("leave_out_patterns") or {}, "slope_floor": (d.get("slope_floor") or {}).get("held_at_0") or {},
+            "median_px": res_.get("zcam_median_px") if isinstance(res_, dict) else None, "eyes": eyes,
+            "sequences": [{k: r_.get(k) for k in ("eye", "block", "sol", "sequence", "states", "images", "observations", "ppm", "sd_ppm", "held")}
+                          for r_ in (d.get("sequence_offsets") or [])]}
+
+
+def zoom_summary(r: Run) -> Dict[str, Any]:
+    """1.1.3: ``zoom_summary.json`` and ``.md`` - every zoom joint of this run, its variants and, for a second pass, the
+    first pass's joint of the same zoom: fx at the reference focus (high state) with its change in ppm, the focus slope,
+    the high / low ratio, and the observation-weighted mean of the fitted sequence offsets (the gauge check: near 0
+    when the line goes through its data)."""
+    zst = r.status.get("zooms") or {}
+    first = Path(r.status["pass2_of"]) if r.status.get("pass2_of") else None
+    out: Dict[str, Any] = {"run": str(r.out), "first_pass": str(first) if first else None, "zooms": {}}
+    for key, rec in sorted(((k, v) for k, v in zst.items() if str(k).isdigit() and isinstance(v, dict)), key=lambda kv: int(kv[0])):
+        z = int(key)
+        rows: Dict[str, Any] = {}
+        if first is not None:
+            for nm in ("free", "held"):
+                row = _zoom_row(first / f"Z{z:03d}_{nm}", z)
+                if row is not None and (nm == "held" or (_read(first / "pf3_status.json").get("zooms", {}).get(key, {}).get("chosen") == "free")):
+                    rows["first pass"] = row
+                    break
+        row = _zoom_row(Path((rec.get(rec.get("chosen") or "held") or {}).get("folder") or ""), z)
+        if row is not None:
+            rows["this run"] = row
+        for name, v in sorted((zst.get("variants") or {}).items()):
+            if int(v.get("zoom") or 0) == z:
+                row = _zoom_row(Path(v["folder"]), z)
+                if row is not None:
+                    row["why"] = v.get("why")
+                    rows[name] = row
+        if rows:
+            out["zooms"][key] = rows
+    L = ["# Mastcam-Z zoom joints: summary", "",
+         "fx: the high-state line at the reference focus. Change: against the first row of the zoom. Gauge check: the "
+         "observation-weighted mean of the fitted sequence offsets (all / with high-state frames / low state only); a "
+         "line through its data has the second near 0, and the third is how far the low-state sequences sit from the "
+         "low-state line that the high / low ratio places.", ""]
+    for key, rows in out["zooms"].items():
+        L += [f"## {int(key)} mm", "", "| Joint | Gauge | Eye | fx (px) | Change (ppm) | Slope (px/count) | High / low | "
+              "Offsets' mean, all / high / low only (ppm) | Median (px) |", "|---|---|---|---|---|---|---|---|---|"]
+        base = next(iter(rows.values()))
+        for name, row in rows.items():
+            for eye, e in row["eyes"].items():
+                b0 = (base["eyes"].get(eye) or {}).get("fx_high_px")
+                ch = f"{1e6 * (e['fx_high_px'] / b0 - 1):+.0f}" if (b0 and e.get("fx_high_px") and row is not base) else "-"
+                g_ = " / ".join("-" if e["gauge"].get(k) is None else f"{e['gauge'][k]:+.0f}" for k in ("all", "high", "low_only"))
+                ratio = "-" if e.get("high_over_low") is None else f"{e['high_over_low']:.5f}" + (" (held)" if e.get("ratio_hold") else "")
+                slope = "-" if e.get("slope_px_per_count") is None else f"{e['slope_px_per_count']:+.5f}" + (" (held at 0)" if eye in row["slope_floor"] else "")
+                med = "-" if row.get("median_px") is None else f"{row['median_px']:.3f}"
+                fx = "-" if e.get("fx_high_px") is None else f"{e['fx_high_px']:.2f}"
+                L.append(f"| {name} | {row.get('gauge') or '-'} | {eye} | {fx} | {ch} | {slope} | {ratio} | {g_} | {med} |")
+        notes = [f"- {name}: {row['why']}" for name, row in rows.items() if row.get("why")]
+        lo = sorted({f"{s_} {', '.join(g_)}" for row in rows.values() for s_, g_ in (row.get("left_out") or {}).items()})
+        if lo:
+            notes.append("- frames left out: " + "; ".join(lo))
+        rk = [(name, q) for name, row in rows.items() for q in row["sequences"] if q.get("block") == "rockytop" and not q.get("held")]
+        if rk:
+            L += ["", "Rockytop's sequences (fitted offset, ppm of f):", "", "| Joint | Eye | Sol | Sequence | State | Frames | Offset (ppm) |", "|---|---|---|---|---|---|---|"]
+            for name, q in rk:
+                st_ = "low" if q.get("states") == ["regular"] else "high" if q.get("states") == ["backlash"] else "both"
+                L.append(f"| {name} | {q['eye']} | {q.get('sol')} | {q.get('sequence')} | {st_} | {q.get('images')} | "
+                         + ("-" if q.get("ppm") is None else f"{q['ppm']:+.0f}") + " |")
+        L += [""] + notes + [""]
+    (r.out / "zoom_summary.json").write_text(json.dumps(out, indent=1, default=float), encoding="utf-8")
+    (r.out / "zoom_summary.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    r.log(f"zoom summary: {r.out / 'zoom_summary.md'}")
+    return out
 
 
 def gather_zooms(r: Run) -> int:
@@ -1133,6 +1289,14 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--loop-hold", nargs="*", default=[], metavar="TERM",
                     help="more global terms held in the loop's Navcam joint (e.g. G_NL_cx: the gauge of test12); default none")
     ap.add_argument("--stop-after", default=None, choices=STEPS, help="end after this step (test 3's runs: loop)")
+    ap.add_argument("--zcam-seq-gauge", choices=("prior", "weighted", "sum_to_zero"), default=None,
+                    help="1.1.3 (pf3c): the sequence offsets' gauge of every zoom joint of this run (default: the joint's own, "
+                         "prior - the pf3 form); sum_to_zero puts each line through its observation-weighted data")
+    ap.add_argument("--zcam-leave-out", nargs="+", default=None, metavar="ZOOM:SITE:GLOB",
+                    help="1.1.3 (pf3c): Mastcam-Z images left out of that zoom's joints, e.g. 63:rose_river_falls:*ZCAM08462*")
+    ap.add_argument("--zoom-variants", nargs="*", default=[], choices=sorted(ZOOM_VARIANTS),
+                    help="1.1.3 (pf3c): named test joints run beside a zoom's joint (never gathered into final_zooms): "
+                         + "; ".join(f"{k} ({v[0]} mm): {v[2]}" for k, v in sorted(ZOOM_VARIANTS.items())))
     ap.add_argument("--pass2-of", default=None, metavar="PF3_OUT",
                     help="a second pass of the Mastcam-Z joints (1.1.0, Christian 2 Dec 2026): start from that pf3 run's final law "
                          "(its loops, gauge, errors and tests are taken as they are) and run --pass2-steps on the blocks as they "

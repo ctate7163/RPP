@@ -1350,3 +1350,51 @@ def test_zcam_joint_weighted_sequence_gauge_and_slope_floor(tmp_path, monkeypatc
     assert set(r2["slope_floor"]["held_at_0"]) == {"ZL034"} and r2["slope_floor"]["held_at_0"]["ZL034"] < 0
     assert r2["eyes"]["ZL034"]["terms"]["b"] == 0.0 and r2["eyes"]["ZR034"]["terms"]["b"] > 0
     assert "b" in r2["eyes"]["ZL034"]["held"]
+
+
+def test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence(tmp_path, monkeypatch):
+    """1.1.3 (pf3c): pf3's 48, 63 and 79 mm lines were set by one to four sequences of 1 to 3 frames, which are held
+    on the line exactly, while the well-observed sequences sat +600 to +2600 ppm above it.  Here two sequences are
+    +12 px off the truth line and a third, counted as thin, is at 0: under "prior" the thin one sets the line (the
+    fitted offsets' weighted mean is +12 px); under "sum_to_zero" the line goes through the two (mean 0), and the thin
+    sequence has an offset of its own, about -12 px, on the prior alone and out of the offsets' statistics."""
+    from rpp.calib import forms
+    from rpp_studies.calibration import ztied as Z
+    monkeypatch.setitem(forms.ZCAM_FIXED_TERMS, 34, {})
+    monkeypatch.setattr(Z, "MIN_BIN_OBSERVATIONS", 100)
+    rng = np.random.default_rng(29)
+    truth = _truth_model()
+    so = {"ZCAM00001": 12.0, "ZCAM00002": 12.0, "ZCAM00003": 0.0}
+    a, cams, rigT = _block(tmp_path, "blk_a", 0.0, truth, rng, 500, seq_offsets=so)
+    b, _, _ = _block(tmp_path, "blk_b", 0.0, truth, rng, 900, seq_offsets=so)
+    st = _navcam_law(cams, rigT)
+    groups = Z.sequence_groups
+
+    def thin_third(zunits, min_images=None, min_obs=None, few="hold"):
+        zu = {c: (dict(u, images=0) if str(u.get("seq") or "").endswith("ZCAM00003") else u) for c, u in zunits.items()}
+        return groups(zu, min_images, min_obs, few)
+    monkeypatch.setattr(Z, "sequence_groups", thin_third)
+
+    def fit(gauge):
+        return Z.fit_zjoint({}, model=copy.deepcopy(truth), scapes=[copy.deepcopy(a), copy.deepcopy(b)], st=st, nav_points=None,
+                            z_points=None, iterations=60, passes=2, verbose=False, k_tests=False, diagnostics=False, seq_gauge=gauge)
+    old, new = fit("prior"), fit("sum_to_zero")
+    assert new["sequence_gauge"] == "sum_to_zero"
+    for eye in ("ZL034", "ZR034"):
+        a0 = truth["cameras"][eye]["lines"]["backlash"]["fx"]["a"]
+        f_ppm = 1e6 / a0
+        assert old["eyes"][eye]["terms"]["a_fx_backlash"] == pytest.approx(a0, abs=1.0)          # the thin sequence set it
+        assert old["sequence_gauge_check"][eye]["high"]["weighted_mean_ppm"] == pytest.approx(12.0 * f_ppm, abs=1.5 * f_ppm)
+        assert new["eyes"][eye]["terms"]["a_fx_backlash"] == pytest.approx(a0 + 12.0, abs=1.0)   # the line through the data
+        assert abs(new["sequence_gauge_check"][eye]["high"]["weighted_mean_ppm"]) < 0.1 * f_ppm
+        assert new["sequence_gauge_check"][eye]["high"]["sequences"] == 4                        # the thin ones not counted
+        thin = [r for r in new["sequence_offsets"] if r["eye"] == eye and r["sequence"] == "ZCAM00003"]
+        assert len(thin) == 2 and all(str(r["held"]).startswith("prior only") for r in thin)
+        assert all(r["offset_px"] == pytest.approx(-12.0, abs=1.5) for r in thin)
+        assert all(str(r["held"]).startswith("held at 0") and r["offset_px"] == 0.0
+                   for r in old["sequence_offsets"] if r["eye"] == eye and r["sequence"] == "ZCAM00003")
+        assert new["eyes"][eye]["sequences"]["free"] == 4 and new["eyes"][eye]["sequences"]["held"] == 2
+    assert any("sequence gauge (sum_to_zero)" in x for x in Z.describe(new))
+    assert any("on the prior alone, out of the gauge" in x for x in Z.describe(new))
+    with pytest.raises(ValueError):
+        fit("unweighted")

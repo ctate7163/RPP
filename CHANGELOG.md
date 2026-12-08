@@ -9,6 +9,38 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3 — in progress
+
+The rebuild after 1.1.2 (plan of record: 8 Dec 2026). Each code bundle has its own development number: `1.1.3.dev1` is
+bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<date><letter>.bundle`.
+
+### Added
+- dev1 (bundle a, 8 Dec 2026), pf3c: the Mastcam-Z zoom joints as a second pass of pf3 with a gauge that puts each
+  line through its data.
+  - `calib zcam --zcam-seq-gauge sum_to_zero` (`ztied.SEQ_GAUGE_MODES`): the observation-weighted mean of an eye's
+    fitted sequence offsets is 0, and a sequence of under 5 frames (or 500 observations) is no longer held on the
+    line: it has an offset on the prior alone and stays out of the sum. In pf3 one to four such sequences set the
+    48, 63 and 79 mm lines, which sat 600 to 2,600 ppm below their own data (weighted mean of the fitted offsets:
+    63 mm +1649 / +599 ppm for ZL / ZR, 48 mm +2569 / +2133, 79 mm +2199 / +1675, 110 mm +340 / +192). The default
+    stays `prior`, the pf3 form.
+  - `calib zcam --zcam-leave-out SITE:GLOB ...`: Mastcam-Z frames left out of one joint without a change to the site
+    table or the block; a site the table does not have is an error. `--zcam-no-slope-floor`: a negative focus slope
+    kept as fitted (a test).
+  - Every joint reports the gauge check (`sequence_gauge_check` in `zcam_joint.json`, a line per eye in `report.md`):
+    the weighted mean of the fitted offsets for all sequences, those with high-state frames and those in the low
+    state only.
+  - `pf3 --zcam-seq-gauge`, `--zcam-leave-out ZOOM:SITE:GLOB`, `--zoom-variants` (`pf3.ZOOM_VARIANTS`: `prior_gauge`,
+    `no_rockytop`, `slope_free`, `rig_rotation`, all at 63 mm, never gathered into `final_zooms`), and
+    `zoom_summary.md` / `.json`: every zoom joint beside the first pass's, with fx, slope, high / low ratio, the gauge
+    check and Rockytop's sequences.
+  - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
+  - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
+
+### Changed
+- `tests/test_package.py`: a development version needs the release's changelog section, not one of its own.
+- `docs/roadmap.md`: the fiducial floor is 273 µrad (0.81 px) and the RSM precision 224 / 175 µrad (were the
+  superseded 149 and 241 / 164).
+
 ## 1.1.2 — 2026-12-05
 
 (Christian, 5 Dec 2026, 09:16: "You lll need to rerun the 1.1.1 versions, so let's make this next one 1.1.2." The work
