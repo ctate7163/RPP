@@ -52,8 +52,9 @@ The changes that make every station again land together, once, at the start of 1
 - **The scene-model prototype** on Bell Island and Sol0474, judged against 1.1.2 on the frozen cases.
 - **Rover:** Hazcam-pair points in the rover fit; the suspension posed from the steering-cap targets before texturing.
   Wheels, suspension and arm always move by the rover's kinematics, joint by joint, to match each station's images:
-  rocker and bogie angles, steering, arm joints. No part is translated freely. The six test stations are remade with
-  the fix.
+  rocker and bogie angles, steering, arm joints, and the high-gain antenna's two gimbal joints (fixed today: a turned
+  antenna leaves a ghost box of its texture, Hippo Pools, 7 Dec). No part is translated freely. The six test stations
+  are remade with the fix.
 - **The Full 3D artifacts that 1.1.2 does not fix,** each handled by a rule, not by a per-station patch, and each with
   its frozen case:
   - *The cell ring:* 7.5-8 % of the terrain the pivot sees within 10 m is colored from off-disc cells, because the
