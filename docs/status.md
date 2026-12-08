@@ -15,7 +15,7 @@ These parts have tests, have run on every block of the freeze runs, and have ind
 | Part | What it does | How it was checked |
 |---|---|---|
 | PDS import (`rpp process`) | Reads Mars 2020 Navcam, Hazcam and Mastcam-Z radiance products; writes 16-bit linear images that keep their PDS names | Pixel values are traceable to the PDS radiance; regression fixtures for a Navcam and a Mastcam-Z product |
-| Rover masks (`rpp.mask`) | Marks rover hardware and rover shadows | 90 hand-cleaned frames that no model trained on: exclusion IoU 0.974 for the default model `rpp_mask_v5` ([Rover masks](masks.md)) |
+| Rover masks (`rpp.mask`) | Marks rover hardware and rover shadows | 269 frames that no model trained on (90 of them hand-cleaned): exclusion IoU 0.954 for the default model `rpp_mask_v6`, 0.951 for `rpp_mask_v5` ([Rover masks](masks.md)) |
 | Camera models (`rpp.calib`) | Navcam, and Mastcam-Z at 34 and 110 mm, as functions of temperature, sol, focus and backlash state | Fitted jointly over many blocks, then tested against data the fit did not use: the surveyed rover-deck fiducials, the Mastcam-Z stereo pairs alone, and the azimuth and elevation resolvers ([Camera models and calibration](calibration.md)) |
 | Station positions | Each station placed from the rover's localization, in meters, east-north-up | Every block's health report compares its scale and orientation with these priors |
 | Alignment (`rpp align`) | COLMAP matching and RPP's weighted bundle adjustment | A health report for every block: reprojection error, registered share, scale and orientation against the priors |

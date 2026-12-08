@@ -51,7 +51,8 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[3] / "src"))
 
 SIGMA_MM = (0.15, 0.15, 0.30)          # the survey, 1 sigma per RNAV axis (Christian, 1 Dec 2026)
-SIGMA_SCALE = {"AFT1": 2.0}            # AFT1's doubled (1 Dec: "the top back fiducial has a larger uncertainty"; 8 Dec)
+SIGMA_SCALE = {"AFT1": 10.0}           # AFT1: 1.5 / 1.5 / 3.0 mm (Christian, 8 Dec 2026: "AFT1 should get a sigma of 1.5 mm";
+#                                        pf3 ran it at x2, which left it 3.2 of its sigmas off)
 OBS_SIGMA_PX = 0.4                     # a detection, full-resolution px (the sub-pixel floor, 0.39 px)
 HUBER_PX = 1.5                         # a detection further than this from the fit is down-weighted
 WEAK_PRIOR_MM = 20.0                   # the shape solution's prior, and a vicarious fiducial's about its start
@@ -65,7 +66,7 @@ VF_EYE_HARD_PX = 1.0                   # ... or this size whatever its se
 VF_MAX_SD_MM = 1.0                     # its position's sd (the larger of formal and jackknife), any axis: with 10 to 40
 #                                        patch matches the axis along the view is known to 0.5-1 mm at best (a surveyed
 #                                        target left free: 0.5-0.9 mm in z)
-AFT1_TRIAL_SCALES = (4.0,)             # the prior solution again with AFT1's sigma at these factors
+AFT1_TRIAL_SCALES = (2.0, 4.0)         # the prior solution again with AFT1's sigma at these factors (x2: pf3's)
 STEP_ANGLE_MDEG, STEP_MM = 0.5, 0.01   # finite-difference steps: pose angles, camera shift and target coordinates
 JK_GROUPS = 10
 
@@ -404,7 +405,7 @@ def run(root: Path, t6: Path, out: Path, cmods: Optional[str] = None, min_target
 
     res["solutions"] = family(images, names, survey, sig, True, "")
     res["aft1_trials"] = {}
-    for k_ in AFT1_TRIAL_SCALES:                         # is AFT1's doubled sigma enough?
+    for k_ in AFT1_TRIAL_SCALES:                         # what a tighter AFT1 sigma does
         s4 = sig.copy()
         s4[names.index("AFT1")] = np.asarray(sigma_mm, float) * k_
         r4 = one_solution(images, names, survey, s4, survey, f"prior, AFT1 x{k_:g}", log)

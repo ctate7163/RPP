@@ -99,6 +99,14 @@ def main(argv=None) -> int:
     ap.add_argument("--also-held-out", nargs="+", default=[], metavar="CKPT",
                     help="2 Nov 2026: keep only the test frames these models (checkpoints trained on --data) held out "
                          "too - their splits rebuilt as they trained (the newest masks left out to their count)")
+    ap.add_argument("--geometry", default=None, metavar="CSV",
+                    help="1.1.3: each frame's geometry (rpp.mask.sun_input.geometry_table: the version-2 CSV of "
+                         "mask_run, or an experiment's geometry.csv) - a model with a geometry input gets the vector its "
+                         "card names; without this option such a model runs as if the vector were missing (before 1.1.3 "
+                         "the A/B of v6.1 ran that way)")
+    ap.add_argument("--no-quad", action="store_true",
+                    help="7 Dec 2026: run every model on whole frames (quad_split_above off), whatever its card says - "
+                         "to test whether the quadrant split costs v6.x its Navcam score")
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--limit", type=int, default=None, help="only the first N held-out frames (a quick look)")
@@ -162,14 +170,27 @@ def main(argv=None) -> int:
     labels = [Path(m).stem if Path(m).suffix else m for m in a.models]
     print(f"{len(val)} held-out frames; {sum(Path(it.mask).name in seen for it in val)} of them in --seen")
 
+    geo = {}
+    if a.geometry:
+        from rpp.mask.sun_input import geometry_table
+        geo = geometry_table(a.geometry)
+        print(f"--geometry: {sum(Path(it.image).stem in geo for it in val)} of {len(val)} test frames have a row")
     frame_rows = []
     for spec, lab in zip(a.models, labels):
         model, card = get_model(spec, a.device)
+        if a.no_quad and card.get("quad_split_above"):
+            card = dict(card, quad_split_above=None)      # a copy: the cached card stays as it is
         thr = float(card["threshold"])
+        from rpp.mask.sun_input import names_for_card, row_for, vector_from_row
+        gnames = names_for_card(card) if geo else ()
+        if names_for_card(card):
+            print(f"  {lab}: geometry input of {len(names_for_card(card))} values "
+                  + ("given" if gnames else "NOT given (no --geometry): scored without it"))
         for k, it in enumerate(val, 1):
             rgb = cv2.cvtColor(cv2.imread(it.image, cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
             gt = cv2.imread(it.mask, cv2.IMREAD_GRAYSCALE) > 127
-            r = pooled(gt, predict_probability(model, card, rgb) > thr, rgb.max(axis=2) > 0)
+            sun = vector_from_row(row_for(geo, Path(it.image).stem), gnames) if gnames else None
+            r = pooled(gt, predict_probability(model, card, rgb, sun=sun) > thr, rgb.max(axis=2) > 0)
             name = Path(it.image).name
             frame_rows.append({"frame": name, "camera": family(name), "model": lab,
                                "in_seen": Path(it.mask).name in seen, **r})

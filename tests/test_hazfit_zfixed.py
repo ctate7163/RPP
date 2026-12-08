@@ -190,16 +190,21 @@ def test_groups_and_block_sites():
     assert g["zcam_consensus"] == ["rockytop", "butler_landing", "chal_rocks_large", "issole_seitah_south", "taylorfjellet",
                                    "seitah_overlook", "threeforks_north", "threeforks_south", "belva_crater_large",
                                    "marble_mountain", "bright_angel", "pico_turquino", "south_arm", "overlook_mountain",
-                                   "airey_hill", "rose_river_falls", "hippo_pools", "artuby_ridge", "hans_amundsen_workspace", "bunsen_peak"]   # 1.1.0, 2 Dec 2026: Artuby Ridge (34, 63, 110 mm); Bunsen Peak (34 mm, pf3b)
+                                   "airey_hill", "rose_river_falls", "hippo_pools", "artuby_ridge", "hans_amundsen_workspace", "bunsen_peak",
+                                   "cannery_passage"]   # 1.1.0, 2 Dec 2026: Artuby Ridge (34, 63, 110 mm); Bunsen Peak (34 mm, pf3b); z119, 8 Dec: Cannery Passage (48, 63 mm)
     # 16 Nov (Christian): "remove knob mountain from the zcam consensus list since enchanted lake covers the most
     # important site" - out of zcam_consensus and zcam63_consensus; Enchanted Lake is in the joints through zcam34_joint
     assert not any("knob_mountain_large" in g[k] for k in ("zcam_consensus", "zcam63_consensus"))
     assert "enchanted_lake" in g["zcam34_joint"] and "enchanted_lake" in g["zcam63_consensus"]
     # 12 Nov (Christian): Three Forks South in, to read the backlash state of its 34 mm 360
     assert "threeforks_south" in g["zcam34_consensus"]
-    # 2 Nov (Christian): Cannery Passage, an unofficial 48 / 63 / 110 mm block (sols 543-552), in no group
+    # 2 Nov (Christian): Cannery Passage, an unofficial 48 / 63 / 110 mm block (sols 543-552), in no group;
+    # 8 Dec (z119, Christian): in the Mastcam-Z consensus and the 48 and 63 mm lists; 1.1.3: with sols 427 and 646
     assert t["sites"]["cannery_passage"]["zcam"] == [48, 63, 110]
-    assert not any("cannery_passage" in v for v in g.values())
+    assert sorted(k for k, v in g.items() if "cannery_passage" in v) == ["zcam48_consensus", "zcam63_consensus", "zcam_consensus"]
+    assert t["sites"]["cannery_passage"]["sols"] == [[543, 552], [427, 427], [646, 646]]
+    assert t["sites"]["vingeanne_huge"]["sols"] == [[1815, 1889]] and t["sites"]["vingeanne_huge"]["official_blocks"] == [37, 38]
+    assert not any("vingeanne_huge" in v for v in g.values())
     assert "rockytop" in g["zcam79_consensus"] and {"rockytop", "marble_mountain"} <= set(g["zcam110_consensus"])   # 0.99.28: Rockytop one block;   # 0.97.0: the ridges
     assert g["zcam34_joint"][0] == "taylorfjellet"
     assert "airey_hill" not in g["ecam_consensus"] and "airey_hill" in g["zcam_consensus"]   # 2 Nov: out of the Navcam list

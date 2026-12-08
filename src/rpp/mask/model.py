@@ -258,7 +258,7 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
 class ConvNeXtSeg(nn.Module):
     def __init__(self, backbone: str = "convnext_tiny", pretrained: bool = False, fpn_width: int = 256,
                  pretrained_file: str = None, stride4: bool = False, stride2: bool = False,
-                 sun_input: bool = False):
+                 sun_input: bool = False, sun_dim: int = None):
         super().__init__()
         if backbone not in SUPPORTED_BACKBONES:
             raise ValueError(f"backbone must be one of {SUPPORTED_BACKBONES}; got {backbone!r}")
@@ -291,10 +291,13 @@ class ConvNeXtSeg(nn.Module):
         # (rpp.mask.sun_input) through two layers to a scale and a shift of every decoder feature channel (FiLM).  The
         # last layer starts at zero - scale 1, shift 0 - so a model started from a checkpoint without it gives that
         # checkpoint's masks until training moves it; a frame without the vector (None) is decoded as before.
+        # 1.1.3: ``sun_dim`` - the length of the geometry vector (rpp.mask.sun_input: 6 for version 1, the default; 33 for
+        # version 2 with the rover frame, arm and suspension).
         self.sun_input = bool(sun_input)
         if self.sun_input:
             from .sun_input import SUN_DIM
-            self.film = nn.Sequential(nn.Linear(SUN_DIM, 64), nn.ReLU(inplace=True), nn.Linear(64, 2 * fpn_width))
+            self.sun_dim = int(sun_dim or SUN_DIM)
+            self.film = nn.Sequential(nn.Linear(self.sun_dim, 64), nn.ReLU(inplace=True), nn.Linear(64, 2 * fpn_width))
             with torch.no_grad():
                 self.film[-1].weight.zero_()
                 self.film[-1].bias.zero_()
@@ -415,6 +418,13 @@ def write_card(checkpoint: PathLike, **fields: Any) -> Path:
     return p
 
 
+def _geometry_dim(card: Dict[str, Any]):
+    """1.1.3: the length of a card's geometry vector (None: version 1's)."""
+    from .sun_input import names_for_card
+    names = names_for_card(card)
+    return len(names) if names else None
+
+
 def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, Dict[str, Any]]:
     checkpoint = Path(checkpoint)
     if not checkpoint.is_file():
@@ -422,6 +432,6 @@ def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, 
     card = read_card(checkpoint)
     model = ConvNeXtSeg(backbone=card["backbone"], pretrained=False, fpn_width=int(card["fpn_width"]),
                         stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)),
-                        sun_input=bool(card.get("sun_input", False)))
+                        sun_input=bool(card.get("sun_input", False)), sun_dim=_geometry_dim(card))
     model.load_state_dict(read_state_dict_checkpoint(checkpoint, card), strict=True)
     return model.to(device).eval(), card

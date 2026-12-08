@@ -257,9 +257,9 @@ def test_defaults_requested_22sep_to_24sep():
     c = TrainConfig()
     assert (c.backbone, c.epochs, c.batch_size, c.lr, c.weight_decay, c.threshold, c.input_size) == \
            ("convnext_tiny", 6, 4, 5e-5, 5e-3, 0.5, 1648)                     # v0p10 (24 Sep)
-    assert (c.stride4, c.quad_split_above, c.quad_overlap, c.skip_empty_quads) == (True, 4000, 64, True)
+    assert (c.stride4, c.quad_split_above, c.quad_overlap, c.skip_empty_quads) == (True, None, 64, True)   # 1.1.3: no quadrants (Christian, 7 Dec 2026; 4000 before)
     assert (c.precision, c.print_every, c.val_preview_every, c.n_val_preview) == ("auto", 50, 200, 10)
-    assert (c.hflip, c.num_workers, c.pretrained, c.pretrained_file, c.init_from) == (True, 2, True, "auto", None)
+    assert (c.hflip, c.num_workers, c.pretrained, c.pretrained_file, c.init_from) == (True, 4, True, "auto", None)   # 1.1.3: four loader workers (Christian, 7 Dec 2026; 2 before)
     assert c.canvas == (1664, 1248)
 
 
@@ -489,7 +489,7 @@ def test_default_checkpoint_name_and_preflight(tmp_path, monkeypatch):
     from rpp.process import check_mask_checkpoint, process_images
     from rpp_studies.mask_training.train import best_checkpoint_name
     cfg = rpp.default_config()
-    assert cfg["masking"]["checkpoint"] == "rpp_mask_v5"                         # 1.0: the released default (v3 from v0p22.4)
+    assert cfg["masking"]["checkpoint"] == "rpp_mask_v6"                         # 1.1.3: the released default (v5 from 1.0)
     assert best_checkpoint_name({"backbone": "convnext_tiny", "stride4": True}) == "convnext_tiny_s4_seg_best.pt"
     assert best_checkpoint_name({"backbone": "convnext_base"}) == "convnext_base_seg_best.pt"
     cfg["masking"]["checkpoint"] = str(tmp_path / "nope.pt")

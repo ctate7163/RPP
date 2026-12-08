@@ -85,7 +85,7 @@ For example, `pip install "rover-photogrammetry[pipeline,stations]"` installs th
 
 ## Models downloaded on first use
 
-- The mask model (`rpp_mask_v5`, 125 MB) comes from Hugging Face,
+- The mask model (`rpp_mask_v6`, 125 MB) comes from Hugging Face,
   [`ctate7163/rpp-mask`](https://huggingface.co/ctate7163/rpp-mask), into the user cache. `RPP_CACHE` overrides
   the location; `rpp mask install <file.safetensors>` installs it offline.
 - The LightGlue weights (45 MB) are fetched by kornia the same way; `RPP_LIGHTGLUE_WEIGHTS` names a local file.

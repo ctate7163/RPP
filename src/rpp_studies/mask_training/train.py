@@ -297,6 +297,19 @@ def zoom_crop(im: np.ndarray, ms: np.ndarray, zoom_max: float, rng: random.Rando
     return im, ms, 1.0
 
 
+class SampleIndex(int):
+    """1.1.3: a sample's item index that also says whether the sample was flipped left-right (the geometry vector of
+    version 2 changes with a flip: rpp.mask.sun_input.flip_vector).  An int everywhere else."""
+
+    def __new__(cls, k: int, flipped: bool = False):
+        o = super().__new__(cls, int(k))
+        o.flipped = bool(flipped)
+        return o
+
+    def __reduce__(self):                                  # DataLoader workers pickle it
+        return (SampleIndex, (int(self), self.flipped))
+
+
 class MaskDataset(Dataset):
     def __init__(self, items: Sequence[Item], size: int = 1648, hflip: bool = False,
                  canvas: Optional[Tuple[int, int]] = None, quad_overlap: int = 64,
@@ -371,9 +384,10 @@ class MaskDataset(Dataset):
             im, ms = self.augment(rgb, ms, Path(it.image).name, native, np.random.default_rng(random.getrandbits(63)))
         else:
             im, ms = letterbox(rgb, ms, self.size, self.canvas)
-        if self.hflip and random.random() < 0.5:
+        flipped = bool(self.hflip and random.random() < 0.5)
+        if flipped:
             im, ms = im[:, ::-1].copy(), ms[:, ::-1].copy()
-        return im, ms, k
+        return im, ms, SampleIndex(k, flipped)
 
     # ---- 0.96: the copy-paste donor for augment.Augment -----------------------------------------------------------
     def _donor(self, rng):
@@ -510,14 +524,55 @@ def forward(model: ConvNeXtSeg, x: torch.Tensor, precision: str, device_type: st
     return model.decode([f.float() for f in feats], x.shape[-2:], x, sun)
 
 
-def sun_batch(ds, idx, table, device, drop: float = 0.0):
-    """(batch, SUN_DIM) Sun vectors of the samples ``idx`` of dataset ``ds`` (its items' frame stems looked up in
-    ``table``; a frame not in it, or with probability ``drop`` any frame, gets the no-geometry vector - so the model
-    keeps working without it).  None when there is no table."""
+BACKBONE_PARTS = ("stem", "stages_0", "stages_1", "stages_2", "stages_3")
+
+
+def unfreeze_plan(spec: str) -> Dict[str, int]:
+    """{backbone part: first epoch it trains (1-based)} from ``TrainConfig.unfreeze`` ("" = all from epoch 1)."""
+    plan = {p: 1 for p in BACKBONE_PARTS}
+    if not spec:
+        return plan
+    plan = {p: 10 ** 6 for p in BACKBONE_PARTS}
+    for item in spec.split(","):
+        ep, _, part = item.strip().partition(":")
+        ep, part = int(ep), part.strip()
+        if part == "none":
+            continue
+        parts = BACKBONE_PARTS if part == "all" else (part,)
+        for q in parts:
+            if q not in plan:
+                raise ValueError(f"unfreeze: unknown part {q!r} (one of {', '.join(BACKBONE_PARTS)}, all, none)")
+            plan[q] = min(plan[q], ep)
+    return plan
+
+
+def apply_unfreeze(model, plan: Dict[str, int], epoch: int) -> List[str]:
+    """Set requires_grad of the backbone parts for ``epoch`` (1-based); returns the parts training."""
+    on = [p for p, e in plan.items() if e <= epoch]
+    for n, prm in model.named_parameters():
+        if n.startswith("bb."):
+            part = n.split(".")[1].rstrip("0123456789").rstrip("_") if n.split(".")[1].startswith("stem") else n.split(".")[1]
+            prm.requires_grad_(part in on)
+    return on
+
+
+def sun_batch(ds, idx, table, device, drop: float = 0.0, names=None):
+    """(batch, len(names)) geometry vectors of the samples ``idx`` of dataset ``ds`` (its items' frame stems looked up
+    in ``table`` - rows of rpp.mask.sun_input.geometry_table; a frame not in it, or with probability ``drop`` any frame,
+    gets no label entries - so the model keeps working without them; the file-name entries of version 3 stay).  1.1.3: ``names`` (default the
+    version-1 Sun vector); a sample flipped left-right (``SampleIndex.flipped``) gets the flipped vector.  None when
+    there is no table."""
     if not table:
         return None
-    from rpp.mask.sun_input import NO_SUN
-    rows = [list(NO_SUN) if (drop and random.random() < drop) else table.get(Path(ds.items[int(k)].image).stem, NO_SUN) for k in idx]
+    from rpp.mask.sun_input import SUN_NAMES, flip_vector, row_for, vector_from_row
+    names = tuple(names or SUN_NAMES)
+    rows = []
+    for k in idx:
+        stem = Path(ds.items[int(k)].image).stem
+        # a dropped sample loses what comes from the label; the file-name entries (version 3) stay - the name is
+        # always known at inference
+        v = vector_from_row(row_for(None if (drop and random.random() < drop) else table, stem), names)
+        rows.append(flip_vector(v, names) if getattr(k, "flipped", False) else v)
     return torch.tensor(rows, dtype=torch.float32, device=device)
 
 
@@ -535,6 +590,13 @@ class TrainConfig:
     stride2_lr_mult: float = 50.0         # ... its new layers' learning rate over lr when starting from a checkpoint
     sun_geometry: Optional[str] = None    # 1.1.0: geometry.csv (the mask experiment's) - the Sun vector as an input (rpp.mask.sun_input)
     sun_drop: float = 0.15                # ... training samples given no vector, so the model works without one
+    geometry_version: int = 1             # 1.1.3: 1 the Sun vector; 2 + rover-frame Sun and camera, arm, suspension
+    save_every_epoch: bool = False        # 1.1.3: also <checkpoint>_epNN.pt (+ card) after every epoch
+    # 1.1.3 (Christian, 7 Dec 2026: "From the fresh model, let's free only a few layers at first"): gradual unfreezing
+    # of the backbone, "epoch:part,..." with parts stem, stages_0 ... stages_3 (deepest last) or all; a part trains from
+    # its epoch on (1-based), the decoder, head and new layers always.  "" = everything trains from the start.
+    # e.g. "1:none,4:stages_3,7:stages_2,10:all": decoder only for 3 epochs, then the deepest stage, then the next, then all.
+    unfreeze: str = ""
     phase_corrected_input: bool = False   # 1.1.0: the training images carry the phase correction (rpp.phase) - into the card
     # v0p6 option (on by default since 1.0.7, Christian 22 Nov 2026: "For future mask training run, make
     # quad_split_above default"; 0 or None turns it off): frames with a long side > quad_split_above px are trained -
@@ -542,7 +604,9 @@ class TrainConfig:
     # 5120 px Navcam/Hazcam frames (whole: 0.32x on the canvas; quadrants: 0.63x, the scale 2560 px
     # frames get whole); 2500 also the 2560 px frames (quadrants enlarged 1.22x, ~2x samples per
     # epoch).  Quadrants whose core is pure padding are skipped (skip_empty_quads).
-    quad_split_above: Optional[int] = 4000
+    # 1.1.3 (Christian, 7 Dec 2026: "remove the quadrant rule"): off by default again - every v6.x model, all trained
+    # and inferred with quadrants above 4000 px, lost Navcam to v5.2 (whole frames) on validation set v1.
+    quad_split_above: Optional[int] = None
     quad_overlap: int = 64
     skip_empty_quads: bool = True
     # v0p10 defaults (requested 24 Sep 2026 after the base/tiny comparison): 6 epochs, lr 5e-5
@@ -610,9 +674,14 @@ class TrainConfig:
                                           # the per-family val IoU is then the transfer score of the 9 Nov plan
     exclude_list: Optional[str] = None    # 1.1.0: mask names left out of TRAINING only (label_quality.py's worst labels);
                                           # the held-out side is never changed, so runs stay comparable
+    train_on_held_out: bool = False       # 1.1.3 (Christian, 8 Dec 2026: "add the 479 withheld frames back into the
+                                          # training set"): the held-out frames train too.  They are still scored
+                                          # after every epoch, as a monitor of the fit and no longer a test; the
+                                          # checkpoint is the LAST epoch (nothing held out is left to pick one on), and
+                                          # the card's val_masks is empty so that no comparison takes them for unseen
     test_list: Optional[str] = None       # 0.96: a frozen test list (read_test_list): the held-out frames of every run,
                                           # in place of the val_ratio draw; recorded in the card (path, count, sha256)
-    num_workers: int = 2                  # background image loading (0 = in this process; train_mask --loader-workers)
+    num_workers: int = 4                  # background image loading (0 = in this process; train_mask --loader-workers; 4 since 7 Dec 2026)
     print_every: int = 50
     val_preview_every: int = 200          # iterations; 0 disables the held-out preview
     n_val_preview: int = 10               # fixed held-out frames shown every time
@@ -852,12 +921,15 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     dev_type = "cuda" if device.startswith("cuda") else "cpu"
     precision = resolve_precision(cfg.precision, device)
+    from rpp.mask.sun_input import names_for_version
+    geo_names = names_for_version(cfg.geometry_version) if cfg.sun_geometry else ()
     torch.manual_seed(cfg.seed)
     random.seed(cfg.seed)
 
     steps = {k: float(v) for k, v in (("sfm", cfg.sfm_threshold), ("tight", cfg.tight_threshold)) if v is not None}
     card = dict(DEFAULT_CARD, backbone=cfg.backbone, fpn_width=cfg.fpn_width, input_size=cfg.input_size,
                 threshold=cfg.threshold, dilate_kernel=cfg.dilate_kernel, stride4=bool(cfg.stride4), stride2=bool(cfg.stride2), sun_input=bool(cfg.sun_geometry),
+                geometry_names=(list(geo_names) if cfg.sun_geometry else None),
                 phase_corrected_input=bool(cfg.phase_corrected_input),
                 quad_split_above=cfg.quad_split_above or None, quad_overlap=int(cfg.quad_overlap),
                 min_island_frac=float(cfg.min_island_frac or 0.0), step_thresholds=steps or None,
@@ -891,6 +963,15 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                     "sha256": hashlib.sha256(Path(cfg.exclude_list).read_bytes()).hexdigest()}
         log.info(f"[mask.train] exclude list {cfg.exclude_list}: {n0 - n1} training frames left out; "
                  f"{excl_rec['in_held_out_kept']} listed frames are held out and stay there")
+    n_back = 0
+    if cfg.train_on_held_out:                                                 # 1.1.3: the held-out frames train too
+        bad = {Path(n).stem for n in read_test_list(cfg.exclude_list)} if cfg.exclude_list else set()
+        back = [it for it in va_frames if Path(it.mask).stem not in bad]
+        n_back = len({it.mask for it in back})
+        tr_frames = list(tr_frames) + back
+        log.info(f"[mask.train] the {len({it.mask for it in va_frames})} held-out frames train too ({n_back} added, "
+                 f"{len({it.mask for it in va_frames}) - n_back} on the exclude list left out): nothing is held out, "
+                 "the last epoch is the checkpoint, and the validation numbers below are a fit to seen frames")
     tr_items, tr_q = expand_quads(tr_frames, cfg.quad_split_above, cfg.quad_overlap, cfg.skip_empty_quads)
     va_items, va_q = expand_quads(va_frames, cfg.quad_split_above, cfg.quad_overlap, cfg.skip_empty_quads)
     if cfg.quad_split_above:
@@ -935,7 +1016,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
 
     if cfg.init_from:
         model = ConvNeXtSeg(cfg.backbone, pretrained=False, fpn_width=cfg.fpn_width, stride4=cfg.stride4, stride2=cfg.stride2,
-                            sun_input=bool(cfg.sun_geometry))
+                            sun_input=bool(cfg.sun_geometry), sun_dim=len(geo_names) or None)
         init_report = init_from_checkpoint(model, cfg.init_from)
         log.info(f"[mask.train] init from {Path(cfg.init_from).name}: {init_report['summary']}")
     else:
@@ -943,15 +1024,20 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         if pfile:
             log.info(f"[mask.train] ImageNet-22k backbone weights from {pfile}")
         model = ConvNeXtSeg(cfg.backbone, pretrained=cfg.pretrained, fpn_width=cfg.fpn_width,
-                            pretrained_file=pfile, stride4=cfg.stride4, stride2=cfg.stride2, sun_input=bool(cfg.sun_geometry))
+                            pretrained_file=pfile, stride4=cfg.stride4, stride2=cfg.stride2, sun_input=bool(cfg.sun_geometry),
+                            sun_dim=len(geo_names) or None)
         init_report = {"summary": ("ImageNet-22k" + (f" ({Path(pfile).name})" if pfile else "")) if cfg.pretrained
                        else "random"}
     model = model.to(device).to(memory_format=torch.channels_last)
     sun_tab = None
     if cfg.sun_geometry:
-        from rpp.mask.sun_input import sun_table
-        sun_tab = sun_table(cfg.sun_geometry)
-        log.info(f"[mask.train] Sun input: {len(sun_tab)} frames with geometry in {Path(cfg.sun_geometry).name}; {cfg.sun_drop:g} of the samples trained without")
+        from rpp.mask.sun_input import geometry_table
+        sun_tab = geometry_table(cfg.sun_geometry)
+        n_rover = sum(1 for r in sun_tab.values() if r.get("has_rover"))
+        log.info(f"[mask.train] geometry input v{cfg.geometry_version} ({len(geo_names)} values): {len(sun_tab)} frames in "
+                 f"{Path(cfg.sun_geometry).name} ({n_rover} with the rover frame); {cfg.sun_drop:g} of the samples trained without")
+        if cfg.geometry_version >= 2 and not n_rover:
+            raise ValueError(f"{cfg.sun_geometry} has no rover-frame columns: make it with rpp_studies.mask_training.mask_run geometry")
     new2 = [p_ for n_, p_ in model.named_parameters() if n_.startswith(STRIDE2_PREFIXES)] if (cfg.stride2 or cfg.sun_geometry) else []
     if new2 and cfg.init_from and cfg.stride2_lr_mult != 1.0:
         # 1.1.0: a fine-tune's small rate (1e-5) would leave the new stride-2 layers where they start; they get their own
@@ -990,7 +1076,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
             for (im, ms, k) in preview:
                 x1, _, _ = collate([(im, ms, k)])
                 p1 = torch.sigmoid(forward(model, x1.to(device), precision, dev_type,
-                                           sun_batch(vl.dataset, [k], sun_tab, device)).float())[0, 0].cpu().numpy()
+                                           sun_batch(vl.dataset, [k], sun_tab, device, names=geo_names)).float())[0, 0].cpu().numpy()
                 samples.append((im, ms, p1, va_items[k].label))
         model.train()
         m = monitor.on_val_preview(ep, it, len(tl), samples)
@@ -1006,7 +1092,14 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
     log.info(f"[mask.train] {cfg.backbone}{' +stride4' if cfg.stride4 else ''}  precision={precision}  device={device}  "
           f"train={len(tr_items)} val={len(va_items)} samples (grouped by mask)"
           + (f"  batch {cfg.batch_size} x {accum} accumulated (update of {cfg.batch_size * accum})" if accum > 1 else ""))
+    uplan = unfreeze_plan(cfg.unfreeze)
+    training_parts: Optional[List[str]] = None
     for ep in range(cfg.epochs):
+        if cfg.unfreeze:
+            on = apply_unfreeze(model, uplan, ep + 1)
+            if on != training_parts:
+                log.info(f"[mask.train] epoch {ep + 1}: backbone parts training: {', '.join(on) or 'none (decoder and head only)'}")
+                training_parts = on
         model.train()
         s_loss = s_iou = 0.0
         i_loss = i_iou = 0.0
@@ -1018,7 +1111,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         for it, (x, gt, idx) in enumerate(tl, start=1):
             t_wait += time.perf_counter() - t_mark
             x, gt = x.to(device, non_blocking=True), gt.to(device, non_blocking=True)
-            logits = forward(model, x, precision, dev_type, sun_batch(tr_ds, idx, sun_tab, device, cfg.sun_drop))
+            logits = forward(model, x, precision, dev_type, sun_batch(tr_ds, idx, sun_tab, device, cfg.sun_drop, names=geo_names))
             loss, bce, tv, lz = mask_loss(logits, gt, cfg.edge_ignore_px, cfg.lovasz_weight)
             if not torch.isfinite(loss):
                 names = [tl.dataset.items[i].label for i in idx]
@@ -1076,7 +1169,7 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
         with torch.no_grad():
             for x, gt, idx in vl:
                 x, gt = x.to(device), gt.to(device)
-                logits = forward(model, x, precision, dev_type, sun_batch(vl.dataset, idx, sun_tab, device))
+                logits = forward(model, x, precision, dev_type, sun_batch(vl.dataset, idx, sun_tab, device, names=geo_names))
                 l, _, _, _ = mask_loss(logits, gt, cfg.edge_ignore_px, cfg.lovasz_weight)
                 v_loss += float(l)
                 v_iou += batch_iou(logits, gt, cfg.threshold)
@@ -1093,10 +1186,9 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                         "val_iou_by_family": fam_mean})
         log.info(f"[ep {ep + 1}/{cfg.epochs}] train IoU {s_iou / len(tl):.4f}  val IoU {v_iou:.4f}  val loss {v_loss:.4f}"
                  + "  by family " + " ".join(f"{f}:{v:.4f}" for f, v in fam_mean.items()))
-        if v_iou > best:
-            best = v_iou
-            torch.save({"model": model.state_dict(), "val_iou": best, "epoch": ep + 1}, out)
-            write_card(out, **card, name=out.stem, val_iou=best, epoch=ep + 1,
+        def _save(path, val):
+            torch.save({"model": model.state_dict(), "val_iou": val, "epoch": ep + 1}, path)
+            write_card(path, **card, name=path.stem, val_iou=val, epoch=ep + 1,
                        trained_utc=_dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
                        training={**asdict(cfg), "precision_resolved": precision, "device": device,
                                  "init": init_report["summary"],
@@ -1108,12 +1200,23 @@ def train(items: Sequence[Item], out_checkpoint: PathLike, cfg: Optional[TrainCo
                                  # 0.95.4 (2 Nov: the A/B of v4.1 and v4.2 rebuilt v4.1's split from file times
                                  # and took 54 of its 59 "held-out" frames from v4.1's training): the held-out
                                  # masks themselves, so a later comparison never has to rebuild the split
-                                 "val_masks": sorted({Path(it.mask).name for it in va_items}),
+                                 "val_masks": ([] if cfg.train_on_held_out else
+                                               sorted({Path(it.mask).name for it in va_items})),
+                                 "held_out_frames_in_training": n_back,
+                                 "checkpoint_rule": "last epoch" if cfg.train_on_held_out else "best held-out IoU",
                                  "dataset_fingerprint": _dataset_fingerprint(items)},
                        history=history)
-            log.info(f"  -> saved {out.name} (val IoU {best:.4f})")
+
+        if cfg.save_every_epoch:                             # 1.1.3: every epoch kept, to be scored on a set no run picks on
+            ep_path = out.with_name(f"{out.stem}_ep{ep + 1:02d}.pt")
+            _save(ep_path, v_iou)
+            log.info(f"  -> saved {ep_path.name} (val IoU {v_iou:.4f})")
+        if v_iou > best or cfg.train_on_held_out:           # nothing held out: every epoch replaces the checkpoint
+            best = v_iou if cfg.train_on_held_out else max(best, v_iou)
+            _save(out, best)
+            log.info(f"  -> saved {out.name} (val IoU {best:.4f}" + (", seen frames)" if cfg.train_on_held_out else ")"))
             if ep == 0 or not out.with_suffix(".split.json").is_file():
-                write_split(out, tr_items, va_items)
+                write_split(out, tr_items, [] if cfg.train_on_held_out else va_items)
     if monitor:
         monitor.finish()
     return out

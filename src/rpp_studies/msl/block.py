@@ -29,7 +29,8 @@ Steps
   perspective lens with k1, k2, p1, p2, k3, fitted to each frame's label CAHVOR (:func:`rpp.calib.labelfit.
   opencv5_from_cahvore`; about 0.02 px rms on the Navcam) and the median taken.  ``--camera fisheye`` keeps the
   first block's THIN_PRISM_FISHEYE.
-* **masks** - the mask CNN (``--mask-model``, default the released ``rpp_mask_v5``) on every frame; the mask is the
+* **masks** - the mask CNN (``--mask-model``, default the released ``rpp_mask_v5``: on validation set v2 it is a
+  little higher than rpp_mask_v6 on the Curiosity cameras) on every frame; the mask is the
   image's alpha channel (gray + alpha PNG) and ``masks\\`` for COLMAP (0.99.16; ``--mask both`` / ``mxy`` also fetch
   and use MIPL's rover mask, MXY).  For the training set the CNN's masks are written beside the images in the layout of
   a mask training set (``mask_candidates\images\<stem>.png`` RGBA, ``masks\<stem>.png`` 255 = terrain), with the MXY

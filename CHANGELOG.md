@@ -36,6 +36,40 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev3 (bundle c, 8 Dec 2026):
+  - **The mask work of 7 and 8 Dec merged from `D:\code\RPP_mask`** (a working tree on 1.1.1; hand-over note of 7 Dec).
+    `rpp.mask.sun_input`: the geometry input in versions 2 (33 values: the Sun, the camera and the field of view in
+    the rover frame, the arm joints, the suspension) and 3 (42: also the rover, the camera class and the zoom from
+    the file name), both label spellings (Mars 2020 and Curiosity), `flip_vector`, `vector_for_card`. `rpp.mask.model`:
+    the FiLM layer is sized from the card's `geometry_names`. `rpp.image`: the pipeline gives a model the vector its
+    card names. Training: no quadrants by default, gradual unfreezing (`--unfreeze`), every epoch kept
+    (`--save-every-epoch`), four loader workers. `compare_mask_models --geometry --no-quad`; `validation_add`,
+    `val_regen`, `wise_ft`; `scripts/dev/mask_rescore`. The run script is `rpp_studies.mask_training.mask_run`
+    (`mask_v6p2.py` in that tree): `--compare NAME=CHECKPOINT`, new checkpoints found under `RPP_CHECKPOINTS` first.
+    `tests/test_mask_geometry.py`.
+  - **The default mask model is `rpp_mask_v6`**, the v6.4 run of 8 Dec 2026 (Christian: "the mask_v6.4 should be the
+    new promoted model"). Registry entry with the SHA-256 of its export, `docs/hf_model_card.md`, `docs/masks.md`.
+    On validation set v2 (269 frames) its exclusion IoU is 0.954 against 0.951 for `rpp_mask_v5`: higher on Mastcam-Z
+    (0.874 against 0.810), lower on Navcam (0.972 against 0.977), the Hazcams and Curiosity, and lower on the 90
+    hand-cleaned frames (0.958 against 0.962). A block processed with `rpp_mask_v5` as the default is processed
+    again under the new default; `--set mask_checkpoint=rpp_mask_v5` (or the v5.2 checkpoint file, as the freeze-3
+    blocks name it) keeps it. The Curiosity study (`rpp_studies.msl.block`) stays on `rpp_mask_v5`.
+    `scripts/dev/mask/upload_mask_v6_v1p13.cmd` exports, checks the SHA-256, uploads to Hugging Face and verifies.
+  - `train_mask --train-on-held-out` (`mask_run --train-on-frozen`): the held-out frames train too; they stay the
+    per-epoch monitor, the last epoch is the checkpoint, and the card lists no held-out frame so that no comparison
+    takes them for unseen. `scripts/dev/mask/mask_v6p5_v1p13.cmd`: v6.5 = v6.4's recipe with the frozen 479 in
+    training, 15 epochs, scored with v3, v5.2, v6.1 and v6.4 on validation set v2.
+  - **Fixed:** the geometry table of a mask run had no rows for the 179 frames added to validation set v2, so v6.4's
+    validation scores and the geometry ablation of 8 Dec gave those frames the file-name entries only. The table now
+    covers validation set v2.
+  - `sites.json`: `vingeanne_huge` (sols 1815-1889: Vingeanne and Olifants and the drives between, 27 waypoints,
+    181 m); `cannery_passage` with the visits of sols 427 and 646 (5 waypoints, 28.4 m; the first visit still names
+    the folder). `scripts/dev/pf3/align_cannery_rose_river_v1p13.cmd`.
+  - The shipped low-backlash list: `449:ZCAM03368` (Rose River Falls, 63 mm, both eyes, zoom 34 -> 63). The list's
+    fingerprint is in every Mastcam-Z block's alignment settings: each such block is aligned again at its next run.
+  - AFT1's survey sigma: `pf3 --target-sigma-scale AFT1=10` (1.5 / 1.5 / 3.0 mm; `FREEZE4_TARGET_SIGMA_SCALE`), the
+    deck self-survey's default. pf3's own form (x2) is the default of `pf3`, so paper 2's chain is unchanged.
+
 - dev2 (bundle b, 8 Dec 2026):
   - Merged z119 of the `v1p10` line (the zoom joint's law-hold test; Cannery Passage in `zcam_consensus`,
     `zcam48_consensus` and `zcam63_consensus`), so pf3c takes Cannery Passage at 48 and 63 mm once it is aligned.

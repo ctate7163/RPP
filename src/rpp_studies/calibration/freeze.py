@@ -109,7 +109,8 @@ OLD_LOGON_TASK = "MPPP freeze"      # 0.99.3: the RunOnce value of a v0p98 freez
 REQUIRED_VERSION = "1.1"              # 1.1.0: the package's own minor version; 0.99.3 (Christian, 16 Nov 2026: "Is there anything preventing freeze3 from running on v0p99?"):
 #                                   the run on v0p99 - its own checkout D:\code\RPP_freeze on branch rpp (scripts\windows\
 #                                   freeze.bat of D:\code\RPP); v0p98's freeze runs from D:\code\MPPP_freeze ("0.98" there)
-DEFAULT_MASK = "rpp_mask_v5"         # the registry default: what a block without mask_checkpoint was processed with
+DEFAULT_MASK = "rpp_mask_v6"         # the registry default: what a block without mask_checkpoint is processed with
+#                                       (1.1.3; rpp_mask_v5 from 1.0, the freeze-3 blocks name its checkpoint file)
 STATUS_FILE, LOG_FILE, REPORT_FILE = "freeze_status.json", "freeze_log.txt", "freeze_report.md"
 
 
@@ -836,7 +837,7 @@ def newest_training_set(mask_root: str) -> Optional[str]:
 
 
 BASELINE_SETS = {"rpp_mask_v3": "masks_training_set_v7", "rpp_mask_v4": "masks_training_set_v8",
-                 "rpp_mask_v5": "masks_training_set_v8"}
+                 "rpp_mask_v5": "masks_training_set_v8", "rpp_mask_v6": "masks_training_set_v8"}
 
 
 def baseline_training_set(mask_root: str, baseline: str) -> Optional[str]:

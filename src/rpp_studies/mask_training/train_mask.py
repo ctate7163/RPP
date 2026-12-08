@@ -29,7 +29,7 @@ from pathlib import Path
 from rpp_studies.paths import outputs_dir
 from rpp import env as rpp_env
 
-DEFAULT_BASELINE = "rpp_mask_v5"                  # the registry default: the model the freeze-3 blocks were processed with
+DEFAULT_BASELINE = "rpp_mask_v6"                  # the registry default (1.1.3: v6.4; rpp_mask_v5 made the freeze-3 blocks)
 VERDICT_FILE = "mask_verdict.json"                 # the comparison's outcome, read by the 0.96 freeze (--mask-model auto)
 
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")     # duplicate Intel OpenMP on Windows/conda; before torch
@@ -74,10 +74,19 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--workers", type=int, default=8, help="--regen processes (default 8; 1 if spawn gives trouble)")
     ap.add_argument("--epochs", type=int, default=10, help="10 = the rpp_mask_v3 recipe (TrainConfig default 6)")
     ap.add_argument("--quad-split-above", type=int, default=None, help="frames with a longer side as four quadrants "
-                    "(default 4000 since 1.0.7: the 5120 px Navcam/Hazcam frames; 0 = never split)")
+                    "(default off since 1.1.3, 7 Dec 2026; 4000 = the 5120 px Navcam/Hazcam frames)")
     ap.add_argument("--sun-geometry", default=None, metavar="CSV",
                     help="1.1.0: the mask experiment's geometry.csv - each frame's Sun vector (direction in the camera frame, "
                          "elevation, boresight phase) as an input of the model (rpp.mask.sun_input)")
+    ap.add_argument("--geometry-version", type=int, choices=(1, 2, 3), default=1,
+                    help="1.1.3: with --sun-geometry, the vector the model takes: 1 the Sun at the boresight (6 values); "
+                         "2 also the Sun and the camera in the rover frame, the arm and the suspension (33 values; a "
+                         "geometry CSV made by rpp_studies.mask_training.mask_run); 3 also the rover, the camera class and the zoom from the file name (42 values)")
+    ap.add_argument("--unfreeze", default="",
+                    help="1.1.3: gradual unfreezing of the backbone, 'epoch:part,...' (parts stem, stages_0..stages_3, "
+                         "all, none), e.g. '1:none,4:stages_3,7:stages_2,10:all'; '' = all train from the start")
+    ap.add_argument("--save-every-epoch", action="store_true",
+                    help="1.1.3: also keep <checkpoint>_epNN.pt after every epoch (score them on a set no run picks on)")
     ap.add_argument("--loader-workers", type=int, default=None,
                     help="1.1.0: processes that read and augment the training images (default: the recipe's 2). The GPU "
                          "waits for them when the log says a large share of the time is 'waiting for images'")
@@ -158,6 +167,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--test-list", default=None, metavar="FILE",
                     help="0.96: the frozen test list (one mask file name per line): these frames are held out in "
                          "place of the random val split, so every run is scored on the same frames")
+    ap.add_argument("--train-on-held-out", action="store_true",
+                    help="1.1.3: the held-out frames (--test-list, else the val split) train too; they stay the per-epoch "
+                         "monitor, the last epoch is the checkpoint and the card lists no held-out frame")
     ap.add_argument("--write-test-list", default=None, metavar="FILE",
                     help="write a frozen test list from --from-checkpoint's recorded held-out split and exit")
     ap.add_argument("--from-checkpoint", default=None, metavar="CKPT",
@@ -191,8 +203,8 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
             a.color_matrix = r["color_matrix"]
         if a.quad_split_above is None and r.get("quad_split_above"):
             a.quad_split_above = int(r["quad_split_above"])
-    if a.quad_split_above is None:                     # 1.0.7: on unless 0 is given
-        a.quad_split_above = 4000
+    if a.quad_split_above is None:                     # 1.1.3: off unless a size is given (1.0.7-1.1.2: 4000)
+        a.quad_split_above = 0
     if (a.gray_red or a.gray_prob is not None) and not a.photometric:
         ap.error("--gray-prob / --gray-red act inside the lighting augmentation: add --photometric (or --recipe A, B, C)")
     if not 0.0 <= a.gray_red <= 1.0 or (a.gray_prob is not None and not 0.0 <= a.gray_prob <= 1.0):
@@ -278,9 +290,16 @@ def _main(ap: argparse.ArgumentParser, a) -> int:
                           lmst_sampler=a.lmst_sampler, lmst_upweight=a.lmst_upweight,
                           angular_scale=a.angular_scale, angular_range=tuple(a.angular_range), defocus=a.defocus,
                           copy_paste=a.copy_paste, color_matrix=cm, family_batches=a.family_batches,
-                          train_families=a.train_families, test_list=a.test_list, exclude_list=a.exclude_list)
+                          train_families=a.train_families, test_list=a.test_list, exclude_list=a.exclude_list,
+                          train_on_held_out=bool(a.train_on_held_out))
         if a.lr:
             cfg.lr = float(a.lr)
+        cfg.geometry_version = int(a.geometry_version)
+        cfg.save_every_epoch = bool(a.save_every_epoch)
+        cfg.unfreeze = str(a.unfreeze or "")
+        if cfg.unfreeze:
+            from .train import unfreeze_plan
+            unfreeze_plan(cfg.unfreeze)                    # a bad spec fails here, not after the data is loaded
         if a.angular_scale:
             cfg.zoom_prob = 0.0                             # the angular scale replaces the pixel zooms
             cfg.zoom_pairs = False

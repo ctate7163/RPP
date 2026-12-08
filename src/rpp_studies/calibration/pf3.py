@@ -85,6 +85,11 @@ MAX_LOOPS = 3
 EDGE_PX = 0.1                         # a freed distortion part is adopted when it moves the curve by this much or more
 SURVEY_SIGMA_MM = (0.15, 0.15, 0.30)  # per target, RNAV x, y, z; 1-sigma, independent (Christian, 1 Dec)
 TARGET_SIGMA_SCALE = {"AFT1": 2.0}    # the top back target (Christian: "the top back fiducal has a larger uncertainty")
+# 1.1.3 (Christian, 8 Dec 2026: "AFT1 should get a sigma of 1.5 mm"): the deck self-survey on the sub-pixel detections
+# puts AFT1 1.5 mm aft of its survey value (3.7 sd) and x2 leaves it 3.2 of its sigmas off.  The deck joint takes a
+# factor per target, so 1.5 mm is x10 of the survey's 0.15 / 0.15 / 0.30 mm: 1.5, 1.5 and 3.0 mm.  pf3 itself (paper
+# 2) stays x2; a run takes this form with --target-sigma-scale AFT1=10 (freeze 4's form).
+FREEZE4_TARGET_SIGMA_SCALE = {"AFT1": 10.0}
 SHAPE_SD_MM = 0.05                    # the images' own precision of a target position (the deck joint's deck points)
 ALUMINUM_PPM_PER_C = 23.6             # the survey's thermal scale: a room-temperature survey of an aluminum deck
 SURVEY_T_C = 20.0                     # ... assumed (not known): reported as a systematic beside the budget
@@ -114,6 +119,37 @@ def similarity_design(P_mm: np.ndarray, c0: np.ndarray) -> np.ndarray:
 def _skew(v) -> np.ndarray:
     x, y, z = v
     return np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]], float)
+
+
+def parse_sigma_scale(specs: Optional[Sequence[str]]) -> Optional[Dict[str, float]]:
+    """``["AFT1=10", "TDF1=2"]`` (or one comma-separated string) -> {"AFT1": 10.0, "TDF1": 2.0}; None for none: the
+    pf3 form."""
+    if not specs:
+        return None
+    out: Dict[str, float] = {}
+    for part in (specs if not isinstance(specs, str) else [specs]):
+        for one in str(part).split(","):
+            if not one.strip():
+                continue
+            n, sep, v = one.partition("=")
+            try:
+                k = float(v)
+            except ValueError:
+                k = float("nan")
+            if not sep or not n.strip() or not np.isfinite(k) or k <= 0:
+                raise SystemExit(f"--target-sigma-scale {one!r}: wanted NAME=FACTOR with a factor above 0 (AFT1=10)")
+            out[n.strip()] = k
+    return out
+
+
+def deck_args(scale: Optional[Dict[str, float]] = None) -> List[str]:
+    """The deck joint's options with its per-target sigma factors (None: pf3's, AFT1 x2)."""
+    if scale is None:
+        return list(DECK_ARGS)
+    args = list(DECK_ARGS)
+    i = args.index("--target-sigma-scale")
+    args[i + 1] = ",".join(f"{n}={k:g}" for n, k in scale.items()) or "AFT1=1"
+    return args
 
 
 def survey_sigmas(names: Sequence[str], sigma_mm=SURVEY_SIGMA_MM, scale=None) -> np.ndarray:
@@ -452,7 +488,7 @@ class Run:
         if out.is_file() and "deck" not in (a.redo or []):
             return out
         w = Path(a.deck_work)
-        args = DECK_ARGS + ["--data", str(w / "joint_dataEOD.pkl"), "--deckfeat", str(w / "deckfeatEOD.pkl"),
+        args = deck_args(parse_sigma_scale(getattr(a, "target_sigma_scale", None))) + ["--data", str(w / "joint_dataEOD.pkl"), "--deckfeat", str(w / "deckfeatEOD.pkl"),
                             "--deckfeat-drop", str(w / "deckfeatALL_drop.json"), "--vf", str(Path(a.deck_pkg) / "vf_selected5.json"),
                             "--vf-station", str(w / "vfst.jsonl"), "--label-index", str(a.label_index),
                             "--chain-exclude", a.chain_exclude, "--iters", str(a.deck_iters),
@@ -818,7 +854,7 @@ def step_errors(r: Run) -> None:
     names = ["AFT1", "RPFA1", "RPFA2", "TDF1", "TDF2", "TDF3"]
     sv = survey_nav_m(names)
     P = np.array([sv[n] for n in names], float) * 1e3
-    sig = survey_sigmas(names)
+    sig = survey_sigmas(names, scale=parse_sigma_scale(getattr(r.a, "target_sigma_scale", None)))
     dc = datum_cov(P, sig)
     mc = datum_monte_carlo(P, sig)
     dc["monte_carlo_sd"] = mc.std(0).tolist()
@@ -1255,6 +1291,9 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--label-index", default=r"D:\rover_blocks\camera_analysis\rover_frame_labels.json")
     ap.add_argument("--chain-exclude", default="S067D0000")
     ap.add_argument("--deck-iters", type=int, default=60)
+    ap.add_argument("--target-sigma-scale", nargs="+", default=None, metavar="NAME=FACTOR",
+                    help="1.1.3: the deck joint's survey sigma factor per target (default pf3's, AFT1=2; freeze 4's form "
+                         "is AFT1=10: 1.5 / 1.5 / 3.0 mm, Christian, 8 Dec 2026)")
     ap.add_argument("--deck-timeout-h", type=float, default=12.0)
     ap.add_argument("--joint-timeout-h", type=float, default=48.0)
     ap.add_argument("--zooms", type=int, nargs="+", default=list(ZOOMS))

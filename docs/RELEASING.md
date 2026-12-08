@@ -187,7 +187,14 @@ while they are empty). On the PC, `upload_mask_models.bat` (in `D:\rover_blocks\
 brings `D:\code\RPP_ods` to the newest `ods_rpp_v*.bundle`, checks the Hugging Face login, renames
 `ctate7163/mppp-mask` to `ctate7163/rpp-mask` if that was not done yet, exports v5 (and v4, and v3 under its new
 name), uploads each with the card, sets `"released": true` in that checkout's `models.json`, verifies the
-downloads and copies `models.json` back to `_transfer` to be committed. Since 1.0 the default is `rpp_mask_v5`. `rpp_mask_v2` (0.14.7) was released this way; for it the registry entry was created by hand with the file name `rpp_mask_convnext_tiny_s4_v2.safetensors`. `rpp_mask_v1` stays in the registry with its own URLs (`mask-v1`); if you already uploaded it, leave it there.
+downloads and copies `models.json` back to `_transfer` to be committed. Since 1.0 the default is `rpp_mask_v5`.
+
+`rpp_mask_v6` (1.1.3, 8 Dec 2026: the v6.4 run, `convnext_tiny_s4_seg_20261208_v6p4`) is the default from 1.1.3. Its
+SHA-256 in the registry is of an export made from the checkpoint in the build session; on the PC
+`upload_mask_v6_v1p13.cmd` (`scripts/dev/mask`, copied to `_transfer`) exports the checkpoint again, stops if the
+SHA-256 is not the registry's, uploads the file and the card, verifies the download and copies `models.json`
+(`"released": true`) back to `_transfer`. `upload_mask_v6_v1p13.cmd dry` does the export and the check only.
+ `rpp_mask_v2` (0.14.7) was released this way; for it the registry entry was created by hand with the file name `rpp_mask_convnext_tiny_s4_v2.safetensors`. `rpp_mask_v1` stays in the registry with its own URLs (`mask-v1`); if you already uploaded it, leave it there.
 
 ## 7. Zenodo DOI and JOSS
 

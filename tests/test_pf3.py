@@ -253,3 +253,16 @@ def test_a_round_off_sd_is_not_judged():
     old = {"rot": {"value": [-99.95, 43.4, -54.06]}, "f": {"value": [2956.2]}}
     c = P.compare(new, old, sd_of={"rot": [0.0, 0.0, 1.589e-14], "f": [0.17]})
     assert c["worst_z"] < 1.0 and c["judged"] == 1
+
+
+def test_target_sigma_scale_option_keeps_pf3_and_takes_freeze_4s_aft1():
+    """1.1.3 (Christian, 8 Dec 2026: "AFT1 should get a sigma of 1.5 mm"): x10 of the survey's 0.15 / 0.15 / 0.30 mm;
+    without the option the deck joint's arguments and the datum's sigmas are pf3's (x2)."""
+    assert pf3.deck_args() == pf3.DECK_ARGS and pf3.DECK_ARGS[pf3.DECK_ARGS.index("--target-sigma-scale") + 1] == "AFT1=2"
+    assert pf3.parse_sigma_scale(None) is None and pf3.parse_sigma_scale(["AFT1=10", "TDF1=2"]) == {"AFT1": 10.0, "TDF1": 2.0}
+    a = pf3.deck_args(pf3.FREEZE4_TARGET_SIGMA_SCALE)
+    assert a[a.index("--target-sigma-scale") + 1] == "AFT1=10" and len(a) == len(pf3.DECK_ARGS)
+    assert pf3.survey_sigmas(["AFT1", "TDF1"]).tolist() == [[0.3, 0.3, 0.6], [0.15, 0.15, 0.3]]
+    assert pf3.survey_sigmas(["AFT1", "TDF1"], scale=pf3.FREEZE4_TARGET_SIGMA_SCALE).tolist() == [[1.5, 1.5, 3.0], [0.15, 0.15, 0.3]]
+    with pytest.raises(SystemExit):
+        pf3.parse_sigma_scale(["AFT1=0"])

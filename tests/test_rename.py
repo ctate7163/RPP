@@ -173,7 +173,7 @@ def test_the_kept_names_are_the_ones_the_code_writes():
 def test_old_mask_names_are_the_same_models():
     from rpp.mask_names import canonical, key_name
     reg = json.loads((ROOT / "src" / "rpp" / "data" / "models.json").read_text(encoding="utf-8"))
-    assert reg["default"] == "rpp_mask_v5" and sorted(reg["models"]) == [f"rpp_mask_v{i}" for i in (1, 2, 3, 4, 5)]
+    assert reg["default"] == "rpp_mask_v6" and sorted(reg["models"]) == [f"rpp_mask_v{i}" for i in (1, 2, 3, 4, 5, 6)]
     for i in (1, 2, 3, 4):
         e = reg["models"][f"rpp_mask_v{i}"]
         assert e["aliases"] == [f"mppp_mask_v{i}"] and e["old_files"] == [f"mppp_mask_convnext_tiny_s4_v{i}.safetensors"]
@@ -200,15 +200,21 @@ def test_a_v0p98_configuration_is_not_changed_by_the_mask_name():
     from rpp.process import _canon, _config_diff
     new = default_config()
     old = json.loads(json.dumps(new))
-    assert new["masking"]["checkpoint"] == "rpp_mask_v5"          # 1.0: the default (Christian, 20 Nov 2026)
+    assert new["masking"]["checkpoint"] == "rpp_mask_v6"          # 1.1.3: the default (Christian, 8 Dec 2026; v5 from 1.0)
     new["masking"]["checkpoint"] = "rpp_mask_v3"
     old["masking"]["checkpoint"] = "mppp_mask_v3"
     assert _config_diff(_canon(new), _canon(old)) == []
     old["masking"]["checkpoint"] = "mppp_mask_v4"
     assert _config_diff(_canon(new), _canon(old)) == ["masking.checkpoint"]
-    # 1.0: a freeze-3 block (processed with the checkpoint file) under the default: the same configuration
+    # 1.0: a freeze-3 block (processed with the checkpoint file) under rpp_mask_v5 by name: the same configuration;
+    # 1.1.3: under the default (rpp_mask_v6) it is another model's block, and the v6.4 checkpoint file is the default's
     new, old = default_config(), default_config()
     old["masking"]["checkpoint"] = r"D:\code\RPP\checkpoints\convnext_tiny_s4_seg_20261118_v5p2_2.pt"
+    assert _config_diff(_canon(new), _canon(old)) == ["masking.checkpoint"]
+    new["masking"]["checkpoint"] = "rpp_mask_v5"
+    assert _config_diff(_canon(new), _canon(old)) == []
+    new, old = default_config(), default_config()
+    old["masking"]["checkpoint"] = r"D:\code\RPP_mask\checkpoints\convnext_tiny_s4_seg_20261208_v6p4.pt"
     assert _config_diff(_canon(new), _canon(old)) == []
 
 
@@ -252,7 +258,11 @@ def test_run_keys_did_not_change_with_the_rename():
         s3 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint=v3)
         assert (P.run_key(s3), P.process_key(s3)) == ("bca04ab04c5df34d", "c583d0b67eada6ad"), v3
     s5 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint="rpp_mask_v5")
-    assert (P.run_key(s), P.process_key(s)) == (P.run_key(s5), P.process_key(s5)) == ("1e066feb07a1815e", "bdd120c4b45307b4")
+    assert (P.run_key(s5), P.process_key(s5)) == ("1e066feb07a1815e", "bdd120c4b45307b4")
+    # 1.1.3: the default is rpp_mask_v6 (Christian, 8 Dec 2026) - by design a block made with rpp_mask_v5 as the
+    # default is not this default's block; naming rpp_mask_v5 gives its keys, so it is reused on request
+    s6 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint="rpp_mask_v6")
+    assert (P.run_key(s), P.process_key(s)) == (P.run_key(s6), P.process_key(s6)) == ("51a4c8f5c7956c09", "1b83e754da018d7e")
     # a freeze-3 block names the checkpoint file: its key is the file's, as before
     f3 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"),
                     mask_checkpoint=r"D:\code\RPP\checkpoints\convnext_tiny_s4_seg_20261118_v5p2_2.pt")
