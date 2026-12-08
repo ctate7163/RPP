@@ -121,6 +121,11 @@ RATIO_AT_34MM = (48,)
 # frames or MIN_SEQ_OBS observations in the joint holds its offset at 0 (the constants in rpp.calib.forms, shared with the
 # blocks' line refit).  Needs sequence bins (zcam_bin_by "sequence")
 SEQ_OFFSET_SD = forms.SEQ_OFFSET_SD
+# z119 (Christian, 8 Dec 2026: "hold the z63 images at the law values and see if the bundle adjustment can absorb it
+# without significantly increasing error"): True holds the start law (the promoted focus model, or RPP_CMODS's) of
+# every eye, its sequence, ratio-group and focus-below offsets at 0 - each frame at its state's law - while the poses,
+# points and the Mastcam-Z rig adjust (calib zcam --zcam-law-hold).  A test only: the result is not a law.
+LAW_HOLD = False
 MIN_SEQ_IMAGES = forms.MIN_SEQ_IMAGES
 MIN_SEQ_OBS = forms.MIN_SEQ_OBS
 # 0.94.5 (Christian, 27 Oct): per block, the Mastcam-Z aspect (fy / fx of the diagnostic pass, the line with the
@@ -738,6 +743,14 @@ def make_zties(sg: Dict[str, Any], zunits: Dict[int, Dict[str, Any]], tie: bool 
                 prob.set_parameter_block_constant(arr)
             elif ix:
                 prob.set_manifold(arr, pyceres.SubsetManifold(len(arr), sorted(ix)))
+        if LAW_HOLD:                                     # z119: every frame at its state's law (see LAW_HOLD)
+            for eye, arr in g.items():
+                if prob.has_parameter_block(arr):
+                    prob.set_parameter_block_constant(arr)
+            for d in list(dseq.values()) + list(dreg.values()) + list(dfb.values()):
+                if prob.has_parameter_block(d):
+                    d[:] = 0.0
+                    prob.set_parameter_block_constant(d)
         cb = {k: v for k, v in g.items() if prob.has_parameter_block(v) and not prob.is_parameter_block_constant(v)}
         cb.update({f"dreg|{eye}|{gk}": d for (eye, gk), d in dreg.items() if prob.has_parameter_block(d)})
         cb.update({f"dfb|{eye}": d for eye, d in dfb.items() if prob.has_parameter_block(d)})
@@ -924,7 +937,26 @@ def _zstats(rec, zunits, images: Optional[Sequence[Dict[str, Any]]] = None, wors
                      "state": u.get("state"), "sequence": m.get("sequence"), "sol": m.get("sol"),
                      "rms_px": float(np.sqrt(np.mean(a ** 2))), "median_px": float(np.median(a)), "observations": int(a.size)})
     rows.sort(key=lambda x: -x["rms_px"])
-    return {"zcam_observations": int(r.size), "navcam_zcam_points": int(mixed),
+    # z119 (Christian, 8 Dec 2026: "hold the z63 images at the law values and see if the bundle adjustment can absorb
+    # it without significantly increasing error"): per block, sequence, sol, eye and state the residuals of its frames,
+    # so two runs (offsets free / held at the law) compare sequence by sequence
+    seqs: Dict[Tuple[Any, ...], List[float]] = {}
+    for iid, ds in per.items():
+        a = np.asarray(ds, float)
+        a = a[np.isfinite(a)]
+        if not a.size:
+            continue
+        u = zunits.get(int(rec.images[iid].camera_id)) or {}
+        m = meta.get(iid, {})
+        eye = str(u.get("key") or "")[:5]
+        seqs.setdefault((u.get("scape"), m.get("sequence"), m.get("sol"), eye, u.get("state")), []).extend(a.tolist())
+    seq_rows = []
+    for (blk, sq, sol, eye, st), ds in sorted(seqs.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
+        a = np.asarray(ds, float)
+        seq_rows.append({"block": blk, "sequence": sq, "sol": sol, "eye": eye, "state": st, "observations": int(a.size),
+                         "median_px": float(np.median(a)), "rms_px": float(np.sqrt(np.mean(a ** 2))),
+                         "p95_px": float(np.percentile(a, 95))})
+    return {"zcam_observations": int(r.size), "navcam_zcam_points": int(mixed), "sequences": seq_rows,
             "zcam_nonfinite": int((~ok).sum()), "zcam_nonfinite_share": float((~ok).mean()) if r.size else 0.0,
             "zcam_median_px": float(np.median(f)) if f.size else None,
             "zcam_rms_px": float(np.sqrt(np.mean(f ** 2))) if f.size else None,
