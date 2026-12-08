@@ -1746,7 +1746,12 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     # 1.0.9: a finished station without the KTX2 copies of its 3D files (rpp.ibr.ktx2) is finished again for them -
     # after every station that needs more, so the run's own work comes first
     # ... and so is one whose rover surface is still colored from the panorama (1.0.9: from the frames)
-    todo += [r for r in runs if r not in todo and made_since(r, version) and (ktx2_wanted(r) or not rover_surface_current(r))]
+    # z115 (Christian, 8 Dec 2026: KTX2 by default in the headset): a published station that only lacks current KTX2
+    # copies is finished first (the post steps and its KTX2, about a quarter of an hour), so the headset gets them for
+    # every live station before the remakes of older versions go on
+    ktx2_only = [r for r in runs if r not in todo and made_since(r, version) and ktx2_wanted(r)]
+    todo = ktx2_only + todo
+    todo += [r for r in runs if r not in todo and made_since(r, version) and not rover_surface_current(r)]
     if sp_labels:                                                # z89: the special remakes first, in SPECIAL_REMAKE's order
         order = list(sp.get("labels") or ())
         todo = sorted([r for r in todo if r["label"] in sp_labels], key=lambda r: order.index(r["label"])) + \
@@ -2101,20 +2106,38 @@ def rover_surface_current(run: Dict[str, Any]) -> bool:
 
 # z113 (Christian, 7 Dec 2026, 14:18: "let's skip the compressed textures for now to save time"): no KTX2 copies in the
 # station runs - about 10 minutes a station.  The viewer list takes only KTX2 files not older than their .glb
-# (ktx2.listed), so a station whose model is made again is shown with the .glb's own JPEG pictures.  True: as before.
-KTX2_IN_PASS = False
+# (ktx2.listed), so a station whose model is made again is shown with the .glb's own JPEG pictures.
+# z115 (Christian, 8 Dec 2026, 09:37: "let's build KTX2 models and display them by default in the headset viewer"):
+# on again, ETC1S only (KTX2_PASS_MODES) - the mode the headset takes by default, about 3-4 minutes a station against
+# about 8 for both (Sol0248, 1 Dec: ETC1S 74-101 s per 8K terrain picture, UASTC 251-321 s).  RPP_KTX2_MODES set in
+# the environment wins ("uastc,etc1s" for both).  Set here, not in rpp.ibr.ktx2: that file is inside the code key.
+KTX2_IN_PASS = True
+KTX2_PASS_MODES = "etc1s"
+
+
+def _ktx2_modes_default() -> None:
+    import os
+    from .. import env as rpp_env
+    if not rpp_env.is_set("RPP_KTX2_MODES"):
+        os.environ["RPP_KTX2_MODES"] = KTX2_PASS_MODES
 
 
 def ktx2_wanted(run: Dict[str, Any]) -> bool:
-    """1.0.9: the station's 3D files have no KTX2 record of this version while an encoder is there."""
+    """1.0.9: the station's 3D files have no KTX2 record of this version while an encoder is there.  z115: also when
+    a 3D file is newer than the record (the model was made again since: its KTX2 copies are stale and not listed);
+    a record newer than every 3D file stands, so pictures that failed are not tried again at every pass."""
     from . import ktx2
     if not KTX2_IN_PASS or not ktx2.wanted() or ktx2.encoder()[0] is None:
         return False
     base = Path(run["out"])
     for d in (base, base / "with_rover"):
-        if d.is_dir() and any(d.glob(p) for p in ktx2.GLB_PATTERNS):
-            rec = _read(d / ktx2.RECORD)
-            if rec.get("version") != ktx2.KTX2_VERSION:
+        glbs = [g for p in ktx2.GLB_PATTERNS for g in d.glob(p)] if d.is_dir() else []
+        if glbs:
+            rec_f = d / ktx2.RECORD
+            rec = _read(rec_f)
+            if rec.get("version") != ktx2.KTX2_VERSION or not rec_f.is_file():
+                return True
+            if max(g.stat().st_mtime for g in glbs) > rec_f.stat().st_mtime:
                 return True
     return False
 
@@ -2123,8 +2146,9 @@ def make_ktx2(base: Path) -> None:
     """1.0.9 (Christian, 26 Nov 2026: "add UASTC compressed textures to the standard processing" ... "use ETC1S and
     UASTC"): the KTX2 copies of the 3D files' pictures of both variants (:mod:`rpp.ibr.ktx2`).  Never fails."""
     from . import ktx2
-    if not KTX2_IN_PASS:                                         # z113: off for now
+    if not KTX2_IN_PASS:                                         # z113: off; z115: on again
         return
+    _ktx2_modes_default()                                        # z115: ETC1S only unless RPP_KTX2_MODES says
     for d in (base, base / "with_rover"):
         if d.is_dir() and any(d.glob(p) for p in ktx2.GLB_PATTERNS):
             try:

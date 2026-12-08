@@ -195,7 +195,18 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });   // 0.98.14: the
 // opened with ?ktx2=uastc or ?ktx2=etc1s, the 3D files' pictures are taken from their KTX2 copies (entry.ktx2[mode]
 // ["img<N>"], rpp.ibr.ktx2) - GPU-compressed, so far less video memory and no JPEG decode on the main thread.  Without
 // the switch, or when a copy is missing or fails to load, the picture inside the .glb is used as before.
-const KTX2_MODE = (() => { try { const m = new URLSearchParams(location.search).get('ktx2'); return m === 'uastc' || m === 'etc1s' ? m : null; } catch (e) { return null; } })();
+// 1.1.2 z115 (Christian, 8 Dec 2026: "let's build KTX2 models and display them by default in the headset viewer"):
+// in a headset the 3D files' pictures are taken from their ETC1S copies by default - an 8192 px terrain texture is
+// about 45 MB on the GPU instead of 358 MB as RGBA (Sol0248) - and from the JPEGs where a station has none yet.
+// ?ktx2=uastc or ?ktx2=etc1s chooses a mode on any device; ?ktx2=off (or jpg) uses the JPEGs.
+const KTX2_HEADSET_DEFAULT = 'etc1s';
+const KTX2_MODE = (() => {
+  let m = null;
+  try { m = new URLSearchParams(location.search).get('ktx2'); } catch (e) { m = null; }
+  if (m === 'uastc' || m === 'etc1s') return m;
+  if (m === 'off' || m === 'jpg' || m === '0') return null;
+  return DEVICE === 'headset' ? KTX2_HEADSET_DEFAULT : null;
+})();
 let ktx2Loader = null;
 async function ktx2Load(url) {
   if (!ktx2Loader) {

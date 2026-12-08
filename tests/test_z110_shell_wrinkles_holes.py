@@ -1,5 +1,6 @@
 """z110: the shell's two fixes for Full 3D (Christian, 7 Dec 2026: "the black surfaces and vertical wrinkles (not
 wiggles) are priority") and the 12 render workers of the station runner."""
+import json
 import numpy as np
 
 import rpp.ibr.shell as SH
@@ -79,10 +80,38 @@ def test_the_shell_and_runner_stay_outside_the_station_code_key():
     assert "shell.py" in S.NOT_IN_CODE_KEY and "single_sites.py" in S.NOT_IN_CODE_KEY
 
 
-def test_ktx2_off_in_the_station_runs(tmp_path):
-    """z113 (Christian, 7 Dec 2026: "let's skip the compressed textures for now to save time")."""
-    assert S.KTX2_IN_PASS is False
-    (tmp_path / "X_station_scape.glb").write_bytes(b"x")
-    assert S.ktx2_wanted({"out": str(tmp_path)}) is False
-    S.make_ktx2(tmp_path)
-    assert not (tmp_path / "ktx2.json").exists()
+def test_ktx2_on_in_the_station_runs_etc1s_only_and_stale_copies_redone(tmp_path, monkeypatch):
+    """z113 turned the KTX2 copies off; z115 (Christian, 8 Dec 2026: "let's build KTX2 models and display them by
+    default in the headset viewer") turns them on, ETC1S only, and finishes a station again when its 3D file is newer
+    than its KTX2 record (a remade model), but not when the record is newer (failures are not retried every pass)."""
+    import os
+    import time
+    from rpp.ibr import ktx2
+    assert S.KTX2_IN_PASS is True and S.KTX2_PASS_MODES == "etc1s"
+    monkeypatch.setattr(os, "environ", dict(os.environ))                     # _ktx2_modes_default writes os.environ
+    monkeypatch.setenv("RPP_KTX2", "1")
+    monkeypatch.setattr(ktx2, "encoder", lambda: (["basisu"], "test"))
+    glb = tmp_path / "X_station_scape.glb"
+    glb.write_bytes(b"x")
+    assert S.ktx2_wanted({"out": str(tmp_path)}) is True                     # no record
+    rec = tmp_path / ktx2.RECORD
+    rec.write_text(json.dumps({"version": ktx2.KTX2_VERSION}))
+    old = time.time() - 3600
+    os.utime(glb, (old, old))
+    assert S.ktx2_wanted({"out": str(tmp_path)}) is False                    # record newer than the model
+    os.utime(rec, (old - 60, old - 60))
+    assert S.ktx2_wanted({"out": str(tmp_path)}) is True                     # model made again since
+    monkeypatch.delenv("RPP_KTX2_MODES", raising=False)
+    S._ktx2_modes_default()
+    assert ktx2.modes() == ["etc1s"]
+    monkeypatch.setenv("RPP_KTX2_MODES", "uastc,etc1s")
+    S._ktx2_modes_default()
+    assert ktx2.modes() == ["uastc", "etc1s"]
+
+
+def test_viewer_takes_etc1s_by_default_in_a_headset_only():
+    from pathlib import Path
+    h = (Path(S.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
+    assert "const KTX2_HEADSET_DEFAULT = 'etc1s';" in h
+    assert "return DEVICE === 'headset' ? KTX2_HEADSET_DEFAULT : null;" in h
+    assert h.index("const DEVICE = ") < h.index("const KTX2_MODE = ")
