@@ -268,6 +268,10 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 - Zoom blocks aligned on one Navcam set (the first step of freeze 4).
 - A shipped Z100 model.
 - Time estimates from the last run's logs, not from guesses.
+- The info map as a 2.5D map (Christian, 9 Dec 2026): a circular relief model of the traverse, turned to the station's
+  local north, from the same full-resolution HiRISE DTMs as the 9 Dec info map - a square mesh at 4096 px centered on
+  the current map, its color the 4096 px map image, its height from a 1024 px displacement texture beneath it, cut to
+  a circle in the viewer.
 
 ## Later
 
