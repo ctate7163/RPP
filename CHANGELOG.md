@@ -44,6 +44,8 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - **The info map from the full-resolution HiRISE DTMs:** `web.dtm_files` finds them as make_maps does (the
     stations' root has no `dem` folder; the map had been drawn on the ~70 m terrain). `render_info_map_v1p13.cmd`.
   - Docs: the camera tables of the README and docs/status.md for 1.1.3; the mesh step's two point filters.
+  - Viewer: the info panel 3.5 m from the eyes (2 m before), the same size to the eye.
+  - Roadmap: parked - the info map as a 2.5D circular relief map turned to local north.
 
 - dev6 (bundle f, 9 Dec 2026):
   - **Free-space check in the mesh step** (`rpp.ibr.free_space`, Christian, 8 Dec: "Add the free space check"): a
