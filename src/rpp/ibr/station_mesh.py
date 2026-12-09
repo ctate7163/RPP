@@ -503,6 +503,23 @@ SUPPORT_MAX_POINTS = 12_000_000
 SUPPORT_READ_CHUNK = 2_000_000   # fused points read at a time (load_support) # the support points kept (every n-th beyond this)
 
 
+def drop_known(X: np.ndarray, f: Path) -> np.ndarray:
+    """1.1.3: ``X`` (float32 (n, 3)) without the points the mesh step dropped (one-place and free-space: the file it
+    wrote beside mesh_report.json), matched exactly on their float32 coordinates; X as it is when the file is not
+    there."""
+    try:
+        D = np.load(f).astype(np.float32)
+    except (OSError, ValueError):
+        return X
+    if not len(D) or not len(X):
+        return X
+    X = np.ascontiguousarray(X, np.float32)
+    vt = np.dtype((np.void, 12))
+    keep = ~np.isin(X.view(vt).ravel(), np.ascontiguousarray(D).view(vt).ravel())
+    log.info("station mesh: %d of %d support points left out (dropped by the mesh step: %s)", int((~keep).sum()), len(X), f.name)
+    return X[keep]
+
+
 def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optional[np.ndarray]:
     """The fused MVS points (block frame, float32 (n, 3)) within ``radius_m`` of the mast axis, from the cloud the
     station's mesh was made of (``mesh_report.json``: ``points_file``, a COLMAP fused.ply); None when it is not there."""
@@ -512,7 +529,8 @@ def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optiona
         if not mr.is_file():
             continue
         try:
-            pf = Path(_json.loads(mr.read_text(encoding="utf-8")).get("points_file") or "")
+            mrec = _json.loads(mr.read_text(encoding="utf-8"))
+            pf = Path(mrec.get("points_file") or "")
         except (ValueError, OSError):
             continue
         if not pf.is_file():
@@ -545,6 +563,7 @@ def load_support(folder, pivot, up, radius_m: float = RADIUS_M + 1.0) -> Optiona
                 del b
             del a                                                # (the map's file handle closes with it)
             X = np.concatenate(parts) if parts else np.zeros((0, 3), np.float32)
+            X = drop_known(X, mr.parent / str(mrec.get("dropped_points_file") or "")) if mrec.get("dropped_points_file") else X
             if len(X) > SUPPORT_MAX_POINTS:
                 X = X[:: len(X) // SUPPORT_MAX_POINTS + 1]
             log.info("station mesh: %d fused MVS points within %.0f m from %s (the sheet's support)", len(X), radius_m, pf.name)

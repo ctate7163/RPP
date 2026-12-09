@@ -36,7 +36,9 @@ import numpy as np
 
 log = logging.getLogger("rpp.ibr")
 
-FREE_SPACE = False              # 8 Dec 2026: off in the station run until the Sol0474 test is read (free_space_test.py)
+FREE_SPACE = True               # 9 Dec 2026 (Christian: "If you need a spike test ... run it in the rpv update"): on in
+                                # the station run; Sol0474 is made first and its model check is the test
+DROPPED_POINTS_FILE = "fused_dropped.npy"   # beside mesh_report.json: every point the mesh step's filters dropped
 REL = 0.03                      # depth tolerance, share of the point's depth ...
 ABS_M = 0.05                    # ... and at least this (m)
 WINDOW_PX = 2                   # a conflict needs the whole (2 w + 1)^2 window of the map farther than the point

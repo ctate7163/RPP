@@ -36,6 +36,15 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev6 (bundle f, 9 Dec 2026):
+  - **Free-space check in the mesh step** (`rpp.ibr.free_space`, Christian, 8 Dec: "Add the free space check"): a
+    fused point within 45 m of the mast that at least two block cameras see through (their depth map farther along
+    the same ray, over a 5 x 5 pixel window, by 3 % + 5 cm) and fewer see is dropped. The points the mesh step drops
+    (one-place and free-space) are written to `fused_dropped.npy` beside `mesh_report.json`, and the sheet's support
+    tests (`station_mesh.load_support`: the wall guard, the wall gate, the model check's unsupported-wall count) leave
+    them out too - before, the one-place drops still counted as support. Changes every station's mesh key.
+  - `calib zcam --zcam-ratio-free`; `law_hold_rerun_v1p13.cmd`; `free_space_test_v1p13.cmd`.
+
 - dev5 (bundle e, 8 Dec 2026):
   - **`rpp cmod build` uses RPP's own pose** (Christian, 8 Dec 2026: "should use rpp's intrinsic and extrinsic values
     calculated from the rsm angles"). `rpp.mast` and `M2020_mast.json` in the camera-model folder: the mast's
