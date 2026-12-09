@@ -94,6 +94,55 @@ pass. Record of 5 to 7 Dec:
   as loading the model and counting pairs, comes before any long run. The heavy pass keeps only the tasks that need
   its products: publish and remake.
 
+## Audit of the 1.1.3 rebuild (9 Dec 2026)
+
+Of 35 planned changes: 14 made, 7 partly (code or launcher only), 14 not started. The calibration work and the
+camera-model route for outside users are built and tested; the asset batch, the foundation cleanup and the release
+gates are not. Not ready for PyPI.
+
+**Release (recommended; Christian's call, since he put the asset items in 1.1.3):** release the calibration and
+camera-model work as 1.1.3, and the asset batch as 1.1.4 with one remake. Retire the v1p10 code line.
+
+**Gates before the 1.1.3 tag**
+
+- The GitHub push (refused so far).
+- `rpp_mask_v6` uploaded, or `rpp_mask_v5p2` kept as the default until it is: an unpinned run cannot fetch v6, and
+  blocks masked under v5.2 would be masked again.
+- The spelling test green (25 hits).
+- The status table from the models' provenance: Z63, and 100 mm, which has no shipped model.
+- A Mastcam-Z test station: the PyPI gate is six stations, and the five made on 8 Dec are all Navcam.
+- After the release: the reply to Jackson.
+
+**Paper 2:** `pre_paper_tests` steps 2 to 4, then the law-hold rerun, after pf3c; Tables A and B for the 0.34 px
+sub-pixel floor.
+
+**Freeze 4**
+
+- First realign the zoom blocks on one Navcam set (every pf3c joint fails one check: its blocks were aligned with
+  other Navcam models than those in use).
+- Navcam roll as a Sun / time-of-day term, not a temperature term.
+- AFT1 at 1.5 mm.
+- Plan 3 to 4.5 h per 63 mm joint.
+
+**`rpp cmod`:** fetch by product ID, then the Mastcam-Z mounts on the head, then `rpp cmod stereo`.
+
+**Masks:** clean validation set v2's 179 masks; per-pixel inputs (the shadow / hardware prior channel) before more
+FiLM.
+
+**Asset batch (1.1.4):** Hazcam-pair rover points first; the free-space result into the scene model (the check
+itself is in the mesh step from 1.1.3.dev6, 9 Dec).
+
+**Per-step keys:** files that are not products (such as `obj.py`) into `NOT_IN_CODE_KEY`, so they do not change
+every station's code key.
+
+**Not started (from the audit):** freeze-4 terms in code; make_figures; `rpp cmod stereo`; one 8K texture; Hazcam-pair
+rover points; terrain-step fixes, triangle tags, invented-geometry limits, pivot-ray coloring; rover kinematics
+(suspension, gimbal); scene model; EOD + context station; the prune (all seven switches still there); per-step keys,
+crop loop stage 2, case metrics in CI, the render_station split; `RPP_SKY_MODEL` removal; CI green.
+
+**Lessons for planning:** time estimates run 3 to 4 times low (pf3c: 7 h estimated, over 17 h); paths never run
+before fail on first use (the second pass, the held law joint); two code lines in parallel cost time.
+
 ## 1.2: next
 
 Planned for the release after 1.1.1, in this order within each part. Each item says what it is for.
@@ -206,6 +255,11 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 
 - Fix `open_in_metashape.bat` (the command that opens an aligned block in Agisoft Metashape).
 - Add `open_in_nerfstudio.bat`, the same for Nerfstudio.
+- The FiLM Sun prior in the mask model: tested twice, inert as built (per-pixel inputs come first; see the audit).
+- CAHVOR(E) export: built as `rpp cmod build`; the models' covariance stays parked.
+- Zoom blocks aligned on one Navcam set (the first step of freeze 4).
+- A shipped Z100 model.
+- Time estimates from the last run's logs, not from guesses.
 
 ## Later
 
