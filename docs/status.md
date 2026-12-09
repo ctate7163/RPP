@@ -37,7 +37,8 @@ These parts work and ship with 1.0, but rest on fewer data. Use their results wi
 | Part | State |
 |---|---|
 | Mastcam-Z 63 mm | Close to the 34 and 110 mm models; fewer blocks |
-| Mastcam-Z 26, 48, 79 and 100 mm | First models, from one to a few blocks each. The 26 and 100 mm models come from one block each |
+| Mastcam-Z 26, 48 and 79 mm | First models, from one to a few blocks each |
+| Mastcam-Z 100 mm | First model (1.1.3, 9 Dec 2026): 5 blocks, 680 images; k2, p1, p2 held at 0; the high/low ratio taken from the Seitah zoom ladder; no sequence spans 300 focus counts, so the focus slope is weakly supported; no uncertainty (its covariance was singular). Residuals 0.30 px rms |
 | Front and rear Hazcam | First models of the four eyes and both rigs |
 | Alignment-health thresholds | Provisional. A "warn" verdict asks you to look at the report; it does not mean that the block is wrong |
 

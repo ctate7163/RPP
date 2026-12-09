@@ -53,11 +53,13 @@ normal maps for every image, a stereo 360° panorama and a 3D station model. RPV
 
 ## Supported cameras
 
-| Rover | Camera | Status in 1.0 |
+| Rover | Camera | Status in 1.1.3 |
 |---|---|---|
-| Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig |
+| Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig (pf3, 2 Dec 2026; deck-scale baseline 423.731 mm) |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |
-| Mars 2020 Perseverance | Mastcam-Z 26, 48, 63, 79, 100 mm | first models, from one to a few blocks each |
+| Mars 2020 Perseverance | Mastcam-Z 48, 63 and 79 mm | calibrated in flight on fewer blocks; 48 and 79 mm are first models |
+| Mars 2020 Perseverance | Mastcam-Z 26 mm | first model (two blocks) |
+| Mars 2020 Perseverance | Mastcam-Z 100 mm | first model (5 blocks, no uncertainty, narrow focus range; 9 Dec 2026) |
 | Mars 2020 Perseverance | Front and rear Hazcam | first models |
 | MSL Curiosity | Navcam, front Hazcam | experimental (a research study in the source repository) |
 

@@ -236,7 +236,7 @@ def test_label_fallback_for_a_zoom_without_a_file():
     meta2["filename"]["camera_group"] = "ZL048"
     name2, p2, src2 = calib.label_camera(meta2)
     assert name2 == "FULL_OPENCV" and p2[:4] == pytest.approx(p[:4])
-    assert calib.load_zcam(100) is None                    # 1.1.3: 26 and 48 mm ship with pf3; 100 mm has no model
+    assert calib.load_zcam(100) is not None and calib.load_zcam(90) is None   # 9 Dec 2026: 100 mm promoted; no 90 mm zoom
 
 
 def test_navcam_label_fallback_is_the_cahvore_fisheye():

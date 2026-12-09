@@ -105,8 +105,12 @@ def test_downsampled_navcam_and_a_subframe_get_their_own_pixels():
 
 def test_no_model_no_file_and_extrapolation_is_said(tmp_path, monkeypatch, capsys):
     label, _ = _zcam_label()
+    import rpp.calib.models as _CM                                # 9 Dec 2026: every zoom ships a model (100 mm promoted);
+    real = _CM.load_zcam                                          # a zoom without one is made by hiding the 100 mm file
+    monkeypatch.setattr(_CM, "load_zcam", lambda z, *a, **k: None if int(z) == 100 else real(z, *a, **k))
     with pytest.raises(CB.NoModel, match="100 mm"):
         CB.build(label, "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_100085A01.IMG")
+    monkeypatch.setattr(_CM, "load_zcam", real)
     with pytest.raises(CB.NoModel, match="not for"):
         CB.build(label, "SIF_0682_0727479600_000RAD_N0322222SRLC08040_0000LMJ01.IMG")
     lab_nofocus = json.loads(json.dumps(label))
@@ -125,6 +129,7 @@ def test_no_model_no_file_and_extrapolation_is_said(tmp_path, monkeypatch, capsy
     good, bad = tmp_path / late, tmp_path / "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_100085A01.IMG"
     good.write_bytes(b"x")
     bad.write_bytes(b"x")
+    monkeypatch.setattr(_CM, "load_zcam", lambda z, *a, **k: None if int(z) == 100 else real(z, *a, **k))
     assert main(["cmod", "build", str(good), str(bad)]) == 2
     assert good.with_suffix(".cahvor").is_file() and not bad.with_suffix(".cahvor").exists()
     err = capsys.readouterr().err
@@ -182,7 +187,7 @@ def test_mast_chain_round_trip_and_the_shipped_models_are_the_promoted_set():
     rig = calib.load_rig("N")                                    # the rig promoted on 5 Dec 2026 (deck-scale baseline)
     assert rig["baseline_m"] == pytest.approx(0.423731, abs=2e-6) and rig["translation"] == "deck"
     from rpp.calib import models as M
-    assert sorted(M.zcam_files()) == [26, 34, 48, 63, 79, 110]
+    assert sorted(M.zcam_files()) == [26, 34, 48, 63, 79, 100, 110]
 
 
 def test_thin_prism_fisheye_in_numpy_is_colmaps():

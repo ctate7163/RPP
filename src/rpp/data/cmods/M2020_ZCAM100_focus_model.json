@@ -1,0 +1,1592 @@
+{
+ "cameras": {
+  "ZL100": {
+   "f0_px": 13563.914459135955,
+   "slope_px_per_count": -0.07142979291512574,
+   "aspect": 0.9995300063946502,
+   "reference_focus": 3204.0,
+   "focus_range": [
+    2754.0,
+    3468.0
+   ],
+   "regular_ratio": 1.0027358163447,
+   "pp0_px": [
+    866.4785135290638,
+    563.2338339965688
+   ],
+   "lines": {
+    "backlash": {
+     "fx": {
+      "a": 13567.103059676037,
+      "b": -0.07142979291512574,
+      "form": "common"
+     },
+     "fy": {
+      "a": 13560.726607994868,
+      "b": -0.07142979291512574,
+      "form": "common"
+     },
+     "k1": {
+      "a": 0.08298431841481822,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 13530.087225898209,
+      "b": -0.07142979291512574,
+      "derived": "backlash a / 1.00274, the backlash slope"
+     },
+     "fy": {
+      "a": 13523.728171422212,
+      "b": -0.07142979291512574,
+      "derived": "backlash a / 1.00274, the backlash slope"
+     },
+     "k1": {
+      "a": 0.08298431841481822,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 866.4785135290638,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 563.2338339965688,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     }
+    },
+    "reference_focus": 3204.0
+   },
+   "distortion": {
+    "names": [
+     "k1",
+     "k2",
+     "p1",
+     "p2"
+    ],
+    "params": [
+     0.08298431841481822,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "sd": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "note": "k1, k2, p1, p2 constant with focus (the Mastcam-Z joint; k3 = 0 held)"
+   },
+   "pp": {
+    "cx_px_per_count": 0.0,
+    "cy_px_per_count": 0.0
+   },
+   "thermal": {
+    "T0_degC": -15.0,
+    "sensor": "HEAD_FPA",
+    "f_px_per_degC": 0.0,
+    "note": "no temperature term"
+   },
+   "n_bins": 6,
+   "regular_pp_offset_px": [
+    0.0,
+    0.0
+   ],
+   "regular_pp_offset": {
+    "sd_px": [
+     null,
+     null
+    ],
+    "held": true,
+    "mixed_exposures": 0,
+    "paired_low_exposures": 5,
+    "note": "held: fewer than 5 exposures with this eye regular and the other in the backlash state"
+   },
+   "regular_ratio_note": "held at 1.0027 (the Seitah sol 121 ladder (zoom_ladder_seitah_20261204)): 4 low-state images (< 6)",
+   "f0_sd_px": null,
+   "f0_uncertainty": {
+    "reported_px": null,
+    "free_sequences": 1,
+    "prior_sd_px": 67.83551529838019,
+    "sequence_scatter_px": null,
+    "sequence_scatter_ppm": null,
+    "from_scatter_px": null,
+    "adopted_px": null,
+    "adopted_ppm": null,
+    "adopted_source": "the covariance (no sequence scatter: fewer than 2 free sequences)",
+    "prior_bound": null,
+    "note": "f0's sd: the larger of the covariance's (which rests on the sequence-offset prior, 0.5 % of f) and the fitted sequence offsets' sample sd / sqrt(sequences); the scatter is shrunk by the prior where it binds"
+   },
+   "focus_below": {
+    "bins": 2,
+    "bins_also_low": 2,
+    "blocks": [
+     "chal_rocks_large"
+    ],
+    "held": "held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)",
+    "note": "no focus-from-below offset: held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)"
+   },
+   "sequence_offsets": {
+    "note": "each sequence (block, sol, sequence) sits at its own offset on the eye's line (px on fx at the same focus count, fy x aspect), drawn to 0 with sd 0.5 % of f; the line is the sequences' weighted mean; sequences under 5 frames or 500 observations held at 0",
+    "free": 1,
+    "held": 3,
+    "with_focus_span": 0,
+    "sd_ppm": null,
+    "max_abs_ppm": 1182.7496276097213,
+    "rows": [
+     {
+      "block": "butler_landing",
+      "sol": 15,
+      "sequence": "ZCAM08000",
+      "offset_px": 47.000547432361074,
+      "sd_px": null,
+      "ppm": 3464.302380959681,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "prior only: 1 frames (< 5)"
+     },
+     {
+      "block": "chal_rocks_large",
+      "sol": 93,
+      "sequence": "ZCAM00033",
+      "offset_px": -43.09474814009856,
+      "sd_px": null,
+      "ppm": -3176.414887580842,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "regular"
+      ],
+      "held": "prior only: 1 frames (< 5)"
+     },
+     {
+      "block": "issole_seitah_south",
+      "sol": 290,
+      "sequence": "ZCAM03266",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 3,
+      "bins": 2,
+      "focus_span": 42.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "prior only: 3 frames (< 5)"
+     },
+     {
+      "block": "seitah_overlook",
+      "sol": 121,
+      "sequence": "ZCAM08114",
+      "offset_px": 16.046486091574543,
+      "sd_px": null,
+      "ppm": 1182.7496276097213,
+      "images": 5,
+      "bins": 2,
+      "focus_span": 0.0,
+      "states": [
+       "backlash",
+       "regular"
+      ],
+      "held": null
+     }
+    ]
+   }
+  },
+  "ZR100": {
+   "f0_px": 13571.440997563941,
+   "slope_px_per_count": 0.006763179253979064,
+   "aspect": 1.001856055178057,
+   "reference_focus": 3042.0,
+   "focus_range": [
+    2688.0,
+    3396.0
+   ],
+   "regular_ratio": 1.0037482024701443,
+   "pp0_px": [
+    877.5302292967681,
+    684.700311362938
+   ],
+   "lines": {
+    "backlash": {
+     "fx": {
+      "a": 13558.863831126033,
+      "b": 0.006763179253979064,
+      "form": "common"
+     },
+     "fy": {
+      "a": 13584.029830548367,
+      "b": 0.006763179253979064,
+      "form": "common"
+     },
+     "k1": {
+      "a": 0.16306536659722454,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "cx": {
+      "a": 877.5302292967681,
+      "b": 0.0,
+      "form": "pinned"
+     },
+     "cy": {
+      "a": 684.700311362938,
+      "b": -0.0011752087867411662,
+      "form": "pinned_slope"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 13508.232241670521,
+      "b": 0.006763179253979064,
+      "derived": "backlash a / 1.00375, the backlash slope"
+     },
+     "fy": {
+      "a": 13533.304266069072,
+      "b": 0.006763179253979064,
+      "derived": "backlash a / 1.00375, the backlash slope"
+     },
+     "k1": {
+      "a": 0.16306536659722454,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 877.5302292967681,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 684.700311362938,
+      "b": -0.0011752087867411662,
+      "derived": "pp0 + the regular-state offset (and the cy slope)"
+     }
+    },
+    "reference_focus": 3042.0
+   },
+   "distortion": {
+    "names": [
+     "k1",
+     "k2",
+     "p1",
+     "p2"
+    ],
+    "params": [
+     0.16306536659722454,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "sd": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "note": "k1, k2, p1, p2 constant with focus (the Mastcam-Z joint; k3 = 0 held)"
+   },
+   "pp": {
+    "cx_px_per_count": 0.0,
+    "cy_px_per_count": -0.0011752087867411662,
+    "note": "ZR principal point: cx pinned at pp0, cy pinned with its focus slope (the joint)"
+   },
+   "thermal": {
+    "T0_degC": -15.0,
+    "sensor": "HEAD_FPA",
+    "f_px_per_degC": 0.0,
+    "note": "no temperature term"
+   },
+   "n_bins": 5,
+   "regular_pp_offset_px": [
+    0.0,
+    0.0
+   ],
+   "regular_pp_offset": {
+    "sd_px": [
+     null,
+     null
+    ],
+    "held": true,
+    "mixed_exposures": 0,
+    "paired_low_exposures": 5,
+    "note": "held: fewer than 10 exposures with this eye in the low state and ZL in the problem"
+   },
+   "regular_ratio_note": "held at 1.0037 (the Seitah sol 121 ladder (zoom_ladder_seitah_20261204)): 4 low-state images (< 6)",
+   "f0_sd_px": null,
+   "f0_uncertainty": {
+    "reported_px": null,
+    "free_sequences": 0,
+    "prior_sd_px": null,
+    "sequence_scatter_px": null,
+    "sequence_scatter_ppm": null,
+    "from_scatter_px": null,
+    "adopted_px": null,
+    "adopted_ppm": null,
+    "adopted_source": "the covariance (no sequence scatter: fewer than 2 free sequences)",
+    "prior_bound": null,
+    "note": "f0's sd: the larger of the covariance's (which rests on the sequence-offset prior, 0.5 % of f) and the fitted sequence offsets' sample sd / sqrt(sequences); the scatter is shrunk by the prior where it binds"
+   },
+   "focus_below": {
+    "bins": 2,
+    "bins_also_low": 2,
+    "blocks": [
+     "chal_rocks_large"
+    ],
+    "held": "held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)",
+    "note": "no focus-from-below offset: held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)"
+   },
+   "sequence_offsets": {
+    "note": "each sequence (block, sol, sequence) sits at its own offset on the eye's line (px on fx at the same focus count, fy x aspect), drawn to 0 with sd 0.5 % of f; the line is the sequences' weighted mean; sequences under 5 frames or 500 observations held at 0",
+    "free": 0,
+    "held": 3,
+    "with_focus_span": 0,
+    "sd_ppm": null,
+    "max_abs_ppm": null,
+    "rows": [
+     {
+      "block": "chal_rocks_large",
+      "sol": 93,
+      "sequence": "ZCAM00033",
+      "offset_px": -15.402792103258443,
+      "sd_px": null,
+      "ppm": -1135.9943056511452,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "regular"
+      ],
+      "held": "prior only: 1 frames (< 5)"
+     },
+     {
+      "block": "issole_seitah_south",
+      "sol": 290,
+      "sequence": "ZCAM03266",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 3,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "prior only: 3 frames (< 5)"
+     },
+     {
+      "block": "seitah_overlook",
+      "sol": 121,
+      "sequence": "ZCAM08114",
+      "offset_px": 24.015421167832258,
+      "sd_px": null,
+      "ppm": 1771.1971642271321,
+      "images": 3,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "regular"
+      ],
+      "held": "prior only: 3 frames (< 5)"
+     }
+    ]
+   }
+  }
+ },
+ "rig": {
+  "R_sensor_from_ref": [
+   [
+    0.9991416189034598,
+    0.010650774317694263,
+    0.040032316712970646
+   ],
+   [
+    -0.01040945901497198,
+    0.9999264022472403,
+    -0.006231633165266808
+   ],
+   [
+    -0.040095742142896705,
+    0.0058095692890591235,
+    0.9991789531243572
+   ]
+  ],
+  "t_sensor_from_ref": [
+   -0.24384695128598954,
+   0.0005254488576910156,
+   0.0028573331920269817
+  ],
+  "baseline_m": 0.2438642575305862,
+  "note": "the Mastcam-Z joint: one rig for every block and focus (rotation refined, translation refined, 1 cm prior on the start rig's right center); per_block / residuals from the diagnostic pass (each block's own rig, the early-mission principal-point offset applied)",
+  "translation_source": "refined in the joint (1 cm prior per axis on the start rig's right center)",
+  "blocks": [
+   "butler_landing",
+   "chal_rocks_large",
+   "issole_seitah_south",
+   "rockytop",
+   "seitah_overlook"
+  ],
+  "sd_rotvec_mdeg": [
+   0.9173639655100453,
+   1.384125411209014,
+   19.90363996358376
+  ],
+  "residuals": {
+   "per_block": [
+    {
+     "block": "butler_landing",
+     "sol": 3.0,
+     "T_optics_degC": -12.997154187817259,
+     "yaw_mdeg": 1.9878466759146974e-13,
+     "pitch_mdeg": -4.9696166897867436e-14,
+     "roll_mdeg": -9.783932858017651e-14,
+     "observations": 115
+    },
+    {
+     "block": "chal_rocks_large",
+     "sol": 94.0,
+     "T_optics_degC": -15.935419112291349,
+     "yaw_mdeg": 2.8884491136597514,
+     "pitch_mdeg": -1.3249659761450234,
+     "roll_mdeg": -8.990549982396843,
+     "observations": 550
+    },
+    {
+     "block": "issole_seitah_south",
+     "sol": 308.0,
+     "T_optics_degC": -10.74243841163311,
+     "yaw_mdeg": -0.4534979164764345,
+     "pitch_mdeg": -1.9516035797763795,
+     "roll_mdeg": 42.08851060359747,
+     "observations": 1140
+    },
+    {
+     "block": "rockytop",
+     "sol": 492.0,
+     "T_optics_degC": -19.862133442776734,
+     "yaw_mdeg": 1.9878466759146974e-13,
+     "pitch_mdeg": -4.9696166897867436e-14,
+     "roll_mdeg": -9.783932858017651e-14,
+     "observations": 132
+    },
+    {
+     "block": "seitah_overlook",
+     "sol": 119.0,
+     "T_optics_degC": -21.187232967032966,
+     "yaw_mdeg": -0.2548743869126866,
+     "pitch_mdeg": -0.039789914145291996,
+     "roll_mdeg": 5.48711443937224,
+     "observations": 1456
+    }
+   ],
+   "fits": {
+    "yaw": {
+     "sd_mdeg": 1.384125411209014,
+     "vs_sol_per_1000": {
+      "n": 5,
+      "mean_x": 0.2032,
+      "intercept": 0.4360153620542055,
+      "slope": -2.2249059925953243,
+      "se": 3.8720622057618543,
+      "z": -0.574604919643216,
+      "rms": 1.175026896255939
+     },
+     "vs_T": {
+      "n": 5,
+      "mean_x": -16.144875624310284,
+      "intercept": 0.43601536205420544,
+      "slope": -0.007142249276537895,
+      "se": 0.18047791999720397,
+      "z": -0.03957408904451328,
+      "rms": 1.2376763897660672
+     },
+     "blocks": 5,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "pitch": {
+     "sd_mdeg": 0.9173639655100453,
+     "vs_sol_per_1000": {
+      "n": 5,
+      "mean_x": 0.2032,
+      "intercept": -0.6632718940133588,
+      "slope": -0.3680637817038709,
+      "se": 2.69547778505751,
+      "z": -0.1365486236778679,
+      "rms": 0.8179772760339161
+     },
+     "vs_T": {
+      "n": 5,
+      "mean_x": -16.144875624310284,
+      "intercept": -0.6632718940133588,
+      "slope": -0.13549464254348187,
+      "se": 0.09053135201181572,
+      "z": -1.49665988116247,
+      "rms": 0.6208433525849641
+     },
+     "blocks": 5,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "roll": {
+     "sd_mdeg": 19.90363996358376,
+     "vs_sol_per_1000": {
+      "n": 5,
+      "mean_x": 0.2032,
+      "intercept": 7.717015012114534,
+      "slope": 32.12496080042585,
+      "se": 55.6548831840146,
+      "z": 0.5772172891677707,
+      "rms": 16.88918751147295
+     },
+     "vs_T": {
+      "n": 5,
+      "mean_x": -16.144875624310284,
+      "intercept": 7.717015012114533,
+      "slope": 2.5239227511444984,
+      "se": 2.1483723091129696,
+      "z": 1.1748069645277581,
+      "rms": 14.733047031224228
+     },
+     "blocks": 5,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    }
+   }
+  },
+  "per_block": [
+   {
+    "block": "butler_landing",
+    "sol": 3.0,
+    "T_optics_degC": -12.997154187817259
+   },
+   {
+    "block": "chal_rocks_large",
+    "sol": 94.0,
+    "T_optics_degC": -15.935419112291349
+   },
+   {
+    "block": "issole_seitah_south",
+    "sol": 308.0,
+    "T_optics_degC": -10.74243841163311
+   },
+   {
+    "block": "rockytop",
+    "sol": 492.0,
+    "T_optics_degC": -19.862133442776734
+   },
+   {
+    "block": "seitah_overlook",
+    "sol": 119.0,
+    "T_optics_degC": -21.187232967032966
+   }
+  ],
+  "translation_change_mm": [
+   -0.09624631423427177,
+   0.2518033566767004,
+   0.07890504259163486
+  ],
+  "translation_sd_mm": null
+ },
+ "form": "zcam-v2",
+ "state": "calibrated",
+ "pixel_mm": 0.0074,
+ "source": "RPP Mastcam-Z joint (rpp_studies.calibration.ztied, 2026-12-08): one adjustment over 5 blocks (butler_landing, chal_rocks_large, issole_seitah_south, rockytop, seitah_overlook), the Navcam held at the models in use",
+ "calibration": {
+  "method": "zcam tied joint (rpp_studies.calibration.ztied)",
+  "when": "2026-12-08",
+  "blocks": [
+   "butler_landing",
+   "chal_rocks_large",
+   "issole_seitah_south",
+   "rockytop",
+   "seitah_overlook"
+  ],
+  "eyes": {
+   "ZL100": {
+    "backlash": {
+     "fx": {
+      "a": 13567.103059676037,
+      "b": -0.07142979291512574,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "fy": {
+      "a": 13560.726607994868,
+      "b": -0.07142979291512574,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "k1": {
+      "a": 0.08298431841481822,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 13530.087225898209,
+      "b": -0.07142979291512574,
+      "derived": "backlash a / 1.00274, the backlash slope"
+     },
+     "fy": {
+      "a": 13523.728171422212,
+      "b": -0.07142979291512574,
+      "derived": "backlash a / 1.00274, the backlash slope"
+     },
+     "k1": {
+      "a": 0.08298431841481822,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 866.4785135290638,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 563.2338339965688,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     }
+    },
+    "reference_focus": 3204.0,
+    "bins": 6,
+    "regular_bins": 2,
+    "held": [
+     "a_fy_regular",
+     "k2",
+     "p1",
+     "p2",
+     "b_cy",
+     "d_cx_regular",
+     "d_cy_regular"
+    ]
+   },
+   "ZR100": {
+    "backlash": {
+     "fx": {
+      "a": 13558.863831126033,
+      "b": 0.006763179253979064,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "fy": {
+      "a": 13584.029830548367,
+      "b": 0.006763179253979064,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "k1": {
+      "a": 0.16306536659722454,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "cx": {
+      "a": 877.5302292967681,
+      "b": 0.0,
+      "form": "pinned"
+     },
+     "cy": {
+      "a": 684.700311362938,
+      "b": -0.0011752087867411662,
+      "sd_b": null,
+      "form": "pinned_slope"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 13508.232241670521,
+      "b": 0.006763179253979064,
+      "derived": "backlash a / 1.00375, the backlash slope"
+     },
+     "fy": {
+      "a": 13533.304266069072,
+      "b": 0.006763179253979064,
+      "derived": "backlash a / 1.00375, the backlash slope"
+     },
+     "k1": {
+      "a": 0.16306536659722454,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 877.5302292967681,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 684.700311362938,
+      "b": -0.0011752087867411662,
+      "derived": "pp0 + the regular-state offset (and the cy slope)"
+     }
+    },
+    "reference_focus": 3042.0,
+    "bins": 3,
+    "regular_bins": 2,
+    "held": [
+     "a_fy_regular",
+     "k2",
+     "p1",
+     "p2",
+     "d_cx_regular",
+     "d_cy_regular"
+    ]
+   }
+  },
+  "residuals": {
+   "observations": 1794805,
+   "median_px": 0.17706635038080357,
+   "rms_px": 0.36212617022689425,
+   "corner_median_px": 0.22603099653346573,
+   "p95_px": 0.7410609551943028
+  },
+  "zcam": {
+   "zcam_observations": 3393,
+   "navcam_zcam_points": 941,
+   "sequences": [
+    {
+     "block": "butler_landing",
+     "sequence": "ZCAM08000",
+     "sol": 15,
+     "eye": "ZL100",
+     "state": "backlash",
+     "observations": 115,
+     "median_px": 0.055882810620412296,
+     "rms_px": 0.10394297339947094,
+     "p95_px": 0.17938472378352957
+    },
+    {
+     "block": "chal_rocks_large",
+     "sequence": "ZCAM00033",
+     "sol": 92,
+     "eye": "ZL100",
+     "state": "regular",
+     "observations": 57,
+     "median_px": 0.13041645228782914,
+     "rms_px": 0.39848970640798903,
+     "p95_px": 0.8014934930330999
+    },
+    {
+     "block": "chal_rocks_large",
+     "sequence": "ZCAM00033",
+     "sol": 92,
+     "eye": "ZR100",
+     "state": "regular",
+     "observations": 43,
+     "median_px": 0.09353922440522862,
+     "rms_px": 0.1891043571340776,
+     "p95_px": 0.4253626743687117
+    },
+    {
+     "block": "chal_rocks_large",
+     "sequence": "ZCAM00033",
+     "sol": 93,
+     "eye": "ZL100",
+     "state": "regular",
+     "observations": 210,
+     "median_px": 0.13022540524562104,
+     "rms_px": 0.30427506649965896,
+     "p95_px": 0.6487080559788372
+    },
+    {
+     "block": "chal_rocks_large",
+     "sequence": "ZCAM00033",
+     "sol": 93,
+     "eye": "ZR100",
+     "state": "regular",
+     "observations": 207,
+     "median_px": 0.12273578272471573,
+     "rms_px": 0.440395164919617,
+     "p95_px": 0.6109173683344256
+    },
+    {
+     "block": "chal_rocks_large",
+     "sequence": "ZCAM00034",
+     "sol": 93,
+     "eye": "ZL100",
+     "state": "backlash",
+     "observations": 33,
+     "median_px": 0.25697822762920713,
+     "rms_px": 0.6112903788472761,
+     "p95_px": 1.0261536776471827
+    },
+    {
+     "block": "issole_seitah_south",
+     "sequence": "ZCAM03266",
+     "sol": 290,
+     "eye": "ZL100",
+     "state": "backlash",
+     "observations": 562,
+     "median_px": 0.09878338113666327,
+     "rms_px": 0.17853946181826288,
+     "p95_px": 0.39185237537210205
+    },
+    {
+     "block": "issole_seitah_south",
+     "sequence": "ZCAM03266",
+     "sol": 290,
+     "eye": "ZR100",
+     "state": "backlash",
+     "observations": 578,
+     "median_px": 0.09847832306776735,
+     "rms_px": 0.17208793516973206,
+     "p95_px": 0.3574035378207314
+    },
+    {
+     "block": "rockytop",
+     "sequence": "ZCAM03389",
+     "sol": 474,
+     "eye": "ZL100",
+     "state": "backlash",
+     "observations": 60,
+     "median_px": 0.1099498449333503,
+     "rms_px": 0.32799064532274996,
+     "p95_px": 0.4594600611441444
+    },
+    {
+     "block": "rockytop",
+     "sequence": "ZCAM03389",
+     "sol": 474,
+     "eye": "ZR100",
+     "state": "backlash",
+     "observations": 72,
+     "median_px": 0.09472912566589445,
+     "rms_px": 0.24119673581577988,
+     "p95_px": 0.5365742670254254
+    },
+    {
+     "block": "seitah_overlook",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "eye": "ZL100",
+     "state": "backlash",
+     "observations": 478,
+     "median_px": 0.13256504145949138,
+     "rms_px": 0.2860720575079552,
+     "p95_px": 0.5583579070513575
+    },
+    {
+     "block": "seitah_overlook",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "eye": "ZL100",
+     "state": "regular",
+     "observations": 477,
+     "median_px": 0.13962740506816937,
+     "rms_px": 0.32991918759817607,
+     "p95_px": 0.5236472041221107
+    },
+    {
+     "block": "seitah_overlook",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "eye": "ZR100",
+     "state": "regular",
+     "observations": 498,
+     "median_px": 0.12791226837645356,
+     "rms_px": 0.39080112449629656,
+     "p95_px": 0.4988246886347065
+    }
+   ],
+   "zcam_nonfinite": 3,
+   "zcam_nonfinite_share": 0.0008841732979664014,
+   "zcam_median_px": 0.1145606034218132,
+   "zcam_rms_px": 0.29575297341563084,
+   "zcam_p95_px": 0.5009742354081154,
+   "zcam_images": 21,
+   "worst_images": [
+    {
+     "image": "ZL0_0093_0675176494_519RAD_N0040136ZCAM00034_1000LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZL100_F02826_s0093_ZCAM00034@chal_rocks_large",
+     "state": "backlash",
+     "sequence": "ZCAM00034",
+     "sol": 93,
+     "rms_px": 0.6112903788472761,
+     "median_px": 0.25697822762920713,
+     "observations": 33
+    },
+    {
+     "image": "ZR0_0121_0677678823_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZR100_F03396_s0121_ZCAM08114_reg@seitah_overlook",
+     "state": "regular",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.5705924634512757,
+     "median_px": 0.10690416182393983,
+     "observations": 155
+    },
+    {
+     "image": "ZR0_0093_0675191224_363RAD_N0040136ZCAM00033_1000LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZR100_F02748_s0093_ZCAM00033_fb_reg@chal_rocks_large",
+     "state": "regular",
+     "sequence": "ZCAM00033",
+     "sol": 93,
+     "rms_px": 0.440395164919617,
+     "median_px": 0.12273578272471573,
+     "observations": 207
+    },
+    {
+     "image": "ZL0_0092_0675117011_348RAD_N0040136ZCAM00033_1000LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZL100_F02820_s0092_ZCAM00033_fb_reg@chal_rocks_large",
+     "state": "regular",
+     "sequence": "ZCAM00033",
+     "sol": 92,
+     "rms_px": 0.39848970640798903,
+     "median_px": 0.13041645228782914,
+     "observations": 57
+    },
+    {
+     "image": "ZL0_0121_0677679525_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZL100_F03468_s0121_ZCAM08114_reg@seitah_overlook",
+     "state": "regular",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.348796023605293,
+     "median_px": 0.23019298668053825,
+     "observations": 91
+    },
+    {
+     "image": "ZL0_0121_0677679170_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZL100_F03468_s0121_ZCAM08114_reg@seitah_overlook",
+     "state": "regular",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.34852006227432974,
+     "median_px": 0.14001054963984988,
+     "observations": 189
+    },
+    {
+     "image": "ZL0_0474_0709011677_943RAD_N0260756ZCAM03389_1000LMA01.png",
+     "block": "rockytop",
+     "bin": "ZL100_F03114_s0474_ZCAM03389@rockytop",
+     "state": "backlash",
+     "sequence": "ZCAM03389",
+     "sol": 474,
+     "rms_px": 0.32799064532274996,
+     "median_px": 0.1099498449333503,
+     "observations": 60
+    },
+    {
+     "image": "ZL0_0121_0677678883_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZL100_F03468_s0121_ZCAM08114@seitah_overlook",
+     "state": "backlash",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.3173457961106837,
+     "median_px": 0.16982183672175413,
+     "observations": 231
+    },
+    {
+     "image": "ZL0_0093_0675191224_363RAD_N0040136ZCAM00033_1000LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZL100_F02808_s0093_ZCAM00033_fb_reg@chal_rocks_large",
+     "state": "regular",
+     "sequence": "ZCAM00033",
+     "sol": 93,
+     "rms_px": 0.30427506649965896,
+     "median_px": 0.13022540524562104,
+     "observations": 210
+    },
+    {
+     "image": "ZR0_0121_0677679525_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZR100_F03396_s0121_ZCAM08114_reg@seitah_overlook",
+     "state": "regular",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.3035958183976381,
+     "median_px": 0.21327239972691775,
+     "observations": 104
+    },
+    {
+     "image": "ZL0_0121_0677678823_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZL100_F03468_s0121_ZCAM08114_reg@seitah_overlook",
+     "state": "regular",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.3013657992073279,
+     "median_px": 0.114427398163654,
+     "observations": 197
+    },
+    {
+     "image": "ZR0_0121_0677679170_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZR100_F03396_s0121_ZCAM08114_reg@seitah_overlook",
+     "state": "regular",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.25879784794779676,
+     "median_px": 0.12903925216333118,
+     "observations": 239
+    },
+    {
+     "image": "ZL0_0121_0677679232_053RAD_N0041250ZCAM08114_100085A03.png",
+     "block": "seitah_overlook",
+     "bin": "ZL100_F03468_s0121_ZCAM08114@seitah_overlook",
+     "state": "backlash",
+     "sequence": "ZCAM08114",
+     "sol": 121,
+     "rms_px": 0.2533545171987628,
+     "median_px": 0.101302915551728,
+     "observations": 247
+    },
+    {
+     "image": "ZR0_0474_0709011760_943RAD_N0260756ZCAM03389_1000LMA01.png",
+     "block": "rockytop",
+     "bin": "ZR100_F03042_s0474_ZCAM03389@rockytop",
+     "state": "backlash",
+     "sequence": "ZCAM03389",
+     "sol": 474,
+     "rms_px": 0.24119673581577988,
+     "median_px": 0.09472912566589445,
+     "observations": 72
+    },
+    {
+     "image": "ZR0_0092_0675117011_348RAD_N0040136ZCAM00033_1000LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZR100_F02760_s0092_ZCAM00033_fb_reg@chal_rocks_large",
+     "state": "regular",
+     "sequence": "ZCAM00033",
+     "sol": 92,
+     "rms_px": 0.1891043571340776,
+     "median_px": 0.09353922440522862,
+     "observations": 43
+    },
+    {
+     "image": "ZL0_0290_0692666106_410RAD_N0090000ZCAM03266_1000LMA03.png",
+     "block": "issole_seitah_south",
+     "bin": "ZL100_F03336_s0290_ZCAM03266@issole_seitah_south",
+     "state": "backlash",
+     "sequence": "ZCAM03266",
+     "sol": 290,
+     "rms_px": 0.1823444494808169,
+     "median_px": 0.09384438265159009,
+     "observations": 310
+    },
+    {
+     "image": "ZR0_0290_0692666418_410RAD_N0090000ZCAM03266_1000LMA03.png",
+     "block": "issole_seitah_south",
+     "bin": "ZR100_F03264_s0290_ZCAM03266@issole_seitah_south",
+     "state": "backlash",
+     "sequence": "ZCAM03266",
+     "sol": 290,
+     "rms_px": 0.17704454188297572,
+     "median_px": 0.1023404981760647,
+     "observations": 259
+    },
+    {
+     "image": "ZL0_0290_0692666314_410RAD_N0090000ZCAM03266_1000LMA03.png",
+     "block": "issole_seitah_south",
+     "bin": "ZL100_F03294_s0290_ZCAM03266@issole_seitah_south",
+     "state": "backlash",
+     "sequence": "ZCAM03266",
+     "sol": 290,
+     "rms_px": 0.1737444563248105,
+     "median_px": 0.10345651319588303,
+     "observations": 252
+    },
+    {
+     "image": "ZR0_0290_0692666197_410RAD_N0090000ZCAM03266_1000LMA03.png",
+     "block": "issole_seitah_south",
+     "bin": "ZR100_F03264_s0290_ZCAM03266@issole_seitah_south",
+     "state": "backlash",
+     "sequence": "ZCAM03266",
+     "sol": 290,
+     "rms_px": 0.16821987103259944,
+     "median_px": 0.09388869318452239,
+     "observations": 318
+    },
+    {
+     "image": "ZL0_0015_0668273255_213RAD_N0030110ZCAM08000_1000LUA01.png",
+     "block": "butler_landing",
+     "bin": "ZL100_F02754_s0015_ZCAM08000@butler_landing",
+     "state": "backlash",
+     "sequence": "ZCAM08000",
+     "sol": 15,
+     "rms_px": 0.10394297339947094,
+     "median_px": 0.055882810620412296,
+     "observations": 115
+    }
+   ],
+   "images_over_1px": 0
+  },
+  "navcam_models": "D:\\rover_blocks_f3\\camera_analysis\\pf3c\\final",
+  "diagnostics": {
+   "blocks": [
+    {
+     "block": "butler_landing",
+     "sol": 3.0,
+     "T_optics_degC": -12.997154187817259,
+     "pitch_mdeg": -4.9696166897867436e-14,
+     "yaw_mdeg": 1.9878466759146974e-13,
+     "roll_mdeg": -9.783932858017651e-14,
+     "lines": {
+      "ZL100": {
+       "backlash": {
+        "fx": {
+         "a": 13127.735542977749,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 115,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13157.997167418733,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 115,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 115
+    },
+    {
+     "block": "chal_rocks_large",
+     "sol": 94.0,
+     "T_optics_degC": -15.935419112291349,
+     "pitch_mdeg": -1.3249659761450234,
+     "yaw_mdeg": 2.8884491136597514,
+     "roll_mdeg": -8.990549982396843,
+     "lines": {
+      "ZL100": {
+       "backlash": {
+        "fx": {
+         "a": 13498.136524411453,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 33,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13512.435157398168,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 33,
+         "weak_bins_left_out": 0
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 13474.001115689245,
+         "b": -0.07142979291512574,
+         "bins": 2,
+         "observations": 267,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13515.888061314685,
+         "b": -0.07142979291512574,
+         "bins": 2,
+         "observations": 267,
+         "weak_bins_left_out": 0
+        }
+       }
+      },
+      "ZR100": {
+       "regular": {
+        "fx": {
+         "a": 13472.297928222408,
+         "b": 0.006763179253979064,
+         "bins": 2,
+         "observations": 250,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13533.48164574129,
+         "b": 0.006763179253979064,
+         "bins": 2,
+         "observations": 250,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 550
+    },
+    {
+     "block": "issole_seitah_south",
+     "sol": 308.0,
+     "T_optics_degC": -10.74243841163311,
+     "pitch_mdeg": -1.9516035797763795,
+     "yaw_mdeg": -0.4534979164764345,
+     "roll_mdeg": 42.08851060359747,
+     "lines": {
+      "ZL100": {
+       "backlash": {
+        "fx": {
+         "a": 13567.103059676037,
+         "b": -0.07142979291512574,
+         "bins": 2,
+         "observations": 562,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13560.726607994868,
+         "b": -0.07142979291512574,
+         "bins": 2,
+         "observations": 562,
+         "weak_bins_left_out": 0
+        }
+       }
+      },
+      "ZR100": {
+       "backlash": {
+        "fx": {
+         "a": 13558.863831126033,
+         "b": 0.006763179253979064,
+         "bins": 1,
+         "observations": 578,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13584.029830548367,
+         "b": 0.006763179253979064,
+         "bins": 1,
+         "observations": 578,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 1140
+    },
+    {
+     "block": "rockytop",
+     "sol": 492.0,
+     "T_optics_degC": -19.862133442776734,
+     "pitch_mdeg": -4.9696166897867436e-14,
+     "yaw_mdeg": 1.9878466759146974e-13,
+     "roll_mdeg": -9.783932858017651e-14,
+     "lines": {
+      "ZL100": {
+       "backlash": {
+        "fx": {
+         "a": 13691.585787815782,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 60,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13673.586365845737,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 60,
+         "weak_bins_left_out": 0
+        }
+       }
+      },
+      "ZR100": {
+       "backlash": {
+        "fx": {
+         "a": 13660.702773917066,
+         "b": 0.006763179253979064,
+         "bins": 1,
+         "observations": 72,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13677.474163593588,
+         "b": 0.006763179253979064,
+         "bins": 1,
+         "observations": 72,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 132
+    },
+    {
+     "block": "seitah_overlook",
+     "sol": 119.0,
+     "T_optics_degC": -21.187232967032966,
+     "pitch_mdeg": -0.039789914145291996,
+     "yaw_mdeg": -0.2548743869126866,
+     "roll_mdeg": 5.48711443937224,
+     "lines": {
+      "ZL100": {
+       "backlash": {
+        "fx": {
+         "a": 13582.479378177566,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 479,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13582.409981236171,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 479,
+         "weak_bins_left_out": 0
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 13546.824358113128,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 478,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13551.06377530526,
+         "b": -0.07142979291512574,
+         "bins": 1,
+         "observations": 478,
+         "weak_bins_left_out": 0
+        }
+       }
+      },
+      "ZR100": {
+       "regular": {
+        "fx": {
+         "a": 13521.38083163149,
+         "b": 0.006763179253979064,
+         "bins": 1,
+         "observations": 499,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 13526.476406988417,
+         "b": 0.006763179253979064,
+         "bins": 1,
+         "observations": 499,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 1456
+    }
+   ],
+   "fits": {
+    "yaw": {
+     "sd_mdeg": 1.384125411209014,
+     "vs_sol_per_1000": {
+      "n": 5,
+      "mean_x": 0.2032,
+      "intercept": 0.4360153620542055,
+      "slope": -2.2249059925953243,
+      "se": 3.8720622057618543,
+      "z": -0.574604919643216,
+      "rms": 1.175026896255939
+     },
+     "vs_T": {
+      "n": 5,
+      "mean_x": -16.144875624310284,
+      "intercept": 0.43601536205420544,
+      "slope": -0.007142249276537895,
+      "se": 0.18047791999720397,
+      "z": -0.03957408904451328,
+      "rms": 1.2376763897660672
+     },
+     "blocks": 5,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "pitch": {
+     "sd_mdeg": 0.9173639655100453,
+     "vs_sol_per_1000": {
+      "n": 5,
+      "mean_x": 0.2032,
+      "intercept": -0.6632718940133588,
+      "slope": -0.3680637817038709,
+      "se": 2.69547778505751,
+      "z": -0.1365486236778679,
+      "rms": 0.8179772760339161
+     },
+     "vs_T": {
+      "n": 5,
+      "mean_x": -16.144875624310284,
+      "intercept": -0.6632718940133588,
+      "slope": -0.13549464254348187,
+      "se": 0.09053135201181572,
+      "z": -1.49665988116247,
+      "rms": 0.6208433525849641
+     },
+     "blocks": 5,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "roll": {
+     "sd_mdeg": 19.90363996358376,
+     "vs_sol_per_1000": {
+      "n": 5,
+      "mean_x": 0.2032,
+      "intercept": 7.717015012114534,
+      "slope": 32.12496080042585,
+      "se": 55.6548831840146,
+      "z": 0.5772172891677707,
+      "rms": 16.88918751147295
+     },
+     "vs_T": {
+      "n": 5,
+      "mean_x": -16.144875624310284,
+      "intercept": 7.717015012114533,
+      "slope": 2.5239227511444984,
+      "se": 2.1483723091129696,
+      "z": 1.1748069645277581,
+      "rms": 14.733047031224228
+     },
+     "blocks": 5,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    }
+   }
+  }
+ }
+}

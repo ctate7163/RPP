@@ -36,6 +36,15 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev7 (bundle g, 9 Dec 2026):
+  - **Mastcam-Z 100 mm promoted** (Christian: "promote pf3c's 100 mm joint model"): `M2020_ZCAM100_focus_model.json`
+    ships in the package, a first model with no uncertainty (cmods CHANGES.md, docs/status.md).
+  - **Viewer `?build=`**: `?build=latest` lists only the stations of the newest build in the list; `?build=1.1.3.dev6`
+    one version; `?build=1.1.3` every build of 1.1.3.
+  - **The info map from the full-resolution HiRISE DTMs:** `web.dtm_files` finds them as make_maps does (the
+    stations' root has no `dem` folder; the map had been drawn on the ~70 m terrain). `render_info_map_v1p13.cmd`.
+  - Docs: the camera tables of the README and docs/status.md for 1.1.3; the mesh step's two point filters.
+
 - dev6 (bundle f, 9 Dec 2026):
   - **Free-space check in the mesh step** (`rpp.ibr.free_space`, Christian, 8 Dec: "Add the free space check"): a
     fused point within 45 m of the mast that at least two block cameras see through (their depth map farther along

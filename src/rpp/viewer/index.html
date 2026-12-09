@@ -2314,6 +2314,7 @@ function diagnostics() {
 diagnostics();
 
 // ---------------------------------------------------------------- start
+let buildNote = '';                                  // 1.1.3: ?build= (the stations of one build)
 (async () => {
   const index = new URL(new URLSearchParams(location.search).get('index') || 'panos.json', location.href);
   base = index.href;
@@ -2334,6 +2335,23 @@ diagnostics();
       // floating over the skyline in the panorama itself (Sol0784, az 255-310), which the 1.0.7 finishing pass keeps
       panos = panos.filter(p => p.welcome || !(/belva/i.test(p.title || '') && !atLeast(p.panorama_rpp || (p.rpp || p.mppp), '1.0.7')));
     }
+    // 1.1.3 (Christian, 9 Dec 2026: "add a flag to the rpv url that only shows stations generated from the latest executed
+    // build. I need this to more easily see what is new and if bugs were fixed"): ?build=latest keeps the stations
+    // published by the newest RPP version in the list (1.1.3.dev6 is newer than 1.1.3.dev5); ?build=1.1.3.dev5 that
+    // version; ?build=1.1.3 every build of 1.1.3.  Nothing matches: the list stays whole and a line says so.
+    const buildQ = new URLSearchParams(location.search).get('build');
+    if (buildQ) {
+      const ver = p => String(p.rpp || p.mppp || '');
+      const vkey = v => { const m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:\.?dev(\d+))?/); return m ? [+m[1], +m[2], +m[3], m[4] == null ? 1e9 : +m[4]] : [0, 0, 0, 0]; };
+      const newer = (a, b) => { const x = vkey(a), y = vkey(b); for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+      const want = buildQ === 'latest' ? panos.filter(p => !p.welcome).map(ver).reduce((m, v) => (newer(v, m) ? v : m), '0.0.0') : buildQ;
+      const keep = panos.filter(p => p.welcome || ver(p) === want || (buildQ !== 'latest' && ver(p).startsWith(want + '.')));
+      if (keep.some(p => !p.welcome)) {
+        panos = keep;
+        buildNote = `build ${want}: ${keep.filter(p => !p.welcome).length} stations`;
+      } else buildNote = `no station of build ${want} in the list - all shown`;
+      console.info('rpv', buildNote);
+    }
     traverse = j.traverse || null;
     if (traverse && traverse.ortho && traverse.ortho.file)       // the map's orbital picture: small, fetched once
       fetch(new URL(traverse.ortho.file, base).href).then(r => r.blob()).then(createImageBitmap)
@@ -2346,6 +2364,7 @@ diagnostics();
     if (j.title && !/stereo panoramas|panorama viewer|photogrammetry viewer/i.test(j.title)) { $('title').textContent = j.title; document.title = j.title; }
   } catch (e) { msg(`no image list at ${index.href} (${e.message || e})`); return; }
   if (!panos.length) { msg('the image list is empty'); return; }
+  if (buildNote) { document.title = `${document.title} - ${buildNote}`; msg(buildNote); setTimeout(() => { if ($('msg').textContent === buildNote) msg(''); }, 6000); }
   fetch(new URL('analytics.json', location.href).href, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null)   // 1.1.0
     .then(c => analytics.load(c)).catch(() => {});
   fromHash(true);

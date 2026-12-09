@@ -135,3 +135,7 @@
   - `M2020_ZCAM079_focus_model.json` 1b9a679873ef
   - `M2020_ZCAM110_focus_model.json` 0421b63ad3df
   - `M2020_mast.json` a8efa0acb60f
+
+## 20261209-090000 - Mastcam-Z 100 mm promoted (Christian, 9 Dec 2026: "promote pf3c's 100 mm joint model"): `M2020_ZCAM100_focus_model.json` from `D:\rover_blocks_f3\camera_analysis\pf3c\Z100_held` (pf3c, bundle b, joint of 8 Dec 20:43-21:09; held distortion, sum-to-zero sequence gauge). A first model: 5 blocks (Butler Landing, Chal Rocks large, Seitah Overlook, Issole Seitah South, Rockytop), 680 images; ZL100 fx 13,567 px at focus 3204 (6 bins, 2 in the low state), ZR100 13,559 px at 3042 (3 bins); k1 fitted, k2 / p1 / p2 held at 0; the high/low ratio held at the Seitah sol 121 ladder's (ZL 1.0027, ZR 1.0037; its check fails for ZL: 1.0027 is under the 1.003 bound, 4 low-state images); one sequence offset fitted; no sequence spans 300 focus counts, so the focus slope is weakly supported; the covariance was singular, so the model has no uncertainty. Residuals 0.30 px rms. Until 9 Dec no 100 mm model shipped (100 mm frames took the label's model).
+  - `M2020_ZCAM100_focus_model.json` 09995f9b4c4f
+

@@ -27,6 +27,14 @@ unattended).
 
 - The terrain is a Poisson surface over the fused points within 75 m of the mast axis (`--mesh-radius`), cleaned of
   small components, of surface no point supports, and of surface floating above the ground.
+- Before the surface is built, two filters drop fused points. One-place points (1.0.9): points within 25 m fused from
+  one place only, with no triangulated point near them. Free space (1.1.3, `rpp.ibr.free_space`): a point within 45 m
+  of the mast that at least two block cameras within 120 m see through - their depth map is farther along the same
+  ray, over a 5 x 5 pixel window, by more than 3 % + 5 cm - and fewer cameras see, is in empty space and goes. The
+  dropped points are written to `fused_dropped.npy` beside `mesh_report.json`, and the full 3D model's support tests
+  (the wall guard, the wall gate, the model check's count of steep triangles no point carries) leave them out too.
+  At Rockytop (Sol0474, 9 Dec 2026) it dropped 112,488 of 33.4 M points (0.34 %, mostly 10-45 m out) in 9 minutes
+  over 303 depth maps; the steep triangles no point carries fell from 321 to 176.
 - Beyond it a ground plane fitted to the far points and tie points, out to 200 m (`--plane-radius`). The plane is
   the regional slope, so it stands in for terrain only from 10 m of the mast axis on. Nearer, the mesh is made
   whole from itself: cells without surface (under the rover, behind rocks) are interpolated from the cells around
@@ -288,6 +296,10 @@ the device can show (maximum texture size, compressed-texture formats).
   commits and pushes that checkout (`--host github`: the pictures into its `panos/`, as before 0.99.3). Since 0.99.10 the
   pipeline's repository holds the page and `vendor/` only (`src/rpp/viewer` since 1.0): the panoramas and their list live in `ctate7163/rpv`.
 - Another image list: `.../ods/?index=URL` (same origin, or a host that allows cross-origin requests).
+- One build's stations only (1.1.3): `?build=latest` lists the stations published by the newest RPP version in the list
+  (to see what a run made and whether a fix took), `?build=1.1.3.dev6` that version, `?build=1.1.3` every build of
+  1.1.3. With no match the list stays whole and the page says so. It combines with the other options
+  (`?build=latest&ktx2=1`).
 - Since 0.99.36 the upload commits the page (`index.html`, `vendor/`) with the panoramas. Before it only `panos/` and
   `panos.json` were committed in `ctate7163/rpv`, so the live page stayed at the one of 17 Nov (0.99.13) while the
   stations went up. `rpp single-sites <station> --publish-only --upload` puts a new page up with one station.
