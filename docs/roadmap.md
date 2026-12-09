@@ -100,8 +100,16 @@ Of 35 planned changes: 14 made, 7 partly (code or launcher only), 14 not started
 camera-model route for outside users are built and tested; the asset batch, the foundation cleanup and the release
 gates are not. Not ready for PyPI.
 
-**Release (recommended; Christian's call, since he put the asset items in 1.1.3):** release the calibration and
-camera-model work as 1.1.3, and the asset batch as 1.1.4 with one remake. Retire the v1p10 code line.
+**Built in 1.1.3 (Christian, 9 Dec 2026: "Some need to be built in this version"),** not moved to a 1.1.4:
+
+- Release: every gate below; per-step keys; the prune and the `RPP_SKY_MODEL` removal; make_figures (every figure
+  regenerated from the stamped set, its tag printed on it).
+- Station assets: Hazcam-pair rover points; the rover texture (an indexed mesh unwrapped with xatlas, texels where
+  frames see, one 8K texture); invented-geometry limits in one function with the triangle tags and pivot-ray
+  coloring; rover kinematics (suspension, steering, antenna gimbal, joint by joint).
+- Camera models: `rpp cmod build` by product ID; the Mastcam-Z head mounts in the mast file; `rpp cmod stereo`.
+- Left for freeze 4: the Navcam roll Sun / time-of-day term.
+- The asset items remake every station: they land together as one batch and one remake. Retire the v1p10 code line.
 
 **Gates before the 1.1.3 tag**
 
@@ -120,16 +128,16 @@ sub-pixel floor.
 
 - First realign the zoom blocks on one Navcam set (every pf3c joint fails one check: its blocks were aligned with
   other Navcam models than those in use).
-- Navcam roll as a Sun / time-of-day term, not a temperature term.
+- Navcam roll as a Sun / time-of-day term, not a temperature term (not in 1.1.3).
 - AFT1 at 1.5 mm.
 - Plan 3 to 4.5 h per 63 mm joint.
 
-**`rpp cmod`:** fetch by product ID, then the Mastcam-Z mounts on the head, then `rpp cmod stereo`.
+**`rpp cmod` (1.1.3):** fetch by product ID, then the Mastcam-Z mounts on the head, then `rpp cmod stereo`.
 
 **Masks:** clean validation set v2's 179 masks; per-pixel inputs (the shadow / hardware prior channel) before more
 FiLM.
 
-**Asset batch (1.1.4):** Hazcam-pair rover points first; the free-space result into the scene model (the check
+**Asset batch (1.1.3):** Hazcam-pair rover points first; the free-space result into the scene model (the check
 itself is in the mesh step from 1.1.3.dev6, 9 Dec).
 
 **Per-step keys:** files that are not products (such as `obj.py`) into `NOT_IN_CODE_KEY`, so they do not change
