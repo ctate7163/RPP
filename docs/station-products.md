@@ -436,6 +436,15 @@ Since 1.0 connected triangles that face within 35° of each other share one char
 120,000-triangle test mesh the texels are about 5 times finer in the same texture (0.5 mm against 2.5 mm), and the
 seams are only at the charts' edges. A chart that would fold over itself is split into single triangles.
 
+Since 1.1.3 the layout is xatlas's (`station_mesh.layout_xatlas`; `RPP_ROVER_LAYOUT=charts` keeps the 1.0 layout,
+and so does an environment without the `xatlas` package): the mesh is indexed, unwrapped into charts that may bend,
+neighboring charts are merged, and the charts are packed with rotation and a 4-texel gutter in the kept 8192²
+texture (2 in the 4096² GLB); charts of 5 triangles or fewer are packed at half density. On Van Zyl the rover has
+10,687 charts instead of 21,097, 57 % of the texture holds surface instead of 23 %, and a texel is 0.82 mm instead of
+1.26 mm. The charts are near-isometric (stretch 1.006 at the median, 1.07 at the 90th percentile). The rover's second
+coloring pass (the texels no frame colored inside its rover mask) keeps terrain off the model: only pixels the mask
+calls hardware, or within 4 px of hardware, may color it.
+
 On a screen, `.../ods/?head=0.15,0,0` puts the eye 0.15 m east of the pivot (east, up, south, meters) to look at the
 model's parallax. (0.98.2-0.98.13: a grid mesh cut from the panorama's depth, with a second layer behind its edges.)
 

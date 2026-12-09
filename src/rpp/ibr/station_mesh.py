@@ -2532,21 +2532,55 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
         if len(idx) and srcs:
             from . import ods as _ods
             keep_check = _ods.SURFACE_CHECK
+            widened = []
             try:
-                if fallback:                                     # ... without the rover mask's say
-                    _ods.SURFACE_CHECK = False
+                if fallback:                                     # ... with the rover mask's say widened (1.1.3: a
+                    for s_ in srcs:                              # pixel within ROVER_NEAR_PX of hardware; before: the
+                        if s_.rover_array() is not None:         # mask was not asked at all)
+                            s_.sample_rover = _near_sampler(s_, ROVER_NEAR_PX)
+                            widened.append(s_)
                 wm = args.get("wall_min_cos", WALL_MIN_COS)
                 res = shade_rays(scene, srcs, o, d, up=args.get("up", (0, 0, 1)), linear=linear,
                                  detail_one_frame=args.get("detail_one_frame", TERRAIN_DETAIL_ONE_FRAME),
                                  facing=fcs if wm else None, facing_min_cos=wm)
             finally:
                 _ods.SURFACE_CHECK = keep_check
+                for s_ in widened:
+                    del s_.sample_rover                          # the class's own again
             for k in BAND_FIELDS:
                 band[k][idx] = res[k]
             band["rejected"] = res["rejected"]
     for k in BAND_FIELDS:
         band[k] = band[k].reshape((nrow, S) + band[k].shape[1:])
     return band
+
+
+# 1.1.3 (Christian, 9 Dec 2026, Van Zyl: "the plate [PERSEVERANCE] seems to be too wide in the 3D model and too much
+# terrain gets projected onto it"): the rover's second coloring pass (rover_part, ROVER_UNMASKED_PASS) colors the
+# model from a frame pixel only where the frame's rover mask calls it hardware or hardware lies within ROVER_NEAR_PX
+# pixels (the thin parts and edges the mask misses).  Before it dropped the mask: the terrain beyond a plate the model
+# draws too wide, or beyond an arm a few mm off, landed on the model.
+ROVER_NEAR_PX = 4
+
+
+def _near_sampler(src, px: float):
+    """``src.sample_rover`` widened: True where the rover mask holds the pixel or one within ``px`` of it (the pixel,
+    then rings at px / 2 and px in eight directions)."""
+    offs = [(0.0, 0.0)] + [(r * np.cos(a), r * np.sin(a)) for r in (px / 2.0, float(px)) for a in np.arange(8) * (np.pi / 4)]
+
+    def sample(uv):
+        rv = src.rover_array()
+        if rv is None:
+            return None
+        uv = np.asarray(uv, float)
+        H, W = rv.shape[:2]
+        out = np.zeros(len(uv), bool)
+        for du, dv in offs:
+            i = np.clip(np.rint(uv[:, 0] + du).astype(int), 0, W - 1)
+            j = np.clip(np.rint(uv[:, 1] + dv).astype(int), 0, H - 1)
+            out |= rv[j, i]
+        return out
+    return sample
 
 
 def render_texture(scene, sources: Sequence[Any], args: Dict[str, Any], pool=None, rows_per_chunk: int = 128) -> Dict[str, np.ndarray]:
@@ -3694,9 +3728,12 @@ def rover_sources(sources, families: str) -> List[Any]:
 # (3) charts packed with rotation and a gutter of XATLAS_PADDING_PX texels at the kept size (half that in the GLB),
 # its colors bled from the chart, (4) the charts left tiny (XATLAS_TINY_TRIANGLES or fewer triangles) packed at
 # XATLAS_TINY_SCALE of the texel density.  "charts" keeps the old layout; RPP_ROVER_LAYOUT=xatlas switches.
-ROVER_LAYOUT = (rpp_env.get("RPP_ROVER_LAYOUT") or "charts").strip().lower()
+# Christian, 9 Dec 2026, 09:53: "Make the xatlas default" (without the xatlas package: the charts, with a warning)
+ROVER_LAYOUT = (rpp_env.get("RPP_ROVER_LAYOUT") or "xatlas").strip().lower()
 XATLAS_WELD_M = 1e-4
 XATLAS_MAX_COST = 4.0
+XATLAS_CHART = {}            # more xatlas.ChartOptions (name: value), e.g. normal_deviation_weight
+XATLAS_PACK = {}             # more xatlas.PackOptions, e.g. bruteForce
 XATLAS_PADDING_PX = 4
 XATLAS_TINY_TRIANGLES = 5
 XATLAS_TINY_SCALE = 0.5
@@ -3729,6 +3766,8 @@ def layout_xatlas(V: np.ndarray, F: np.ndarray, size: int, reserved: Sequence[Tu
         at.add_mesh(Vw, Fw[kept].astype(np.uint32))
         co = xatlas.ChartOptions()
         co.max_cost = XATLAS_MAX_COST                                  # (2) merged where the cost allows
+        for k_, v_ in XATLAS_CHART.items():
+            setattr(co, k_, v_)
         po = xatlas.PackOptions()
         po.padding, po.texels_per_unit, po.rotate_charts, po.bilinear = 0, 1000.0, True, True
         at.generate(co, po)
@@ -3767,6 +3806,8 @@ def layout_xatlas(V: np.ndarray, F: np.ndarray, size: int, reserved: Sequence[Tu
         co.use_input_mesh_uvs = True
         po = xatlas.PackOptions()
         po.padding, po.texels_per_unit, po.resolution, po.rotate_charts, po.bilinear = int(padding), tpu, room, True, True
+        for k_, v_ in XATLAS_PACK.items():
+            setattr(po, k_, v_)
         at.generate(co, po)
         if at.atlas_count == 1 and at.width <= room and at.height <= room:
             break
@@ -3906,9 +3947,15 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
     k = np.flatnonzero(seen)
     nk = nrm[k] * np.where(side[k] < 0, -1.0, 1.0)[:, None]    # the side that is seen
     gw, gh = GRAY_STRIP
+    cells = None
     if ROVER_LAYOUT == "xatlas":                                 # 1.1.3: the xatlas layout (see layout_xatlas)
-        cells = layout_xatlas(V, F[k], size, reserved=[(0, 0, gw, gh)])
-    else:
+        try:
+            import xatlas  # noqa: F401
+            cells = layout_xatlas(V, F[k], size, reserved=[(0, 0, gw, gh)])
+        except ImportError:
+            print("station mesh: the xatlas package is not installed - the rover's texture keeps the planar charts "
+                  "(pip install xatlas)", flush=True)
+    if cells is None:
         cells = layout_charts(V, F[k], nk, area[k], size, reserved=[(0, 0, gw, gh)])      # 1.0: charts, not a cell each
     args = {"size": size, "linear": linear, "up": tuple(up), "offset_m": ROVER_OFFSET_M, "families": families, "wall_min_cos": None,
             "all_cells": cells, "normals": nk, "regular_families": "".join(f for f in ROVER_HAZCAM if f in families)}

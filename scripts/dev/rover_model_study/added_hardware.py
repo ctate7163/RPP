@@ -27,6 +27,20 @@ The voting across stations (step 4) then keeps what two stations agree on.  Need
 --save-depth DIR writes, for the first --save-pairs pairs of each station, the rectified picture and the SGBM, prompt and
 result depths side by side.
 
+--depth priorda (9 Dec 2026; Christian, 09:53: "add special test for a prior depth everything run with sfm sparse
+points to get a better 3d model of the deck wires"): step 2's depth from Prior Depth Anything (Wang et al., "Depth
+Anything with Any Prior", ICLR 2026; github SpatialVision/Prior-Depth-Anything, Apache-2.0) on the rectified left
+picture, its prior the SPARSE metric points only - not a dense prompt (the PromptDA lesson of 6 Dec: a prompt it must
+trust everywhere is no better than that prompt):
+  --pda-prior sfm   the block's COLMAP points this frame observes (on the rover: within 3 cm of the posed model), with
+                    the pair's own sparse SIFT stereo matches when the block has too few on the rover (the block's
+                    features are usually masked off the rover);
+  --pda-prior sift  the SIFT matches of the rectified pair only (rows within 1 px, ratio test, left-right unique);
+both with the surveyed targets and VFs in view.  The result is kept where it agrees with the pair's SGBM depth (as
+PromptDA's) and, where SGBM has nothing (the thin cables SGBM's block loses), within 25 cm of the model; the voting
+across stations (step 4) still keeps only what two stations agree on.  Each pair's picture (--save-depth) shows the
+rectified picture, SGBM, the sparse prior's points, the result and the model.
+
 --hold-out STATION builds without that station and reports how much of its candidates the shapes explain and how
 much of what it sees on the model they hide (the check in rover_model.py's comment).
 
@@ -215,6 +229,7 @@ def rect_maps(cam, R, Rr, f, W, H):
     return uv[:, 0].reshape(H, W).astype(np.float32), uv[:, 1].reshape(H, W).astype(np.float32)
 
 
+PRIORDA = {"prior": "sfm", "min_points": 40, "rover_tol_m": 0.03, "scale": 1.0, "frozen": "vitb", "conditioned": "vitb"}
 DEPTH = {"fiducials": True, "method": "sgbm", "model": "depth-anything/prompt-depth-anything-vitl", "agree": 0.01, "save": None,
          "save_pairs": 3, "saved": {}, "net": None, "prompt_hw": (192, 256)}
 
@@ -273,6 +288,151 @@ def _hf_predict(name, dev):
         H, W = rgb.shape[:2]
         return proc.post_process_depth_estimation(o, target_sizes=[(H, W)])[0]["predicted_depth"]
     return predict
+
+
+def _priorda():
+    """The Prior Depth Anything network, loaded once: (net, device) or None (DEPTH["failed"] says why)."""
+    if DEPTH["net"] is None and not DEPTH.get("failed"):
+        why = []
+        try:
+            import torch
+            from prior_depth_anything import PriorDepthAnything
+        except Exception as e:                                      # noqa: BLE001
+            DEPTH["failed"] = f"no Prior Depth Anything ({type(e).__name__}: {str(e)[:200]})"
+            log(f"Prior Depth Anything could not be loaded - every pair keeps SGBM: {DEPTH['failed']}")
+            return None
+        want = DEPTH.get("device") or "auto"
+        devs = (["cuda:0", "cpu"] if torch.cuda.is_available() else ["cpu"]) if want == "auto" else \
+            [("cuda:0" if want == "cuda" else want)] + (["cpu"] if want != "cpu" else [])
+        for dev in devs:
+            try:
+                net = PriorDepthAnything(device=dev, frozen_model_size=PRIORDA["frozen"],
+                                         conditioned_model_size=PRIORDA["conditioned"])
+                DEPTH["net"] = (net, dev)
+                log(f"Prior Depth Anything (coarse {PRIORDA['frozen']}, fine {PRIORDA['conditioned']}) on {dev}")
+                break
+            except Exception as e:                                  # noqa: BLE001
+                why.append(f"{dev}: {type(e).__name__}: {str(e)[:200]}")
+        if DEPTH["net"] is None:
+            DEPTH["failed"] = " | ".join(why)
+            log(f"Prior Depth Anything could not be loaded - every pair keeps SGBM: {DEPTH['failed']}")
+    return DEPTH["net"]
+
+
+def _project_rect(X, CL, Rr, f, W, H):
+    """(u, v, depth, inside) of RMECH points in the rectified left camera."""
+    q = (np.asarray(X, float) - CL) @ Rr.T
+    z = q[:, 2]
+    ok = z > 0.1
+    zz = np.where(ok, z, 1.0)
+    u = q[:, 0] / zz * f + W / 2
+    v = q[:, 1] / zz * f + H / 2
+    ok &= (u >= 0) & (u < W) & (v >= 0) & (v < H)
+    return u, v, z, ok
+
+
+def sfm_prior_points(folder, nL, pose, CL, Rr, f, W, H, sc):
+    """The block's COLMAP points the left frame observes, in the rectified left camera: (u, v, z) arrays, and how many
+    of them lie on the posed rover model (within PRIORDA["rover_tol_m"] along the ray)."""
+    from rpp.ibr.rover_deck import block_to_mech
+    try:
+        project, rec, by = source(folder).model()
+    except Exception:                                            # noqa: BLE001 - no block: no SfM points
+        return np.zeros((0, 3)), 0
+    im = by.get(nL)
+    if im is None:
+        return np.zeros((0, 3)), 0
+    ids = [p.point3D_id for p in im.points2D if p.has_point3D()]
+    if not ids:
+        return np.zeros((0, 3)), 0
+    Xb = np.array([rec.points3D[i].xyz for i in ids], float)
+    X = block_to_mech(Xb, pose)
+    u, v, z, ok = _project_rect(X, CL, Rr, f, W, H)
+    out = np.stack([u, v, z], 1)[ok]
+    s = cast(sc, CL, X[ok])                                      # signed distance along the ray to the model
+    on = np.isfinite(s) & (np.abs(s) < PRIORDA["rover_tol_m"])
+    return out, int(on.sum())
+
+
+def sift_prior_points(L, Rg, f, b, max_dy=1.0, ratio=0.75):
+    """Sparse stereo points of a rectified pair: SIFT matches on the same row (within max_dy px), Lowe's ratio test,
+    unique both ways; (u, v, z) in the left picture."""
+    import cv2
+    sift = cv2.SIFT_create(nfeatures=40000, contrastThreshold=0.01)
+    kl, dl = sift.detectAndCompute(L, None)
+    kr, dr = sift.detectAndCompute(Rg, None)
+    if dl is None or dr is None or len(kl) < 10 or len(kr) < 10:
+        return np.zeros((0, 3))
+    bf = cv2.BFMatcher(cv2.NORM_L2)
+    m12 = bf.knnMatch(dl, dr, k=2)
+    m21 = {m[0].queryIdx: m[0].trainIdx for m in bf.knnMatch(dr, dl, k=1) if m}
+    out = []
+    for m in m12:
+        if len(m) < 2 or m[0].distance > ratio * m[1].distance or m21.get(m[0].trainIdx) != m[0].queryIdx:
+            continue
+        (ul, vl), (ur, vr) = kl[m[0].queryIdx].pt, kr[m[0].trainIdx].pt
+        d = ul - ur
+        if abs(vl - vr) <= max_dy and d > 0.5:
+            out.append((ul, vl, f * b / d))
+    return np.array(out, float).reshape(-1, 3)
+
+
+def priorda_depth(L, pts, W, H):
+    """Prior Depth Anything's metric depth (H, W) for the rectified left picture ``L`` (uint8 gray) with the sparse
+    prior ``pts`` (u, v, z); at PRIORDA["scale"] of the picture (half on a GPU out of memory), brought back to (H, W)."""
+    import cv2
+    import torch
+    net, dev = _priorda()
+    sc_ = float(PRIORDA["scale"])
+    for attempt in range(2):
+        w_, h_ = int(round(W * sc_)), int(round(H * sc_))
+        img = cv2.cvtColor(cv2.resize(L, (w_, h_), interpolation=cv2.INTER_AREA), cv2.COLOR_GRAY2RGB)
+        prior = np.zeros((h_, w_), np.float32)
+        iu = np.clip((pts[:, 0] * sc_).astype(int), 0, w_ - 1)
+        iv = np.clip((pts[:, 1] * sc_).astype(int), 0, h_ - 1)
+        prior[iv, iu] = pts[:, 2].astype(np.float32)
+        try:
+            with torch.no_grad():
+                out = net.infer_one_sample(image=np.ascontiguousarray(img), prior=prior, visualize=False)
+            D = out.squeeze().float().cpu().numpy()
+            if D.shape != (h_, w_):
+                D = cv2.resize(D, (w_, h_), interpolation=cv2.INTER_LINEAR)
+            return cv2.resize(D, (W, H), interpolation=cv2.INTER_LINEAR) if (w_, h_) != (W, H) else D
+        except RuntimeError as e:
+            if "out of memory" in str(e).lower() and attempt == 0 and sc_ > 0.3:
+                torch.cuda.empty_cache()
+                sc_ *= 0.5
+                PRIORDA["scale"] = sc_
+                log(f"    priorda: out of GPU memory - the pairs from here on at {sc_:.2f} of the picture")
+                continue
+            raise
+
+
+def _save_prior_depths(name, L, Zs, ok, pts, D, Zm):
+    import cv2
+    d = Path(DEPTH["save"])
+    d.mkdir(parents=True, exist_ok=True)
+    lo, hi = np.nanpercentile(D, [2, 98])
+
+    def col(Z, m=None):
+        z = np.clip((np.nan_to_num(Z, nan=hi) - lo) / max(hi - lo, 1e-6), 0, 1)
+        c = cv2.applyColorMap((255 * (1 - z)).astype(np.uint8), cv2.COLORMAP_TURBO)
+        if m is not None:
+            c[~m] = 0
+        return c
+    H, W = L.shape
+    P = np.zeros((H, W), np.float32)
+    for u_, v_, z_ in pts:
+        cv2.circle(P, (int(u_), int(v_)), 4, float(z_), -1)
+    tiles = [cv2.cvtColor(L, cv2.COLOR_GRAY2BGR), col(Zs, ok), col(P, P > 0), col(D),
+             col(cv2.resize(np.nan_to_num(Zm, nan=0.0), (W, H), interpolation=cv2.INTER_NEAREST),
+                 cv2.resize(np.isfinite(Zm).astype(np.uint8), (W, H)) > 0)]
+    tiles = [cv2.resize(x, (W // 2, H // 2)) for x in tiles]
+    for x, lab in zip(tiles, ("rectified left", "SGBM (left-right checked)", f"sparse prior ({len(pts)} points)",
+                              "Prior Depth Anything", "posed model")):
+        cv2.putText(x, lab, (12, 36), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 2)
+    cv2.imwrite(str(d / f"{name}_priorda.jpg"), np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:] + [np.zeros_like(tiles[0])])]),
+                [cv2.IMWRITE_JPEG_QUALITY, 88])
 
 
 def model_depth_rect(sc, CL, Rr, f, W, H, step=8):
@@ -419,6 +579,43 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
             log(f"    promptda {nL[:19]}: failed ({type(e).__name__}: {str(e)[:160]}) - SGBM kept for this pair")
             if "out of memory" in str(e).lower() and DEPTH["net"] and DEPTH["net"][1] == "cuda":
                 DEPTH["net"], DEPTH["device"] = None, "cpu"                       # the next pairs on the CPU
+    if DEPTH["method"] == "priorda" and _priorda() is not None:
+        try:                                                      # a pair it fails on keeps SGBM
+            step = 8
+            Zm = model_depth_rect(sc, CL, Rr, f, W, H, step)
+            fid = fiducial_prompts(CL, Rr, f, W, H, Zm, step) if DEPTH["fiducials"] else []
+            pts, n_on, how = np.zeros((0, 3)), 0, ""
+            if PRIORDA["prior"] == "sfm":
+                pts, n_on = sfm_prior_points(folder, nL, pose, CL, Rr, f, W, H, sc)
+                how = f"{len(pts)} SfM points ({n_on} on the rover)"
+            if PRIORDA["prior"] == "sift" or n_on < PRIORDA["min_points"]:
+                sp = sift_prior_points(L, Rg, f, float(np.linalg.norm(b)))
+                pts = np.concatenate([pts, sp]) if len(pts) else sp
+                how += (" + " if how else "") + f"{len(sp)} SIFT stereo points"
+            if fid:
+                pts = np.concatenate([pts, np.array(fid, float)])
+                how += f" + {len(fid)} surveyed"
+            if len(pts) < PRIORDA["min_points"]:
+                raise ValueError(f"too few prior points ({how or 0})")
+            D = priorda_depth(L, pts, W, H)
+            if fid:
+                res = [D[min(int(v_), H - 1), min(int(u_), W - 1)] - z_ for u_, v_, z_ in fid]
+                log(f"    priorda {nL[:19]}: result minus survey median {1000 * np.median(res):+.1f} mm ({len(fid)} targets)")
+            Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
+            agree = ok & (np.abs(D - Z) <= DEPTH["agree"] * Z)
+            near_model = ~ok & (Zm_full > 0) & (np.abs(D - Zm_full) <= MISS_NEAR_M) & (L > 3)
+            st_ = folder.name
+            if DEPTH["save"] and DEPTH["saved"].get(st_, 0) < DEPTH["save_pairs"]:
+                _save_prior_depths(f"{st_}_{nL[:19]}", L, Z, ok, pts, D, Zm)
+                DEPTH["saved"][st_] = DEPTH["saved"].get(st_, 0) + 1
+            log(f"    priorda {nL[:19]}: prior {how}; SGBM {ok.mean():.2f} of the pixels, agrees on "
+                f"{agree.sum() / max(ok.sum(), 1):.2f} of them; {near_model.mean():.2f} more near the model")
+            Z = np.where(ok, np.where(agree, D, Z), D)
+            ok = (ok | near_model) & (D > 0.05)
+            DEPTH["n_pda"] = DEPTH.get("n_pda", 0) + 1
+        except Exception as e:                                    # noqa: BLE001
+            DEPTH["n_fallback"] = DEPTH.get("n_fallback", 0) + 1
+            log(f"    priorda {nL[:19]}: failed ({type(e).__name__}: {str(e)[:160]}) - SGBM kept for this pair")
     u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
     X = CL + np.stack([(u - W / 2) / f * Z, (v - H / 2) / f * Z, Z], -1)[ok] @ Rr
     near = np.linalg.norm(X - CL, axis=1) < max_range
@@ -432,7 +629,7 @@ def station_points(folder, min_share, work):
     n_pda0 = DEPTH.get("n_pda", 0)
     # z96: a Prompt Depth Anything cache written while no model loaded (every pair SGBM) is no Prompt Depth Anything
     # result: such a cache is made again
-    if DEPTH["method"] == "promptda" and cache.is_file():
+    if DEPTH["method"] in ("promptda", "priorda") and cache.is_file():
         try:
             z_ = np.load(cache, allow_pickle=False)
             if "n_pda" not in z_.files or int(z_["n_pda"]) == 0:
@@ -470,7 +667,7 @@ def station_points(folder, min_share, work):
         log(f"  {folder.name} {nL[:19]}: rover {share:.2f} of the picture, {len(X)} points, "
             f"{(np.abs(s[h]) < 0.01).mean():.2f} within 1 cm of the model ({time.time() - t0:.0f} s)")
         out.append((X, s, eyes))
-    n_pda = DEPTH.get("n_pda", 0) - n_pda0 if DEPTH["method"] == "promptda" else 0
+    n_pda = DEPTH.get("n_pda", 0) - n_pda0 if DEPTH["method"] in ("promptda", "priorda") else 0
     np.savez_compressed(cache, n=len(out), n_pda=n_pda, **{f"X{i}": o[0].astype(np.float32) for i, o in enumerate(out)},
                         **{f"s{i}": o[1].astype(np.float32) for i, o in enumerate(out)},
                         **{f"e{i}": o[2] for i, o in enumerate(out)})
@@ -693,7 +890,10 @@ def main():
     ap.add_argument("--min-on-model", type=float, default=0.35, help="share of a station's points within 1 cm of the model")
     ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
     ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
-    ap.add_argument("--depth", choices=("sgbm", "promptda"), default="sgbm", help="step 2's depth (see the module)")
+    ap.add_argument("--depth", choices=("sgbm", "promptda", "priorda"), default="sgbm", help="step 2's depth (see the module)")
+    ap.add_argument("--pda-prior", choices=("sfm", "sift"), default=PRIORDA["prior"], help="priorda: the sparse prior")
+    ap.add_argument("--pda-scale", type=float, default=PRIORDA["scale"], help="priorda: share of the rectified picture")
+    ap.add_argument("--pda-size", default="vitb", choices=("vits", "vitb", "vitl"), help="priorda: the coarse model")
     ap.add_argument("--pda-model", default=DEPTH["model"], help="Hugging Face name of the Prompt Depth Anything weights")
     ap.add_argument("--pda-device", default="auto", choices=["auto", "cpu", "cuda"])
     ap.add_argument("--pda-agree", type=float, default=DEPTH["agree"], help="share of range within which it must agree with SGBM")
@@ -703,6 +903,9 @@ def main():
     a = ap.parse_args()
     DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs, device=a.pda_device,
                  fiducials=not a.no_fiducial_prompts)
+    PRIORDA.update(prior=a.pda_prior, scale=a.pda_scale, frozen=a.pda_size)
+    if a.depth == "priorda" and a.work is None:           # its own cache
+        a.work = a.out.parent / f"stereo_priorda_{a.pda_prior}_{a.pda_size}"
     if a.depth == "promptda" and a.work is None:          # its own cache: never mixed with the SGBM points
         # z96: one cache per weights and device class - the 6 Dec Large run read the 5 Dec Small run's cache, whose
         # pairs had all kept SGBM (no model loaded), so it computed nothing ("0 pairs, SGBM kept on 0")
@@ -845,6 +1048,9 @@ def main():
         frame="RMECH meters (x forward, y right, z down, z 0 at the deck top)", items=items, left_out=left_out)))
     np.savez_compressed(a.out, **out)
     log(f"{a.out}: {len(items)} shapes, {sum(i['faces'] for i in items)} faces")
+    if DEPTH["method"] == "priorda":
+        log(f"depth: Prior Depth Anything on {DEPTH.get('n_pda', 0)} pairs, SGBM kept on {DEPTH.get('n_fallback', 0)}"
+            + (f"; the model was not loaded ({DEPTH['failed']})" if DEPTH.get("failed") else ""))
     if DEPTH["method"] == "promptda":                           # z88: what the depth of the pairs really was
         log(f"depth: Prompt Depth Anything on {DEPTH.get('n_pda', 0)} pairs, SGBM kept on {DEPTH.get('n_fallback', 0)}"
             + (f"; the model was not loaded ({DEPTH['failed']})" if DEPTH.get("failed") else ""))

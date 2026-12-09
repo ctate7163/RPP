@@ -36,6 +36,20 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev8 (bundle i, 9 Dec 2026):
+  - **The rover's texture laid out by xatlas, now the default** (Christian: "please make a xatlas version of van zyl"
+    and "Make the xatlas default"; `station_mesh.layout_xatlas`, `RPP_ROVER_LAYOUT=charts` for the old layout): the
+    rover mesh indexed, unwrapped by xatlas, neighboring charts merged, packed with rotation and a 4-texel gutter at
+    8192 (2 in the 4096 GLB), charts of 5 triangles or fewer at half density. Van Zyl (Sol0052): 21,097 -> 10,687
+    charts, texture holding surface 23 % -> 57 %, texel 1.26 -> 0.82 mm, the deck's fine detail about 10 % higher.
+    Without the `xatlas` package the step keeps the old charts and says so. Changes every station's full 3D model.
+  - **Terrain kept off the rover's edges:** the rover's second coloring pass (the texels no frame colored inside its
+    rover mask) no longer drops the mask: a pixel may color the model only where the mask calls it hardware or hardware
+    lies within 4 px (`station_mesh.ROVER_NEAR_PX`). Before, any pixel could - the terrain beyond a
+    plate the model draws too wide (the PERSEVERANCE plate on the arm) or an arm a few mm off landed on the model.
+  - `added_hardware.py --depth priorda`: the deck pairs' depth from Prior Depth Anything with a sparse prior (the
+    block's SfM points in the frame, the pair's SIFT stereo points, the surveyed targets); `deck_priorda_v1p13.cmd`.
+
 - dev7 (bundle g, 9 Dec 2026):
   - **Mastcam-Z 100 mm promoted** (Christian: "promote pf3c's 100 mm joint model"): `M2020_ZCAM100_focus_model.json`
     ships in the package, a first model with no uncertainty (cmods CHANGES.md, docs/status.md).
