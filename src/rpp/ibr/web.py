@@ -606,10 +606,22 @@ def _lonlat_fit(wp: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
             np.polyfit([q["lat"] for q in P], [q["northing"] for q in P], 1))
 
 
+DEM_ROOTS_FALLBACK = (r"D:\rover_blocks\dem",)   # m20_dem_env.bat's default DEMROOT
+
+
 def dtm_files(root: Optional[PathLike]) -> List[str]:
-    """The HiRISE DTMs of ``<root>/dem`` as m20_dem_env.bat finds them (msr_trn, then m2020_trn), else ``M20_DEMS``."""
-    found = [str(f) for sub in ("msr_trn", "m2020_trn") for f in sorted((Path(root) / "dem" / sub).glob("*DTM*.tif"))] if root else []
-    return found or [x for x in os.environ.get("M20_DEMS", "").split(os.pathsep) if x and Path(x).is_file()]
+    """The HiRISE DTMs as m20_dem_env.bat (make_maps) finds them (msr_trn, then m2020_trn): under ``<root>/dem``, else
+    ``RPP_SCAPES``'s ``dem``, else D:\\rover_blocks\\dem, else ``M20_DEMS``.  1.1.3 (Christian, 9 Dec 2026: "The rpv info
+    map image should be rendered from the full res dtms just like the make_maps"): the stations' root
+    (D:\\rover_blocks_f3) has no ``dem`` folder, so the map was drawn on the ~70 m terrain."""
+    dems = [Path(root) / "dem"] if root else []
+    sc = rpp_env.get("RPP_SCAPES", "").strip()
+    dems += ([Path(sc) / "dem"] if sc else []) + [Path(x) for x in DEM_ROOTS_FALLBACK]
+    for d in dems:
+        found = [str(f) for sub in ("msr_trn", "m2020_trn") for f in sorted((d / sub).glob("*DTM*.tif"))]
+        if found:
+            return found
+    return [x for x in os.environ.get("M20_DEMS", "").split(os.pathsep) if x and Path(x).is_file()]
 
 
 def dtm_map_dir(root: Optional[PathLike]) -> Optional[Path]:
