@@ -2560,7 +2560,7 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
 # model from a frame pixel only where the frame's rover mask calls it hardware or hardware lies within ROVER_NEAR_PX
 # pixels (the thin parts and edges the mask misses).  Before it dropped the mask: the terrain beyond a plate the model
 # draws too wide, or beyond an arm a few mm off, landed on the model.
-ROVER_NEAR_PX = 4
+ROVER_NEAR_PX = 1                 # 1.1.3 (Christian 9 Dec, "build the arm fix"): 4 px let half the arm's overhang take terrain
 
 
 def _near_sampler(src, px: float):

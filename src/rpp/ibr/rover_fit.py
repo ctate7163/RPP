@@ -45,7 +45,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-ROVER_FIT_VERSION = 2            # 2 (1.1.0): the stowed arm moved onto its own points (fit_arm)
+ROVER_FIT_VERSION = 3            # 2 (1.1.0): the stowed arm moved onto its own points (fit_arm); 3 (1.1.3): its joints on the masks
 ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rpp.ibr.ods.ROVER_ONE_FRAME_POWER)
 LABEL_DECK_JSON = "rover_deck_label.json"
 FIT_JSON = "rover_fit.json"
@@ -486,6 +486,133 @@ def fit_arm(points: List[Dict[str, Any]], pose: Dict[str, Any]) -> Dict[str, Any
             "forward_mm": round(1000 * float(x[0]), 1)}
 
 
+# 1.1.3 (Christian, 9 Dec 2026: "build the arm fix"): the stowed arm's joint angles fitted to the frames' rover masks.
+# On Van Zyl's NCAM00303 the posed model's arm stood a median 4.6 px (p90 14 px) past the mask on terrain - the
+# forearm plate's top edge most - and those texels took the terrain's colors.  The fit turns the five joints (about the
+# stow pose, NASA's chain: kinematics, no free moves) so that the arm's surface points fall inside the masks' hardware:
+# the cost of a point is its distance (px) from the hardware in each frame that has it in view, Huber beyond
+# ARM_JOINT_HUBER_PX, with a prior of ARM_JOINT_PRIOR_DEG per joint and at most ARM_JOINT_MAX_DEG.  Taken when the share
+# of points outside the hardware by more than 2 px falls by ARM_JOINT_MIN_GAIN or more.  A point behind the body or on
+# the arm's own far side falls on hardware and costs nothing: the cost only sees the arm standing out against terrain.
+ARM_JOINT_SAMPLES = 6000
+ARM_JOINT_PRIOR_DEG = 1.0
+ARM_JOINT_MAX_DEG = 3.0
+ARM_JOINT_HUBER_PX = 3.0
+ARM_JOINT_CAP_PX = 40.0
+ARM_JOINT_MIN_GAIN = 0.2
+ARM_JOINT_PRIOR_PX2 = 0.5       # the prior's weight: a joint 1 sigma off costs as much as this mean squared px
+
+
+def frame_masks(block: PathLike, frames: Sequence[Frame]) -> Dict[str, np.ndarray]:
+    """{frame name: (H, W) bool, True = rover hardware} from the block's masks (``masks/<name>.png``, > 0 terrain), at the
+    frame picture's size.  Frames without a mask are left out."""
+    import cv2
+    from ..sfm.project import SfmProject
+    d = Path(block)
+    project = SfmProject.load(d / "colmap" if (d / "colmap").is_dir() else d)
+    out = {}
+    for f in frames:
+        mf = Path(project.masks_dir) / (f.name + ".png")
+        if not mf.is_file():
+            continue
+        m = cv2.imread(str(mf), cv2.IMREAD_GRAYSCALE)
+        if m is None:
+            continue
+        H, W = f.image.shape[:2]
+        if m.shape != (H, W):
+            m = cv2.resize(m, (W, H), interpolation=cv2.INTER_NEAREST)
+        out[f.name] = m == 0
+    return out
+
+
+def _arm_samples(n: int, seed: int = 0) -> Tuple[np.ndarray, np.ndarray]:
+    """(points on the stowed arm, RMECH (n, 3); their link 0-4) by area."""
+    from . import rover_model
+    V0, F0, P0, meta = rover_model.load_with_parts(None)
+    Fa = F0[rover_model.arm_group(F0, P0, meta)]
+    if not len(Fa):
+        return np.zeros((0, 3)), np.zeros(0, int)
+    _, area = _normals(V0, Fa)
+    rng = np.random.default_rng(seed)
+    ti = rng.choice(len(Fa), n, p=area / area.sum())
+    u, v = rng.random(n), rng.random(n)
+    m = u + v > 1
+    u[m], v[m] = 1 - u[m], 1 - v[m]
+    a, b, c = V0[Fa[:, 0]], V0[Fa[:, 1]], V0[Fa[:, 2]]
+    X = a[ti] + u[:, None] * (b - a)[ti] + v[:, None] * (c - a)[ti]
+    return X, rover_model.arm_vertex_links(X)
+
+
+def fit_arm_joints(frames: Sequence[Frame], masks: Dict[str, np.ndarray], pose: Dict[str, Any],
+                   label_deg: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+    """The stowed arm's joint corrections (deg, about the stow pose) that put its surface inside the frames' rover
+    masks.  {} when not made (no arm chain, an arm not stowed, too few points in view); else {"deg": [5], "taken",
+    "outside_share_before", "outside_share_after", "median_px_before", "median_px_after", "points", "frames"}."""
+    import cv2
+    from scipy.optimize import minimize
+    from . import rover_model
+    from .rover_deck import mech_to_block
+    if not rover_model.arm_chain_available() or not masks:
+        return {}
+    if label_deg is not None and not rover_model.arm_is_stowed(label_deg):
+        return {"taken": False, "why": "the arm is not stowed"}
+    X0, links = _arm_samples(ARM_JOINT_SAMPLES)
+    if not len(X0):
+        return {}
+    stow = np.asarray(rover_model.ARM_LABEL_STOW_DEG, float)
+    use = []
+    for f in frames:
+        m = masks.get(f.name)
+        if m is None:
+            continue
+        dt = cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 3).astype(np.float32)
+        use.append((f, np.minimum(dt, ARM_JOINT_CAP_PX), m.shape))
+
+    def posed(d):
+        T = rover_model.arm_link_transforms(rover_model.arm_model_angles_deg(stow + d))
+        X = np.array(X0, copy=True)
+        for k, Tk in enumerate(T):
+            s_ = links == k
+            X[s_] = X0[s_] @ Tk[:3, :3].T + Tk[:3, 3]
+        return mech_to_block(X, pose)
+
+    def dists(d):
+        Xb = posed(d)
+        out = []
+        for f, dt, (H, W) in use:
+            uv, ok = f.project(Xb)
+            ok &= np.isfinite(uv).all(1)
+            ok[ok] &= (uv[ok, 0] >= 0) & (uv[ok, 0] < W - 1) & (uv[ok, 1] >= 0) & (uv[ok, 1] < H - 1)
+            if ok.any():
+                out.append(dt[np.rint(uv[ok, 1]).astype(int), np.rint(uv[ok, 0]).astype(int)])
+        return np.concatenate(out) if out else np.zeros(0, np.float32)
+
+    def cost(d):
+        e = dists(d)
+        if not len(e):
+            return 1e9
+        h = np.where(e <= ARM_JOINT_HUBER_PX, 0.5 * e * e, ARM_JOINT_HUBER_PX * (e - 0.5 * ARM_JOINT_HUBER_PX))
+        return float(h.mean()) + ARM_JOINT_PRIOR_PX2 * float(np.sum((np.asarray(d) / ARM_JOINT_PRIOR_DEG) ** 2))
+
+    e0 = dists(np.zeros(5))
+    if len(e0) < 200:
+        return {"taken": False, "why": f"{len(e0)} arm points in view"}
+    best = minimize(cost, np.zeros(5), method="Nelder-Mead",
+                    options={"initial_simplex": np.vstack([np.zeros(5), 0.7 * np.eye(5)]), "xatol": 0.02, "fatol": 1e-4,
+                             "maxiter": 600})
+    d = np.clip(best.x, -ARM_JOINT_MAX_DEG, ARM_JOINT_MAX_DEG)
+    e1 = dists(d)
+    out0, out1 = float(np.mean(e0 > 2.0)), float(np.mean(e1 > 2.0))
+    rec = {"deg": [round(float(x), 3) for x in d], "points": int(len(e0)), "frames": len(use),
+           "outside_share_before": round(out0, 4), "outside_share_after": round(out1, 4),
+           "outside_median_px_before": round(float(np.median(e0[e0 > 0])) if (e0 > 0).any() else 0.0, 2),
+           "outside_median_px_after": round(float(np.median(e1[e1 > 0])) if (e1 > 0).any() else 0.0, 2)}
+    rec["taken"] = bool(out0 > 0 and out1 <= (1.0 - ARM_JOINT_MIN_GAIN) * out0 and np.all(np.abs(best.x) <= ARM_JOINT_MAX_DEG + 1e-9))
+    if not rec["taken"]:
+        rec["why"] = "not enough better" if np.all(np.abs(best.x) <= ARM_JOINT_MAX_DEG + 1e-9) else "beyond the limit"
+    return rec
+
+
 def vf_find(frames: Sequence[Frame], pose: Dict[str, Any], scene) -> Dict[str, Any]:
     """The vicarious fiducials and surveyed targets (RNAV, ``VF_FILE``) where ``pose`` puts them, triangulated from
     the frames.  {"names", "Y" (block, the points found), "Q" (block, the fiducials at ``pose``), "N" (block, the
@@ -839,7 +966,27 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     except Exception as e:                                        # noqa: BLE001 - the arm where the model has it
         arm = {"error": f"{type(e).__name__}: {e}"}
     rec["arm"] = arm
-    if arm.get("move"):
+    # 6. (1.1.3) the arm's joints on the masks - in place of the rigid move (kinematics only, Christian 7 Dec)
+    try:
+        label_arm = None
+        for fs_ in (out / "frame_states.json", out.parent / "frame_states.json"):
+            if fs_.is_file() and frames:                          # the label's arm angles (rpp.ibr.frame_state)
+                try:
+                    sts = json.loads(fs_.read_text(encoding="utf-8"))
+                    sts = sts.get("frames", sts) if isinstance(sts, dict) else {}
+                    label_arm = next((sts[Path(f.name).stem].get("arm_deg") for f in frames
+                                      if isinstance(sts.get(Path(f.name).stem), dict) and sts[Path(f.name).stem].get("arm_deg")), None)
+                except Exception:                                 # noqa: BLE001 - no label state: taken as stowed
+                    label_arm = None
+                break
+        aj = fit_arm_joints(frames, frame_masks(block, frames), pose, label_arm)
+    except Exception as e:                                        # noqa: BLE001 - the arm as the model has it
+        aj = {"taken": False, "error": f"{type(e).__name__}: {e}"}
+    rec["arm_joints"] = aj
+    if aj.get("taken"):
+        from .rover_model import ARM_JOINTS_GROUP
+        pose["moves"] = dict(pose.get("moves") or {}, **{ARM_JOINTS_GROUP: aj["deg"]})
+    elif arm.get("move"):
         from .rover_model import ARM_GROUP
         pose["moves"] = dict(pose.get("moves") or {}, **{ARM_GROUP: arm["move"]})
     pose["fit"] = {"by": "rpp.ibr.rover_fit", "version": ROVER_FIT_VERSION, "stamp": rec["stamp"],

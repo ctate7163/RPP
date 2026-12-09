@@ -433,6 +433,11 @@ def wheel_groups(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, An
 
 
 ARM_GROUP = "ARM"                # 1.1.0: the stowed arm's per-station move (rpp.ibr.rover_fit.fit_arm)
+# 1.1.3 (Christian, 9 Dec 2026: "build the arm fix"; 7 Dec: the arm's movements "must always move the joints with
+# correct kinematics (no free translations of parts)"): the stowed arm's five joint angles corrected per station, in
+# degrees about the stow pose (pose "moves" ARM_JOINTS, rpp.ibr.rover_fit.fit_arm_joints) - the links turned through
+# NASA's chain (arm_posed), not moved as one block.
+ARM_JOINTS_GROUP = "ARM_JOINTS"
 
 
 def arm_group(F: np.ndarray, P: np.ndarray, meta: Dict[str, Any]) -> np.ndarray:
@@ -451,8 +456,12 @@ def apply_moves(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any
     """``V`` with each wheel group's vertices translated by its move (RMECH m; rpp.ibr.rover_fit) - and (1.1.0) the
     arm's ("ARM": six numbers, a move and a rotation vector about the arm's own vertex centroid)."""
     V = np.array(V, float, copy=True)
-    groups = wheel_groups(V, F, P, meta) if any(k != ARM_GROUP for k in (moves or {})) else {}
+    groups = wheel_groups(V, F, P, meta) if any(k not in (ARM_GROUP, ARM_JOINTS_GROUP) for k in (moves or {})) else {}
     for k, mv in (moves or {}).items():
+        if k == ARM_JOINTS_GROUP:
+            if len(mv) == 5 and arm_chain_available():
+                V = arm_posed(V, F, P, meta, np.asarray(ARM_LABEL_STOW_DEG, float) + np.asarray(mv, float))
+            continue
         if k == ARM_GROUP:
             ag = arm_group(F, P, meta)
             if len(ag) and len(mv) == 6:

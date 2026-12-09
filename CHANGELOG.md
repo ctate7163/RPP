@@ -36,6 +36,19 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev9 (next bundle; held, Christian 9 Dec 15:22: "no need to restart rpv from the beginning stations. Let's try it in
+  the next update"):
+  - **The arm fix** (Christian, 15:20: "build the arm fix"):
+    - The rover's second coloring pass takes a pixel only within 1 px of the mask's hardware (`station_mesh.ROVER_NEAR_PX`,
+      was 4). On Van Zyl the model's arm stands out past the real arm by a median 4.6 px (p90 14 px) in NCAM00303 -
+      the forearm plate's notched top edge most - so 4 px let about half of that overhang take the terrain's colors.
+      Those texels now fill from their own chart (the plate's color).
+    - `rover_fit.fit_arm_joints`: the stowed arm's five joint angles fitted per station to the frames' rover masks
+      (NASA's chain, kinematics only - pose "moves" `ARM_JOINTS`, applied by `rover_model.apply_moves`); priors 1 deg,
+      at most 3 deg, taken only when the share of arm points outside the masks falls by 20 %. `rover_fit.json` "arm_joints".
+      On Van Zyl it finds nothing to correct (0.09 % of the arm's points outside, joints within 0.04 deg): the overhang
+      is the model's thin edges, not the arm's pose. Changes the rover-fit stamp and every station's full 3D model.
+
 - dev8 (bundle i, 9 Dec 2026):
   - **The rover's texture laid out by xatlas, now the default** (Christian: "please make a xatlas version of van zyl"
     and "Make the xatlas default"; `station_mesh.layout_xatlas`, `RPP_ROVER_LAYOUT=charts` for the old layout): the
