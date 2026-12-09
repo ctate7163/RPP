@@ -10,7 +10,8 @@ rem   D:\rover_blocks_f3\rover_hardware_priorda\added_priorda.npz         the ca
 rem   D:\rover_blocks_f3\rover_hardware_priorda\pics\*_priorda.jpg         picture, SGBM, prior points, result, model
 rem   D:\rover_blocks_f3\rover_hardware_priorda\deck_priorda_log.txt
 rem   D:\rover_blocks\_transfer\deck_priorda_status.txt                    a line per step (what Claude reads)
-rem   deck_priorda_v1p13.cmd [sift] [stations...]   sift: the pairs' SIFT points only as the prior
+rem   deck_priorda_v1p13.cmd [sift|deck] [stations...]   sift: the pairs' SIFT points only as the prior; deck: the
+rem   rover-deck block's points (D:\rover_blocks_f3\mars2020_sol_0009_rover_deck_zcam, after align_rover_deck_v1p13.cmd)
 rem   stations default: Sol0052 Sol0474 Sol1965 Sol2022 Sol0477 (Sol0477 held out of the shapes, a check)
 rem Environment: D:\code\deck_depth\venv (PromptDA's, torch with CUDA); Prior Depth Anything goes in with --no-deps; if
 rem the torch_cluster wheel for that torch cannot be had, a stand-in (torch_cluster_shim.py, chunked cdist) is used.
@@ -23,6 +24,7 @@ set "LOG=%OUT%\deck_priorda_log.txt"
 set "STATUS=%T%\deck_priorda_status.txt"
 set "PRIOR=sfm"
 if /i "%~1"=="sift" ( set "PRIOR=sift" & shift )
+if /i "%~1"=="deck" ( set "PRIOR=deck" & shift )
 set "ST="
 :args
 if not "%~1"=="" ( set "ST=!ST! %~1" & shift & goto args )
@@ -39,6 +41,9 @@ for /f "delims=" %%b in ('dir /b /a-d /o-d "%T%\rpp_v1p13_*.bundle" 2^>nul') do 
 if not exist "%CODE%\.git" git clone -q D:\code\RPP "%CODE%"
 git -C "%CODE%" fetch -q "%T%\%NB%" +v1p13:refs/remotes/bundle/v1p13 || ( >> "%STATUS%" echo %DATE% %TIME% deck_priorda FAILED: fetch %NB% & exit /b 2 )
 git -C "%CODE%" checkout -q -f -B v1p13 refs/remotes/bundle/v1p13
+rem 9 Dec 12:12: a newer added_hardware.py in _transfer\priorda_test (not in a bundle: a bundle would send both RPV
+rem runners through every station again) is laid over the checkout
+if exist "%T%\priorda_test\added_hardware.py" copy /y "%T%\priorda_test\added_hardware.py" "%CODE%\scripts\dev\rover_model_study\added_hardware.py" >nul
 findstr /c:"priorda" "%CODE%\scripts\dev\rover_model_study\added_hardware.py" >nul || ( >> "%STATUS%" echo %DATE% %TIME% deck_priorda FAILED: %NB% has no priorda & exit /b 2 )
 for %%F in (rpp_python.txt rpp_pds.txt rpp_scapes.txt rpp_cmods.txt) do if exist "D:\code\RPP\scripts\windows\%%F" copy /y "D:\code\RPP\scripts\windows\%%F" "%CODE%\scripts\windows\%%F" >nul
 call "%CODE%\scripts\windows\rpp_env.bat"

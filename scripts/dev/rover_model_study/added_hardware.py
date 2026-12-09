@@ -36,6 +36,12 @@ trust everywhere is no better than that prompt):
                     the pair's own sparse SIFT stereo matches when the block has too few on the rover (the block's
                     features are usually masked off the rover);
   --pda-prior sift  the SIFT matches of the rectified pair only (rows within 1 px, ratio test, left-right unique);
+  --pda-prior deck  (Christian, 12:12: "Use the rover deck alignments for the Prior Depth Anything test") the points of
+                    the rover-deck block (--deck-block, sites.json rover_deck: its world is the rover navigation frame,
+                    no rover mask, Navcam and Mastcam-Z frames of 17 sols), put on the model's body by one ICP (refused
+                    beyond 3 cm or 1 deg), seen from the pair's left eye with the posed model as the occluder (a point
+                    more than 2 cm behind the model's surface there is hidden), the nearest per pixel; the pair's SIFT
+                    points added where fewer than --pda-min-points of them are in view;
 both with the surveyed targets and VFs in view.  The result is kept where it agrees with the pair's SGBM depth (as
 PromptDA's) and, where SGBM has nothing (the thin cables SGBM's block loses), within 25 cm of the model; the voting
 across stations (step 4) still keeps only what two stations agree on.  Each pair's picture (--save-depth) shows the
@@ -229,7 +235,9 @@ def rect_maps(cam, R, Rr, f, W, H):
     return uv[:, 0].reshape(H, W).astype(np.float32), uv[:, 1].reshape(H, W).astype(np.float32)
 
 
-PRIORDA = {"prior": "sfm", "min_points": 40, "rover_tol_m": 0.03, "scale": 1.0, "frozen": "vitb", "conditioned": "vitb"}
+PRIORDA = {"prior": "sfm", "min_points": 40, "rover_tol_m": 0.03, "scale": 1.0, "frozen": "vitb", "conditioned": "vitb",
+           "deck_block": r"D:\rover_blocks_f3\mars2020_sol_0009_rover_deck_zcam", "deck_min_track": 3, "deck_max_err_px": 1.5,
+           "deck_icp_max_m": 0.03, "deck_icp_max_deg": 1.0, "deck_hidden_m": 0.02, "deck_X": None}
 DEPTH = {"fiducials": True, "method": "sgbm", "model": "depth-anything/prompt-depth-anything-vitl", "agree": 0.01, "save": None,
          "save_pairs": 3, "saved": {}, "net": None, "prompt_hw": (192, 256)}
 
@@ -352,6 +360,56 @@ def sfm_prior_points(folder, nL, pose, CL, Rr, f, W, H, sc):
     s = cast(sc, CL, X[ok])                                      # signed distance along the ray to the model
     on = np.isfinite(s) & (np.abs(s) < PRIORDA["rover_tol_m"])
     return out, int(on.sum())
+
+
+def deck_points():
+    """The rover-deck block's points in RMECH (n, 3), loaded once: tracks of >= deck_min_track frames and a mean
+    reprojection error <= deck_max_err_px, within 0.6 m of the rover model, put on the body by one ICP."""
+    if PRIORDA["deck_X"] is not None:
+        return PRIORDA["deck_X"]
+    import open3d as o3d
+    from rpp.ibr.cli import _project, _model
+    from rpp.ibr.rover_deck import MECH_IN_RNAV_M
+    project = _project(str(PRIORDA["deck_block"]))
+    rec = _model(project)
+    P = [(p.xyz, p.track.length(), p.error) for p in rec.points3D.values()]
+    X = np.array([q[0] for q in P], float).reshape(-1, 3)
+    n = np.array([q[1] for q in P]) if P else np.zeros(0)
+    e = np.array([q[2] for q in P]) if P else np.zeros(0)
+    keep = (n >= PRIORDA["deck_min_track"]) & (e <= PRIORDA["deck_max_err_px"])
+    X = X[keep] - MECH_IN_RNAV_M                                  # the block's world is RNAV
+    V, F, _P, _m = base_model({})
+    sc = scene(V, F)
+    d = sc.compute_distance(o3d.core.Tensor(X.astype(np.float32))).numpy()
+    X, d = X[d < 0.6], d[d < 0.6]
+    log(f"deck prior: {len(P)} points in the rover-deck block, {keep.sum()} with tracks >= {PRIORDA['deck_min_track']} and "
+        f"error <= {PRIORDA['deck_max_err_px']} px, {len(X)} within 0.6 m of the model; {np.mean(d < 0.01):.2f} within 1 cm")
+    T = icp_to_body([(X, d)])
+    ang = np.degrees(np.arccos(np.clip((np.trace(T[:3, :3]) - 1) / 2, -1, 1)))
+    shift = float(np.linalg.norm(T[:3, 3]))
+    if shift > PRIORDA["deck_icp_max_m"] or ang > PRIORDA["deck_icp_max_deg"]:
+        raise ValueError(f"the rover-deck block does not sit on the model ({1000 * shift:.0f} mm, {ang:.2f} deg)")
+    X = X @ T[:3, :3].T + T[:3, 3]
+    d2 = sc.compute_distance(o3d.core.Tensor(X.astype(np.float32))).numpy()
+    log(f"deck prior: on the body by {np.round(T[:3, 3] * 1000, 1)} mm, {ang:.3f} deg; {np.mean(d2 < 0.01):.2f} within 1 cm after")
+    PRIORDA["deck_X"] = X
+    return X
+
+
+def deck_prior_points(CL, Rr, f, W, H, Zm, step=8):
+    """The rover-deck block's points the rectified left eye sees: (u, v, z), the nearest per pixel; a point more than
+    deck_hidden_m behind the posed model's depth there is hidden."""
+    X = deck_points()
+    u, v, z, ok = _project_rect(X, CL, Rr, f, W, H)
+    u, v, z = u[ok], v[ok], z[ok]
+    zm = Zm[np.minimum((v // step).astype(int), Zm.shape[0] - 1), np.minimum((u // step).astype(int), Zm.shape[1] - 1)]
+    seen = ~np.isfinite(zm) | (z <= zm + PRIORDA["deck_hidden_m"])
+    u, v, z = u[seen], v[seen], z[seen]
+    key = v.astype(np.int64) * W + u.astype(np.int64)
+    o = np.lexsort((z, key))
+    first = np.r_[True, key[o][1:] != key[o][:-1]]
+    o = o[first]
+    return np.stack([u[o], v[o], z[o]], 1)
 
 
 def sift_prior_points(L, Rg, f, b, max_dy=1.0, ratio=0.75):
@@ -588,6 +646,10 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
             if PRIORDA["prior"] == "sfm":
                 pts, n_on = sfm_prior_points(folder, nL, pose, CL, Rr, f, W, H, sc)
                 how = f"{len(pts)} SfM points ({n_on} on the rover)"
+            if PRIORDA["prior"] == "deck":
+                pts = deck_prior_points(CL, Rr, f, W, H, Zm, step)
+                n_on = len(pts)
+                how = f"{len(pts)} rover-deck block points"
             if PRIORDA["prior"] == "sift" or n_on < PRIORDA["min_points"]:
                 sp = sift_prior_points(L, Rg, f, float(np.linalg.norm(b)))
                 pts = np.concatenate([pts, sp]) if len(pts) else sp
@@ -891,7 +953,8 @@ def main():
     ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
     ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
     ap.add_argument("--depth", choices=("sgbm", "promptda", "priorda"), default="sgbm", help="step 2's depth (see the module)")
-    ap.add_argument("--pda-prior", choices=("sfm", "sift"), default=PRIORDA["prior"], help="priorda: the sparse prior")
+    ap.add_argument("--pda-prior", choices=("sfm", "sift", "deck"), default=PRIORDA["prior"], help="priorda: the sparse prior")
+    ap.add_argument("--deck-block", default=PRIORDA["deck_block"], help="priorda deck: the rover-deck block folder")
     ap.add_argument("--pda-scale", type=float, default=PRIORDA["scale"], help="priorda: share of the rectified picture")
     ap.add_argument("--pda-size", default="vitb", choices=("vits", "vitb", "vitl"), help="priorda: the coarse model")
     ap.add_argument("--pda-model", default=DEPTH["model"], help="Hugging Face name of the Prompt Depth Anything weights")
@@ -903,7 +966,13 @@ def main():
     a = ap.parse_args()
     DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs, device=a.pda_device,
                  fiducials=not a.no_fiducial_prompts)
-    PRIORDA.update(prior=a.pda_prior, scale=a.pda_scale, frozen=a.pda_size)
+    PRIORDA.update(prior=a.pda_prior, scale=a.pda_scale, frozen=a.pda_size, deck_block=a.deck_block)
+    if a.depth == "priorda" and a.pda_prior == "deck":
+        try:
+            deck_points()                                 # loaded and checked once, before any station
+        except Exception as e:                            # noqa: BLE001
+            log(f"the rover-deck block cannot be the prior: {type(e).__name__}: {e}")
+            return 2
     if a.depth == "priorda" and a.work is None:           # its own cache
         a.work = a.out.parent / f"stereo_priorda_{a.pda_prior}_{a.pda_size}"
     if a.depth == "promptda" and a.work is None:          # its own cache: never mixed with the SGBM points
