@@ -132,6 +132,9 @@ def add_parsers(sub) -> None:
                    help="zcam (1.1.3, pf3c): keep a negative focus slope as fitted at the zooms of ztied.SLOPE_FLOOR_ZOOMS (a test)")
     p.add_argument("--zcam-law-hold", action="store_true",
                    help="zcam (z119): every frame held at its state's law (the start focus model held, the sequence offsets at 0); the poses, points and rig adjust - compare the residuals with a free run (scripts/dev/pf3/zcam_law_hold_compare.py)")
+    p.add_argument("--zcam-ratio-free", action="store_true",
+                   help="zcam (1.1.3): the high / low ratio fitted at the zooms of ztied.RATIO_AT_34MM too (48 mm holds it at "
+                        "the 34 mm model's ratio by default; RPP_ZCAM_LADDER=none alone does not free it)")
     p.add_argument("--zcam-hold-ratio", type=float, default=None, metavar="RATIO",
                    help="zcam (0.97.0, Christian 12 Nov: \"The 79 mm high and low gap might not be separable, so test if "
                         "one state fits both\"): the high / low focal ratio of every eye held at RATIO - 1.0: one state "
@@ -389,6 +392,9 @@ def _calib_zcam(a: argparse.Namespace) -> int:
     out.mkdir(parents=True, exist_ok=True)
     log.info("calib zcam: %d blocks -> %s", len(blocks), out)
     Z.LAW_HOLD = bool(getattr(a, "zcam_law_hold", False))          # z119
+    if getattr(a, "zcam_ratio_free", False):                       # 1.1.3: no 34 mm ratio hold at 48 mm
+        Z.RATIO_AT_34MM = ()
+        log.info("calib zcam: --zcam-ratio-free: the high / low ratio is fitted at every zoom (no RATIO_AT_34MM hold)")
     res = Z.fit_zjoint(blocks, zoom=a.zoom, nav_points=a.points or Z.NAV_POINTS_PER_BLOCK,
                        iterations=int(getattr(a, "iterations", None) or 100),
                        passes=int(getattr(a, "passes", None) or 2),
