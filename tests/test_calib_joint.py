@@ -98,7 +98,7 @@ def test_write_navcam_candidate(tmp_path):
     assert j["early_mission"]["dcx_px"] == 0.32 and j["early_mission"]["applied_terms"] == ["fx", "fy", "cx", "cy"]
     rig = json.loads((d / "M2020_N_rig.json").read_text())
     assert rig["yaw_constant"] and "thermal" not in rig and rig["drift"]["sol0"] == 900.0 and rig["form"] == "navcam-v1"
-    assert rig["translation"] == "fitted"                                   # carried over from the rig in use
+    assert rig["translation"] == __import__("rpp").calib.load_rig("N")["translation"]   # carried over from the rig in use
     assert (d / "consensus.json").is_file()
     from rpp.calib import check_form
     assert check_form(d)["ok"]

@@ -263,7 +263,14 @@ class RPPImage:
         self.geo: Dict[str, Any] = {"lon_east_deg": None, "lat_deg": None, "elev_geoid_m": None}
 
         use_wp = waypoints is not None and self.config["camera_model"]["extrinsics_from_waypoints"]
-        if not use_wp:
+        if str(self.config["camera_model"].get("world_frame") or "site").lower() == "rover":
+            # 1.1.3 (the rover-deck block): the world is the rover navigation frame - no rover attitude, no position;
+            # every station's frames keep the poses their labels give them on the rover (axes as NED -> ENU: x right
+            # of the rover, y forward, z up)
+            use_wp = False
+            offset_ned, quat = np.zeros(3), [1.0, 0.0, 0.0, 0.0]
+            origin, frame, src = offset_ned, "rover_nav", "the rover navigation frame (camera_model.world_frame = rover)"
+        elif not use_wp:
             origin, frame, src = offset_ned, f"site{self.site}_enu", "label ORIGIN_OFFSET_VECTOR (site frame)"
         else:
             wp0 = waypoint_for_site_drive(waypoints, LANDING_SITE, 0) or waypoints["features"][0]

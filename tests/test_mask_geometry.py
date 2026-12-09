@@ -20,6 +20,7 @@ def test_geometry_versions_and_names():
     assert G.SUN_DIM == 6 and len(G.GEOM_V2_NAMES) == 33 and len(G.GEOM_V3_NAMES) == 42
     assert G.GEOM_V2_NAMES[:6] == G.SUN_NAMES and G.GEOM_V3_NAMES[:33] == G.GEOM_V2_NAMES
     assert G.names_for_version(1) == G.SUN_NAMES and G.names_for_version(3) == G.GEOM_V3_NAMES
+    assert G.names_for_version(4) == G.GEOM_V3_NAMES + ("has_focus", "focus_count")       # 1.1.3: the Mastcam-Z focus count
     assert G.names_for_card({"sun_input": True}) == G.SUN_NAMES                    # a v1 card names nothing
     assert G.names_for_card({"sun_input": True, "geometry_names": list(G.GEOM_V3_NAMES)}) == G.GEOM_V3_NAMES
     assert not G.names_for_card({}) and not G.names_for_card(None)
@@ -104,7 +105,7 @@ def _dataset(root, n=8, size=64):
 
 def _geometry_csv(path, names):
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=["name", *G.GEOM_V2_NAMES, "error"])
+        w = csv.DictWriter(fh, fieldnames=["name", *G.TABLE_NAMES, "error"])
         w.writeheader()
         for i, n in enumerate(names):
             w.writerow({"name": Path(n).stem, **{**G.empty_row(), "has_geometry": 1, "has_rover": 1, "sun_ry": 0.1 * i}})

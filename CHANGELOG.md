@@ -36,6 +36,33 @@ bundle a, `1.1.3.dev2` bundle b, and so on. Branch `v1p13`; bundles `rpp_v1p13_<
   - `scripts/dev/pf3/pf3c_v1p13.cmd`: the launcher (zooms 26, 48, 63, 79, 100, 110; ZCAM08462 left out at 63 mm).
   - Tests: `tests/test_pf3c.py`; `test_zcam_joint_sum_to_zero_gauge_frees_the_line_from_a_thin_sequence`.
 
+- dev5 (bundle e, 8 Dec 2026):
+  - **`rpp cmod build` uses RPP's own pose** (Christian, 8 Dec 2026: "should use rpp's intrinsic and extrinsic values
+    calculated from the rsm angles"). `rpp.mast` and `M2020_mast.json` in the camera-model folder: the mast's
+    kinematic chain of the pf3 deck joint (191 stations), the Hazcam mounts and rigs. A Navcam is posed from the
+    label's resolver angles and temperature, the right Navcam through the Navcam rig, a Hazcam at its mount; each file
+    states the pose's difference from the label's (Navcam: 5 to 9 arcmin on sol 464). Mastcam-Z keeps the label's
+    pose until its head mounts are fitted from the aligned blocks (`scripts/dev/pf3/zcam_mast_head_pf3_v1p13.cmd`,
+    `make_mast_file.py`); `--pose label` for any camera. The studies' chain code now imports `rpp.mast`.
+  - **The package ships the promoted camera models** ("we should ship pf3 models. always include the latest promoted
+    camera, rig, mast, rover, and site parameters"): pf3's Navcam and Hazcam models and rigs, the Navcam rig with the
+    deck-scale baseline promoted on 5 Dec (423.731 mm), the zoom models of 22 Nov (26, 34, 48, 63, 79, 110 mm) and
+    the mast file. The run key of a block made with the package copy changes (the models are part of it); a folder
+    named by `RPP_CMODS` is not touched.
+  - **The rover-deck block** (`rpp.deck_block`, site `rover_deck`): Mastcam-Z, Navcam and 34 mm frames that look at
+    the deck on 22 sols, aligned at once in the rover navigation frame (`world_frame = "rover"`), half brightness, no
+    rover mask, no pose-guided rematching; on sols 692, 1155 and 1932 the whole station, terrain frames too. For the
+    zoom joints' focal-length-to-focus lines at short focus. `scripts/dev/pf3/align_rover_deck_v1p13.cmd` (`dry`: the
+    selection only). Not yet run on real data.
+  - **Station runs (RPV):** `--out` may be outside the blocks' root (`D:\rover_stations`); the fix list
+    `<out>/station_overrides.json` (per-station settings laid over the config: a fix reruns only the steps it
+    touches); the full 3D model also in Wavefront OBJ form (`<model>_obj/`, not published; `rpp.ibr.obj`).
+    `scripts/dev/runner`: `rpv_process.py` (stations one at a time, the newest bundle before each) and
+    `rpp_queue.py` (a queue of named launchers), with their `.cmd` starters.
+  - Mask geometry input version 4: version 3 and the Mastcam-Z focus motor count (`has_focus`, `focus_count`).
+  - `sites.json`: Groloy without station S089D4026 and with the mask model off for ZCAM05211 and ZCAM09979.
+  - Roadmap: parked `open_in_metashape.bat` (fix) and `open_in_nerfstudio.bat` (new).
+
 - dev4 (bundle d, 8 Dec 2026):
   - **`rpp cmod build PRODUCT.IMG ...`** (`rpp.cmod_build`; Christian, 8 Dec 2026: "Make these easy giving cahvor
     model formatted like a pds header saved in a text file with the {filename}.cahvor name"): RPP's camera model for

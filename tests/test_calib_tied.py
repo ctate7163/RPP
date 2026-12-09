@@ -599,7 +599,10 @@ def test_yaw_knee_from_the_rig_file(tmp_path):
         from scipy.spatial.transform import Rotation
         dv = np.degrees(Rotation.from_matrix(R_law @ R_file.T).as_rotvec()) * 1e3
         assert np.abs(dv).max() < 0.05                  # mdeg (the law adds quaternions: second order)
-    st0 = T.start_values()                                                  # the models in use: no yaw knee
+    del rig["drift"]["yaw_early_mdeg_per_sol"]                              # a rig file without the knee: yaw linear
+    rig["drift"]["hinge_angles"] = ["pitch"]
+    rp.write_text(json.dumps(rig))
+    st0 = T.start_values(d)
     assert "yaw" not in st0["hinge_angles"] and st0["H"][1] == 0.0
 
 

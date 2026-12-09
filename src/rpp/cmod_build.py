@@ -13,10 +13,13 @@ What it does, for a Navcam, Hazcam or Mastcam-Z product:
    zoom model at the focus count and backlash state) gives the intrinsics in the product's own pixels;
 3. a CAHVOR (Mastcam-Z) or CAHVORE (Navcam, Hazcam: the label's own type) is fitted to it over the frame, and the
    fit's residual is reported;
-4. the camera is placed with the label's position (C) and pointed so that its rays agree best with the rays of
-   the label's own model (a least-squares rotation over the inner frame).  The mast pointing is therefore the
-   label's; what differs from the label's model is the calibrated shape: focal length, principal point and
-   distortion.  The difference from the label's model that remains is reported in pixels.
+4. the camera is placed with RPP's own pose in the rover navigation frame (``rpp.mast``, the mast file of the
+   camera-model folder): a Navcam through the mast's kinematic chain at the label's azimuth and elevation resolver
+   angles and the Navcam temperature (the right camera through the Navcam rig at the sol and temperature); a Hazcam
+   at its mount on the body; a Mastcam-Z camera at its zoom's mount on the mast head.  Where the mast file has no
+   mount (Mastcam-Z until the head mounts are fitted from the aligned blocks) or the label has no resolver angles,
+   the pose is the label's: its position, pointed to agree best with the label model's rays - and the file says so.
+   Both differences from the label are reported: the lens model's in pixels after the best rotation, and the pose's.
 
 The reference frame is the label's (``REFERENCE_COORD_SYSTEM_NAME`` / ``_INDEX``, normally the rover navigation
 frame).  Pixel coordinates are the label's convention: (0, 0) is the center of the product's first pixel.
@@ -148,7 +151,7 @@ def rpp_camera(label: Dict[str, Any], name: str, cmods: Optional[PathLike] = Non
 
 
 def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: Optional[PathLike] = None,
-          step: Optional[float] = None) -> Dict[str, Any]:
+          step: Optional[float] = None, pose: str = "rpp") -> Dict[str, Any]:
     """
     RPP's CAHVOR(E) for a product from its label (module docstring).  ``kind``: ``"CAHVOR"`` or ``"CAHVORE"``
     (default: the type of the label's own model).  Returns {"model" (:class:`rpp.cmod.CameraModel`, in the label's
@@ -174,24 +177,58 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
     ref = {"name": (gcm or {}).get("REFERENCE_COORD_SYSTEM_NAME"), "index": (gcm or {}).get("REFERENCE_COORD_SYSTEM_INDEX"),
            "solution_id": (gcm or {}).get("REFERENCE_COORD_SYSTEM_SOLN_ID")}
     diff = None
+    cmp_ = None
     if lab is not None:
-        # the camera frame of RPP's model, turned so that its rays agree best with the label model's rays
+        # RPP's camera against the label's: the rotation that makes their rays agree best, and what is left
         cmp_ = compare_cameras(PixelCamera.colmap(cam["model"], cam["params"], w, h), PixelCamera.cahv(lab), step=step)
-        lab_cam, R_lab_from_ref = lab.camera_frame()
-        R_rpp_from_ref = cmp_["R_b_from_a"].T @ R_lab_from_ref
-        model = fit.in_frame(R_rpp_from_ref.T, np.asarray(lab.C, float))
         diff = {k: float(cmp_[k]) for k in ("rms_px", "p95_px", "max_px", "rotation_deg", "coverage")}
         diff["center_rms_px"], diff["corner_rms_px"] = float(cmp_["centre_rms_px"]), float(cmp_["corner_rms_px"])
-        pose = "position (C) and pointing from the label; the rotation is the one that best fits the label model's rays"
+    # 1. RPP's own pose: the mast chain at the label's resolver angles, the rigs and the mounts (rpp.mast)
+    from . import mast as MM
+    from .labels import camera_temperature
+    P: Dict[str, Any] = {"why": "pose label was asked for"}
+    mast = MM.load_mast(cmods) if pose == "rpp" else None
+    if pose == "rpp":
+        P = (MM.camera_pose(mast, cam["family"], cam["eye"], label, cam["sol"], camera_temperature(label, cam["family"], cam["eye"]),
+                            cam["inputs"].get("zoom_mm"), cmods) if mast else {"why": "the camera-model folder has no mast file"})
+    pointing = None
+    if "R" in P:
+        model = fit.in_frame(np.asarray(P["R"], float).T, np.asarray(P["C"], float))
+        ref = {"name": "ROVER_NAV_FRAME", "index": ref.get("index"), "solution_id": ref.get("solution_id")}
+        pose_text = "RPP's own: " + "; ".join(P["source"][1:])
+        cam["source"].append("pose: " + P["source"][0])
+        cam["files"][Path(mast["file"]).name] = _sha12(mast["file"])
+        if cmp_ is not None:                                     # how far RPP's pose is from the label's
+            _, R_lab_from_ref = lab.camera_frame()
+            R_fit = cmp_["R_b_from_a"].T @ R_lab_from_ref        # the label's pointing for RPP's intrinsics
+            dR = np.asarray(P["R"], float) @ R_fit.T
+            ang = float(np.degrees(np.arccos(np.clip((np.trace(dR) - 1) / 2, -1, 1))))
+            pointing = {"rotation_from_label_arcmin": ang * 60, "center_from_label_mm": (1e3 * (np.asarray(P["C"], float) - np.asarray(lab.C, float))).tolist(),
+                        "pixels_at_center": float(np.radians(ang) * abs(cam["params"][0]))}
+        pose_kind = "rpp"
+    elif lab is not None:
+        _, R_lab_from_ref = lab.camera_frame()
+        model = fit.in_frame((cmp_["R_b_from_a"].T @ R_lab_from_ref).T, np.asarray(lab.C, float))
+        pose_text = ("the label's: position (C) from the label, pointed to agree best with the label model's rays (RPP's own pose "
+                     f"is not available: {P['why']})")
+        pose_kind = "label"
     else:
         model = fit
         ref = {"name": "CAMERA_FRAME", "index": None, "solution_id": None}
-        pose = "the label has no camera model: the model is in its own camera frame (C = 0, A = z)"
+        pose_text = f"none: the model is in its own camera frame, C = 0, A = z ({P['why']}; the label has no camera model)"
+        pose_kind = "camera"
+    pose = pose_text
     model.width, model.height = w, h
     out = {"model": model, "fit": rep, "label_difference": diff, "camera": cam, "reference": ref, "pose": pose,
+           "pose_kind": pose_kind, "pointing": pointing,
            "kind": model.kind, "product": Path(name).stem}
     out["text"] = cahvor_text(out)
     return out
+
+
+def _sha12(f: PathLike) -> str:
+    from .calib.models import sha12
+    return sha12(f)
 
 
 def _vec(v: Sequence[float], precision: int) -> str:
@@ -217,8 +254,12 @@ def cahvor_text(res: Dict[str, Any], precision: int = 12) -> str:
          f"pose: {res['pose']}",
          f"{m.kind} fit to RPP's model over the frame: rms {rep['rms_px']:.3f} px, max {rep['max_px']:.3f} px"]
     if diff:
-        C.append(f"against the label's own model, after a rotation of {diff['rotation_deg'] * 60:.2f} arcmin: rms "
-                 f"{diff['rms_px']:.2f} px, 95 % {diff['p95_px']:.2f} px, max {diff['max_px']:.2f} px")
+        C.append(f"lens model against the label's own, after the best rotation: rms {diff['rms_px']:.2f} px, 95 % "
+                 f"{diff['p95_px']:.2f} px, max {diff['max_px']:.2f} px")
+    pt = res.get("pointing")
+    if pt:
+        C.append(f"pose against the label's: pointing {pt['rotation_from_label_arcmin']:.2f} arcmin ({pt['pixels_at_center']:.1f} px at "
+                 f"the frame center), center {_vec(pt['center_from_label_mm'], 3)} mm")
     for e in cam["extrapolated"]:
         C.append("EXTRAPOLATED: " + e)
     ids = [c for c in COMPONENTS[:4 if m.O is None else (6 if m.E is None else 9)]]
@@ -251,7 +292,8 @@ def summary(res: Dict[str, Any]) -> Dict[str, Any]:
     from . import __version__
     cam = res["camera"]
     return {"product": res["product"], "rpp_version": __version__, "note": RESEARCH_NOTE, "kind": res["kind"],
-            "model": res["model"].to_label_dict(15), "reference": res["reference"], "pose": res["pose"],
+            "model": res["model"].to_label_dict(15), "reference": res["reference"], "pose": res["pose"], "pose_kind": res["pose_kind"],
+            "pointing_against_label": res["pointing"],
             "instrument": f"{INSTRUMENT_NAMES[cam['family']]} {cam['eye']}".strip(), "inputs": cam["inputs"],
             "geometry": cam["geometry"], "source": cam["source"], "model_files": cam["files"],
             "colmap": {"model": cam["model"], "params": cam["params"], "width": cam["width"], "height": cam["height"],
@@ -273,13 +315,13 @@ def read_cahvor(path: PathLike):
 
 
 def build_file(product: PathLike, out_dir: Optional[PathLike] = None, kind: Optional[str] = None,
-               cmods: Optional[PathLike] = None, write_json: bool = False) -> Dict[str, Any]:
+               cmods: Optional[PathLike] = None, write_json: bool = False, pose: str = "rpp") -> Dict[str, Any]:
     """:func:`build` for a product file (``.IMG`` with its attached label, or a detached label that ``pdr`` reads):
     writes ``<stem>.cahvor`` (and ``<stem>.cahvor.json``) beside it or into ``out_dir``; the result has ``"path"``."""
     from .labels import read_pds
     product = Path(product)
     label, _ = read_pds(product, load_image=False)
-    res = build(label, product.name, kind, cmods)
+    res = build(label, product.name, kind, cmods, pose=pose)
     d = Path(out_dir) if out_dir else product.parent
     d.mkdir(parents=True, exist_ok=True)
     f = d / (product.stem + EXTENSION)
@@ -300,6 +342,9 @@ def add_parser(sub) -> None:
                    help="the model type written (default: the type of the label's own model - CAHVOR for Mastcam-Z, "
                         "CAHVORE for the Navcams and Hazcams)")
     p.add_argument("--cmods", default=None, help="a camera-model folder (default: the models in use, rpp cmods status)")
+    p.add_argument("--pose", choices=("rpp", "label"), default="rpp",
+                   help="rpp (default): RPP's own pose - the mast chain at the label's resolver angles, the rigs and the "
+                        "mounts; label: the label's position and pointing with RPP's lens model")
     p.add_argument("--json", action="store_true", help="also write <product>.cahvor.json: inputs, residuals, provenance")
 
 
@@ -308,7 +353,7 @@ def cmd(a) -> int:
     rc = 0
     for prod in a.products:
         try:
-            res = build_file(prod, a.out, a.kind, a.cmods, a.json)
+            res = build_file(prod, a.out, a.kind, a.cmods, a.json, a.pose)
         except NoModel as e:
             print(f"{Path(prod).name}: {e}", file=sys.stderr)
             rc = 2
@@ -318,8 +363,10 @@ def cmd(a) -> int:
             rc = 2
             continue
         d = res["label_difference"]
-        print(f"{res['path']}: {res['kind']}, fit rms {res['fit']['rms_px']:.3f} px"
-              + (f"; against the label's model rms {d['rms_px']:.2f} px, max {d['max_px']:.2f} px" if d else ""))
+        pt = res["pointing"]
+        print(f"{res['path']}: {res['kind']}, pose {res['pose_kind']}, fit rms {res['fit']['rms_px']:.3f} px"
+              + (f"; lens against the label's rms {d['rms_px']:.2f} px, max {d['max_px']:.2f} px" if d else "")
+              + (f"; pointing {pt['rotation_from_label_arcmin']:.2f} arcmin from the label's" if pt else ""))
         for e in res["camera"]["extrapolated"]:
             print(f"  warning: EXTRAPOLATED - {e}", file=sys.stderr)
     return rc

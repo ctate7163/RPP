@@ -3,38 +3,54 @@
  "sensor": "RR",
  "R_sensor_from_ref": [
   [
-   0.9999939738353779,
-   0.00017281418542831095,
-   0.003467337333878454
+   0.9999938688728256,
+   0.0004521847020588352,
+   0.0034724264935980117
   ],
   [
-   -0.00017160335408578892,
-   0.9999999241992067,
-   -0.00034950517830798357
+   -0.00044874222408893417,
+   0.9999994071932893,
+   -0.000992090462899917
   ],
   [
-   -0.003467397470504226,
-   0.00034890806541600235,
-   0.9999939276905352
+   -0.0034728730432506652,
+   0.0009905261558793978,
+   0.9999934789841183
   ]
  ],
  "t_sensor_from_ref_m": [
-  -0.9335289802077983,
-  -0.0009384219540038569,
-  -0.0012658825080243546
+  -0.9335289802077552,
+  -0.0009384219539676497,
+  -0.001265882508045657
  ],
- "baseline_m": 0.9335303101571474,
+ "baseline_m": 0.9335303101571042,
  "translation": "cahv",
  "family": "R",
  "form": "navcam-v1",
  "convention": "RL reference",
- "source": "MPPP Hazcam fit (mppp.calib.hazfit, 2026-10-23): rotation at sol 0 and a linear drift",
+ "source": "RPP Hazcam fit (rpp_studies.calibration.hazfit, 2026-12-02): rotation at sol 0 and a linear drift",
  "drift": {
   "model": "linear",
   "sol0": 0.0,
-  "pitch_mdeg_per_sol": -0.006824219703965396,
-  "yaw_mdeg_per_sol": -0.013554538108561165,
-  "roll_mdeg_per_sol": -0.006122056045949015,
-  "blocks": 5
+  "pitch_mdeg_per_sol": 0.0,
+  "yaw_mdeg_per_sol": 0.0,
+  "roll_mdeg_per_sol": 0.0,
+  "blocks": 15,
+  "fitted_mdeg_per_1000sol": {
+   "pitch": 23.046477062259253,
+   "yaw": -3.8826425764248667,
+   "roll": -11.507960642833789
+  },
+  "se_mdeg_per_1000sol": {
+   "pitch": 19.08203161059664,
+   "yaw": 5.431443132093584,
+   "roll": 7.440744201619746
+  },
+  "held_at_zero": [
+   "pitch",
+   "yaw",
+   "roll"
+  ],
+  "rule": "a rate is applied from |z| >= 3 (else 0)"
  }
 }

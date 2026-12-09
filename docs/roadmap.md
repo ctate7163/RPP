@@ -198,8 +198,14 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 
 - Curiosity: the Navcam and Hazcam models from more of the mission, then the Mastcam (34 and 100 mm).
 - Mastcam-Z at 26, 48, 63, 79 and 100 mm from more blocks.
-- The mast as a versioned model file next to the camera models, so that a camera pose can be built from the mast's
-  angles alone.
+- The mast as a versioned model file next to the camera models (`M2020_mast.json`, 1.1.3: the Navcams and Hazcams;
+  `rpp cmod build` builds a camera pose from the mast's angles alone). Next: the Mastcam-Z mounts on the head from
+  the aligned blocks, and the pose's uncertainty.
+
+**Parked**
+
+- Fix `open_in_metashape.bat` (the command that opens an aligned block in Agisoft Metashape).
+- Add `open_in_nerfstudio.bat`, the same for Nerfstudio.
 
 ## Later
 

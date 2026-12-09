@@ -78,7 +78,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--sun-geometry", default=None, metavar="CSV",
                     help="1.1.0: the mask experiment's geometry.csv - each frame's Sun vector (direction in the camera frame, "
                          "elevation, boresight phase) as an input of the model (rpp.mask.sun_input)")
-    ap.add_argument("--geometry-version", type=int, choices=(1, 2, 3), default=1,
+    ap.add_argument("--geometry-version", type=int, choices=(1, 2, 3, 4), default=1,
                     help="1.1.3: with --sun-geometry, the vector the model takes: 1 the Sun at the boresight (6 values); "
                          "2 also the Sun and the camera in the rover frame, the arm and the suspension (33 values; a "
                          "geometry CSV made by rpp_studies.mask_training.mask_run); 3 also the rover, the camera class and the zoom from the file name (42 values)")

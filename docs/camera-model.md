@@ -20,40 +20,47 @@ build <product>`. There is no reason to clone the repository for this.
 ## What you get
 
 `<product name>.cahvor`, a text file in PDS label syntax. The comment lines say what the model is; the group is laid
-out like the `GEOMETRIC_CAMERA_MODEL` group of the product's own label:
+out like the `GEOMETRIC_CAMERA_MODEL` group of the product's own label. This one is a Navcam frame
+(`rpp cmod build NLF_0464_0708136209_896RAD_N0260694NCAM00301_0A0295J01.IMG`):
 
 ```
-/* RPP camera model for ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01 */
+/* RPP camera model for NLF_0464_0708136209_896RAD_N0260694NCAM00301_0A0295J01 */
 /* research product of the Rover Photogrammetry Pipeline (RPP); not a mission product */
-/* made 2026-12-08T22:40:20Z by RPP 1.1.3.dev4 (rpp cmod build) */
-/* instrument: Mastcam-Z L; sol 464 */
-/* model: M2020_ZCAM034_focus_model.json: ZL034 at focus count 1128, backlash state high; from its fx, fy, k1, k2, p1, p2 lines */
-/* model files: M2020_ZCAM034_focus_model.json f732cdadf193 */
-/* pixels: this product's own, 1648 x 1200, (0, 0) = the center of its first pixel */
-/* pose: position (C) and pointing from the label; the rotation is the one that best fits the label model's rays */
-/* CAHVOR fit to RPP's model over the frame: rms 0.008 px, max 0.054 px */
-/* against the label's own model, after a rotation of 4.41 arcmin: rms 5.10 px, 95 % 7.60 px, max 10.55 px */
+/* made 2026-12-09T00:57:35Z by RPP 1.1.3 (rpp cmod build) */
+/* instrument: Navcam L; sol 464 */
+/* model: M2020_NL_fisheye_tangential.json at -15.7796 degC, sol 464 (focal scale 1.000156 from -20 degC) */
+/* model: pose: M2020_mast.json: deck joint PF3 (191 stations, sols [15.0, 2022.0]) */
+/* model files: M2020_NL_fisheye_tangential.json 0c9dfd854c03, M2020_mast.json a8efa0acb60f */
+/* pixels: this product's own, 1280 x 960, (0, 0) = the center of its first pixel; downsampled x4 */
+/* pose: RPP's own: mast resolver angles az 181.7646 deg, el 60.8624 deg */
+/* CAHVORE fit to RPP's model over the frame: rms 0.088 px, max 1.189 px */
+/* lens model against the label's own, after the best rotation: rms 0.56 px, 95 % 0.79 px, max 2.36 px */
+/* pose against the label's: pointing 6.74 arcmin (1.5 px at the frame center), center (-0.693,-0.14,1.19) mm */
 
 GROUP                            = GEOMETRIC_CAMERA_MODEL
-  CALIBRATION_SOURCE_ID          = "RPP_1.1.3.dev4_f732cdadf193"
+  CALIBRATION_SOURCE_ID          = "RPP_1.1.3_0c9dfd854c03_a8efa0acb60f"
   MODEL_DESC                     = "research product of the Rover Photogrammetry Pipeline (RPP); not a mission product"
-  MODEL_TYPE                     = CAHVOR
-  MODEL_COMPONENT_ID             = ("C","A","H","V","O","R")
-  MODEL_COMPONENT_NAME           = ("CENTER","AXIS","HORIZONTAL","VERTICAL","OPTICAL","RADIAL")
-  MODEL_COMPONENT_1              = (0.9322,0.552628,-1.98564)
-  MODEL_COMPONENT_2              = (0.25323436976,0.966895005979,-0.0314070276387)
-  MODEL_COMPONENT_3              = (-4369.17237422,2048.64399903,-56.7339382478)
-  MODEL_COMPONENT_4              = (150.942462707,691.75144675,4728.05205338)
-  MODEL_COMPONENT_5              = (0.254023756918,0.966893230515,-0.0242778027382)
-  MODEL_COMPONENT_6              = (0,-0.46430750854,0.509861977355)
-  REFERENCE_COORD_SYSTEM_INDEX   = (26,630,36)
+  MODEL_TYPE                     = CAHVORE
+  MODEL_COMPONENT_ID             = ("C","A","H","V","O","R","E","T","P")
+  MODEL_COMPONENT_NAME           = ("CENTER","AXIS","HORIZONTAL","VERTICAL","OPTICAL","RADIAL","ENTRANCE","MTYPE","MPARM")
+  MODEL_COMPONENT_1              = (0.946940453702,0.346514987712,-1.90263674478)
+  MODEL_COMPONENT_2              = (0.860364628461,0.00941404780013,0.509592073916)
+  MODEL_COMPONENT_3              = (549.163844309,744.602241914,329.365994045)
+  MODEL_COMPONENT_4              = (41.4213418852,1.04585927752,882.93451027)
+  MODEL_COMPONENT_5              = (0.85996442348,0.0105519756566,0.51024488842)
+  MODEL_COMPONENT_6              = (0,0.0509504362524,-0.0178100954254)
+  MODEL_COMPONENT_7              = (0,0,0)
+  MODEL_COMPONENT_8              = 2
+  MODEL_COMPONENT_9              = 0
+  REFERENCE_COORD_SYSTEM_INDEX   = (26,694,6)
   REFERENCE_COORD_SYSTEM_NAME    = ROVER_NAV_FRAME
 END_GROUP                        = GEOMETRIC_CAMERA_MODEL
 END
 ```
 
 `--json` also writes `<product name>.cahvor.json` with the inputs read from the label (temperature, focus count,
-backlash state), the same camera in COLMAP form, both residuals and the model files' fingerprints.
+backlash state, mast angles), the same camera in COLMAP form, the residuals, the pose's difference from the label's
+and the model files' fingerprints.
 
 ## Loading it
 
@@ -78,13 +85,20 @@ pixels = cam.project(points_in_rover_nav_frame)          # (N, 3) meters -> (N, 
 - **The intrinsics are RPP's.** Focal length, principal point and distortion come from RPP's in-flight calibration:
   for a Navcam or Hazcam at the camera temperature and sol in the label, for Mastcam-Z at the label's focus motor
   count and the zoom's backlash state.
-- **The pose is the label's.** The camera position (C) is the label's, and the camera is pointed so that its rays
-  agree as well as they can with the label's own model. So the file answers "how does RPP's lens model differ from
-  the mission's for this frame", and the last comment line gives that difference in pixels. RPP's own mast, rig and
-  stereo corrections are not in this file.
+- **The pose is RPP's too, where RPP has one.** A Navcam is placed through RPP's model of the mast (`M2020_mast.json`,
+  next to the camera models) at the azimuth and elevation resolver angles in the label and the Navcam temperature;
+  the right Navcam follows from the left through RPP's stereo rig at that sol and temperature. A Hazcam sits at its
+  fitted mount on the rover body. The comment lines say how far this pose is from the label's (for a Navcam,
+  typically 5 to 9 arcminutes).
+- **Mastcam-Z is still pointed as its label says.** RPP's mounts of the Mastcam-Z cameras on the mast head are not
+  in the mast file yet, so a Mastcam-Z frame gets RPP's lens model with the label's position and pointing, and its
+  `pose:` line says so. `--pose label` gives that form for any camera.
+- **Latest promoted set.** The package ships the camera, rig and mast parameters RPP itself uses; `rpp cmods list`
+  names them, and each `.cahvor` file names the files it came from with their fingerprints.
 - **The pixels are the product's.** Downsampled products and sub-frames get the model for their own pixel grid;
   (0, 0) is the center of the product's first pixel, as in the label.
-- **The frame is the label's**, normally the rover navigation frame, with the label's coordinate-system index.
+- **The frame is the rover navigation frame**, with the label's coordinate-system index (site, drive and the other
+  motion counters), so the model sits in the same frame as the label's own.
 - **The fit residual** says how well a CAHVOR(E) can follow RPP's model (RPP works with COLMAP's FULL_OPENCV and
   THIN_PRISM_FISHEYE forms). For Mastcam-Z it is about 0.01 px. For a Navcam at full resolution it is about 0.35 px
   rms over the whole frame, and up to 5 px in the far corners, where a CAHVORE cannot follow the fisheye model; a

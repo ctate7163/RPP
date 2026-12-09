@@ -304,10 +304,12 @@ def test_start_rig_from_the_promoted_rig():
     ent = {"R_sensor_from_ref": np.eye(3).tolist(), "t_sensor_from_ref": [-0.4244, 0, 0], "baseline_m": 0.4244}
     info = navcam_start_rig(ent, images)
     rv = np.degrees(Rotation.from_matrix(np.asarray(ent["R_sensor_from_ref"]) @ R0.T).as_rotvec()) * 1e3
+    Rw = calib.rig_at(rig, 1400.0, -9.25)[0]                                # the drift to the sol and (rig_T) the temperature rates
+    assert np.allclose(ent["R_sensor_from_ref"], Rw, atol=1e-12)
     off = calib.drift_offset_mdeg(rig["drift"], 1400.0)
-    assert np.allclose(rv, [off["pitch_mdeg"], off["yaw_mdeg"], off["roll_mdeg"]], atol=1e-6)
+    assert np.allclose(rv[[0, 2]], [off["pitch_mdeg"], off["roll_mdeg"]], atol=1.5) and abs(rv[1] - off["yaw_mdeg"]) > 5.0   # yaw: -1.04 mdeg/degC x 10.75 degC
     assert info["drift"]["sol_median"] == 1400.0 and info["T_median_degC"] == -9.25
-    assert ent["t_sensor_from_ref"] == rig["t_sensor_from_ref_m"] and "fitted" in ent["rotation_source"]
+    assert ent["t_sensor_from_ref"] == rig["t_sensor_from_ref_m"] and "M2020_N_rig.json" in ent["rotation_source"]
     assert ent["R_sensor_from_ref_cahv"] == np.eye(3).tolist()
     hz = navcam_start_rig(dict(ent), images, "F")                          # 0.93.9: the promoted Hazcam rig
     assert hz is not None and str(hz["file"]).endswith("M2020_F_rig.json")
@@ -489,7 +491,7 @@ def test_navcam_consensus_shipped_with_rpp():
     assert (NAVCAM_CONSENSUS_DIR / NAVCAM_RIG_FILE).is_file()
     assert calib.navcam_fingerprint(NAVCAM_CONSENSUS_DIR)
     rig = json.loads((NAVCAM_CONSENSUS_DIR / NAVCAM_RIG_FILE).read_text())
-    assert rig["translation"] in ("fitted", "cahv") and 0.40 < rig["baseline_m"] < 0.44
+    assert rig["translation"] in ("fitted", "cahv", "deck") and 0.40 < rig["baseline_m"] < 0.44
     assert "drift" in rig and abs(rig["drift"]["yaw_mdeg_per_sol"]) < 0.05
     assert not calib.check_form(NAVCAM_CONSENSUS_DIR)["errors"]
 

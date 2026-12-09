@@ -3,11 +3,11 @@
  "width": 5120,
  "height": 3840,
  "params": [
-  2148.3138485795457,
-  2164.2171130479774,
+  2139.219963953029,
+  2147.670878584394,
   2530.0843131323777,
   1922.9987559638148,
-  0.01941053183291254,
+  0.022903290504304962,
   -0.01168653881235625,
   0.0007557195645221266,
   0.0006568710003594012,
@@ -40,14 +40,15 @@
  "eye": "R",
  "thermal": {
   "T0_degC": -20.0,
-  "fx_ppm_per_degC": 0.0,
-  "fy_ppm_per_degC": 0.0,
+  "fx_ppm_per_degC": 18.197353077966063,
+  "fy_ppm_per_degC": 18.197353077966063,
   "cx_px_per_degC": 0.0,
   "cy_px_per_degC": 0.0,
   "k1_per_degC": 0.0,
-  "sd_ppm_per_degC": null,
+  "sd_ppm_per_degC": 0.22376193616563494,
   "sd_k1_per_degC": null,
-  "note": "one ppm/degC for fx and fy; the principal point held (the blocks hold it)"
+  "slope_source": "front mean",
+  "note": "one ppm/degC for fx and fy; the principal point held (the blocks hold it); the mean of FL's and FR's slopes (Christian 29 Oct)"
  },
  "early_mission": {
   "before_sol": 380.0,
@@ -57,29 +58,647 @@
   "dcx_px": 0.0,
   "dcy_px": 0.0,
   "applied_terms": [],
-  "note": "Hazcam fit: focal-length offsets of the images before before_sol"
+  "z": {},
+  "note": "Hazcam fit: focal-length offsets of the images before before_sol, kept only where significant (|z| >= 3; else 0)"
  },
  "sd": {
-  "fx": 1.0,
-  "fy": 1.0
+  "fx": 0.07472928545228243,
+  "fy": 0.14550549952431116
  },
- "source": "MPPP Hazcam fit (mppp.calib.hazfit, 2026-10-23) over 1 blocks (chal_rocks_tiny): fx, fy, k1 linear in temperature; k2 the blocks' mean; cx, cy, p1, p2, k3, k4 the label fits' median",
+ "source": "RPP Hazcam joint (rpp_studies.calibration.hazjoint, 2026-12-02) over 15 blocks (artuby_ridge, bell_island_large, belva_crater_large, butler_landing, chal_rocks_large, delta_front_ascent, hippo_pools, issole_seitah_south, la_orotava_crater, origny_large, seitah_north_large, seitah_overlook, taylorfjellet_large, threeforks_large, van_zyl_overlook_huge): fx, fy, k1 linear in temperature; k2 the blocks' mean; cx, cy, p1, p2, k3, k4 the label fits' median",
  "fit": {
-  "method": "hazcam fit from the blocks",
+  "method": "hazcam joint on the image observations, each frame at its own temperature; rows: the per-block temperature bins about the law",
   "blocks": [
-   "chal_rocks_tiny"
+   "artuby_ridge",
+   "bell_island_large",
+   "belva_crater_large",
+   "butler_landing",
+   "chal_rocks_large",
+   "delta_front_ascent",
+   "hippo_pools",
+   "issole_seitah_south",
+   "la_orotava_crater",
+   "origny_large",
+   "seitah_north_large",
+   "seitah_overlook",
+   "taylorfjellet_large",
+   "threeforks_large",
+   "van_zyl_overlook_huge"
   ],
-  "scatter_ppm": 0.0,
-  "T_span_degC": 0.0,
+  "scatter_ppm": 55.580957755612125,
+  "T_span_degC": 34.9958,
   "rows": [
    {
-    "block": "chal_rocks_tiny",
+    "block": "artuby_ridge",
+    "eye": "RR",
+    "T": 0.131049,
+    "T_range": [
+     -3.42441,
+     11.4757
+    ],
+    "sol": 175.0,
+    "images": 3,
+    "observations": 198,
+    "ppm": 72.89958253918849,
+    "sd_ppm": 65.54907752309067,
+    "fx": 2140.159633638021,
+    "fy": 2148.6142604020433,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "bell_island_large",
+    "eye": "RR",
+    "T": -6.6525,
+    "T_range": [
+     -7.29764,
+     -6.6525
+    ],
+    "sol": 1463.0,
+    "images": 5,
+    "observations": 983,
+    "ppm": -87.05092907603891,
+    "sd_ppm": 34.943538804873604,
+    "fx": 2139.553290998522,
+    "fy": 2148.0055224268744,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "bell_island_large",
+    "eye": "RR",
     "T": -3.7474,
-    "sol": 93.0,
-    "fx": 2148.3138485795457,
-    "fy": 2164.2171130479774,
-    "k1": 0.01941053183291254,
-    "observations": 3888
+    "T_range": [
+     -4.71612,
+     -0.192372
+    ],
+    "sol": 1451.0,
+    "images": 7,
+    "observations": 1313,
+    "ppm": -48.44139532127095,
+    "sd_ppm": 27.11736088392105,
+    "fx": 2139.748990009348,
+    "fy": 2148.2019945398883,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "bell_island_large",
+    "eye": "RR",
+    "T": 3.6913,
+    "T_range": [
+     3.36744,
+     4.0152
+    ],
+    "sol": 1549.0,
+    "images": 3,
+    "observations": 786,
+    "ppm": -44.83196570287002,
+    "sd_ppm": 40.73995261466959,
+    "fx": 2140.0462754370897,
+    "fy": 2148.500454383452,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "belva_crater_large",
+    "eye": "RR",
+    "T": -4.39325,
+    "T_range": [
+     -12.4531,
+     -2.13207
+    ],
+    "sol": 795.0,
+    "images": 7,
+    "observations": 1260,
+    "ppm": -43.78601450537882,
+    "sd_ppm": 26.54113357663055,
+    "fx": 2139.733811199306,
+    "fy": 2148.186755766482,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "belva_crater_large",
+    "eye": "RR",
+    "T": 10.1768,
+    "T_range": [
+     3.36744,
+     10.8262
+    ],
+    "sol": 775.0,
+    "images": 3,
+    "observations": 836,
+    "ppm": 4.772715497738787,
+    "sd_ppm": 35.67036361732536,
+    "fx": 2140.404906173133,
+    "fy": 2148.86050187784,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "butler_landing",
+    "eye": "RR",
+    "T": -0.515754,
+    "T_range": [
+     -1.1624,
+     -0.192372
+    ],
+    "sol": 13.0,
+    "images": 4,
+    "observations": 1200,
+    "ppm": -16.18069797619309,
+    "sd_ppm": 10.215003656531353,
+    "fx": 2139.943823083542,
+    "fy": 2148.3975972954177,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "butler_landing",
+    "eye": "RR",
+    "T": 2.07241,
+    "T_range": [
+     1.42513,
+     7.90505
+    ],
+    "sol": 13.0,
+    "images": 3,
+    "observations": 687,
+    "ppm": -77.82769476638963,
+    "sd_ppm": 25.135646547424233,
+    "fx": 2139.9126444107224,
+    "fy": 2148.366295452327,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "chal_rocks_large",
+    "eye": "RR",
+    "T": -2.45522,
+    "T_range": [
+     -6.32987,
+     -0.515754
+    ],
+    "sol": 86.0,
+    "images": 9,
+    "observations": 1562,
+    "ppm": -35.08657963356682,
+    "sd_ppm": 13.436355659733708,
+    "fx": 2139.8278677473536,
+    "fy": 2148.2811838816756,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "chal_rocks_large",
+    "eye": "RR",
+    "T": 6.6078,
+    "T_range": [
+     2.39611,
+     9.5275
+    ],
+    "sol": 361.0,
+    "images": 3,
+    "observations": 305,
+    "ppm": -19.86911978853103,
+    "sd_ppm": 56.39722245723835,
+    "fx": 2140.213231145012,
+    "fy": 2148.6680696441354,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "chal_rocks_large",
+    "eye": "RR",
+    "T": 22.5427,
+    "T_range": [
+     22.5427,
+     22.5427
+    ],
+    "sol": 360.0,
+    "images": 1,
+    "observations": 97,
+    "ppm": 70.38331433431571,
+    "sd_ppm": 128.74719957963566,
+    "fx": 2141.0267541304966,
+    "fy": 2149.484806424095,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "delta_front_ascent",
+    "eye": "RR",
+    "T": 2.39611,
+    "T_range": [
+     1.74875,
+     3.04363
+    ],
+    "sol": 538.0,
+    "images": 3,
+    "observations": 452,
+    "ppm": 3.1860989684834498,
+    "sd_ppm": 54.154472493773916,
+    "fx": 2140.098621425145,
+    "fy": 2148.5530071625262,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "delta_front_ascent",
+    "eye": "RR",
+    "T": 7.90505,
+    "T_range": [
+     6.93205,
+     9.20293
+    ],
+    "sol": 439.0,
+    "images": 5,
+    "observations": 726,
+    "ppm": 38.7136424967329,
+    "sd_ppm": 46.926290293586014,
+    "fx": 2140.3891147251306,
+    "fy": 2148.8446480462667,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "delta_front_ascent",
+    "eye": "RR",
+    "T": 12.4504,
+    "T_range": [
+     11.4757,
+     17.329
+    ],
+    "sol": 695.0,
+    "images": 3,
+    "observations": 117,
+    "ppm": 97.2536021501086,
+    "sd_ppm": 88.0355936153145,
+    "fx": 2140.691367400907,
+    "fy": 2149.1480947608065,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "hippo_pools",
+    "eye": "RR",
+    "T": 2.07241,
+    "T_range": [
+     -3.10139,
+     5.95941
+    ],
+    "sol": 2006.0,
+    "images": 5,
+    "observations": 1113,
+    "ppm": -65.86787764714944,
+    "sd_ppm": 29.367712161325244,
+    "fx": 2139.938239366597,
+    "fy": 2148.3919915201914,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "issole_seitah_south",
+    "eye": "RR",
+    "T": 3.52937,
+    "T_range": [
+     -2.13207,
+     4.66311
+    ],
+    "sol": 301.0,
+    "images": 4,
+    "observations": 967,
+    "ppm": 28.036741372479117,
+    "sd_ppm": 15.372163483391176,
+    "fx": 2140.1959210231757,
+    "fy": 2148.6506911392603,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "issole_seitah_south",
+    "eye": "RR",
+    "T": 15.7018,
+    "T_range": [
+     11.8006,
+     18.3058
+    ],
+    "sol": 333.0,
+    "images": 3,
+    "observations": 635,
+    "ppm": 68.93241781406152,
+    "sd_ppm": 45.2096953265402,
+    "fx": 2140.7573260641716,
+    "fy": 2149.2143139914933,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "la_orotava_crater",
+    "eye": "RR",
+    "T": 20.5871,
+    "T_range": [
+     18.6315,
+     22.5427
+    ],
+    "sol": 384.5,
+    "images": 2,
+    "observations": 128,
+    "ppm": 22.83302714846107,
+    "sd_ppm": 37.7453566843514,
+    "fx": 2140.848825247675,
+    "fy": 2149.3061746393632,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "origny_large",
+    "eye": "RR",
+    "T": 1.2634605,
+    "T_range": [
+     -0.515754,
+     4.0152
+    ],
+    "sol": 1787.5,
+    "images": 6,
+    "observations": 1228,
+    "ppm": -64.62935875473609,
+    "sd_ppm": 27.900678898313547,
+    "fx": 2139.9094010301624,
+    "fy": 2148.3630392589043,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "origny_large",
+    "eye": "RR",
+    "T": 7.418505,
+    "T_range": [
+     5.31118,
+     10.8262
+    ],
+    "sol": 1780.0,
+    "images": 4,
+    "observations": 833,
+    "ppm": -61.86252076495946,
+    "sd_ppm": 33.99042882017905,
+    "fx": 2140.1549118130633,
+    "fy": 2148.6095199236793,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "seitah_north_large",
+    "eye": "RR",
+    "T": 3.52937,
+    "T_range": [
+     -2.13207,
+     4.98713
+    ],
+    "sol": 283.0,
+    "images": 8,
+    "observations": 2056,
+    "ppm": 2.6384663410014504,
+    "sd_ppm": 13.533411168850181,
+    "fx": 2140.1415652625105,
+    "fy": 2148.596120648039,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "seitah_north_large",
+    "eye": "RR",
+    "T": 7.41934,
+    "T_range": [
+     5.31118,
+     9.85211
+    ],
+    "sol": 243.5,
+    "images": 4,
+    "observations": 1200,
+    "ppm": -46.247698566546994,
+    "sd_ppm": 30.25309145402293,
+    "fx": 2140.1883645224416,
+    "fy": 2148.6431047868314,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "seitah_north_large",
+    "eye": "RR",
+    "T": 12.4505,
+    "T_range": [
+     11.8006,
+     13.4254
+    ],
+    "sol": 202.5,
+    "images": 4,
+    "observations": 1123,
+    "ppm": -7.338902133037154,
+    "sd_ppm": 28.181135707414544,
+    "fx": 2140.46749279567,
+    "fy": 2148.9233357466683,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "seitah_north_large",
+    "eye": "RR",
+    "T": 16.5154,
+    "T_range": [
+     15.0512,
+     18.3058
+    ],
+    "sol": 285.0,
+    "images": 4,
+    "observations": 935,
+    "ppm": 15.951735934391996,
+    "sd_ppm": 35.73078185263921,
+    "fx": 2140.675587539726,
+    "fy": 2149.132252561829,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "seitah_overlook",
+    "eye": "RR",
+    "T": -4.71612,
+    "T_range": [
+     -11.8092,
+     -1.80889
+    ],
+    "sol": 119.5,
+    "images": 4,
+    "observations": 259,
+    "ppm": -30.98584433152723,
+    "sd_ppm": 61.02762517357937,
+    "fx": 2139.7486330160914,
+    "fy": 2148.2016361363426,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "seitah_overlook",
+    "eye": "RR",
+    "T": 10.5014,
+    "T_range": [
+     10.5014,
+     10.5014
+    ],
+    "sol": 122.0,
+    "images": 1,
+    "observations": 39,
+    "ppm": -126.39194481177775,
+    "sd_ppm": 159.8349943523868,
+    "fx": 2140.1367965080713,
+    "fy": 2148.5913330547996,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "taylorfjellet_large",
+    "eye": "RR",
+    "T": 0.13344500000000004,
+    "T_range": [
+     -5.68449,
+     4.98713
+    ],
+    "sol": 1631.5,
+    "images": 4,
+    "observations": 538,
+    "ppm": -126.41593804645616,
+    "sd_ppm": 42.71224948061584,
+    "fx": 2139.733190960833,
+    "fy": 2148.186133077778,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "taylorfjellet_large",
+    "eye": "RR",
+    "T": 7.90505,
+    "T_range": [
+     7.25634,
+     8.55391
+    ],
+    "sol": 1647.0,
+    "images": 5,
+    "observations": 1011,
+    "ppm": -16.7967546907245,
+    "sd_ppm": 35.69144386122676,
+    "fx": 2140.270305474776,
+    "fy": 2148.725369444069,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "taylorfjellet_large",
+    "eye": "RR",
+    "T": 10.8262,
+    "T_range": [
+     10.1768,
+     20.5864
+    ],
+    "sol": 1628.0,
+    "images": 8,
+    "observations": 1437,
+    "ppm": -59.09809585963453,
+    "sd_ppm": 26.6707046274982,
+    "fx": 2140.2934758683805,
+    "fy": 2148.7486313715144,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "threeforks_large",
+    "eye": "RR",
+    "T": 3.6913799999999997,
+    "T_range": [
+     -4.39325,
+     4.98713
+    ],
+    "sol": 660.5,
+    "images": 8,
+    "observations": 1763,
+    "ppm": 40.55991000212228,
+    "sd_ppm": 10.28310429100523,
+    "fx": 2140.2290293100978,
+    "fy": 2148.6839302193275,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "threeforks_large",
+    "eye": "RR",
+    "T": 6.9320699999999995,
+    "T_range": [
+     6.6078,
+     7.90505
+    ],
+    "sol": 670.5,
+    "images": 4,
+    "observations": 859,
+    "ppm": 107.47125075627174,
+    "sd_ppm": 16.017896349190273,
+    "fx": 2140.498396690974,
+    "fy": 2148.954361726745,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "threeforks_large",
+    "eye": "RR",
+    "T": 11.8011,
+    "T_range": [
+     10.1768,
+     14.0756
+    ],
+    "sol": 674.0,
+    "images": 4,
+    "observations": 631,
+    "ppm": 160.8691650632327,
+    "sd_ppm": 20.769505243905936,
+    "fx": 2140.8022553363503,
+    "fy": 2149.2594207552115,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "van_zyl_overlook_huge",
+    "eye": "RR",
+    "T": -2.293645,
+    "T_range": [
+     -7.62015,
+     -0.515754
+    ],
+    "sol": 85.0,
+    "images": 14,
+    "observations": 2419,
+    "ppm": -16.423019719803335,
+    "sd_ppm": 11.015588722989156,
+    "fx": 2139.874095665347,
+    "fy": 2148.327594421464,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "van_zyl_overlook_huge",
+    "eye": "RR",
+    "T": 2.07243,
+    "T_range": [
+     0.131049,
+     4.66311
+    ],
+    "sol": 39.0,
+    "images": 8,
+    "observations": 1348,
+    "ppm": -52.563370538662625,
+    "sd_ppm": 28.94342236314099,
+    "fx": 2139.9667128440724,
+    "fy": 2148.4205774811567,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "van_zyl_overlook_huge",
+    "eye": "RR",
+    "T": 7.74286,
+    "T_range": [
+     6.6078,
+     9.85211
+    ],
+    "sol": 38.0,
+    "images": 6,
+    "observations": 964,
+    "ppm": -80.3888841544576,
+    "sd_ppm": 34.09563766150575,
+    "fx": 2140.1278855946407,
+    "fy": 2148.5823869391133,
+    "k1": 0.022903290504304962
+   },
+   {
+    "block": "van_zyl_overlook_huge",
+    "eye": "RR",
+    "T": 16.68445,
+    "T_range": [
+     10.8262,
+     22.5427
+    ],
+    "sol": 187.5,
+    "images": 2,
+    "observations": 113,
+    "ppm": 17.115601721374915,
+    "sd_ppm": 114.05416273725004,
+    "fx": 2140.684659873931,
+    "fy": 2149.1413607359764,
+    "k1": 0.022903290504304962
    }
   ]
  }

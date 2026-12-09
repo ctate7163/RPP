@@ -47,6 +47,10 @@ def _cmods(tmp_path):
     from rpp.paths import data_dir
     d = tmp_path / "cmods"
     shutil.copytree(data_dir() / "cmods", d)
+    rp = d / "M2020_N_rig.json"                              # the shipped set is rig_T (pf3): these tests start from a
+    rig = json.loads(rp.read_text())                         # set with no temperature term on the rig and add their own
+    rig.pop("thermal", None)
+    rp.write_text(json.dumps(rig))
     return d
 
 
@@ -154,6 +158,7 @@ def _tied_setup(tmp_path, K_true=None):
         st["E"][eye] = np.zeros(4)
     st["Q0"] = T.q_xyz(rigT[0])
     st["D"] = np.zeros(3)
+    st["K"] = np.zeros(3)                                    # a pp_T start (the slopes above), whatever the shipped form
     st["R"], st["t"] = rigT
     return proj, rec, idx, st, T
 

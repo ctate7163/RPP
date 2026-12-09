@@ -114,6 +114,10 @@ class Settings:
     max_exposure_ms: Optional[float] = 40.0       # Navcam frames with a longer exposure are not processed (the long member of the exposure brackets)
     max_centre_tint: Optional[float] = 1.2        # nor frames whose center is bluer than the edge by more than this (B/R ratio)
     navcam_brightness: Optional[float] = None     # brightness factor for Navcam; None (0.99.22): color.brightness_by_family's
+    world_frame: str = "site"                     # 1.1.3: "site" (stations placed on Mars) or "rover" - the rover navigation frame is the world and every station sits at its origin (the rover-deck block, rpp.deck_block)
+    rover_deck_only: bool = False                 # 1.1.3: of the selected products, only frames that look at the rover's deck, by their labels (rpp.deck_block.deck_select)
+    rover_deck_terrain_sols: List[int] = field(default_factory=list)   # 1.1.3: with rover_deck_only, sols whose whole station is kept - the terrain frames at the deck frames' station too (rpp.deck_block.apply_rules)
+    brightness_factor: Optional[float] = None     # 1.1.3: every camera family's brightness times this (0.5: the rover-deck block, whose deck saturates at the terrain's level)
     no_mask_inference_at: List[str] = field(default_factory=list)   # stations (S032D1184) or sequences (NCAM00699; 0.93.8) where the mask model is off (the rover stays in the images); per site in sites.json
     store_mask_in_alpha: Any = 0.5                # the mask in the PNG alpha channel: 1 = masked pixels transparent, 0.5 = half, 0 = no alpha
     infer_mask: bool = True                       # run the mask model (False: no terrain masks)
@@ -249,6 +253,14 @@ class Settings:
             d.pop("lightglue_keypoints", None)       # 0.94.4: the keys of every run before it stay what they were
         if not d.get("deck_in_ba"):
             d.pop("deck_in_ba", None)                # 4 Nov 2026: off, the keys stay what they were
+        if d.get("world_frame") in (None, "site"):
+            d.pop("world_frame", None)               # 1.1.3: the default, the keys stay what they were
+        if not d.get("rover_deck_only"):
+            d.pop("rover_deck_only", None)           # 1.1.3: likewise
+        if not d.get("rover_deck_terrain_sols"):
+            d.pop("rover_deck_terrain_sols", None)   # 1.1.3: likewise
+        if d.get("brightness_factor") in (None, 1, 1.0):
+            d.pop("brightness_factor", None)         # 1.1.3: likewise
         if d.get("zcam_bin_by") in (None, "focus"):
             d.pop("zcam_bin_by", None)               # 0.94.4: likewise
         if not d.get("zcam_line_skip"):
@@ -687,6 +699,9 @@ def select_products(site: Union[str, Site], settings: Settings) -> Tuple[List[Pa
     if sel.get("n_dropped_subframes"):
         log.info("%d tiles / sub-frames below %s of the frame left out, e.g. %s", sel["n_dropped_subframes"],
                  sel["min_frame_fraction"], sel["dropped_subframes"][0]["file"])
+    if settings.rover_deck_only:                     # 1.1.3: the rover-deck block - frames that look at the deck
+        from .deck_block import deck_select
+        paths, sel["rover_deck"] = deck_select(paths, terrain_sols=settings.rover_deck_terrain_sols or ())
     one_eye = one_eye_exposures(paths)
     if one_eye:
         # 23 Oct (Seitah Overlook, Artuby Ridge): the local archive held only the right image of some Hazcam
@@ -757,6 +772,11 @@ def processing_config(settings: Settings) -> Dict[str, Any]:
                             max_saturated_fraction=settings.max_saturated_fraction,
                             max_exposure_ms=settings.max_exposure_ms, max_centre_tint=settings.max_centre_tint)
     # 0.99.22: the other families' factors stay (this line replaced the whole map with the Navcam's alone)
+    if str(settings.world_frame or "site").lower() == "rover":   # 1.1.3: pose priors in the rover navigation frame
+        cfg["camera_model"]["world_frame"] = "rover"
+    if settings.brightness_factor not in (None, 1, 1.0):
+        cfg["color"]["brightness_by_family"] = {k: float(v) * float(settings.brightness_factor)
+                                                for k, v in (cfg["color"].get("brightness_by_family") or {}).items()}
     if settings.navcam_brightness is not None:
         cfg["color"]["brightness_by_family"] = dict(cfg["color"].get("brightness_by_family") or {},
                                                     N=float(settings.navcam_brightness))

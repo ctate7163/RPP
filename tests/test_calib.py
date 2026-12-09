@@ -43,7 +43,8 @@ def test_camera_at_scales_f_and_moves_pp_and_k1_with_temperature():
 
 
 def test_camera_at_adds_the_early_mission_offsets_before_the_sol():
-    m = _nl()
+    m = copy.deepcopy(_nl())                      # the pf3 models' offsets are 0 and held: the test sets its own
+    m["early_mission"].update({"dfx_px": 0.4, "dfy_px": 0.3, "dcx_px": -1.5, "dcy_px": 0.8, "applied_terms": ["fx", "fy", "cx", "cy"]})
     em = m["early_mission"]
     t = calib.thermal_terms(m["thermal"])
     _, late, a_late = calib.camera_at(m, t["T0"], sol=em["before_sol"])
@@ -92,8 +93,9 @@ def test_zcam_camera_at_both_states_and_the_regular_ratio():
             bl, rl = c["lines"]["backlash"], c["lines"]["regular"]
             assert pb[0] == pytest.approx(bl["fx"]["a"] + bl["fx"]["b"] * (focus - ref))
             assert pr[0] == pytest.approx(rl["fx"]["a"] + rl["fx"]["b"] * (focus - ref))
-            if rl["fx"].get("derived"):                                      # regular derived from backlash
-                assert pb[0] / pr[0] == pytest.approx(c["regular_ratio"], rel=1e-9)
+            if rl["fx"].get("derived"):                                      # regular derived from backlash: a / ratio, the backlash slope
+                assert bl["fx"]["a"] / rl["fx"]["a"] == pytest.approx(c["regular_ratio"], rel=1e-9)
+                assert pb[0] / pr[0] == pytest.approx(c["regular_ratio"], rel=1e-4)
             else:                                                              # regular measured on its own
                 assert pb[0] / pr[0] == pytest.approx(c["regular_ratio"], rel=2e-3)
             assert pb[4] == pytest.approx(bl["k1"]["a"]) and pb[5] == pytest.approx(bl["k2"]["a"])
@@ -234,7 +236,7 @@ def test_label_fallback_for_a_zoom_without_a_file():
     meta2["filename"]["camera_group"] = "ZL048"
     name2, p2, src2 = calib.label_camera(meta2)
     assert name2 == "FULL_OPENCV" and p2[:4] == pytest.approx(p[:4])
-    assert calib.load_zcam(48) is None
+    assert calib.load_zcam(100) is None                    # 1.1.3: 26 and 48 mm ship with pf3; 100 mm has no model
 
 
 def test_navcam_label_fallback_is_the_cahvore_fisheye():
@@ -301,19 +303,22 @@ def test_promote_replaces_the_file_and_logs_it(tmp_path, monkeypatch):
 
 
 def test_shipped_navcam_models_are_the_tied_joint():
-    """In use (20 Oct, 0.91) is the tied joint navcal_tied_20261020_2 of 22 blocks (NR cx(T) -0.0400, NL cx(T)
-    +0.0165 px/degC, k1(T) on both eyes), in the frozen form, with the early-mission offsets of both eyes applied
-    and the rig drift referred to sol 0; it passes the form check."""
+    """Shipped from 1.1.3 (Christian, 8 Dec 2026: "we should ship pf3 models"): the pf3 tied joint of 2 Dec in the
+    rig_T form - the principal points constant in temperature, the stereo temperature change on the rig (yaw -1.04
+    mdeg/degC), k1(T) on both eyes, the early-mission offsets 0 and held, the yaw knee at sol 250, and the baseline
+    of the deck-target scale promoted on 5 Dec (423.731 mm); it passes the form check."""
     nr = M._read(M._folder(None) / M.CAMERA_FILE[("N", "R")])
     nl = M._read(M._folder(None) / M.CAMERA_FILE[("N", "L")])
     rig = M._read(M._folder(None) / M.RIG_FILE["N"])
-    assert nr["thermal"]["cx_px_per_degC"] == pytest.approx(-0.0400, abs=2e-4)
-    assert nl["thermal"]["cx_px_per_degC"] == pytest.approx(0.0165, abs=2e-4)
-    assert nl["thermal"]["k1_per_degC"] == pytest.approx(-6.71e-6, abs=1e-7)
-    assert nl["form"] == "navcam-v1" and "ppm_per_degC" not in nl["thermal"]
     for c in (nl, nr):
-        assert c["early_mission"]["applied_terms"] == ["fx", "fy", "cx", "cy"] and c["early_mission"]["per_eye"]
-    assert rig["drift"]["sol0"] == 0.0 and rig["drift"]["knot_sol"] == 250.0
+        assert c["thermal"]["cx_px_per_degC"] == 0.0 and c["thermal"]["cy_px_per_degC"] == 0.0 and c["thermal"]["form"] == "rig_T"
+        assert c["early_mission"]["applied_terms"] == [] and c["early_mission"]["per_eye"]
+    assert nl["thermal"]["k1_per_degC"] == pytest.approx(-7.65e-6, abs=1e-7)
+    assert nl["form"] == "navcam-v1" and "ppm_per_degC" not in nl["thermal"]
+    assert rig["thermal"]["yaw_mdeg_per_degC"] == pytest.approx(-1.0416, abs=1e-3) and forms.navcam_form({"NL": nl, "NR": nr}, rig) == "rig_T"
+    assert rig["drift"]["sol0"] == 0.0 and rig["drift"]["knot_sol"] == 250.0 and rig["drift"]["hinge_angles"] == ["pitch", "yaw"]
+    assert rig["translation"] == "deck" and rig["baseline_m"] == pytest.approx(0.423731, abs=1e-6)
+    assert M._read(M._folder(None) / "M2020_mast.json")["form"] == "mast-v1"
     assert calib.check_form()["ok"]
 
 

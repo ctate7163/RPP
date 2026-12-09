@@ -1,0 +1,908 @@
+{
+ "cameras": {
+  "ZL026": {
+   "f0_px": 3763.290593189768,
+   "slope_px_per_count": 0.0,
+   "aspect": 1.0002568750936351,
+   "reference_focus": -1812.0,
+   "focus_range": [
+    -1878.0,
+    -1746.0
+   ],
+   "regular_ratio": 1.0082966568540983,
+   "pp0_px": [
+    871.3102306839302,
+    575.6209575777382
+   ],
+   "lines": {
+    "backlash": {
+     "fx": {
+      "a": 3762.807338478099,
+      "b": 0.0,
+      "form": "common"
+     },
+     "fy": {
+      "a": 3763.7739099655014,
+      "b": 0.0,
+      "form": "common"
+     },
+     "k1": {
+      "a": -0.448715,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.296763,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 3731.845496957332,
+      "b": 0.0,
+      "derived": "backlash a / 1.00830, the backlash slope"
+     },
+     "fy": {
+      "a": 3732.8041151187945,
+      "b": 0.0,
+      "derived": "backlash a / 1.00830, the backlash slope"
+     },
+     "k1": {
+      "a": -0.448715,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.296763,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 871.3102306839302,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 575.6209575777382,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     }
+    },
+    "reference_focus": -1812.0
+   },
+   "distortion": {
+    "names": [
+     "k1",
+     "k2",
+     "p1",
+     "p2"
+    ],
+    "params": [
+     -0.448715,
+     0.296763,
+     0.0,
+     0.0
+    ],
+    "sd": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "note": "k1, k2, p1, p2 constant with focus (the Mastcam-Z joint; k3 = 0 held)"
+   },
+   "pp": {
+    "cx_px_per_count": 0.0,
+    "cy_px_per_count": 0.0
+   },
+   "thermal": {
+    "T0_degC": -15.0,
+    "sensor": "HEAD_FPA",
+    "f_px_per_degC": 0.0,
+    "note": "no temperature term"
+   },
+   "n_bins": 2,
+   "regular_pp_offset_px": [
+    0.0,
+    0.0
+   ],
+   "regular_pp_offset": {
+    "sd_px": [
+     null,
+     null
+    ],
+    "held": false,
+    "mixed_exposures": 0,
+    "paired_low_exposures": 0,
+    "note": "fitted: the regular state's principal point minus the backlash state's (the pose shared: the other eye and the rig fix it)"
+   },
+   "regular_ratio_note": "held at 1.0083 (the 34 mm model (ZL034)): 0 low-state images (< 6)",
+   "f0_sd_px": null,
+   "f0_uncertainty": {
+    "reported_px": null,
+    "free_sequences": 0,
+    "prior_sd_px": null,
+    "sequence_scatter_px": null,
+    "sequence_scatter_ppm": null,
+    "from_scatter_px": null,
+    "adopted_px": null,
+    "adopted_ppm": null,
+    "adopted_source": "the covariance (no sequence scatter: fewer than 2 free sequences)",
+    "prior_bound": null,
+    "note": "f0's sd: the larger of the covariance's (which rests on the sequence-offset prior, 0.5 % of f) and the fitted sequence offsets' sample sd / sqrt(sequences); the scatter is shrunk by the prior where it binds"
+   },
+   "focus_below": {
+    "bins": 2,
+    "bins_also_low": 0,
+    "blocks": [
+     "chal_rocks_large"
+    ],
+    "held": "held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)",
+    "note": "no focus-from-below offset: held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)"
+   },
+   "sequence_offsets": {
+    "note": "each sequence (block, sol, sequence) sits at its own offset on the eye's line (px on fx at the same focus count, fy x aspect), drawn to 0 with sd 0.5 % of f; the line is the sequences' weighted mean; sequences under 5 frames or 500 observations held at 0",
+    "free": 0,
+    "held": 2,
+    "with_focus_span": 0,
+    "sd_ppm": null,
+    "max_abs_ppm": null,
+    "rows": [
+     {
+      "block": "chal_rocks_large",
+      "sol": 92,
+      "sequence": "ZCAM00033",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "held at 0: 1 frames (< 5)"
+     },
+     {
+      "block": "chal_rocks_large",
+      "sol": 93,
+      "sequence": "ZCAM00033",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "held at 0: 1 frames (< 5)"
+     }
+    ]
+   }
+  },
+  "ZR026": {
+   "f0_px": 3762.2874703339226,
+   "slope_px_per_count": 0.0,
+   "aspect": 1.0002919121459453,
+   "reference_focus": -1692.0,
+   "focus_range": [
+    -1722.0,
+    -1662.0
+   ],
+   "regular_ratio": 1.0087387114482738,
+   "pp0_px": [
+    847.325374530407,
+    588.5755076170826
+   ],
+   "lines": {
+    "backlash": {
+     "fx": {
+      "a": 3761.7384618231245,
+      "b": 0.0,
+      "form": "common"
+     },
+     "fy": {
+      "a": 3762.83655897,
+      "b": 0.0,
+      "form": "common"
+     },
+     "k1": {
+      "a": -0.465647,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.522068,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "form": "constant"
+     },
+     "cx": {
+      "a": 847.325374530407,
+      "b": 0.0,
+      "form": "pinned"
+     },
+     "cy": {
+      "a": 588.5755076170826,
+      "b": 0.0,
+      "form": "pinned_slope"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 3729.150491728719,
+      "b": 0.0,
+      "derived": "backlash a / 1.00874, the backlash slope"
+     },
+     "fy": {
+      "a": 3730.2390760513126,
+      "b": 0.0,
+      "derived": "backlash a / 1.00874, the backlash slope"
+     },
+     "k1": {
+      "a": -0.465647,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.522068,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 847.325374530407,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 588.5755076170826,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset (and the cy slope)"
+     }
+    },
+    "reference_focus": -1692.0
+   },
+   "distortion": {
+    "names": [
+     "k1",
+     "k2",
+     "p1",
+     "p2"
+    ],
+    "params": [
+     -0.465647,
+     0.522068,
+     0.0,
+     0.0
+    ],
+    "sd": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "note": "k1, k2, p1, p2 constant with focus (the Mastcam-Z joint; k3 = 0 held)"
+   },
+   "pp": {
+    "cx_px_per_count": 0.0,
+    "cy_px_per_count": 0.0,
+    "note": "ZR principal point: cx pinned at pp0, cy pinned with its focus slope (the joint)"
+   },
+   "thermal": {
+    "T0_degC": -15.0,
+    "sensor": "HEAD_FPA",
+    "f_px_per_degC": 0.0,
+    "note": "no temperature term"
+   },
+   "n_bins": 2,
+   "regular_pp_offset_px": [
+    0.0,
+    0.0
+   ],
+   "regular_pp_offset": {
+    "sd_px": [
+     null,
+     null
+    ],
+    "held": false,
+    "mixed_exposures": 0,
+    "paired_low_exposures": 0,
+    "note": "fitted: ZR's low-state principal point minus its high state's, relative to ZL's (the reference eye; the pose shared through the rig)"
+   },
+   "regular_ratio_note": "held at 1.0087 (the 34 mm model (ZR034)): 0 low-state images (< 6)",
+   "f0_sd_px": null,
+   "f0_uncertainty": {
+    "reported_px": null,
+    "free_sequences": 0,
+    "prior_sd_px": null,
+    "sequence_scatter_px": null,
+    "sequence_scatter_ppm": null,
+    "from_scatter_px": null,
+    "adopted_px": null,
+    "adopted_ppm": null,
+    "adopted_source": "the covariance (no sequence scatter: fewer than 2 free sequences)",
+    "prior_bound": null,
+    "note": "f0's sd: the larger of the covariance's (which rests on the sequence-offset prior, 0.5 % of f) and the fitted sequence offsets' sample sd / sqrt(sequences); the scatter is shrunk by the prior where it binds"
+   },
+   "focus_below": {
+    "bins": 2,
+    "bins_also_low": 0,
+    "blocks": [
+     "chal_rocks_large"
+    ],
+    "held": "held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)",
+    "note": "no focus-from-below offset: held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)"
+   },
+   "sequence_offsets": {
+    "note": "each sequence (block, sol, sequence) sits at its own offset on the eye's line (px on fx at the same focus count, fy x aspect), drawn to 0 with sd 0.5 % of f; the line is the sequences' weighted mean; sequences under 5 frames or 500 observations held at 0",
+    "free": 0,
+    "held": 2,
+    "with_focus_span": 0,
+    "sd_ppm": null,
+    "max_abs_ppm": null,
+    "rows": [
+     {
+      "block": "chal_rocks_large",
+      "sol": 92,
+      "sequence": "ZCAM00033",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "held at 0: 1 frames (< 5)"
+     },
+     {
+      "block": "chal_rocks_large",
+      "sol": 93,
+      "sequence": "ZCAM00033",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 1,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "backlash"
+      ],
+      "held": "held at 0: 1 frames (< 5)"
+     }
+    ]
+   }
+  }
+ },
+ "rig": {
+  "R_sensor_from_ref": [
+   [
+    0.9989779832220513,
+    0.00976116858560268,
+    0.04413285199765114
+   ],
+   [
+    -0.009722988383343035,
+    0.9999521477293154,
+    -0.0010796983036673194
+   ],
+   [
+    -0.04414127925763495,
+    0.0006494916265888892,
+    0.9990250875859558
+   ]
+  ],
+  "t_sensor_from_ref": [
+   -0.242055799583728,
+   0.002758652240413443,
+   0.003957969884178419
+  ],
+  "baseline_m": 0.24210387398781025,
+  "note": "the Mastcam-Z joint: one rig for every block and focus (rotation refined, translation refined, 1 cm prior on the start rig's right center); per_block / residuals from the diagnostic pass (each block's own rig, the early-mission principal-point offset applied)",
+  "translation_source": "refined in the joint (1 cm prior per axis on the start rig's right center)",
+  "blocks": [
+   "chal_rocks_large"
+  ],
+  "sd_rotvec_mdeg": [
+   null,
+   null,
+   null
+  ],
+  "residuals": {
+   "per_block": [
+    {
+     "block": "chal_rocks_large",
+     "sol": 94.0,
+     "T_optics_degC": -15.935419112291349,
+     "yaw_mdeg": -0.0021669215025999842,
+     "pitch_mdeg": 0.0002415552764665656,
+     "roll_mdeg": -0.001064517522387948,
+     "observations": 3587
+    }
+   ],
+   "fits": {
+    "yaw": {
+     "sd_mdeg": null,
+     "vs_sol_per_1000": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "vs_T": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "blocks": 1,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "pitch": {
+     "sd_mdeg": null,
+     "vs_sol_per_1000": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "vs_T": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "blocks": 1,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "roll": {
+     "sd_mdeg": null,
+     "vs_sol_per_1000": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "vs_T": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "blocks": 1,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    }
+   }
+  },
+  "per_block": [
+   {
+    "block": "chal_rocks_large",
+    "sol": 94.0,
+    "T_optics_degC": -15.935419112291349
+   }
+  ],
+  "translation_change_mm": [
+   -0.6865170348081817,
+   2.219652636302454,
+   0.02954583243973321
+  ],
+  "translation_sd_mm": null
+ },
+ "form": "zcam-v2",
+ "state": "calibrated",
+ "pixel_mm": 0.0074,
+ "source": "RPP Mastcam-Z joint (rpp_studies.calibration.ztied, 2026-11-22): one adjustment over 1 blocks (chal_rocks_large), the Navcam held at the models in use",
+ "calibration": {
+  "method": "zcam tied joint (rpp_studies.calibration.ztied)",
+  "when": "2026-11-22",
+  "blocks": [
+   "chal_rocks_large"
+  ],
+  "eyes": {
+   "ZL026": {
+    "backlash": {
+     "fx": {
+      "a": 3762.807338478099,
+      "b": 0.0,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "fy": {
+      "a": 3763.7739099655014,
+      "b": 0.0,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "k1": {
+      "a": -0.448715,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.296763,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 3731.845496957332,
+      "b": 0.0,
+      "derived": "backlash a / 1.00830, the backlash slope"
+     },
+     "fy": {
+      "a": 3732.8041151187945,
+      "b": 0.0,
+      "derived": "backlash a / 1.00830, the backlash slope"
+     },
+     "k1": {
+      "a": -0.448715,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.296763,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 871.3102306839302,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 575.6209575777382,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     }
+    },
+    "reference_focus": -1812.0,
+    "bins": 2,
+    "regular_bins": 0,
+    "held": []
+   },
+   "ZR026": {
+    "backlash": {
+     "fx": {
+      "a": 3761.7384618231245,
+      "b": 0.0,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "fy": {
+      "a": 3762.83655897,
+      "b": 0.0,
+      "sd_a": null,
+      "sd_b": null,
+      "form": "common"
+     },
+     "k1": {
+      "a": -0.465647,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "k2": {
+      "a": 0.522068,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "sd_a": null,
+      "form": "constant"
+     },
+     "cx": {
+      "a": 847.325374530407,
+      "b": 0.0,
+      "form": "pinned"
+     },
+     "cy": {
+      "a": 588.5755076170826,
+      "b": 0.0,
+      "sd_b": null,
+      "form": "pinned_slope"
+     }
+    },
+    "regular": {
+     "fx": {
+      "a": 3729.150491728719,
+      "b": 0.0,
+      "derived": "backlash a / 1.00874, the backlash slope"
+     },
+     "fy": {
+      "a": 3730.2390760513126,
+      "b": 0.0,
+      "derived": "backlash a / 1.00874, the backlash slope"
+     },
+     "k1": {
+      "a": -0.465647,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "k2": {
+      "a": 0.522068,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p1": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "p2": {
+      "a": 0.0,
+      "b": 0.0,
+      "derived": "backlash"
+     },
+     "cx": {
+      "a": 847.325374530407,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset"
+     },
+     "cy": {
+      "a": 588.5755076170826,
+      "b": 0.0,
+      "derived": "pp0 + the regular-state offset (and the cy slope)"
+     }
+    },
+    "reference_focus": -1692.0,
+    "bins": 2,
+    "regular_bins": 0,
+    "held": []
+   }
+  },
+  "residuals": {
+   "observations": 350873,
+   "median_px": 0.14366810471378919,
+   "rms_px": 0.29125008681848813,
+   "corner_median_px": 0.1969680866903451,
+   "p95_px": 0.5650771918753789
+  },
+  "zcam": {
+   "zcam_observations": 3587,
+   "navcam_zcam_points": 3044,
+   "zcam_nonfinite": 0,
+   "zcam_nonfinite_share": 0.0,
+   "zcam_median_px": 0.3900597721180734,
+   "zcam_rms_px": 0.7272596499286382,
+   "zcam_p95_px": 1.60504868069923,
+   "zcam_images": 4,
+   "worst_images": [
+    {
+     "image": "ZR0_0093_0675190939_366RAD_N0040136ZCAM00033_0260LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZR026_Fm01722_s0093_ZCAM00033_fb@chal_rocks_large",
+     "state": "backlash",
+     "sequence": "ZCAM00033",
+     "sol": 93,
+     "rms_px": 0.8365945701250103,
+     "median_px": 0.49165466050566475,
+     "observations": 521
+    },
+    {
+     "image": "ZL0_0093_0675190939_366RAD_N0040136ZCAM00033_0260LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZL026_Fm01878_s0093_ZCAM00033_fb@chal_rocks_large",
+     "state": "backlash",
+     "sequence": "ZCAM00033",
+     "sol": 93,
+     "rms_px": 0.7586464631840075,
+     "median_px": 0.4139305985063108,
+     "observations": 621
+    },
+    {
+     "image": "ZR0_0092_0675116752_354RAD_N0040136ZCAM00033_0260LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZR026_Fm01662_s0092_ZCAM00033_fb@chal_rocks_large",
+     "state": "backlash",
+     "sequence": "ZCAM00033",
+     "sol": 92,
+     "rms_px": 0.7302612108414323,
+     "median_px": 0.4000456947581849,
+     "observations": 1263
+    },
+    {
+     "image": "ZL0_0092_0675116752_354RAD_N0040136ZCAM00033_0260LUA03.png",
+     "block": "chal_rocks_large",
+     "bin": "ZL026_Fm01746_s0092_ZCAM00033_fb@chal_rocks_large",
+     "state": "backlash",
+     "sequence": "ZCAM00033",
+     "sol": 92,
+     "rms_px": 0.6514317630762017,
+     "median_px": 0.3332301572733037,
+     "observations": 1182
+    }
+   ],
+   "images_over_1px": 0
+  },
+  "navcam_models": "D:\\rover_blocks_f3\\cmods_freeze3",
+  "diagnostics": {
+   "blocks": [
+    {
+     "block": "chal_rocks_large",
+     "sol": 94.0,
+     "T_optics_degC": -15.935419112291349,
+     "pitch_mdeg": 0.0002415552764665656,
+     "yaw_mdeg": -0.0021669215025999842,
+     "roll_mdeg": -0.001064517522387948,
+     "lines": {
+      "ZL026": {
+       "backlash": {
+        "fx": {
+         "a": 3762.807338478099,
+         "b": 0.0,
+         "bins": 2,
+         "observations": 1803,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 3763.773909965502,
+         "b": 0.0,
+         "bins": 2,
+         "observations": 1803,
+         "weak_bins_left_out": 0
+        }
+       }
+      },
+      "ZR026": {
+       "backlash": {
+        "fx": {
+         "a": 3761.7384618231245,
+         "b": 0.0,
+         "bins": 2,
+         "observations": 1784,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 3762.8365589700006,
+         "b": 0.0,
+         "bins": 2,
+         "observations": 1784,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 3587
+    }
+   ],
+   "fits": {
+    "yaw": {
+     "sd_mdeg": null,
+     "vs_sol_per_1000": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "vs_T": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "blocks": 1,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "pitch": {
+     "sd_mdeg": null,
+     "vs_sol_per_1000": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "vs_T": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "blocks": 1,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    },
+    "roll": {
+     "sd_mdeg": null,
+     "vs_sol_per_1000": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "vs_T": {
+      "n": 1,
+      "slope": null,
+      "se": null,
+      "z": null
+     },
+     "blocks": 1,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
+    }
+   }
+  }
+ }
+}

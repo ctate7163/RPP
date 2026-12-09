@@ -45,32 +45,8 @@ from rpp import env as rpp_env
 HERE = Path(__file__).resolve().parent.parent
 
 
-# ------------------------------------------------------------------ chain
-def Rz(a):
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-
-
-def Ry(a):
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
-
-
-def RV(v):
-    from scipy.spatial.transform import Rotation
-    return Rotation.from_rotvec(np.asarray(v, float)).as_matrix()
-
-
-def chain_pose(m, eye, az, el, T=None):
-    """R (cam <- RNAV) and C (RNAV, m) of Navcam eye 'L' or 'R' (deck_joint_model.pose)."""
-    p = m["params"]
-    ka, ke = p.get("k_az", 0.0), p.get("k_el", 0.0)
-    dT = 0.0 if T is None else (T - p.get("T0_C", -20.0))
-    R = (RV(np.asarray(p[f"qT_{eye}_rad_per_C"]) * dT) @ RV(p[f"Q_{eye}_rotvec_rad"]) @ Ry(el * (1 + ke)).T
-         @ Rz(az * (1 + ka)).T @ RV(p["W_rotvec_rad"]))
-    C = (np.r_[p["P_xy_m"], 0.0] + RV(p["G_rotvec_rad"]) @ Rz(az * (1 + ka))
-         @ (np.asarray(p["h_m"]) + Ry(-el * (1 + ke)) @ np.asarray(p[f"c_{eye}_m"])))
-    return R, C
+# ------------------------------------------------------------------ chain (1.1.3: rpp.mast is the one copy)
+from rpp.mast import RV, Ry, Rz, chain_pose  # noqa: E402,F401
 
 
 class Mast:

@@ -1316,6 +1316,8 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
                                     "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", SM.VIEW_RADIUS_M)}}
         glb = Path(out) if out else d / (stem + SM.SCAPE_SUFFIX)
         glb.write_bytes(SM.glb_bytes(parts, extras))
+        from .obj import write_beside as _obj              # 1.1.3: the full 3D model in OBJ form too (not published)
+        _obj(glb)
         rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
                "shell": None, "texture_kind": "terrain"}
         glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")
@@ -1369,6 +1371,8 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
                                 "fade_m": t.get("fade_m") or list(SM.FADE_M), "dome_m": recs["shell"].get("dome_m", DOME_M),
                                 "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", SM.VIEW_RADIUS_M)}}
     glb.write_bytes(SM.glb_bytes(parts, extras))
+    from .obj import write_beside as _obj              # 1.1.3: the full 3D model in OBJ form too (not published)
+    _obj(glb)
     rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
            "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
     rec["terrain_triangles_in_the_sky_left_out"] = dropped

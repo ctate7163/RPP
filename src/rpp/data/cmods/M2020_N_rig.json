@@ -3,1048 +3,986 @@
  "sensor": "NR",
  "R_sensor_from_ref": [
   [
-   0.999999259555157,
-   0.000990639804771994,
-   0.00070676864316505
+   0.9999992281042971,
+   0.0009828252007647268,
+   0.0007601614532075778
   ],
   [
-   -0.0009918875992955224,
-   0.999997946346997,
-   0.001767331541884542
+   -0.000984165697532139,
+   0.9999979579571282,
+   0.0017650777471984974
   ],
   [
-   -0.0007050164027338836,
-   -0.0017680312683257425,
-   0.9999981885070124
+   -0.0007584251380340451,
+   -0.001765824509569402,
+   0.9999981533258507
   ]
  ],
  "rotvec_rad": [
-  -0.0015608828150047765,
-  0.0007410579529284083,
-  -0.001073619534018997
+  -0.0017440205584172731,
+  0.0007592938805910267,
+  -0.000943370786981952
  ],
  "t_sensor_from_ref_m": [
-  -0.42401003704535833,
-  -0.00028429949976215496,
-  0.00030182584350051686
+  -0.4237309561425055,
+  -0.00026228979714967886,
+  0.0003312250259936855
  ],
- "baseline_m": 0.4240102397823094,
+ "baseline_m": 0.4237311667784156,
  "sd_mdeg": {
   "yaw": 0.6258961477755934,
   "pitch": 0.397702075129482,
   "roll": 0.07539110184082591
  },
- "rig_test": {
-  "rotation_pp:yaw": {
-   "angle": "yaw",
-   "mode": "rotation_pp",
-   "n": 13,
-   "mean_mdeg": 6.356528613032044,
-   "se_mean_mdeg": 1.6320004225068412,
-   "tau_mdeg": 5.883510279321149,
-   "Q": 52238.180976743315,
-   "dof": 12,
-   "p_homogeneous": 0.0,
-   "median_sd_mdeg": 0.09173047010431618,
-   "scatter_sd_mdeg": 6.294685141556842,
-   "covariates": {
-    "T_median_degC": {
-     "label": "camera temperature",
-     "slope": -1.4228555176765312,
-     "se": 0.29992485535795677,
-     "p": 2.0949742944539114e-06,
-     "tau_mdeg": 3.761115211016468,
-     "spearman": -0.8186813186813187,
-     "spearman_p": 0.0006209883849300375,
-     "n": 13,
-     "x_range": [
-      -22.1678,
-      -10.9781
-     ]
-    },
-    "sol_median": {
-     "label": "sol",
-     "slope": 0.0005947588903924802,
-     "se": 0.0028630249017117778,
-     "p": 0.83543359333868,
-     "tau_mdeg": 6.094979459631314,
-     "spearman": 0.07142857142857142,
-     "spearman_p": 0.816628040676086,
-     "n": 13,
-     "x_range": [
-      64.0,
-      1979.0
-     ]
-    },
-    "stations": {
-     "label": "stations",
-     "slope": -0.2066460118229731,
-     "se": 0.4703728362316183,
-     "p": 0.6604268851672352,
-     "tau_mdeg": 5.963477043301028,
-     "spearman": -0.16067036800776077,
-     "spearman_p": 0.6000268471003608,
-     "n": 13,
-     "x_range": [
-      5.0,
-      17.0
-     ]
-    },
-    "span_m": {
-     "label": "network span",
-     "slope": -0.09881580543780093,
-     "se": 0.09372818631520284,
-     "p": 0.2917544829859444,
-     "tau_mdeg": 5.675222051004449,
-     "spearman": -0.30769230769230765,
-     "spearman_p": 0.3064470525125291,
-     "n": 13,
-     "x_range": [
-      9.013061137460426,
-      74.2084494341472
-     ]
-    },
-    "cross_station_fraction": {
-     "label": "cross-station fraction",
-     "slope": -6.178669532522801,
-     "se": 13.622735906864358,
-     "p": 0.6501486439481958,
-     "tau_mdeg": 6.146078549557375,
-     "spearman": -0.32967032967032966,
-     "spearman_p": 0.27133505450523554,
-     "n": 13,
-     "x_range": [
-      0.044,
-      0.499225
-     ]
-    },
-    "observations": {
-     "label": "observations (log10)",
-     "slope": 36.79589806086862,
-     "se": 25.29282843175735,
-     "p": 0.14572582878735574,
-     "tau_mdeg": 5.483896245109201,
-     "spearman": 0.2582417582417582,
-     "spearman_p": 0.39428401739736163,
-     "n": 13,
-     "x_range": [
-      5.578989712584894,
-      5.823937620567128
-     ]
-    },
-    "full_res_fraction": {
-     "label": "full-resolution fraction",
-     "slope": -17.54952980404245,
-     "se": 15.25538372877621,
-     "p": 0.24998627476609248,
-     "tau_mdeg": 5.8463891234992165,
-     "spearman": -0.2747252747252747,
-     "spearman_p": 0.3636749816401784,
-     "n": 13,
-     "x_range": [
-      0.0,
-      0.4294478527607362
-     ]
-    }
-   },
-   "within": {
-    "slope_mdeg_per_degC": -1.0160255056782328,
-    "se": 0.043937935266675665,
-    "p": 2.6494601696269297e-118,
-    "tau_mdeg": 2.1896128117934928,
-    "Q": 3849.89266404669,
-    "dof": 18,
-    "p_homogeneous": 0.0,
-    "blocks": 10,
-    "bins": 29,
-    "rows": [
-     {
-      "scape": "Bell Island",
-      "T_degC": -38.8622,
-      "value_mdeg": 34.89008556026242,
-      "sd_mdeg": 0.30238104168252383
-     },
-     {
-      "scape": "Bell Island",
-      "T_degC": -21.6892,
-      "value_mdeg": 13.597941474600606,
-      "sd_mdeg": 0.10231284133975528
-     },
-     {
-      "scape": "Bell Island",
-      "T_degC": -17.85745,
-      "value_mdeg": 12.71327744514426,
-      "sd_mdeg": 0.29658076932522814
-     },
-     {
-      "scape": "Belva Crater",
-      "T_degC": -21.2106,
-      "value_mdeg": 13.260343127850486,
-      "sd_mdeg": 0.09241822738689735
-     },
-     {
-      "scape": "Belva Crater",
-      "T_degC": -38.3867,
-      "value_mdeg": 26.398294515975813,
-      "sd_mdeg": 0.23767468373755934
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -13.05985,
-      "value_mdeg": 6.5697872258330765,
-      "sd_mdeg": 0.08072125521894528
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -45.3517,
-      "value_mdeg": 41.50226588783039,
-      "sd_mdeg": 0.14002909542548936
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -37.7526,
-      "value_mdeg": 30.924082773681565,
-      "sd_mdeg": 0.1695432901081189
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -25.8339,
-      "value_mdeg": 23.062343064912103,
-      "sd_mdeg": 0.09015455351902892
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -6.48882,
-      "value_mdeg": 1.0905087706139602,
-      "sd_mdeg": 0.15646706537495783
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -22.64605,
-      "value_mdeg": 16.27459094873228,
-      "sd_mdeg": 0.1632238577113588
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -11.6188,
-      "value_mdeg": 8.435555934031841,
-      "sd_mdeg": 0.14073042939188948
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -7.932650000000001,
-      "value_mdeg": 6.458502450382762,
-      "sd_mdeg": 0.1434854814415277
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -15.4598,
-      "value_mdeg": 12.624204108256718,
-      "sd_mdeg": 0.10779323356773067
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -23.1247,
-      "value_mdeg": 20.481602456138496,
-      "sd_mdeg": 0.13888355151179718
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -29.8129,
-      "value_mdeg": 27.42410496239432,
-      "sd_mdeg": 0.3723198392863253
-     },
-     {
-      "scape": "Rockytop",
-      "T_degC": -17.0585,
-      "value_mdeg": 12.893686524763183,
-      "sd_mdeg": 0.10454769934450932
-     },
-     {
-      "scape": "Rockytop",
-      "T_degC": -20.5722,
-      "value_mdeg": 16.040022226508274,
-      "sd_mdeg": 0.10938976752000534
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -21.8487,
-      "value_mdeg": 26.456660839804748,
-      "sd_mdeg": 0.20938530632946978
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -10.9781,
-      "value_mdeg": 13.578180667709818,
-      "sd_mdeg": 0.09219918116834262
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -31.7207,
-      "value_mdeg": 47.255978323831435,
-      "sd_mdeg": 0.7496279300710149
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -7.61187,
-      "value_mdeg": 8.534849719987783,
-      "sd_mdeg": 0.10936817596535334
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -14.82,
-      "value_mdeg": 13.195548755132634,
-      "sd_mdeg": 0.0830648320858107
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -43.1376,
-      "value_mdeg": 37.080521332142915,
-      "sd_mdeg": 0.3117764788089312
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -20.253,
-      "value_mdeg": 26.23619880355193,
-      "sd_mdeg": 0.37630026984613246
-     },
-     {
-      "scape": "Three Forks South",
-      "T_degC": -13.54,
-      "value_mdeg": 16.44652772480849,
-      "sd_mdeg": 0.06662086355568206
-     },
-     {
-      "scape": "Three Forks South",
-      "T_degC": -20.5722,
-      "value_mdeg": 18.213273580316002,
-      "sd_mdeg": 0.24850033307270336
-     },
-     {
-      "scape": "Van Zyl",
-      "T_degC": -20.253,
-      "value_mdeg": 13.115061712719159,
-      "sd_mdeg": 0.1714706287643467
-     },
-     {
-      "scape": "Van Zyl",
-      "T_degC": -22.1678,
-      "value_mdeg": 17.07365291869432,
-      "sd_mdeg": 0.10636412933949625
-     }
-    ]
-   }
-  },
-  "rotation_pp:pitch": {
-   "angle": "pitch",
-   "mode": "rotation_pp",
-   "n": 13,
-   "mean_mdeg": 4.28028340340861,
-   "se_mean_mdeg": 1.2905077442623356,
-   "tau_mdeg": 4.652889943208744,
-   "Q": 316607.31242675416,
-   "dof": 12,
-   "p_homogeneous": 0.0,
-   "median_sd_mdeg": 0.030579779109757878,
-   "scatter_sd_mdeg": 4.7234490047585265,
-   "covariates": {
-    "T_median_degC": {
-     "label": "camera temperature",
-     "slope": 0.23258306807882734,
-     "se": 0.3785243892140599,
-     "p": 0.5389201730717127,
-     "tau_mdeg": 4.748340765323499,
-     "spearman": 0.04395604395604395,
-     "spearman_p": 0.8866190227890784,
-     "n": 13,
-     "x_range": [
-      -22.1678,
-      -10.9781
-     ]
-    },
-    "sol_median": {
-     "label": "sol",
-     "slope": 0.00713099971758233,
-     "se": 0.0008739221617960508,
-     "p": 3.3567624665278927e-16,
-     "tau_mdeg": 1.860467501054787,
-     "spearman": 0.9835164835164836,
-     "spearman_p": 1.611214573209521e-09,
-     "n": 13,
-     "x_range": [
-      64.0,
-      1979.0
-     ]
-    },
-    "stations": {
-     "label": "stations",
-     "slope": -0.054797030453752144,
-     "se": 0.3884724155974946,
-     "p": 0.8878243498022335,
-     "tau_mdeg": 4.925541915454734,
-     "spearman": -0.17175108304277875,
-     "spearman_p": 0.5747582657392996,
-     "n": 13,
-     "x_range": [
-      5.0,
-      17.0
-     ]
-    },
-    "span_m": {
-     "label": "network span",
-     "slope": 0.00039574394832715904,
-     "se": 0.08105407884875035,
-     "p": 0.9961043696213904,
-     "tau_mdeg": 4.908269746066751,
-     "spearman": -0.11538461538461539,
-     "spearman_p": 0.7073898735142602,
-     "n": 13,
-     "x_range": [
-      9.013061137460426,
-      74.2084494341472
-     ]
-    },
-    "cross_station_fraction": {
-     "label": "cross-station fraction",
-     "slope": 5.95004560430129,
-     "se": 10.66073995798983,
-     "p": 0.5767577419688186,
-     "tau_mdeg": 4.810106268022597,
-     "spearman": 0.054945054945054944,
-     "spearman_p": 0.8585042942308735,
-     "n": 13,
-     "x_range": [
-      0.044,
-      0.499225
-     ]
-    },
-    "observations": {
-     "label": "observations (log10)",
-     "slope": 35.9870293749588,
-     "se": 19.633684690006636,
-     "p": 0.0668140445344769,
-     "tau_mdeg": 4.257188359204136,
-     "spearman": 0.6428571428571429,
-     "spearman_p": 0.017792450692375696,
-     "n": 13,
-     "x_range": [
-      5.578989712584894,
-      5.823937620567128
-     ]
-    },
-    "full_res_fraction": {
-     "label": "full-resolution fraction",
-     "slope": 3.2314922621464643,
-     "se": 12.837517298879,
-     "p": 0.8012555455007508,
-     "tau_mdeg": 4.920171248928506,
-     "spearman": 0.04395604395604395,
-     "spearman_p": 0.8866190227890784,
-     "n": 13,
-     "x_range": [
-      0.0,
-      0.4294478527607362
-     ]
-    }
-   },
-   "within": {
-    "slope_mdeg_per_degC": 0.10768802290247345,
-    "se": 0.025773580174576483,
-    "p": 2.9378262618274684e-05,
-    "tau_mdeg": 1.2574131843986338,
-    "Q": 5655.881157410094,
-    "dof": 18,
-    "p_homogeneous": 0.0,
-    "blocks": 10,
-    "bins": 29,
-    "rows": [
-     {
-      "scape": "Bell Island",
-      "T_degC": -38.8622,
-      "value_mdeg": 4.601523375513091,
-      "sd_mdeg": 0.3467375885030613
-     },
-     {
-      "scape": "Bell Island",
-      "T_degC": -21.6892,
-      "value_mdeg": 5.092413707478887,
-      "sd_mdeg": 0.032212358060264915
-     },
-     {
-      "scape": "Bell Island",
-      "T_degC": -17.85745,
-      "value_mdeg": 5.411850714077509,
-      "sd_mdeg": 0.13395449534763001
-     },
-     {
-      "scape": "Belva Crater",
-      "T_degC": -21.2106,
-      "value_mdeg": 4.330596998621488,
-      "sd_mdeg": 0.028572456544805103
-     },
-     {
-      "scape": "Belva Crater",
-      "T_degC": -38.3867,
-      "value_mdeg": 3.8507401484774513,
-      "sd_mdeg": 0.09851680272169074
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -13.05985,
-      "value_mdeg": 14.877470547567805,
-      "sd_mdeg": 0.05833465902538811
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -45.3517,
-      "value_mdeg": 11.583019323962958,
-      "sd_mdeg": 0.2663453756656404
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -37.7526,
-      "value_mdeg": 11.967833239167168,
-      "sd_mdeg": 0.3622215449644166
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -25.8339,
-      "value_mdeg": 13.95743740776555,
-      "sd_mdeg": 0.07943148410128643
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -6.48882,
-      "value_mdeg": 16.387317164393103,
-      "sd_mdeg": 0.11424830059192016
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -22.64605,
-      "value_mdeg": -0.8378212470343709,
-      "sd_mdeg": 0.05716556745349995
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -11.6188,
-      "value_mdeg": 3.5904243788065684,
-      "sd_mdeg": 0.05231457125780701
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -7.932650000000001,
-      "value_mdeg": 5.349774401018574,
-      "sd_mdeg": 0.04711076076870673
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -15.4598,
-      "value_mdeg": 3.8960575008918568,
-      "sd_mdeg": 0.04431214005306615
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -23.1247,
-      "value_mdeg": 4.963481683393157,
-      "sd_mdeg": 0.07264653590566482
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -29.8129,
-      "value_mdeg": 6.2679010192316715,
-      "sd_mdeg": 0.2622334889425337
-     },
-     {
-      "scape": "Rockytop",
-      "T_degC": -17.0585,
-      "value_mdeg": 4.2462847752391895,
-      "sd_mdeg": 0.038697820089044564
-     },
-     {
-      "scape": "Rockytop",
-      "T_degC": -20.5722,
-      "value_mdeg": 4.01348056434648,
-      "sd_mdeg": 0.049115629175509525
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -21.8487,
-      "value_mdeg": 1.3735291596863788,
-      "sd_mdeg": 0.14015111570931973
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -10.9781,
-      "value_mdeg": 2.6515405324738315,
-      "sd_mdeg": 0.027443356897797533
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -31.7207,
-      "value_mdeg": 0.9755551811906881,
-      "sd_mdeg": 1.1297373824331007
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -7.61187,
-      "value_mdeg": 3.493032110122983,
-      "sd_mdeg": 0.052175646824255996
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -14.82,
-      "value_mdeg": -0.47911267265510254,
-      "sd_mdeg": 0.025697144854943118
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -43.1376,
-      "value_mdeg": -4.513613888665809,
-      "sd_mdeg": 0.08005754860876765
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -20.253,
-      "value_mdeg": -2.229032748748774,
-      "sd_mdeg": 0.08189338018558033
-     },
-     {
-      "scape": "Three Forks South",
-      "T_degC": -13.54,
-      "value_mdeg": 1.1517279806437613,
-      "sd_mdeg": 0.02050455588304181
-     },
-     {
-      "scape": "Three Forks South",
-      "T_degC": -20.5722,
-      "value_mdeg": 2.0952847765125906,
-      "sd_mdeg": 0.1231927932773699
-     },
-     {
-      "scape": "Van Zyl",
-      "T_degC": -20.253,
-      "value_mdeg": 4.1104075855403,
-      "sd_mdeg": 0.07447251032493339
-     },
-     {
-      "scape": "Van Zyl",
-      "T_degC": -22.1678,
-      "value_mdeg": 1.5154793856063373,
-      "sd_mdeg": 0.03205667082498231
-     }
-    ]
-   }
-  },
-  "rotation_pp:roll": {
-   "angle": "roll",
-   "mode": "rotation_pp",
-   "n": 13,
-   "mean_mdeg": 18.42562731629153,
-   "se_mean_mdeg": 0.9857173616453889,
-   "tau_mdeg": 3.553581951941563,
-   "Q": 48071.48702895948,
-   "dof": 12,
-   "p_homogeneous": 0.0,
-   "median_sd_mdeg": 0.05934547164492224,
-   "scatter_sd_mdeg": 3.632901153222162,
-   "covariates": {
-    "T_median_degC": {
-     "label": "camera temperature",
-     "slope": 0.0023900946193549087,
-     "se": 0.2951418146311279,
-     "p": 0.9935387035732784,
-     "tau_mdeg": 3.7019938365010354,
-     "spearman": 0.0,
-     "spearman_p": 1.0,
-     "n": 13,
-     "x_range": [
-      -22.1678,
-      -10.9781
-     ]
-    },
-    "sol_median": {
-     "label": "sol",
-     "slope": -0.00416331380073682,
-     "se": 0.0012018706757618504,
-     "p": 0.0005321509067446986,
-     "tau_mdeg": 2.558300702159209,
-     "spearman": -0.6373626373626374,
-     "spearman_p": 0.0191181137774633,
-     "n": 13,
-     "x_range": [
-      64.0,
-      1979.0
-     ]
-    },
-    "stations": {
-     "label": "stations",
-     "slope": 0.09887669492212003,
-     "se": 0.296193284553449,
-     "p": 0.7385116893660604,
-     "tau_mdeg": 3.7551666164718176,
-     "spearman": 0.23269501573537768,
-     "spearman_p": 0.4442412535455318,
-     "n": 13,
-     "x_range": [
-      5.0,
-      17.0
-     ]
-    },
-    "span_m": {
-     "label": "network span",
-     "slope": 0.01597097371733832,
-     "se": 0.06159576158378067,
-     "p": 0.7954138906363026,
-     "tau_mdeg": 3.729621761685661,
-     "spearman": 0.34065934065934067,
-     "spearman_p": 0.2547064607541252,
-     "n": 13,
-     "x_range": [
-      9.013061137460426,
-      74.2084494341472
-     ]
-    },
-    "cross_station_fraction": {
-     "label": "cross-station fraction",
-     "slope": 2.3614285254592433,
-     "se": 8.187810052121144,
-     "p": 0.7730345751704595,
-     "tau_mdeg": 3.693952180257892,
-     "spearman": 0.13736263736263735,
-     "spearman_p": 0.6545168402947126,
-     "n": 13,
-     "x_range": [
-      0.044,
-      0.499225
-     ]
-    },
-    "observations": {
-     "label": "observations (log10)",
-     "slope": -22.812191758838186,
-     "se": 16.056403900150286,
-     "p": 0.15538843831132082,
-     "tau_mdeg": 3.4811524373745297,
-     "spearman": -0.37912087912087916,
-     "spearman_p": 0.20140608996104353,
-     "n": 13,
-     "x_range": [
-      5.578989712584894,
-      5.823937620567128
-     ]
-    },
-    "full_res_fraction": {
-     "label": "full-resolution fraction",
-     "slope": -12.120314791714314,
-     "se": 9.098132024292058,
-     "p": 0.18280230098494432,
-     "tau_mdeg": 3.486660034216179,
-     "spearman": -0.4340659340659341,
-     "spearman_p": 0.1383423778882127,
-     "n": 13,
-     "x_range": [
-      0.0,
-      0.4294478527607362
-     ]
-    }
-   },
-   "within": {
-    "slope_mdeg_per_degC": 0.20069919238330666,
-    "se": 0.08594925655691107,
-    "p": 0.019538754321837323,
-    "tau_mdeg": 4.302722211291937,
-    "Q": 20368.78551885229,
-    "dof": 18,
-    "p_homogeneous": 0.0,
-    "blocks": 10,
-    "bins": 29,
-    "rows": [
-     {
-      "scape": "Bell Island",
-      "T_degC": -38.8622,
-      "value_mdeg": 14.32105591647687,
-      "sd_mdeg": 0.3396133901912216
-     },
-     {
-      "scape": "Bell Island",
-      "T_degC": -21.6892,
-      "value_mdeg": 12.914035309077388,
-      "sd_mdeg": 0.06774720969687238
-     },
-     {
-      "scape": "Bell Island",
-      "T_degC": -17.85745,
-      "value_mdeg": 18.954136455546163,
-      "sd_mdeg": 0.2278718355650842
-     },
-     {
-      "scape": "Belva Crater",
-      "T_degC": -21.2106,
-      "value_mdeg": 17.56984876873359,
-      "sd_mdeg": 0.06342732301327719
-     },
-     {
-      "scape": "Belva Crater",
-      "T_degC": -38.3867,
-      "value_mdeg": 24.46567996552255,
-      "sd_mdeg": 0.18358625683980995
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -13.05985,
-      "value_mdeg": 21.960842001077427,
-      "sd_mdeg": 0.08707691136797752
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -45.3517,
-      "value_mdeg": 15.461204656533141,
-      "sd_mdeg": 0.22029329105570652
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -37.7526,
-      "value_mdeg": 6.5942899700460424,
-      "sd_mdeg": 0.26112559975397687
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -25.8339,
-      "value_mdeg": 14.871602302080683,
-      "sd_mdeg": 0.10774296665353637
-     },
-     {
-      "scape": "Bunsen Peak",
-      "T_degC": -6.48882,
-      "value_mdeg": 21.332653561360228,
-      "sd_mdeg": 0.18126352592621758
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -22.64605,
-      "value_mdeg": 26.157778736393904,
-      "sd_mdeg": 0.11799140565067658
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -11.6188,
-      "value_mdeg": 24.290436198840702,
-      "sd_mdeg": 0.1010660049583244
-     },
-     {
-      "scape": "Chal Rocks Sid",
-      "T_degC": -7.932650000000001,
-      "value_mdeg": 21.79240871709202,
-      "sd_mdeg": 0.0911580954623406
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -15.4598,
-      "value_mdeg": 19.48104148815975,
-      "sd_mdeg": 0.08049113787219817
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -23.1247,
-      "value_mdeg": 18.6940901723472,
-      "sd_mdeg": 0.1352722101510537
-     },
-     {
-      "scape": "Origny Large",
-      "T_degC": -29.8129,
-      "value_mdeg": 13.575817116310109,
-      "sd_mdeg": 0.39526419550215836
-     },
-     {
-      "scape": "Rockytop",
-      "T_degC": -17.0585,
-      "value_mdeg": 25.210704732851063,
-      "sd_mdeg": 0.072456659908683
-     },
-     {
-      "scape": "Rockytop",
-      "T_degC": -20.5722,
-      "value_mdeg": 23.32210992086196,
-      "sd_mdeg": 0.08937580968567112
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -21.8487,
-      "value_mdeg": 8.708004340177967,
-      "sd_mdeg": 0.2317542158766715
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -10.9781,
-      "value_mdeg": 14.190824233935851,
-      "sd_mdeg": 0.05536361093963967
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -31.7207,
-      "value_mdeg": 13.270185375370755,
-      "sd_mdeg": 1.1328123460840898
-     },
-     {
-      "scape": "Taylorfjellet Large",
-      "T_degC": -7.61187,
-      "value_mdeg": 17.40521133039907,
-      "sd_mdeg": 0.09977349077819524
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -14.82,
-      "value_mdeg": 20.279559929488787,
-      "sd_mdeg": 0.052658156617575745
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -43.1376,
-      "value_mdeg": 5.391754639684939,
-      "sd_mdeg": 0.15845422084616764
-     },
-     {
-      "scape": "Three Forks North",
-      "T_degC": -20.253,
-      "value_mdeg": 10.586454635242049,
-      "sd_mdeg": 0.1897788591016636
-     },
-     {
-      "scape": "Three Forks South",
-      "T_degC": -13.54,
-      "value_mdeg": 17.371515107410495,
-      "sd_mdeg": 0.04304020611501447
-     },
-     {
-      "scape": "Three Forks South",
-      "T_degC": -20.5722,
-      "value_mdeg": 32.2951590391351,
-      "sd_mdeg": 0.19966416457845415
-     },
-     {
-      "scape": "Van Zyl",
-      "T_degC": -20.253,
-      "value_mdeg": 21.53379096646297,
-      "sd_mdeg": 0.1433087123480442
-     },
-     {
-      "scape": "Van Zyl",
-      "T_degC": -22.1678,
-      "value_mdeg": 17.803546747149632,
-      "sd_mdeg": 0.056816346693887215
-     }
-    ]
-   }
-  }
- },
- "note": "x_NR = R x_NL + t. Navcam tied joint 2026-10-20 (22 blocks): rotation at sol 0, yaw +40.44, pitch -101.28, roll -56.80 mdeg; rates pitch +5.36, yaw +2.90, roll -4.93 mdeg/1000 sol (pitch before sol 250: +27.91). Translation held. rewritten from tied_joint.json with applied_terms (20 Oct)",
+ "note": "x_NR = R x_NL + t. Navcam tied joint 2026-12-02 (27 blocks): rotation at sol 0, yaw +43.50, pitch -101.15, roll -56.35 mdeg; rates pitch +5.42, yaw +4.68, roll -5.70 mdeg/1000 sol (pitch before sol 250: +29.09, yaw -28.96); temperature pitch +0.044, yaw -1.042, roll +0.090 mdeg/degC about -20 degC (rig_T). Translation held. 5 Dec 2026: baseline x (1 + 491 ppm) from the archive deck pairs with this rotation held (deck_stereo_scale).",
  "drift": {
   "model": "linear+hinge",
   "sol0": 0.0,
   "knot_sol": 250.0,
   "knot_ref": 0.0,
-  "pitch_mdeg_per_sol": 0.0053648756364592055,
-  "yaw_mdeg_per_sol": 0.002900943422501099,
-  "roll_mdeg_per_sol": -0.004933369673982572,
-  "pitch_early_mdeg_per_sol": 0.027913908160663102,
+  "pitch_mdeg_per_sol": 0.005421870809219691,
+  "yaw_mdeg_per_sol": 0.004682605261428212,
+  "roll_mdeg_per_sol": -0.005700031605359088,
+  "pitch_early_mdeg_per_sol": 0.029094241328212422,
   "hinge_angles": [
-   "pitch"
+   "pitch",
+   "yaw"
   ],
-  "blocks": 22,
+  "blocks": 27,
   "blocks_names": [
    "artuby_ridge",
    "bell_island_large",
    "belva_crater_large",
+   "bright_angle_large",
    "bunsen_peak",
-   "chal_rocks",
+   "butler_landing",
    "chal_rocks_large",
-   "cheyava_falls",
-   "enchanted_lake",
+   "delta_front_ascent",
+   "enchanted_lake_large",
+   "hidden_harbor",
    "hippo_pools",
    "issole_seitah_south",
+   "knob_mountain_large",
+   "la_orotava_crater",
    "marble_mountain",
-   "oeb_landing_site",
    "origny_large",
-   "rochette",
+   "pico_turquino_large",
+   "plateau_point",
    "rockytop",
    "seitah_north_large",
-   "south_arm",
-   "taylorfjellet_huge",
+   "seitah_overlook",
    "taylorfjellet_large",
    "threeforks_large",
    "tuxedo_park",
-   "witch_hazel_hill"
+   "van_zyl_overlook_huge",
+   "vingeanne",
+   "witch_hazel_large"
   ],
-  "source": "tied joint (2026-10-20): yaw and roll linear in sol, pitch with the early hinge, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.05218711518691906, 'yaw': 0.1505357621100728, 'roll': 0.07665689454026706}"
+  "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.03983181315150204, 'yaw': 0.10894173973761528, 'roll': 0.06712529470665009}",
+  "yaw_early_mdeg_per_sol": -0.028963092154254733
  },
  "yaw_constant": true,
- "translation_fit": {
-  "blocks": {
-   "Oeb Landing Site": 511,
-   "Seitah North Large": 295,
-   "Rockytop": 246,
-   "Enchanted Lake": 106,
-   "Belva Crater Large": 163,
-   "Tuxedo Park": 100,
-   "Taylorfjellet Large": 244
-  },
-  "dcentre_mm": [
-   -0.23532926750197136,
-   -0.0038877322001087565,
-   -0.0674200365151685
-  ],
-  "sd_t_mm": [
-   0.08014937989014116,
-   0.004811298466891139,
-   0.006255560016247356
-  ],
-  "baseline_start_m": 0.4240102397823094,
-  "baseline_m": 0.42377490736931683,
-  "dbaseline_mm": -0.23533241299256158,
-  "t_m": [
-   -0.42377464720183516,
-   -0.0002903266781166829,
-   0.00036907350644208324
-  ],
-  "variance_factor": 0.3302080721309248,
-  "sigma_m": 0.05
- },
  "convention": "NL reference",
  "form": "navcam-v1",
- "yaw_model": "one yaw for every temperature (the stereo temperature change is NR cx's); yaw rate +2.16 +- 0.12 mdeg per 1000 sol",
- "translation_joint": {
-  "t_start_m": [
-   -0.42401003704535833,
-   -0.00028429949976215496,
-   0.00030182584350051686
+ "yaw_model": "rig_T: yaw linear in the Navcam temperature (-1.015 mdeg/degC) and kneed at sol 250: -52.51 +- 9.8 before, +4.75 +- 0.72 mdeg/1000 sol after (deck joint, 191 stations)",
+ "translation_source": "the archive deck pairs (5 Dec 2026): 423.731 +- 0.015 mm - the length that makes the surveyed deck targets agree in both eyes with THIS file's rotation and the cameras of the same joint held (629 pairs, sols 9-2022); direction as before. Replaces 423.523 mm, the deck joint's mean, which was fitted with each station's own rig rotation (2.6 mdeg below this file's in yaw on average) and other cameras: with this file's rotation it left the deck targets 509 +- 48 ppm small",
+ "translation": "deck",
+ "family": "N",
+ "source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+ "translation_deck": {
+  "baseline_mm": 423.52676048450553,
+  "sd_mm": 0.024,
+  "T_degC": -20.0,
+  "T_slope_ppm_per_degC": -15.7,
+  "T_slope_se": 9.8,
+  "temperature_term": "none (not significant; held constant)",
+  "C_R_in_L_mm": [
+   423.5261501937688,
+   0.7188778961718698,
+   -0.012771660874518963
   ],
-  "t_m": [
-   -0.42401003704535833,
-   -0.00028429949976215496,
-   0.00030182584350051686
+  "source": "deck_joint DJ32 (7 Nov 2026): 32 stations, survey 0.15/0.15/0.30 mm, AFT1 x2, resolver mast chain, k_el = 0; front-cluster datum 423.450, without AFT1 423.542, jackknife se 0.024 mm",
+  "previous_baseline_mm": 423.59999999999997,
+  "date": "2026-11-08"
+ },
+ "deck_law": {
+  "stations": 191,
+  "sol_range": [
+   15.0,
+   2022.0
   ],
-  "baseline_start_m": 0.4240102397823094,
-  "baseline_m": 0.4240102397823094,
-  "dbaseline_mm": 0.0,
-  "sigma_m": 0.05,
-  "final_cost": 82414.02309203258,
-  "NR_cx": 2573.1423811287073,
-  "rig_abs_mdeg": {
-   "yaw_mdeg": 39.89265460088483,
-   "pitch_mdeg": -90.96200317838819,
-   "roll_mdeg": -62.07557532877715
+  "source": "D:\\rover_blocks_f3\\camera_analysis\\pf3\\D6\\jr_PF3.json",
+  "pitch": {
+   "a_mdeg": 0.34849346108990975,
+   "rate_before": 26.045382252465185,
+   "se_before": 1.4822925298685194,
+   "rate_after": 6.085961193911487,
+   "se_after": 0.1718284849669905,
+   "sd_mdeg": 1.0899000424400644,
+   "n": 191,
+   "per_degC": 0.05256590216110193,
+   "se_per_degC": 0.020234554091889227
   },
-  "degeneracy": {
-   "delta_mm": 1.0,
-   "yaw_mdeg_per_mm": -0.16832610076566112,
-   "pitch_mdeg_per_mm": -0.004339802351530864,
-   "NR_cx_px_per_mm": 0.01144079215146121,
-   "NL_cx_px_per_mm": -0.01874567413665318,
-   "cost_rise": 23.561013434285996,
-   "sd_baseline_mm": 0.07376203238825527
+  "yaw": {
+   "a_mdeg": 3.0615767342991167,
+   "rate_before": -52.50664451729532,
+   "se_before": 9.806153745905005,
+   "rate_after": 4.747002405249109,
+   "se_after": 0.7248520398066344,
+   "sd_mdeg": 4.491253344749519,
+   "n": 188,
+   "per_degC": -1.0153272147499461,
+   "se_per_degC": 0.07213182908017544
+  },
+  "roll": {
+   "a_mdeg": 2.4064578546311473,
+   "rate": -6.010751643026427,
+   "se": 0.7665907566914597,
+   "sd_mdeg": 6.059515632237231,
+   "n": 191,
+   "per_degC": 0.136718263240833,
+   "se_per_degC": 0.10621461857313695
+  },
+  "form": "rig_T",
+  "T0_degC": -20.0,
+  "baseline": {
+   "mean_mm": 423.523216878928,
+   "se_mean_um": 11.778091913330742,
+   "b0_mm": 423.44905647628474,
+   "um_per_100sol": 8.713035669824011,
+   "se_um_per_100sol": 1.9307309427509247,
+   "n": 185
   }
  },
- "translation_source": "joint with the cameras and the rotation",
- "translation": "fitted",
- "family": "N",
- "source": "MPPP Navcam tied joint (mppp.calib.tied.fit_tied, 2026-10-20)"
+ "camera_correction_mdeg": {
+  "pitch": 0.0,
+  "yaw": 0.0,
+  "roll": 0.0
+ },
+ "thermal": {
+  "T0_degC": -20.0,
+  "pitch_mdeg_per_degC": 0.04416375342711963,
+  "yaw_mdeg_per_degC": -1.041648799976709,
+  "roll_mdeg_per_degC": 0.08990892741591903,
+  "sd_pitch_mdeg_per_degC": 0.0032476103717842854,
+  "sd_yaw_mdeg_per_degC": 0.00585939170479617,
+  "sd_roll_mdeg_per_degC": 0.005861772494823156,
+  "form": "rig_T",
+  "source": "tied joint (2026-12-02): the rig rotation linear in the camera temperature, the principal-point slopes held at 0"
+ },
+ "previous": {
+  "replaced_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+  "replaced_drift": {
+   "model": "linear+hinge",
+   "sol0": 0.0,
+   "knot_sol": 250.0,
+   "knot_ref": 0.0,
+   "pitch_mdeg_per_sol": 0.005421669123777927,
+   "yaw_mdeg_per_sol": 0.004680702135154742,
+   "roll_mdeg_per_sol": -0.005701600568620757,
+   "pitch_early_mdeg_per_sol": 0.02909427529588421,
+   "hinge_angles": [
+    "pitch",
+    "yaw"
+   ],
+   "blocks": 27,
+   "blocks_names": [
+    "artuby_ridge",
+    "bell_island_large",
+    "belva_crater_large",
+    "bright_angle_large",
+    "bunsen_peak",
+    "butler_landing",
+    "chal_rocks_large",
+    "delta_front_ascent",
+    "enchanted_lake_large",
+    "hidden_harbor",
+    "hippo_pools",
+    "issole_seitah_south",
+    "knob_mountain_large",
+    "la_orotava_crater",
+    "marble_mountain",
+    "origny_large",
+    "pico_turquino_large",
+    "plateau_point",
+    "rockytop",
+    "seitah_north_large",
+    "seitah_overlook",
+    "taylorfjellet_large",
+    "threeforks_large",
+    "tuxedo_park",
+    "van_zyl_overlook_huge",
+    "vingeanne",
+    "witch_hazel_large"
+   ],
+   "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.03983169000587532, 'yaw': 0.10895441941670583, 'roll': 0.06672123579316519}",
+   "yaw_early_mdeg_per_sol": -0.028841616486278636
+  },
+  "replaced_baseline_m": 0.42352334943023495,
+  "replaced_R_sensor_from_ref": [
+   [
+    0.999999229539677,
+    0.0009828562783598957,
+    0.0007582305642655565
+   ],
+   [
+    -0.000984193443563655,
+    0.9999979577476205,
+    0.0017651809692353852
+   ],
+   [
+    -0.000756494096569328,
+    -0.0017659258547835452,
+    0.999998154609576
+   ]
+  ],
+  "replaced_t_sensor_from_ref_m": [
+   -0.42352313889763044,
+   -0.0002621611581106558,
+   0.0003310625779323913
+  ],
+  "base_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+  "base_drift": {
+   "model": "linear+hinge",
+   "sol0": 0.0,
+   "knot_sol": 250.0,
+   "knot_ref": 0.0,
+   "pitch_mdeg_per_sol": 0.005421669123777927,
+   "yaw_mdeg_per_sol": 0.004680702135154742,
+   "roll_mdeg_per_sol": -0.005701600568620757,
+   "pitch_early_mdeg_per_sol": 0.02909427529588421,
+   "hinge_angles": [
+    "pitch",
+    "yaw"
+   ],
+   "blocks": 27,
+   "blocks_names": [
+    "artuby_ridge",
+    "bell_island_large",
+    "belva_crater_large",
+    "bright_angle_large",
+    "bunsen_peak",
+    "butler_landing",
+    "chal_rocks_large",
+    "delta_front_ascent",
+    "enchanted_lake_large",
+    "hidden_harbor",
+    "hippo_pools",
+    "issole_seitah_south",
+    "knob_mountain_large",
+    "la_orotava_crater",
+    "marble_mountain",
+    "origny_large",
+    "pico_turquino_large",
+    "plateau_point",
+    "rockytop",
+    "seitah_north_large",
+    "seitah_overlook",
+    "taylorfjellet_large",
+    "threeforks_large",
+    "tuxedo_park",
+    "van_zyl_overlook_huge",
+    "vingeanne",
+    "witch_hazel_large"
+   ],
+   "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.03983169000587532, 'yaw': 0.10895441941670583, 'roll': 0.06672123579316519}",
+   "yaw_early_mdeg_per_sol": -0.028841616486278636
+  },
+  "base_baseline_m": 0.42352334943023495,
+  "older": {
+   "replaced_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+   "replaced_drift": {
+    "model": "linear+hinge",
+    "sol0": 0.0,
+    "knot_sol": 250.0,
+    "knot_ref": 0.0,
+    "pitch_mdeg_per_sol": 0.005426451591870732,
+    "yaw_mdeg_per_sol": 0.004676033606011905,
+    "roll_mdeg_per_sol": -0.00567082241509559,
+    "pitch_early_mdeg_per_sol": 0.02899022568075781,
+    "hinge_angles": [
+     "pitch",
+     "yaw"
+    ],
+    "blocks": 27,
+    "blocks_names": [
+     "artuby_ridge",
+     "bell_island_large",
+     "belva_crater_large",
+     "bright_angle_large",
+     "bunsen_peak",
+     "butler_landing",
+     "chal_rocks_large",
+     "delta_front_ascent",
+     "enchanted_lake_large",
+     "hidden_harbor",
+     "hippo_pools",
+     "issole_seitah_south",
+     "knob_mountain_large",
+     "la_orotava_crater",
+     "marble_mountain",
+     "origny_large",
+     "pico_turquino_large",
+     "plateau_point",
+     "rockytop",
+     "seitah_north_large",
+     "seitah_overlook",
+     "taylorfjellet_large",
+     "threeforks_large",
+     "tuxedo_park",
+     "van_zyl_overlook_huge",
+     "vingeanne",
+     "witch_hazel_large"
+    ],
+    "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.039874740599740555, 'yaw': 0.10905670753478082, 'roll': 0.06727753525991383}",
+    "yaw_early_mdeg_per_sol": -0.02925381119083643
+   },
+   "replaced_baseline_m": 0.4235239273888737,
+   "replaced_R_sensor_from_ref": [
+    [
+     0.9999992262735893,
+     0.0009835582817223924,
+     0.0007616202002893934
+    ],
+    [
+     -0.0009849014451788409,
+     0.9999979570196885,
+     0.0017651984570292221
+    ],
+    [
+     -0.0007598824687530247,
+     -0.0017659472120844979,
+     0.9999981520028315
+    ]
+   ],
+   "replaced_t_sensor_from_ref_m": [
+    -0.4235237168559819,
+    -0.00026216151586733264,
+    0.00033106302971498404
+   ],
+   "base_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+   "base_drift": {
+    "model": "linear+hinge",
+    "sol0": 0.0,
+    "knot_sol": 250.0,
+    "knot_ref": 0.0,
+    "pitch_mdeg_per_sol": 0.005426451591870732,
+    "yaw_mdeg_per_sol": 0.004676033606011905,
+    "roll_mdeg_per_sol": -0.00567082241509559,
+    "pitch_early_mdeg_per_sol": 0.02899022568075781,
+    "hinge_angles": [
+     "pitch",
+     "yaw"
+    ],
+    "blocks": 27,
+    "blocks_names": [
+     "artuby_ridge",
+     "bell_island_large",
+     "belva_crater_large",
+     "bright_angle_large",
+     "bunsen_peak",
+     "butler_landing",
+     "chal_rocks_large",
+     "delta_front_ascent",
+     "enchanted_lake_large",
+     "hidden_harbor",
+     "hippo_pools",
+     "issole_seitah_south",
+     "knob_mountain_large",
+     "la_orotava_crater",
+     "marble_mountain",
+     "origny_large",
+     "pico_turquino_large",
+     "plateau_point",
+     "rockytop",
+     "seitah_north_large",
+     "seitah_overlook",
+     "taylorfjellet_large",
+     "threeforks_large",
+     "tuxedo_park",
+     "van_zyl_overlook_huge",
+     "vingeanne",
+     "witch_hazel_large"
+    ],
+    "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.039874740599740555, 'yaw': 0.10905670753478082, 'roll': 0.06727753525991383}",
+    "yaw_early_mdeg_per_sol": -0.02925381119083643
+   },
+   "base_baseline_m": 0.4235239273888737,
+   "older": {
+    "replaced_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+    "replaced_drift": {
+     "model": "linear+hinge",
+     "sol0": 0.0,
+     "knot_sol": 250.0,
+     "knot_ref": 0.0,
+     "pitch_mdeg_per_sol": 0.005424457054760275,
+     "yaw_mdeg_per_sol": 0.004672404500319764,
+     "roll_mdeg_per_sol": -0.005680039087848559,
+     "pitch_early_mdeg_per_sol": 0.029006600848054936,
+     "hinge_angles": [
+      "pitch",
+      "yaw"
+     ],
+     "blocks": 27,
+     "blocks_names": [
+      "artuby_ridge",
+      "bell_island_large",
+      "belva_crater_large",
+      "bright_angle_large",
+      "bunsen_peak",
+      "butler_landing",
+      "chal_rocks_large",
+      "delta_front_ascent",
+      "enchanted_lake_large",
+      "hidden_harbor",
+      "hippo_pools",
+      "issole_seitah_south",
+      "knob_mountain_large",
+      "la_orotava_crater",
+      "marble_mountain",
+      "origny_large",
+      "pico_turquino_large",
+      "plateau_point",
+      "rockytop",
+      "seitah_north_large",
+      "seitah_overlook",
+      "taylorfjellet_large",
+      "threeforks_large",
+      "tuxedo_park",
+      "van_zyl_overlook_huge",
+      "vingeanne",
+      "witch_hazel_large"
+     ],
+     "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.039875889135498256, 'yaw': 0.10909473345459816, 'roll': 0.06736846282786266}",
+     "yaw_early_mdeg_per_sol": -0.028606807980361332
+    },
+    "replaced_baseline_m": 0.4235220322713583,
+    "replaced_R_sensor_from_ref": [
+     [
+      0.9999992347053865,
+      0.0009837631185620058,
+      0.0007501991521479226
+     ],
+     [
+      -0.0009850868000625013,
+      0.9999979552159238,
+      0.0017661166348159382
+     ],
+     [
+      -0.0007484601777442316,
+      -0.0017668542944985898,
+      0.9999981590149376
+     ]
+    ],
+    "replaced_t_sensor_from_ref_m": [
+     -0.42352182173940855,
+     -0.0002621603427886741,
+     0.0003310615483267891
+    ],
+    "base_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-02)",
+    "base_drift": {
+     "model": "linear+hinge",
+     "sol0": 0.0,
+     "knot_sol": 250.0,
+     "knot_ref": 0.0,
+     "pitch_mdeg_per_sol": 0.005424457054760275,
+     "yaw_mdeg_per_sol": 0.004672404500319764,
+     "roll_mdeg_per_sol": -0.005680039087848559,
+     "pitch_early_mdeg_per_sol": 0.029006600848054936,
+     "hinge_angles": [
+      "pitch",
+      "yaw"
+     ],
+     "blocks": 27,
+     "blocks_names": [
+      "artuby_ridge",
+      "bell_island_large",
+      "belva_crater_large",
+      "bright_angle_large",
+      "bunsen_peak",
+      "butler_landing",
+      "chal_rocks_large",
+      "delta_front_ascent",
+      "enchanted_lake_large",
+      "hidden_harbor",
+      "hippo_pools",
+      "issole_seitah_south",
+      "knob_mountain_large",
+      "la_orotava_crater",
+      "marble_mountain",
+      "origny_large",
+      "pico_turquino_large",
+      "plateau_point",
+      "rockytop",
+      "seitah_north_large",
+      "seitah_overlook",
+      "taylorfjellet_large",
+      "threeforks_large",
+      "tuxedo_park",
+      "van_zyl_overlook_huge",
+      "vingeanne",
+      "witch_hazel_large"
+     ],
+     "source": "tied joint (2026-12-02): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.039875889135498256, 'yaw': 0.10909473345459816, 'roll': 0.06736846282786266}",
+     "yaw_early_mdeg_per_sol": -0.028606807980361332
+    },
+    "base_baseline_m": 0.4235220322713583,
+    "older": {
+     "replaced_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-01)",
+     "replaced_drift": {
+      "model": "linear+hinge",
+      "sol0": 0.0,
+      "knot_sol": 250.0,
+      "knot_ref": 0.0,
+      "pitch_mdeg_per_sol": 0.005429379129030653,
+      "yaw_mdeg_per_sol": 0.004683123098027226,
+      "roll_mdeg_per_sol": -0.005648319885280298,
+      "pitch_early_mdeg_per_sol": 0.028990770900548836,
+      "hinge_angles": [
+       "pitch",
+       "yaw"
+      ],
+      "blocks": 27,
+      "blocks_names": [
+       "artuby_ridge",
+       "bell_island_large",
+       "belva_crater_large",
+       "bright_angle_large",
+       "bunsen_peak",
+       "butler_landing",
+       "chal_rocks_large",
+       "delta_front_ascent",
+       "enchanted_lake_large",
+       "hidden_harbor",
+       "hippo_pools",
+       "issole_seitah_south",
+       "knob_mountain_large",
+       "la_orotava_crater",
+       "marble_mountain",
+       "origny_large",
+       "pico_turquino_large",
+       "plateau_point",
+       "rockytop",
+       "seitah_north_large",
+       "seitah_overlook",
+       "taylorfjellet_large",
+       "threeforks_large",
+       "tuxedo_park",
+       "van_zyl_overlook_huge",
+       "vingeanne",
+       "witch_hazel_large"
+      ],
+      "source": "tied joint (2026-12-01): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.03987373918613741, 'yaw': 0.1090554855509741, 'roll': 0.06721174583473491}",
+      "yaw_early_mdeg_per_sol": -0.030780946562296643
+     },
+     "replaced_baseline_m": 0.42352828796016684,
+     "replaced_R_sensor_from_ref": [
+      [
+       0.9999992064144692,
+       0.000983165567250141,
+       0.0007877537049071818
+      ],
+      [
+       -0.0009845537091098305,
+       0.9999979599949091,
+       0.001763706328791617
+      ],
+      [
+       -0.0007860180825524041,
+       -0.0017644805149718249,
+       0.9999981343903029
+      ]
+     ],
+     "replaced_t_sensor_from_ref_m": [
+      -0.4235280774251074,
+      -0.00026216421506307185,
+      0.00033106643831565626
+     ],
+     "base_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-01)",
+     "base_drift": {
+      "model": "linear+hinge",
+      "sol0": 0.0,
+      "knot_sol": 250.0,
+      "knot_ref": 0.0,
+      "pitch_mdeg_per_sol": 0.005429379129030653,
+      "yaw_mdeg_per_sol": 0.004683123098027226,
+      "roll_mdeg_per_sol": -0.005648319885280298,
+      "pitch_early_mdeg_per_sol": 0.028990770900548836,
+      "hinge_angles": [
+       "pitch",
+       "yaw"
+      ],
+      "blocks": 27,
+      "blocks_names": [
+       "artuby_ridge",
+       "bell_island_large",
+       "belva_crater_large",
+       "bright_angle_large",
+       "bunsen_peak",
+       "butler_landing",
+       "chal_rocks_large",
+       "delta_front_ascent",
+       "enchanted_lake_large",
+       "hidden_harbor",
+       "hippo_pools",
+       "issole_seitah_south",
+       "knob_mountain_large",
+       "la_orotava_crater",
+       "marble_mountain",
+       "origny_large",
+       "pico_turquino_large",
+       "plateau_point",
+       "rockytop",
+       "seitah_north_large",
+       "seitah_overlook",
+       "taylorfjellet_large",
+       "threeforks_large",
+       "tuxedo_park",
+       "van_zyl_overlook_huge",
+       "vingeanne",
+       "witch_hazel_large"
+      ],
+      "source": "tied joint (2026-12-01): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.03987373918613741, 'yaw': 0.1090554855509741, 'roll': 0.06721174583473491}",
+      "yaw_early_mdeg_per_sol": -0.030780946562296643
+     },
+     "base_baseline_m": 0.42352828796016684,
+     "older": {
+      "replaced_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-01)",
+      "replaced_drift": {
+       "model": "linear+hinge",
+       "sol0": 0.0,
+       "knot_sol": 250.0,
+       "knot_ref": 0.0,
+       "pitch_mdeg_per_sol": 0.005414956660315359,
+       "yaw_mdeg_per_sol": 0.004652860817054517,
+       "roll_mdeg_per_sol": -0.005754768791443842,
+       "pitch_early_mdeg_per_sol": 0.02899388362704209,
+       "hinge_angles": [
+        "pitch",
+        "yaw"
+       ],
+       "blocks": 27,
+       "blocks_names": [
+        "artuby_ridge",
+        "bell_island_large",
+        "belva_crater_large",
+        "bright_angle_large",
+        "bunsen_peak",
+        "butler_landing",
+        "chal_rocks_large",
+        "delta_front_ascent",
+        "enchanted_lake_large",
+        "hidden_harbor",
+        "hippo_pools",
+        "issole_seitah_south",
+        "knob_mountain_large",
+        "la_orotava_crater",
+        "marble_mountain",
+        "origny_large",
+        "pico_turquino_large",
+        "plateau_point",
+        "rockytop",
+        "seitah_north_large",
+        "seitah_overlook",
+        "taylorfjellet_large",
+        "threeforks_large",
+        "tuxedo_park",
+        "van_zyl_overlook_huge",
+        "vingeanne",
+        "witch_hazel_large"
+       ],
+       "source": "tied joint (2026-12-01): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.039881329804596403, 'yaw': 0.10907523477111246, 'roll': 0.06724708049182197}",
+       "yaw_early_mdeg_per_sol": -0.023663597142412132
+      },
+      "replaced_baseline_m": 0.42352638291965555,
+      "replaced_R_sensor_from_ref": [
+       [
+        0.9999992944111331,
+        0.000985059154029127,
+        0.0006639545910098996
+       ],
+       [
+        -0.0009862337302737117,
+        0.9999979453402079,
+        0.0017710613743818708
+       ],
+       [
+        -0.0006622086265899153,
+        -0.0017717149391537066,
+        0.9999982112513548
+       ]
+      ],
+      "replaced_t_sensor_from_ref_m": [
+       -0.4235261723855431,
+       -0.0002621630358420741,
+       0.00033106494917078716
+      ],
+      "base_source": "RPP Navcam joint, one adjustment (rpp_studies.calibration.tied.fit_tied, 2026-12-01)",
+      "base_drift": {
+       "model": "linear+hinge",
+       "sol0": 0.0,
+       "knot_sol": 250.0,
+       "knot_ref": 0.0,
+       "pitch_mdeg_per_sol": 0.005414956660315359,
+       "yaw_mdeg_per_sol": 0.004652860817054517,
+       "roll_mdeg_per_sol": -0.005754768791443842,
+       "pitch_early_mdeg_per_sol": 0.02899388362704209,
+       "hinge_angles": [
+        "pitch",
+        "yaw"
+       ],
+       "blocks": 27,
+       "blocks_names": [
+        "artuby_ridge",
+        "bell_island_large",
+        "belva_crater_large",
+        "bright_angle_large",
+        "bunsen_peak",
+        "butler_landing",
+        "chal_rocks_large",
+        "delta_front_ascent",
+        "enchanted_lake_large",
+        "hidden_harbor",
+        "hippo_pools",
+        "issole_seitah_south",
+        "knob_mountain_large",
+        "la_orotava_crater",
+        "marble_mountain",
+        "origny_large",
+        "pico_turquino_large",
+        "plateau_point",
+        "rockytop",
+        "seitah_north_large",
+        "seitah_overlook",
+        "taylorfjellet_large",
+        "threeforks_large",
+        "tuxedo_park",
+        "van_zyl_overlook_huge",
+        "vingeanne",
+        "witch_hazel_large"
+       ],
+       "source": "tied joint (2026-12-01): pitch and yaw with the early hinge, roll linear in sol, all fitted with the cameras in one adjustment; sd mdeg/1000 sol {'pitch': 0.039881329804596403, 'yaw': 0.10907523477111246, 'roll': 0.06724708049182197}",
+       "yaw_early_mdeg_per_sol": -0.023663597142412132
+      },
+      "base_baseline_m": 0.42352638291965555,
+      "older": {
+       "replaced_source": "freeze-3 rig (2026-12-01, Christian: 'Promote the latest deck joint parameters'): the 191-station deck joint ALL (16 Nov) (2026-12-01; law_candidate, knee 250). Rotation at sol 0 = Rot(a) . R(3 Nov NAVJOINT) with a = pitch -0.372, yaw +9.94, roll +2.695 mdeg; drift pitch +25.44 +- 1.5 before / +5.98 +- 0.19 after sol 250, yaw -54.35 +- 9.8 / +4.96 +- 0.75, roll -6.13 +- 0.76 mdeg/1000 sol (linear); baseline 423.521 +- 0.012 mm (fit 423.441 at sol 0, +9.3 +- 1.9 um/100 sol - not applied: one length) along the base rig's translation direction. Temperature (rig_T): pitch +0.075 +- 0.020, yaw -0.943 +- 0.076, roll +0.141 +- 0.106 mdeg/degC about -20 degC (the deck joint with the law's principal-point slopes out of the cameras).",
+       "replaced_drift": {
+        "model": "linear+hinge",
+        "sol0": 0.0,
+        "knot_sol": 250.0,
+        "knot_ref": 0.0,
+        "pitch_mdeg_per_sol": 0.005976569712809855,
+        "pitch_early_mdeg_per_sol": 0.025438450400670217,
+        "yaw_mdeg_per_sol": 0.004956468361445352,
+        "yaw_early_mdeg_per_sol": -0.05434915374109481,
+        "roll_mdeg_per_sol": -0.006129197064115165,
+        "hinge_angles": [
+         "pitch",
+         "yaw"
+        ],
+        "stations": 191,
+        "source": "deck joint ALL (16 Nov) (191 stations, 2026-12-01): law_candidate, knee 250; roll linear"
+       },
+       "replaced_baseline_m": 0.42352130541863986,
+       "replaced_R_sensor_from_ref": [
+        [
+         0.9999991732035792,
+         0.0009374577749656323,
+         0.000880207406482677
+        ],
+        [
+         -0.0009390025521923243,
+         0.9999980169367992,
+         0.0017562450501703746
+        ],
+        [
+         -0.0008785592553987329,
+         -0.0017570701151143988,
+         0.9999980704172611
+        ]
+       ],
+       "replaced_t_sensor_from_ref_m": [
+        -0.4235210948870514,
+        -0.00026215989286649,
+        0.00033106098015567157
+       ],
+       "base_source": "freeze-3 rig (2026-12-01, Christian: 'Promote the latest deck joint parameters'): the 191-station deck joint ALL (16 Nov) (2026-12-01; law_candidate, knee 250). Rotation at sol 0 = Rot(a) . R(3 Nov NAVJOINT) with a = pitch -0.372, yaw +9.94, roll +2.695 mdeg; drift pitch +25.44 +- 1.5 before / +5.98 +- 0.19 after sol 250, yaw -54.35 +- 9.8 / +4.96 +- 0.75, roll -6.13 +- 0.76 mdeg/1000 sol (linear); baseline 423.521 +- 0.012 mm (fit 423.441 at sol 0, +9.3 +- 1.9 um/100 sol - not applied: one length) along the base rig's translation direction. Temperature (rig_T): pitch +0.075 +- 0.020, yaw -0.943 +- 0.076, roll +0.141 +- 0.106 mdeg/degC about -20 degC (the deck joint with the law's principal-point slopes out of the cameras).",
+       "base_drift": {
+        "model": "linear+hinge",
+        "sol0": 0.0,
+        "knot_sol": 250.0,
+        "knot_ref": 0.0,
+        "pitch_mdeg_per_sol": 0.005976569712809855,
+        "pitch_early_mdeg_per_sol": 0.025438450400670217,
+        "yaw_mdeg_per_sol": 0.004956468361445352,
+        "yaw_early_mdeg_per_sol": -0.05434915374109481,
+        "roll_mdeg_per_sol": -0.006129197064115165,
+        "hinge_angles": [
+         "pitch",
+         "yaw"
+        ],
+        "stations": 191,
+        "source": "deck joint ALL (16 Nov) (191 stations, 2026-12-01): law_candidate, knee 250; roll linear"
+       },
+       "base_baseline_m": 0.42352130541863986,
+       "older": {
+        "replaced_source": "freeze-3 rig (2026-11-18, Christian: 'Promote the latest deck joint parameters'): the 191-station deck joint ALL rig_T, 17 Nov (2026-11-18; law_candidate, knee 250). Rotation at sol 0 = Rot(a) . R(3 Nov NAVJOINT) with a = pitch +0.231, yaw +8.33, roll +2.695 mdeg; drift pitch +25.44 +- 1.5 before / +5.98 +- 0.19 after sol 250, yaw -54.35 +- 9.8 / +4.96 +- 0.75, roll -6.13 +- 0.76 mdeg/1000 sol (linear); baseline 423.521 +- 0.012 mm (fit 423.441 at sol 0, +9.3 +- 1.9 um/100 sol - not applied: one length) along the base rig's translation direction. Temperature (rig_T): pitch +0.075 +- 0.020, yaw -0.943 +- 0.076, roll +0.141 +- 0.106 mdeg/degC about -20 degC (the deck joint with the law's principal-point slopes out of the cameras). Carried over to the candidate's cameras: pitch +0.603, yaw -1.609 mdeg (their stereo principal points at T0 against the station blocks').",
+        "replaced_drift": {
+         "model": "linear+hinge",
+         "sol0": 0.0,
+         "knot_sol": 250.0,
+         "knot_ref": 0.0,
+         "pitch_mdeg_per_sol": 0.005976569712809855,
+         "pitch_early_mdeg_per_sol": 0.025438450400670217,
+         "yaw_mdeg_per_sol": 0.004956468361445352,
+         "yaw_early_mdeg_per_sol": -0.05434915374109481,
+         "roll_mdeg_per_sol": -0.006129197064115165,
+         "hinge_angles": [
+          "pitch",
+          "yaw"
+         ],
+         "stations": 191,
+         "source": "deck joint ALL rig_T, 17 Nov (191 stations, 2026-11-18): law_candidate, knee 250; roll linear"
+        },
+        "replaced_baseline_m": 0.42352130541863986,
+        "replaced_R_sensor_from_ref": [
+         [
+          0.9999991974798426,
+          0.0009375077899071512,
+          0.000852126055575561
+         ],
+         [
+          -0.0009389942742339565,
+          0.9999980353755946,
+          0.0017457189648452814
+         ],
+         [
+          -0.0008504877563393846,
+          -0.001746517705357734,
+          0.9999981131714606
+         ]
+        ],
+        "replaced_t_sensor_from_ref_m": [
+         -0.4235210948870514,
+         -0.00026215989286649,
+         0.00033106098015567157
+        ],
+        "base_source": "freeze-3 rig (2026-11-18, Christian: 'Promote the latest deck joint parameters'): the 191-station deck joint ALL rig_T, 17 Nov (2026-11-18; law_candidate, knee 250). Rotation at sol 0 = Rot(a) . R(3 Nov NAVJOINT) with a = pitch +0.231, yaw +8.33, roll +2.695 mdeg; drift pitch +25.44 +- 1.5 before / +5.98 +- 0.19 after sol 250, yaw -54.35 +- 9.8 / +4.96 +- 0.75, roll -6.13 +- 0.76 mdeg/1000 sol (linear); baseline 423.521 +- 0.012 mm (fit 423.441 at sol 0, +9.3 +- 1.9 um/100 sol - not applied: one length) along the base rig's translation direction. Temperature (rig_T): pitch +0.075 +- 0.020, yaw -0.943 +- 0.076, roll +0.141 +- 0.106 mdeg/degC about -20 degC (the deck joint with the law's principal-point slopes out of the cameras). Carried over to the candidate's cameras: pitch +0.603, yaw -1.609 mdeg (their stereo principal points at T0 against the station blocks').",
+        "base_drift": {
+         "model": "linear+hinge",
+         "sol0": 0.0,
+         "knot_sol": 250.0,
+         "knot_ref": 0.0,
+         "pitch_mdeg_per_sol": 0.005976569712809855,
+         "pitch_early_mdeg_per_sol": 0.025438450400670217,
+         "yaw_mdeg_per_sol": 0.004956468361445352,
+         "yaw_early_mdeg_per_sol": -0.05434915374109481,
+         "roll_mdeg_per_sol": -0.006129197064115165,
+         "hinge_angles": [
+          "pitch",
+          "yaw"
+         ],
+         "stations": 191,
+         "source": "deck joint ALL rig_T, 17 Nov (191 stations, 2026-11-18): law_candidate, knee 250; roll linear"
+        },
+        "base_baseline_m": 0.42352130541863986,
+        "older": {
+         "replaced_source": "freeze-3 rig (2026-11-16, Christian: 'Promote the latest deck joint parameters'): the 164-station deck joint ALL (2026-11-16; law_candidate, knee 250). Rotation at sol 0 = Rot(a) . R(3 Nov NAVJOINT) with a = pitch +0.129, yaw +8.02, roll +2.611 mdeg; drift pitch +21.03 +- 2.0 before / +6.11 +- 0.19 after sol 250, yaw -39.39 +- 7.5 / +3.86 +- 0.73, roll -6.14 +- 0.74 mdeg/1000 sol (linear); baseline 423.508 +- 0.013 mm (fit 423.448 at sol 0, +8.0 +- 2.1 um/100 sol - not applied: one length) along the base rig's translation direction.",
+         "replaced_drift": {
+          "model": "linear+hinge",
+          "sol0": 0.0,
+          "knot_sol": 250.0,
+          "knot_ref": 0.0,
+          "pitch_mdeg_per_sol": 0.006111493788556317,
+          "pitch_early_mdeg_per_sol": 0.02103096001252947,
+          "yaw_mdeg_per_sol": 0.0038587344349119315,
+          "yaw_early_mdeg_per_sol": -0.03939276493765815,
+          "roll_mdeg_per_sol": -0.0061417591674210095,
+          "hinge_angles": [
+           "pitch",
+           "yaw"
+          ],
+          "stations": 164,
+          "source": "deck joint ALL (164 stations, 2026-11-16): law_candidate, knee 250; roll linear"
+         },
+         "replaced_baseline_m": 0.4235080021674458,
+         "replaced_R_sensor_from_ref": [
+          [
+           0.9999992007278994,
+           0.0009389910103160599,
+           0.00084666371426927
+          ],
+          [
+           -0.0009404694558569465,
+           0.9999980308826808,
+           0.0017474976291230768
+          ],
+          [
+           -0.0008450211625247914,
+           -0.0017482924937596285,
+           0.9999981147045185
+          ]
+         ],
+         "replaced_t_sensor_from_ref_m": [
+          -0.4235077916424704,
+          -0.00026215165814756755,
+          0.00033105058118087805
+         ],
+         "base_source": "freeze-2 rig (8 Nov 2026): rotation and drift from the 3 Nov tied joint epochs (knee-250 refit), translation from the deck_joint",
+         "base_drift": {
+          "model": "linear+hinge",
+          "sol0": 0.0,
+          "knot_sol": 250.0,
+          "knot_ref": 0.0,
+          "pitch_mdeg_per_sol": 0.005568407617965936,
+          "yaw_mdeg_per_sol": 0.003985427973853169,
+          "roll_mdeg_per_sol": -0.0059,
+          "pitch_early_mdeg_per_sol": 0.022573371460033055,
+          "hinge_angles": [
+           "pitch",
+           "yaw"
+          ],
+          "blocks": 117,
+          "yaw_early_mdeg_per_sol": -0.028854498479158813,
+          "source": "freeze-2 rig model (8 Nov 2026): the 3 Nov tied joint's 20-block rig epochs refitted with pitch and yaw kneed at sol 250 (Christian, 7 Nov: 'the knee looks real'), roll linear at -5.9 +- 0.7 mdeg/1000 sol (block_joint epochs and deck_joint station rigs combined); {\"pitch\": {\"after_mdeg_per_1000sol\": 5.568, \"after_se\": 0.204, \"early_mdeg_per_1000sol\": 22.573, \"early_se\": 2.161, \"rms_mdeg\": 1.106, \"T_term_mdeg_per_degC\": null}, \"yaw\": {\"after_mdeg_per_1000sol\": 3.985, \"after_se\": 0.457, \"early_mdeg_per_1000sol\": -28.854, \"early_se\": 4.861, \"rms_mdeg\": 2.462, \"T_term_mdeg_per_degC\": -0.14}, \"roll\": {\"rate_mdeg_per_1000sol\": -5.9, \"se\": 0.7, \"rms_mdeg\": 4.871}}"
+         },
+         "base_baseline_m": 0.42352676048450555,
+         "older": {
+          "rig_in_use_note": "x_NR = R x_NL + t. Navcam tied joint 2026-10-27 (28 blocks): rotation at sol 0, yaw +40.44, pitch -101.28, roll -57.39 mdeg; rates pitch +5.68, yaw +3.94, roll -4.49 mdeg/1000 sol (pitch before sol 250: +26.17). Translation held. | 6 Nov 2026: translation length set to the deck value 423.60 mm (was 424.0102); rotation, drift and direction unchanged.",
+          "rig_3nov_note": "x_NR = R x_NL + t. Navcam tied joint 2026-11-03 (20 blocks): rotation at sol 0, yaw +40.44, pitch -100.27, roll -56.46 mdeg; rates pitch +5.50, yaw +2.67, roll -5.39 mdeg/1000 sol (pitch before sol 250: +24.79). Translation held."
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "deck_stereo_scale": {
+  "date": "2026-12-05",
+  "baseline_factor_ppm": 491,
+  "se_ppm": 35,
+  "pairs": 629,
+  "method": "per pair: NL pose in the rover frame (6) and one factor on the rig translation's length, fitted to the six surveyed rigid targets in both eyes; rotation, direction and cameras held; random-effects mean, jackknife by sol",
+  "held": "rig rotation (yaw): fitted together with the baseline it is 0 +- 3 mdeg against -534 +- 189 ppm, correlation 0.97 - the less significant term is held",
+  "subsets_ppm": {
+   "sol<250": 469,
+   "sol>=250": 497,
+   "3 targets in both eyes": 456,
+   ">=4 targets in both eyes": 630,
+   "T<-20C": 556,
+   "T>=-20C": 451
+  },
+  "before": {
+   "baseline_mm": 423.523216878928,
+   "deck_scale_ppm": -509,
+   "deck_scale_se_ppm": 48,
+   "bar_ppm": -269,
+   "bar_se_ppm": 148
+  },
+  "replaced_translation_source": "the 191-station deck joint (2026-12-02): 423.523 +- 0.012 mm, no temperature term; the base rig's direction (DJ32)",
+  "script": "scripts/dev/pf3/deck_baseline_fit.py"
+ }
 }

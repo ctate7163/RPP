@@ -52,6 +52,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from .. import env as rpp_env
+
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
@@ -1949,7 +1951,7 @@ def _view_faces_from(V, F, S, P, P0, u):
 # between that patch and the sheet left around it - the rock top above, the ground below, the sides - is closed by
 # triangles between the two edges (a Delaunay triangulation of both edges' vertices in the view's angles, kept where it
 # falls in the ring).  The sheet's triangles behind the measured face (the blind side) stay, for the wall guard.
-VIEW_PATCH = os.environ.get("RPP_VIEW_PATCH", "1") != "0"     # RPP_VIEW_PATCH=0 turns it off without a new bundle
+VIEW_PATCH = (rpp_env.get("RPP_VIEW_PATCH") or "1") != "0"     # RPP_VIEW_PATCH=0 turns it off without a new bundle
 VIEW_PATCH_STEEP_COS = 0.5      # a bin square of the range image is a face where |normal . up| is below this
 VIEW_PATCH_JUMP = (0.03, 4.0)   # no square across a range jump larger than max(m, x the bin's width at its range)
 VIEW_PATCH_MIN_BINS = 30        # a face this many bins or more (smaller: a pebble's side, the sheet is fine)
@@ -4124,6 +4126,8 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
                                 "fade_m": t.get("fade_m") or list(FADE_M), "dome_m": (t.get("shell") or {}).get("dome_m", DOME_M),
                                 "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", VIEW_RADIUS_M)}}
     glb.write_bytes(glb_bytes(parts, extras))
+    from .obj import write_beside as _obj                        # 1.1.3: the full 3D model in OBJ form too (not published)
+    _obj(glb)
     rec = {"file": glb.name, "bytes": glb.stat().st_size, "parts": recs, "triangles": int(sum(len(p[2]) for p in parts)),
            "fade_m": extras["station_scape"]["fade_m"], "dome_m": extras["station_scape"]["dome_m"]}
     glb.with_suffix(".json").write_text(json.dumps(rec, indent=1), encoding="utf-8")

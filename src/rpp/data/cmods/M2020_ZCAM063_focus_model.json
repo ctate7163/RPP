@@ -1,15 +1,15 @@
 {
  "cameras": {
   "ZL063": {
-   "f0_px": 8617.90035966213,
-   "slope_px_per_count": -0.017814156742149735,
-   "aspect": 1.0000382439112674,
+   "f0_px": 8625.906268013096,
+   "slope_px_per_count": -0.009844491775869907,
+   "aspect": 0.9999922839333885,
    "reference_focus": 2523.0,
    "focus_range": [
     2166.0,
     2916.0
    ],
-   "regular_ratio": 1.0045,
+   "regular_ratio": 1.0045109152861955,
    "pp0_px": [
     900.9760350933857,
     506.324030250197
@@ -17,17 +17,17 @@
    "lines": {
     "backlash": {
      "fx": {
-      "a": 8617.735573280337,
-      "b": -0.017814156742149735,
+      "a": 8625.939547239359,
+      "b": -0.009844491775869907,
       "form": "common"
      },
      "fy": {
-      "a": 8618.065149194928,
-      "b": -0.017814156742149735,
+      "a": 8625.872988915226,
+      "b": -0.009844491775869907,
       "form": "common"
      },
      "k1": {
-      "a": -0.33766541228733393,
+      "a": -0.34149963948975326,
       "b": 0.0,
       "form": "constant"
      },
@@ -49,17 +49,17 @@
     },
     "regular": {
      "fx": {
-      "a": 8581.7972254141,
-      "b": -0.017814156742149735,
-      "derived": "backlash a / 1.00419, the backlash slope"
+      "a": 8587.203400155926,
+      "b": -0.009844491775869907,
+      "derived": "backlash a / 1.00451, the backlash slope"
      },
      "fy": {
-      "a": 8582.125426905704,
-      "b": -0.017814156742149735,
-      "derived": "backlash a / 1.00419, the backlash slope"
+      "a": 8587.137140722483,
+      "b": -0.009844491775869907,
+      "derived": "backlash a / 1.00451, the backlash slope"
      },
      "k1": {
-      "a": -0.33766541228733393,
+      "a": -0.34149963948975326,
       "b": 0.0,
       "derived": "backlash"
      },
@@ -79,12 +79,12 @@
       "derived": "backlash"
      },
      "cx": {
-      "a": 902.1811105433754,
+      "a": 903.7150077988023,
       "b": 0.0,
       "derived": "pp0 + the regular-state offset"
      },
      "cy": {
-      "a": 505.6975094600865,
+      "a": 499.68039836361896,
       "b": 0.0,
       "derived": "pp0 + the regular-state offset"
      }
@@ -99,13 +99,13 @@
      "p2"
     ],
     "params": [
-     -0.33766541228733393,
+     -0.34149963948975326,
      0.0,
      0.0,
      0.0
     ],
     "sd": [
-     0.00040790928395815015,
+     0.0003945843362618228,
      null,
      null,
      null
@@ -124,31 +124,30 @@
    },
    "n_bins": 12,
    "regular_pp_offset_px": [
-    1.2050754499897403,
-    -0.6265207901104518
+    2.738972705416555,
+    -6.643631886578045
    ],
    "regular_pp_offset": {
     "sd_px": [
-     0.03165160289687263,
-     0.008348110269870526
+     0.0258667604738738,
+     0.008026860013516577
     ],
     "held": false,
     "mixed_exposures": 24,
-    "paired_low_exposures": 56,
+    "paired_low_exposures": 109,
     "note": "fitted: the regular state's principal point minus the backlash state's (the pose shared: the other eye and the rig fix it)"
    },
-   "regular_ratio_note": "16 Nov 2026 (Christian: \"Promote the latest z63 and z79 models\"): held at the 0.98.16 prior 1.0045; the 15 Nov joint fitted 1.0020, outside its 1.004-1.016 gate, and kept its start ratio",
-   "f0_sd_px": 6.006140779080836,
+   "f0_sd_px": 6.23411108854119,
    "f0_uncertainty": {
-    "reported_px": 3.0957663118562695,
-    "free_sequences": 28,
-    "prior_sd_px": 8.142994711219433,
-    "sequence_scatter_px": 31.781509681383245,
-    "sequence_scatter_ppm": 3687.918875107191,
-    "from_scatter_px": 6.006140779080836,
-    "adopted_px": 6.006140779080836,
-    "adopted_ppm": 696.9511570653358,
-    "adopted_source": "the sequences' scatter / sqrt(28)",
+    "reported_px": 6.23411108854119,
+    "free_sequences": 21,
+    "prior_sd_px": 9.411671646508921,
+    "sequence_scatter_px": 14.756738287144215,
+    "sequence_scatter_ppm": 1710.7398221758872,
+    "from_scatter_px": 3.2201842957853026,
+    "adopted_px": 6.23411108854119,
+    "adopted_ppm": 722.7167608120268,
+    "adopted_source": "the covariance (larger than the sequences' scatter would give)",
     "prior_bound": false,
     "note": "f0's sd: the larger of the covariance's (which rests on the sequence-offset prior, 0.5 % of f) and the fitted sequence offsets' sample sd / sqrt(sequences); the scatter is shrunk by the prior where it binds"
    },
@@ -164,20 +163,20 @@
    },
    "sequence_offsets": {
     "note": "each sequence (block, sol, sequence) sits at its own offset on the eye's line (px on fx at the same focus count, fy x aspect), drawn to 0 with sd 0.5 % of f; the line is the sequences' weighted mean; sequences under 5 frames or 500 observations held at 0",
-    "free": 28,
+    "free": 21,
     "held": 1,
-    "with_focus_span": 11,
-    "sd_ppm": 3687.918875107191,
-    "max_abs_ppm": 8049.721062508991,
+    "with_focus_span": 8,
+    "sd_ppm": 1710.739822175887,
+    "max_abs_ppm": 3904.5689156334365,
     "rows": [
      {
       "block": "bright_angel",
       "sol": 1178,
       "sequence": "ZCAM09219",
-      "offset_px": 18.240546045674282,
-      "sd_px": 3.1008313899811104,
-      "ppm": 2116.628653846132,
-      "images": 150,
+      "offset_px": 4.615559556804945,
+      "sd_px": 6.234586556349957,
+      "ppm": 535.0790521459319,
+      "images": 152,
       "bins": 6,
       "focus_span": 276.0,
       "states": [
@@ -189,9 +188,9 @@
       "block": "bright_angel",
       "sol": 1178,
       "sequence": "ZCAM09220",
-      "offset_px": 15.821719139308554,
-      "sd_px": 3.09818055828382,
-      "ppm": 1835.9485510746558,
+      "offset_px": -0.2674530600909697,
+      "sd_px": 6.233725401162671,
+      "ppm": -31.005672903952274,
       "images": 179,
       "bins": 10,
       "focus_span": 696.0,
@@ -204,9 +203,9 @@
       "block": "chal_rocks_large",
       "sol": 78,
       "sequence": "ZCAM08038",
-      "offset_px": -8.33346711042544,
-      "sd_px": 15.770987504975714,
-      "ppm": -967.0135547281951,
+      "offset_px": 6.015373197935274,
+      "sd_px": 0.5029854766459938,
+      "ppm": 697.3586082991308,
       "images": 24,
       "bins": 2,
       "focus_span": 96.0,
@@ -217,26 +216,11 @@
      },
      {
       "block": "enchanted_lake",
-      "sol": 556,
-      "sequence": "ZCAM08577",
-      "offset_px": 0.370692488571758,
-      "sd_px": 15.770412732880807,
-      "ppm": 43.01506879847952,
-      "images": 17,
-      "bins": 3,
-      "focus_span": 186.0,
-      "states": [
-       "regular"
-      ],
-      "held": null
-     },
-     {
-      "block": "enchanted_lake",
       "sol": 572,
       "sequence": "ZCAM08595",
-      "offset_px": -4.847214223769723,
-      "sd_px": 3.106683777709156,
-      "ppm": -562.4695933812034,
+      "offset_px": -23.505181599805827,
+      "sd_px": 6.236100900366905,
+      "ppm": -2724.9416102537393,
       "images": 6,
       "bins": 3,
       "focus_span": 114.0,
@@ -249,9 +233,9 @@
       "block": "enchanted_lake",
       "sol": 578,
       "sequence": "ZCAM08595",
-      "offset_px": -3.4498350587499784,
-      "sd_px": 3.1063627893917904,
-      "ppm": -400.3180452004517,
+      "offset_px": -22.16792647530571,
+      "sd_px": 6.235961118086688,
+      "ppm": -2569.9144254263088,
       "images": 6,
       "bins": 3,
       "focus_span": 111.0,
@@ -264,9 +248,9 @@
       "block": "enchanted_lake",
       "sol": 582,
       "sequence": "ZCAM08595",
-      "offset_px": 1.1896438176443291,
-      "sd_px": 3.1067394309921705,
-      "ppm": 138.04598754838466,
+      "offset_px": -17.521816768257167,
+      "sd_px": 6.236088025416579,
+      "ppm": -2031.2937126790832,
       "images": 6,
       "bins": 3,
       "focus_span": 108.0,
@@ -279,9 +263,9 @@
       "block": "enchanted_lake",
       "sol": 590,
       "sequence": "ZCAM08595",
-      "offset_px": 5.514614786094325,
-      "sd_px": 3.107037732754394,
-      "ppm": 639.9145969612513,
+      "offset_px": -13.123697983054523,
+      "sd_px": 6.236197842704917,
+      "ppm": -1521.4224388176501,
       "images": 6,
       "bins": 3,
       "focus_span": 108.0,
@@ -294,9 +278,9 @@
       "block": "hippo_pools",
       "sol": 1949,
       "sequence": "ZCAM09993",
-      "offset_px": 26.98682684079928,
-      "sd_px": 3.102754592648096,
-      "ppm": 3131.545011020425,
+      "offset_px": 11.940313253726504,
+      "sd_px": 6.235397523653419,
+      "ppm": 1384.2333566490013,
       "images": 50,
       "bins": 6,
       "focus_span": 534.0,
@@ -307,26 +291,11 @@
      },
      {
       "block": "hippo_pools",
-      "sol": 1961,
-      "sequence": "ZCAM04449",
-      "offset_px": 0.0,
-      "sd_px": null,
-      "ppm": 0.0,
-      "images": 3,
-      "bins": 1,
-      "focus_span": 0.0,
-      "states": [
-       "backlash"
-      ],
-      "held": "held at 0: 3 frames (< 5)"
-     },
-     {
-      "block": "hippo_pools",
       "sol": 1962,
       "sequence": "ZCAM10004",
-      "offset_px": 12.296362043604956,
-      "sd_px": 3.108809754991434,
-      "ppm": 1426.8669465480423,
+      "offset_px": 0.2715717512542411,
+      "sd_px": 6.238864541486559,
+      "ppm": 31.483150301134998,
       "images": 14,
       "bins": 3,
       "focus_span": 234.0,
@@ -339,9 +308,9 @@
       "block": "hippo_pools",
       "sol": 2019,
       "sequence": "ZCAM10051",
-      "offset_px": 18.2152904859882,
-      "sd_px": 3.1052691991006847,
-      "ppm": 2113.6980046667363,
+      "offset_px": 3.611509329257604,
+      "sd_px": 6.238209262919594,
+      "ppm": 418.6801112481051,
       "images": 34,
       "bins": 2,
       "focus_span": 120.0,
@@ -351,102 +320,12 @@
       "held": null
      },
      {
-      "block": "knob_mountain_large",
-      "sol": 443,
-      "sequence": "ZCAM07107",
-      "offset_px": -69.37036755536772,
-      "sd_px": 3.101371467624841,
-      "ppm": -8049.721062508991,
-      "images": 19,
-      "bins": 8,
-      "focus_span": 330.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 446,
-      "sequence": "ZCAM07107",
-      "offset_px": -61.2070072646731,
-      "sd_px": 3.1006146851869842,
-      "ppm": -7102.446662954951,
-      "images": 23,
-      "bins": 7,
-      "focus_span": 492.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 448,
-      "sequence": "ZCAM07107",
-      "offset_px": 17.056525966235615,
-      "sd_px": 3.1027027570045846,
-      "ppm": 1979.2352435505347,
-      "images": 18,
-      "bins": 6,
-      "focus_span": 282.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 449,
-      "sequence": "ZCAM08463",
-      "offset_px": -44.588161897391245,
-      "sd_px": 3.105607453291863,
-      "ppm": -5173.999772705811,
-      "images": 24,
-      "bins": 4,
-      "focus_span": 216.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 456,
-      "sequence": "ZCAM08471",
-      "offset_px": -68.77032143795815,
-      "sd_px": 3.124026928723969,
-      "ppm": -7980.091852804525,
-      "images": 47,
-      "bins": 6,
-      "focus_span": 510.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 456,
-      "sequence": "ZCAM08474",
-      "offset_px": 19.157517042890582,
-      "sd_px": 15.770947483978981,
-      "ppm": 2223.033751730477,
-      "images": 9,
-      "bins": 2,
-      "focus_span": 96.0,
-      "states": [
-       "regular"
-      ],
-      "held": null
-     },
-     {
       "block": "marble_mountain",
       "sol": 1970,
       "sequence": "ZCAM10014",
-      "offset_px": 27.97847352434739,
-      "sd_px": 3.099615953258771,
-      "ppm": 3246.6154579047266,
+      "offset_px": 14.547879759983074,
+      "sd_px": 6.234278422794499,
+      "ppm": 1686.5269783439383,
       "images": 117,
       "bins": 9,
       "focus_span": 750.0,
@@ -459,12 +338,57 @@
       "block": "overlook_mountain",
       "sol": 1156,
       "sequence": "ZCAM09192",
-      "offset_px": -27.716559810949512,
-      "sd_px": 3.10196100332775,
-      "ppm": -3216.2230524786473,
+      "offset_px": 7.578054466491861,
+      "sd_px": 0.452218775595447,
+      "ppm": 878.5193108520147,
       "images": 27,
       "bins": 3,
       "focus_span": 228.0,
+      "states": [
+       "regular"
+      ],
+      "held": null
+     },
+     {
+      "block": "rockytop",
+      "sol": 507,
+      "sequence": "ZCAM08530",
+      "offset_px": -28.89464826443929,
+      "sd_px": 0.575047463518323,
+      "ppm": -3349.739249411586,
+      "images": 6,
+      "bins": 2,
+      "focus_span": 84.0,
+      "states": [
+       "regular"
+      ],
+      "held": null
+     },
+     {
+      "block": "rockytop",
+      "sol": 513,
+      "sequence": "ZCAM08538",
+      "offset_px": -33.68057542428396,
+      "sd_px": 0.5799983327463161,
+      "ppm": -3904.5689156334365,
+      "images": 6,
+      "bins": 2,
+      "focus_span": 84.0,
+      "states": [
+       "regular"
+      ],
+      "held": null
+     },
+     {
+      "block": "rockytop",
+      "sol": 518,
+      "sequence": "ZCAM08541",
+      "offset_px": -25.727792018570973,
+      "sd_px": 6.237131540652357,
+      "ppm": -2982.60750352753,
+      "images": 6,
+      "bins": 2,
+      "focus_span": 84.0,
       "states": [
        "backlash"
       ],
@@ -474,9 +398,9 @@
       "block": "rose_river_falls",
       "sol": 448,
       "sequence": "ZCAM07107",
-      "offset_px": -2.3820688636432275,
-      "sd_px": 3.1208890679726524,
-      "ppm": -276.41470817797375,
+      "offset_px": -18.42241087344349,
+      "sd_px": 6.241449159834222,
+      "ppm": -2135.699047339068,
       "images": 20,
       "bins": 7,
       "focus_span": 372.0,
@@ -489,14 +413,14 @@
       "block": "rose_river_falls",
       "sol": 449,
       "sequence": "ZCAM08463",
-      "offset_px": -46.93334997492984,
-      "sd_px": 3.1118321751366085,
-      "ppm": -5446.134843177218,
+      "offset_px": -9.457100514675965,
+      "sd_px": 0.4763220416316541,
+      "ppm": -1096.3559926295343,
       "images": 24,
       "bins": 4,
       "focus_span": 216.0,
       "states": [
-       "backlash"
+       "regular"
       ],
       "held": null
      },
@@ -504,9 +428,9 @@
       "block": "seitah_overlook",
       "sol": 117,
       "sequence": "ZCAM08111",
-      "offset_px": 7.846157949923897,
-      "sd_px": 3.1475589926101906,
-      "ppm": 910.4663148694478,
+      "offset_px": -9.4787208063051,
+      "sd_px": 6.252308849367341,
+      "ppm": -1098.8624200755805,
       "images": 19,
       "bins": 5,
       "focus_span": 378.0,
@@ -516,12 +440,27 @@
       "held": null
      },
      {
+      "block": "seitah_overlook",
+      "sol": 121,
+      "sequence": "ZCAM08114",
+      "offset_px": 0.0,
+      "sd_px": null,
+      "ppm": 0.0,
+      "images": 3,
+      "bins": 1,
+      "focus_span": 0.0,
+      "states": [
+       "regular"
+      ],
+      "held": "held at 0: 3 frames (< 5)"
+     },
+     {
       "block": "taylorfjellet",
       "sol": 1608,
       "sequence": "ZCAM09679",
-      "offset_px": 21.061296216976213,
-      "sd_px": 3.100118688417083,
-      "ppm": 2443.9478373272063,
+      "offset_px": 7.866231130782065,
+      "sd_px": 6.234484801599553,
+      "ppm": 911.9274587658766,
       "images": 53,
       "bins": 5,
       "focus_span": 450.0,
@@ -534,9 +473,9 @@
       "block": "taylorfjellet",
       "sol": 1633,
       "sequence": "ZCAM09719",
-      "offset_px": 16.272669932812263,
-      "sd_px": 3.1033664523965294,
-      "ppm": 1888.276774616569,
+      "offset_px": 2.7878053542190795,
+      "sd_px": 6.235760447978562,
+      "ppm": 323.18860327641494,
       "images": 70,
       "bins": 9,
       "focus_span": 822.0,
@@ -549,57 +488,12 @@
       "block": "taylorfjellet",
       "sol": 1645,
       "sequence": "ZCAM09729",
-      "offset_px": 18.441956213856887,
-      "sd_px": 3.100943367852816,
-      "ppm": 2140.0002421792765,
+      "offset_px": 5.518858821469793,
+      "sd_px": 6.234783723214014,
+      "ppm": 639.7979943223745,
       "images": 74,
       "bins": 10,
       "focus_span": 594.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "wildcat_ridge",
-      "sol": 507,
-      "sequence": "ZCAM08530",
-      "offset_px": -54.1957830621581,
-      "sd_px": 3.186208843742357,
-      "ppm": -6288.86586288334,
-      "images": 6,
-      "bins": 2,
-      "focus_span": 84.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "wildcat_ridge",
-      "sol": 513,
-      "sequence": "ZCAM08538",
-      "offset_px": -58.822839750593886,
-      "sd_px": 3.187343841406339,
-      "ppm": -6825.788427876188,
-      "images": 6,
-      "bins": 2,
-      "focus_span": 84.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "wildcat_ridge",
-      "sol": 518,
-      "sequence": "ZCAM08541",
-      "offset_px": -7.272420971252127,
-      "sd_px": 3.106450083653293,
-      "ppm": -843.8900114086331,
-      "images": 6,
-      "bins": 2,
-      "focus_span": 84.0,
       "states": [
        "backlash"
       ],
@@ -609,15 +503,15 @@
    }
   },
   "ZR063": {
-   "f0_px": 8606.585510516197,
-   "slope_px_per_count": 0.013342709095200425,
-   "aspect": 1.000238853848175,
+   "f0_px": 8611.540319524951,
+   "slope_px_per_count": 0.02771771125565887,
+   "aspect": 1.0001047620557402,
    "reference_focus": 2514.0,
    "focus_range": [
     2112.0,
     2880.0
    ],
-   "regular_ratio": 1.0045,
+   "regular_ratio": 1.0060720258669789,
    "pp0_px": [
     892.5272836517023,
     537.2673861988089
@@ -625,17 +519,17 @@
    "lines": {
     "backlash": {
      "fx": {
-      "a": 8605.557836576023,
-      "b": 0.013342709095200425,
+      "a": 8611.08927363053,
+      "b": 0.02771771125565887,
       "form": "common"
      },
      "fy": {
-      "a": 8607.613307180982,
-      "b": 0.013342709095200425,
+      "a": 8611.991389044999,
+      "b": 0.02771771125565887,
       "form": "common"
      },
      "k1": {
-      "a": -0.3210029372493793,
+      "a": -0.3161079370697834,
       "b": 0.0,
       "form": "constant"
      },
@@ -661,23 +555,23 @@
      },
      "cy": {
       "a": 537.2673861988089,
-      "b": -0.002625170232514264,
+      "b": -0.0015668113985361403,
       "form": "pinned_slope"
      }
     },
     "regular": {
      "fx": {
-      "a": 8556.704408981055,
-      "b": 0.013342709095200425,
-      "derived": "backlash a / 1.00571, the backlash slope"
+      "a": 8559.118087206485,
+      "b": 0.02771771125565887,
+      "derived": "backlash a / 1.00607, the backlash slope"
      },
      "fy": {
-      "a": 8558.748210756836,
-      "b": 0.013342709095200425,
-      "derived": "backlash a / 1.00571, the backlash slope"
+      "a": 8560.014758012625,
+      "b": 0.02771771125565887,
+      "derived": "backlash a / 1.00607, the backlash slope"
      },
      "k1": {
-      "a": -0.3210029372493793,
+      "a": -0.3161079370697834,
       "b": 0.0,
       "derived": "backlash"
      },
@@ -697,13 +591,13 @@
       "derived": "backlash"
      },
      "cx": {
-      "a": 891.6566929352472,
+      "a": 894.0494828625589,
       "b": 0.0,
       "derived": "pp0 + the regular-state offset"
      },
      "cy": {
-      "a": 540.2934865662321,
-      "b": -0.002625170232514264,
+      "a": 532.7651074704864,
+      "b": -0.0015668113985361403,
       "derived": "pp0 + the regular-state offset (and the cy slope)"
      }
     },
@@ -717,13 +611,13 @@
      "p2"
     ],
     "params": [
-     -0.3210029372493793,
+     -0.3161079370697834,
      0.0,
      0.0,
      0.0
     ],
     "sd": [
-     0.000437085671669119,
+     0.0004157598944135378,
      null,
      null,
      null
@@ -732,19 +626,19 @@
    },
    "pp": {
     "cx_px_per_count": 0.0,
-    "cy_px_per_count": -0.002625170232514264,
+    "cy_px_per_count": -0.0015668113985361403,
     "note": "ZR principal point: cx pinned at pp0, cy pinned with its focus slope (the joint)",
     "early": {
      "before_sol": 150,
-     "dcx_px": -1.1245093683928167,
-     "dcy_px": 1.2656389152138614,
+     "dcx_px": -0.34514464175109216,
+     "dcy_px": 1.0621638131367768,
      "sd_px": [
-      0.032752979233472326,
-      0.005498271269279351
+      0.026623297578976256,
+      0.005031178906253385
      ],
      "z": [
-      -34.333040679353225,
-      230.1885180320953
+      -12.964007960593287,
+      211.11628763918242
      ],
      "applied": true,
      "blocks": [
@@ -762,50 +656,58 @@
    },
    "n_bins": 14,
    "regular_pp_offset_px": [
-    -0.8705907164551177,
-    3.026100367423138
+    1.5221992108565596,
+    -4.5022787283225325
    ],
    "regular_pp_offset": {
     "sd_px": [
-     0.031967081103904775,
-     0.0053122597238370785
+     0.026059133976921934,
+     0.008514906528954636
     ],
     "held": false,
-    "mixed_exposures": 12,
-    "paired_low_exposures": 44,
+    "mixed_exposures": 0,
+    "paired_low_exposures": 85,
     "note": "fitted: ZR's low-state principal point minus its high state's, relative to ZL's (the reference eye; the pose shared through the rig)"
    },
-   "regular_ratio_note": "16 Nov 2026 (Christian: \"Promote the latest z63 and z79 models\"): held at the 0.98.16 prior 1.0045; the 15 Nov joint fitted 0.9998, outside its 1.004-1.016 gate, and kept its start ratio",
-   "f0_sd_px": 6.242814147556724,
+   "f0_sd_px": 6.036840949113428,
    "f0_uncertainty": {
-    "reported_px": 5.574889847418484,
-    "free_sequences": 27,
-    "prior_sd_px": 8.280701889123433,
-    "sequence_scatter_px": 32.43861385733411,
-    "sequence_scatter_ppm": 3769.495769287721,
-    "from_scatter_px": 6.242814147556724,
-    "adopted_px": 6.242814147556724,
-    "adopted_ppm": 725.439799035807,
-    "adopted_source": "the sequences' scatter / sqrt(27)",
+    "reported_px": 6.036840949113428,
+    "free_sequences": 21,
+    "prior_sd_px": 9.395468669627192,
+    "sequence_scatter_px": 12.618378573224883,
+    "sequence_scatter_ppm": 1465.3638084865463,
+    "from_scatter_px": 2.7535559504481855,
+    "adopted_px": 6.036840949113428,
+    "adopted_ppm": 701.0542751658443,
+    "adopted_source": "the covariance (larger than the sequences' scatter would give)",
     "prior_bound": false,
     "note": "f0's sd: the larger of the covariance's (which rests on the sequence-offset prior, 0.5 % of f) and the fitted sequence offsets' sample sd / sqrt(sequences); the scatter is shrunk by the prior where it binds"
    },
+   "focus_below": {
+    "bins": 1,
+    "bins_also_low": 1,
+    "blocks": [
+     "chal_rocks_large"
+    ],
+    "held": "held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)",
+    "note": "no focus-from-below offset: held at 0: the focus-approach offset is not fitted (0.96; --zcam-focus-below fits it)"
+   },
    "sequence_offsets": {
     "note": "each sequence (block, sol, sequence) sits at its own offset on the eye's line (px on fx at the same focus count, fy x aspect), drawn to 0 with sd 0.5 % of f; the line is the sequences' weighted mean; sequences under 5 frames or 500 observations held at 0",
-    "free": 27,
-    "held": 1,
-    "with_focus_span": 11,
-    "sd_ppm": 3769.4957692877215,
-    "max_abs_ppm": 8506.76947259828,
+    "free": 21,
+    "held": 0,
+    "with_focus_span": 8,
+    "sd_ppm": 1465.3638084865463,
+    "max_abs_ppm": 2549.3621994361447,
     "rows": [
      {
       "block": "bright_angel",
       "sol": 1178,
       "sequence": "ZCAM09219",
-      "offset_px": 21.2399004215866,
-      "sd_px": 5.575737593906607,
-      "ppm": 2468.1607892182296,
-      "images": 152,
+      "offset_px": 7.5483331694930555,
+      "sd_px": 6.037374959356452,
+      "ppm": 876.5828491185291,
+      "images": 153,
       "bins": 6,
       "focus_span": 282.0,
       "states": [
@@ -817,9 +719,9 @@
       "block": "bright_angel",
       "sol": 1178,
       "sequence": "ZCAM09220",
-      "offset_px": 16.903895788806512,
-      "sd_px": 5.574998017354178,
-      "ppm": 1964.299829228994,
+      "offset_px": 0.7308334804104759,
+      "sd_px": 6.036596673153299,
+      "ppm": 84.87120005229586,
       "images": 180,
       "bins": 10,
       "focus_span": 696.0,
@@ -832,9 +734,9 @@
       "block": "chal_rocks_large",
       "sol": 78,
       "sequence": "ZCAM08038",
-      "offset_px": 19.83419364841113,
-      "sd_px": 5.588379441433344,
-      "ppm": 2304.81207901599,
+      "offset_px": 10.86208538029498,
+      "sd_px": 6.041657461073742,
+      "ppm": 1261.4066624018874,
       "images": 24,
       "bins": 2,
       "focus_span": 90.0,
@@ -845,26 +747,11 @@
      },
      {
       "block": "enchanted_lake",
-      "sol": 556,
-      "sequence": "ZCAM08577",
-      "offset_px": -24.30377882414541,
-      "sd_px": 0.4951375169646934,
-      "ppm": -2824.1956286491463,
-      "images": 17,
-      "bins": 3,
-      "focus_span": 186.0,
-      "states": [
-       "regular"
-      ],
-      "held": null
-     },
-     {
-      "block": "enchanted_lake",
       "sol": 572,
       "sequence": "ZCAM08595",
-      "offset_px": -2.615735857569072,
-      "sd_px": 5.579267218491949,
-      "ppm": -303.9588957791283,
+      "offset_px": -21.02565846134693,
+      "sd_px": 6.039425011630445,
+      "ppm": -2441.6955617604785,
       "images": 6,
       "bins": 4,
       "focus_span": 111.0,
@@ -877,9 +764,9 @@
       "block": "enchanted_lake",
       "sol": 578,
       "sequence": "ZCAM08595",
-      "offset_px": -2.1036921506748185,
-      "sd_px": 5.579053481140624,
-      "ppm": -244.45738331262382,
+      "offset_px": -20.74347559461462,
+      "sd_px": 6.03926597176385,
+      "ppm": -2408.9258554242047,
       "images": 6,
       "bins": 4,
       "focus_span": 126.0,
@@ -892,9 +779,9 @@
       "block": "enchanted_lake",
       "sol": 582,
       "sequence": "ZCAM08595",
-      "offset_px": 3.547781173453441,
-      "sd_px": 5.579298023876733,
-      "ppm": 412.266263364634,
+      "offset_px": -15.027984783387126,
+      "sd_px": 6.039426561677529,
+      "ppm": -1745.1897554246539,
       "images": 6,
       "bins": 3,
       "focus_span": 114.0,
@@ -907,9 +794,9 @@
       "block": "enchanted_lake",
       "sol": 590,
       "sequence": "ZCAM08595",
-      "offset_px": 5.531948820782322,
-      "sd_px": 5.579444580880388,
-      "ppm": 642.8344246633258,
+      "offset_px": -12.999552376253598,
+      "sd_px": 6.039531479266577,
+      "ppm": -1509.6292656100688,
       "images": 6,
       "bins": 4,
       "focus_span": 111.0,
@@ -922,9 +809,9 @@
       "block": "hippo_pools",
       "sol": 1949,
       "sequence": "ZCAM09993",
-      "offset_px": 26.10261350677012,
-      "sd_px": 5.577468283615842,
-      "ppm": 3033.2273633472923,
+      "offset_px": 11.188843270796285,
+      "sd_px": 6.038365646032054,
+      "ppm": 1299.3528362386778,
       "images": 50,
       "bins": 7,
       "focus_span": 576.0,
@@ -937,9 +824,9 @@
       "block": "hippo_pools",
       "sol": 1962,
       "sequence": "ZCAM10004",
-      "offset_px": 15.787157565876045,
-      "sd_px": 5.582400986647567,
-      "ppm": 1834.530412284979,
+      "offset_px": 3.7717435210990256,
+      "sd_px": 6.042369702191707,
+      "ppm": 438.01003580918825,
       "images": 13,
       "bins": 3,
       "focus_span": 246.0,
@@ -952,9 +839,9 @@
       "block": "hippo_pools",
       "sol": 2019,
       "sequence": "ZCAM10051",
-      "offset_px": 17.48255336995576,
-      "sd_px": 5.5782208859238365,
-      "ppm": 2031.542138459639,
+      "offset_px": 2.7478299743179706,
+      "sd_px": 6.041210875696965,
+      "ppm": 319.1036449630785,
       "images": 34,
       "bins": 2,
       "focus_span": 126.0,
@@ -964,102 +851,12 @@
       "held": null
      },
      {
-      "block": "knob_mountain_large",
-      "sol": 443,
-      "sequence": "ZCAM07107",
-      "offset_px": -66.21535260088703,
-      "sd_px": 5.577096246204516,
-      "ppm": -7694.486965092873,
-      "images": 19,
-      "bins": 7,
-      "focus_span": 330.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 446,
-      "sequence": "ZCAM07107",
-      "offset_px": -60.498749981752916,
-      "sd_px": 5.576970698096847,
-      "ppm": -7030.195035656648,
-      "images": 21,
-      "bins": 7,
-      "focus_span": 480.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 448,
-      "sequence": "ZCAM07107",
-      "offset_px": 23.100862367241902,
-      "sd_px": 5.581753852264001,
-      "ppm": 2684.4119586364045,
-      "images": 11,
-      "bins": 3,
-      "focus_span": 204.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 449,
-      "sequence": "ZCAM08463",
-      "offset_px": -34.10047013249132,
-      "sd_px": 5.57855001214464,
-      "ppm": -3962.6100689899267,
-      "images": 21,
-      "bins": 4,
-      "focus_span": 216.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 456,
-      "sequence": "ZCAM08471",
-      "offset_px": -73.20549669886381,
-      "sd_px": 5.588403043368537,
-      "ppm": -8506.76947259828,
-      "images": 47,
-      "bins": 6,
-      "focus_span": 516.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "knob_mountain_large",
-      "sol": 456,
-      "sequence": "ZCAM08474",
-      "offset_px": 0.0,
-      "sd_px": null,
-      "ppm": 0.0,
-      "images": 4,
-      "bins": 1,
-      "focus_span": 0.0,
-      "states": [
-       "regular"
-      ],
-      "held": "held at 0: 4 frames (< 5)"
-     },
-     {
       "block": "marble_mountain",
       "sol": 1970,
       "sequence": "ZCAM10014",
-      "offset_px": 27.824492400142518,
-      "sd_px": 5.575725863068254,
-      "ppm": 3233.316529682789,
+      "offset_px": 14.21649926392865,
+      "sd_px": 6.037167171192092,
+      "ppm": 1650.9524883760514,
       "images": 116,
       "bins": 10,
       "focus_span": 768.0,
@@ -1072,12 +869,57 @@
       "block": "overlook_mountain",
       "sol": 1156,
       "sequence": "ZCAM09192",
-      "offset_px": -29.002085483849665,
-      "sd_px": 5.576604355160519,
-      "ppm": -3370.157523151225,
+      "offset_px": 12.347632198762682,
+      "sd_px": 12.44432584832489,
+      "ppm": 1433.9222142980736,
       "images": 27,
       "bins": 4,
       "focus_span": 228.0,
+      "states": [
+       "regular"
+      ],
+      "held": null
+     },
+     {
+      "block": "rockytop",
+      "sol": 507,
+      "sequence": "ZCAM08530",
+      "offset_px": -14.890913112624167,
+      "sd_px": 12.444580231406178,
+      "ppm": -1729.271714581353,
+      "images": 6,
+      "bins": 2,
+      "focus_span": 78.0,
+      "states": [
+       "regular"
+      ],
+      "held": null
+     },
+     {
+      "block": "rockytop",
+      "sol": 513,
+      "sequence": "ZCAM08538",
+      "offset_px": -18.859446404961588,
+      "sd_px": 12.44469123443573,
+      "ppm": -2190.134814037323,
+      "images": 6,
+      "bins": 2,
+      "focus_span": 78.0,
+      "states": [
+       "regular"
+      ],
+      "held": null
+     },
+     {
+      "block": "rockytop",
+      "sol": 518,
+      "sequence": "ZCAM08541",
+      "offset_px": -21.95278549016372,
+      "sd_px": 6.0404091248114495,
+      "ppm": -2549.3621994361447,
+      "images": 6,
+      "bins": 2,
+      "focus_span": 84.0,
       "states": [
        "backlash"
       ],
@@ -1087,9 +929,9 @@
       "block": "rose_river_falls",
       "sol": 448,
       "sequence": "ZCAM07107",
-      "offset_px": 1.84151478352867,
-      "sd_px": 5.588112180962087,
-      "ppm": 213.99133193919377,
+      "offset_px": -14.556040300424215,
+      "sd_px": 6.044721820865811,
+      "ppm": -1690.3831603510048,
       "images": 21,
       "bins": 7,
       "focus_span": 378.0,
@@ -1102,14 +944,14 @@
       "block": "rose_river_falls",
       "sol": 449,
       "sequence": "ZCAM08463",
-      "offset_px": -35.036934662805486,
-      "sd_px": 5.581703627210277,
-      "ppm": -4071.430966844326,
-      "images": 24,
-      "bins": 5,
+      "offset_px": 3.6228104109372956,
+      "sd_px": 12.444727395275532,
+      "ppm": 420.7145339941272,
+      "images": 21,
+      "bins": 4,
       "focus_span": 216.0,
       "states": [
-       "backlash"
+       "regular"
       ],
       "held": null
      },
@@ -1117,9 +959,9 @@
       "block": "seitah_overlook",
       "sol": 117,
       "sequence": "ZCAM08111",
-      "offset_px": 8.778851015438214,
-      "sd_px": 5.604831072913395,
-      "ppm": 1020.1373556663168,
+      "offset_px": -8.088701712179857,
+      "sd_px": 6.056133058415627,
+      "ppm": -939.3354841819646,
       "images": 18,
       "bins": 6,
       "focus_span": 372.0,
@@ -1132,9 +974,9 @@
       "block": "taylorfjellet",
       "sol": 1608,
       "sequence": "ZCAM09679",
-      "offset_px": 19.901381467657668,
-      "sd_px": 5.575803527057719,
-      "ppm": 2312.619570467732,
+      "offset_px": 6.794662556612908,
+      "sd_px": 6.03733850235764,
+      "ppm": 789.0595882474464,
       "images": 53,
       "bins": 5,
       "focus_span": 462.0,
@@ -1147,9 +989,9 @@
       "block": "taylorfjellet",
       "sol": 1633,
       "sequence": "ZCAM09719",
-      "offset_px": 16.736596828416808,
-      "sd_px": 5.577818302137048,
-      "ppm": 1944.8590255569022,
+      "offset_px": 3.347265205071463,
+      "sd_px": 6.038770280747965,
+      "ppm": 388.7156547455255,
       "images": 70,
       "bins": 9,
       "focus_span": 852.0,
@@ -1162,57 +1004,12 @@
       "block": "taylorfjellet",
       "sol": 1645,
       "sequence": "ZCAM09729",
-      "offset_px": 18.796152833732815,
-      "sd_px": 5.576492199957106,
-      "ppm": 2184.187613479735,
+      "offset_px": 5.893302585986241,
+      "sd_px": 6.037712113688433,
+      "ppm": 684.3852616919345,
       "images": 74,
       "bins": 10,
       "focus_span": 606.0,
-      "states": [
-       "backlash"
-      ],
-      "held": null
-     },
-     {
-      "block": "wildcat_ridge",
-      "sol": 507,
-      "sequence": "ZCAM08530",
-      "offset_px": -56.44401135083218,
-      "sd_px": 0.9227618230303877,
-      "ppm": -6559.018302210389,
-      "images": 6,
-      "bins": 2,
-      "focus_span": 78.0,
-      "states": [
-       "regular"
-      ],
-      "held": null
-     },
-     {
-      "block": "wildcat_ridge",
-      "sol": 513,
-      "sequence": "ZCAM08538",
-      "offset_px": -60.30115865126146,
-      "sd_px": 0.9262688934585542,
-      "ppm": -7007.234138264076,
-      "images": 6,
-      "bins": 2,
-      "focus_span": 78.0,
-      "states": [
-       "regular"
-      ],
-      "held": null
-     },
-     {
-      "block": "wildcat_ridge",
-      "sol": 518,
-      "sequence": "ZCAM08541",
-      "offset_px": -3.5044275860393337,
-      "sd_px": 5.579924159138677,
-      "ppm": -407.22840431616623,
-      "images": 6,
-      "bins": 2,
-      "focus_span": 84.0,
       "states": [
        "backlash"
       ],
@@ -1225,46 +1022,45 @@
  "rig": {
   "R_sensor_from_ref": [
    [
-    0.9990557889281254,
-    0.01122335243576796,
-    0.04197102535444863
+    0.9990553564620509,
+    0.011238307089761538,
+    0.04197731742549464
    ],
    [
-    -0.011181160332682237,
-    0.9999367201665875,
-    -0.0012398855199821084
+    -0.01119218391319449,
+    0.9999364762173146,
+    -0.0013336226427099575
    ],
    [
-    -0.041982285107126815,
-    0.0007694300425311227,
-    0.9991180589472867
+    -0.04198963852830542,
+    0.0008625449878897791,
+    0.9991176738865178
    ]
   ],
   "t_sensor_from_ref": [
-   -0.2443538111766817,
-   0.0006159285331338744,
-   -0.0039599652327237745
+   -0.24430392801548054,
+   0.000914401144740896,
+   -0.005414021688312415
   ],
-  "baseline_m": 0.24438667256864013,
-  "note": "the Mastcam-Z joint: one rig for every block and focus (rotation refined, translation refined, 1 cm prior on the start rig's right centre); per_block / residuals from the diagnostic pass (each block's own rig, the early-mission principal-point offset applied)",
-  "translation_source": "refined in the joint (1 cm prior per axis on the start rig's right centre)",
+  "baseline_m": 0.2443656215675358,
+  "note": "the Mastcam-Z joint: one rig for every block and focus (rotation refined, translation refined, 1 cm prior on the start rig's right center); per_block / residuals from the diagnostic pass (each block's own rig, the early-mission principal-point offset applied)",
+  "translation_source": "refined in the joint (1 cm prior per axis on the start rig's right center)",
   "blocks": [
    "bright_angel",
    "chal_rocks_large",
    "enchanted_lake",
    "hippo_pools",
-   "knob_mountain_large",
    "marble_mountain",
    "overlook_mountain",
+   "rockytop",
    "rose_river_falls",
    "seitah_overlook",
-   "taylorfjellet",
-   "wildcat_ridge"
+   "taylorfjellet"
   ],
   "sd_rotvec_mdeg": [
-   11.969300341324962,
-   6.624187958574113,
-   9.240028585306039
+   3.8437148983008913,
+   4.959911436515476,
+   7.95686028800063
   ],
   "residuals": {
    "per_block": [
@@ -1272,154 +1068,165 @@
      "block": "bright_angel",
      "sol": 1178.0,
      "T_optics_degC": -23.98290359154929,
-     "yaw_mdeg": 0.9503193212246803,
-     "pitch_mdeg": 0.8680106462719966,
-     "roll_mdeg": -2.1967580190142835
+     "yaw_mdeg": -0.3828632974713296,
+     "pitch_mdeg": -0.44590751688695424,
+     "roll_mdeg": -1.9260745020802772,
+     "observations": 422854
     },
     {
      "block": "chal_rocks_large",
-     "sol": 96.0,
-     "T_optics_degC": -15.685045485695277,
-     "yaw_mdeg": -1.945120170871343,
-     "pitch_mdeg": -35.897292021549,
-     "roll_mdeg": 14.819622443225612
+     "sol": 94.0,
+     "T_optics_degC": -15.935419112291349,
+     "yaw_mdeg": 0.6940306628915025,
+     "pitch_mdeg": 1.147599399188148,
+     "roll_mdeg": 16.389650092975636,
+     "observations": 15960
     },
     {
      "block": "enchanted_lake",
      "sol": 569.0,
      "T_optics_degC": -22.076504399141633,
-     "yaw_mdeg": 2.209614714637272,
-     "pitch_mdeg": 0.22120461231623728,
-     "roll_mdeg": 2.92374054188543
+     "yaw_mdeg": -3.696403126170674,
+     "pitch_mdeg": -2.545441371635016,
+     "roll_mdeg": -10.771808522460558,
+     "observations": 80514
     },
     {
      "block": "hippo_pools",
      "sol": 2013.0,
      "T_optics_degC": -21.059246272493574,
-     "yaw_mdeg": 1.6698759548586866,
-     "pitch_mdeg": 2.9797928223032013,
-     "roll_mdeg": -6.312262517667403
-    },
-    {
-     "block": "knob_mountain_large",
-     "sol": 454.0,
-     "T_optics_degC": -19.176969383954155,
-     "yaw_mdeg": -13.04145541722582,
-     "pitch_mdeg": -18.285500322724005,
-     "roll_mdeg": 14.262775325326789
+     "yaw_mdeg": 0.3447283078801951,
+     "pitch_mdeg": 1.6636231125139105,
+     "roll_mdeg": -6.736596509612917,
+     "observations": 112335
     },
     {
      "block": "marble_mountain",
      "sol": 1968.0,
      "T_optics_degC": -17.725172629582808,
-     "yaw_mdeg": 5.298312278327942,
-     "pitch_mdeg": 0.8855690297838884,
-     "roll_mdeg": -4.110361444082327
+     "yaw_mdeg": 3.6679172051937177,
+     "pitch_mdeg": -0.3965263927113448,
+     "roll_mdeg": -3.3359860280987164,
+     "observations": 98624
     },
     {
      "block": "overlook_mountain",
      "sol": 1155.0,
      "T_optics_degC": -26.955224490950226,
-     "yaw_mdeg": -3.54891183040495,
-     "pitch_mdeg": -6.379359052450753,
-     "roll_mdeg": 10.487776776246903
+     "yaw_mdeg": 1.59688657958708,
+     "pitch_mdeg": 6.45292502397545,
+     "roll_mdeg": 9.65089611697384,
+     "observations": 33449
+    },
+    {
+     "block": "rockytop",
+     "sol": 492.0,
+     "T_optics_degC": -19.862133442776734,
+     "yaw_mdeg": -11.36085784162276,
+     "pitch_mdeg": -6.645639805448632,
+     "roll_mdeg": -1.9854844100640174,
+     "observations": 43090
     },
     {
      "block": "rose_river_falls",
      "sol": 451.0,
      "T_optics_degC": -17.331302329192546,
-     "yaw_mdeg": -14.036373042398893,
-     "pitch_mdeg": -11.136435616409132,
-     "roll_mdeg": -14.97200250382609
+     "yaw_mdeg": -8.96293941936016,
+     "pitch_mdeg": -6.147570586471528,
+     "roll_mdeg": 3.762439265561112,
+     "observations": 54820
     },
     {
      "block": "seitah_overlook",
      "sol": 119.0,
      "T_optics_degC": -21.187232967032966,
-     "yaw_mdeg": 2.729569482415502,
-     "pitch_mdeg": 1.5917353289217677,
-     "roll_mdeg": -3.696706440807642
+     "yaw_mdeg": -6.260373325921707,
+     "pitch_mdeg": -1.0516911984344008,
+     "roll_mdeg": -3.6101887259156094,
+     "observations": 23442
     },
     {
      "block": "taylorfjellet",
      "sol": 1617.0,
      "T_optics_degC": -16.840556302170288,
-     "yaw_mdeg": 1.2797108557629828,
-     "pitch_mdeg": 2.6655095471554175,
-     "roll_mdeg": -1.3787362854834755
-    },
-    {
-     "block": "wildcat_ridge",
-     "sol": 518.0,
-     "T_optics_degC": -17.75583853564547,
-     "yaw_mdeg": -8.766353057368432,
-     "pitch_mdeg": -2.1455362869130643,
-     "roll_mdeg": -3.7724420270359125
+     "yaw_mdeg": 0.3357156070897264,
+     "pitch_mdeg": 1.3255129331245705,
+     "roll_mdeg": -0.834711948948391,
+     "observations": 241529
     }
    ],
    "fits": {
     "yaw": {
-     "sd_mdeg": 6.624187958574113,
+     "sd_mdeg": 4.959911436515476,
      "vs_sol_per_1000": {
-      "n": 11,
-      "mean_x": 0.9216363636363638,
-      "intercept": -2.472800991912942,
-      "slope": 4.562136183523891,
-      "se": 2.747893625820895,
-      "z": 1.6602302726187286,
-      "rms": 5.526129227583834
+      "n": 10,
+      "mean_x": 0.9656000000000002,
+      "intercept": -2.402415864790441,
+      "slope": 4.361866541179045,
+      "se": 1.8635751255973356,
+      "z": 2.340590664291533,
+      "rms": 3.625113169817943
      },
      "vs_T": {
-      "n": 11,
-      "mean_x": -19.979636035218928,
-      "intercept": -2.4728009919129423,
-      "slope": -0.4104722417112407,
-      "se": 0.6289300290017542,
-      "z": -0.6526516826724708,
-      "rms": 6.171559153101216
-     }
+      "n": 10,
+      "mean_x": -20.295569553718142,
+      "intercept": -2.4024158647904406,
+      "slope": -0.13941299675539062,
+      "se": 0.5014118173307355,
+      "z": -0.2780409075668686,
+      "rms": 4.682813719124114
+     },
+     "blocks": 10,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
     },
     "pitch": {
-     "sd_mdeg": 11.969300341324962,
+     "sd_mdeg": 3.8437148983008913,
      "vs_sol_per_1000": {
-      "n": 11,
-      "mean_x": 0.9216363636363638,
-      "intercept": -5.875663755753947,
-      "slope": 9.651323877954562,
-      "se": 4.674792132051988,
-      "z": 2.0645461028698486,
-      "rms": 9.401202867193971
+      "n": 10,
+      "mean_x": 0.9656000000000002,
+      "intercept": -0.6643116402785797,
+      "slope": 2.2297056823948074,
+      "se": 1.7007354491867084,
+      "z": 1.311024406212649,
+      "rms": 3.30834984355502
      },
      "vs_T": {
-      "n": 11,
-      "mean_x": -19.979636035218928,
-      "intercept": -5.875663755753948,
-      "slope": -1.3367448608074446,
-      "se": 1.0742564440733164,
-      "z": -1.2443442794151056,
-      "rms": 10.541454350210632
-     }
+      "n": 10,
+      "mean_x": -20.295569553718142,
+      "intercept": -0.6643116402785796,
+      "slope": -0.45556412034696475,
+      "se": 0.3556756001985849,
+      "z": -1.280841643600542,
+      "rms": 3.3217457638598447
+     },
+     "blocks": 10,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
     },
     "roll": {
-     "sd_mdeg": 9.240028585306039,
+     "sd_mdeg": 7.95686028800063,
      "vs_sol_per_1000": {
-      "n": 11,
-      "mean_x": 0.9216363636363638,
-      "intercept": 0.5504223498879636,
-      "slope": -3.7759476761455013,
-      "se": 4.19612025094643,
-      "z": -0.8998664123826863,
-      "rms": 8.438573656316224
+      "n": 10,
+      "mean_x": 0.9656000000000002,
+      "intercept": 0.0602134828330098,
+      "slope": -3.6950286849154153,
+      "se": 3.6539936628647602,
+      "z": -1.0112301842413387,
+      "rms": 7.107918735198042
      },
      "vs_T": {
-      "n": 11,
-      "mean_x": -19.979636035218928,
-      "intercept": 0.5504223498879637,
-      "slope": -0.38880619887672985,
-      "se": 0.8884064302996834,
-      "z": -0.4376445122595241,
-      "rms": 8.717746941249478
-     }
+      "n": 10,
+      "mean_x": -20.295569553718142,
+      "intercept": 0.06021348283300979,
+      "slope": 0.3730527062641668,
+      "se": 0.797425191215397,
+      "z": 0.46782157169574473,
+      "rms": 7.447358630830844
+     },
+     "blocks": 10,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
     }
    }
   },
@@ -1431,8 +1238,8 @@
    },
    {
     "block": "chal_rocks_large",
-    "sol": 96.0,
-    "T_optics_degC": -15.685045485695277
+    "sol": 94.0,
+    "T_optics_degC": -15.935419112291349
    },
    {
     "block": "enchanted_lake",
@@ -1445,11 +1252,6 @@
     "T_optics_degC": -21.059246272493574
    },
    {
-    "block": "knob_mountain_large",
-    "sol": 454.0,
-    "T_optics_degC": -19.176969383954155
-   },
-   {
     "block": "marble_mountain",
     "sol": 1968.0,
     "T_optics_degC": -17.725172629582808
@@ -1458,6 +1260,11 @@
     "block": "overlook_mountain",
     "sol": 1155.0,
     "T_optics_degC": -26.955224490950226
+   },
+   {
+    "block": "rockytop",
+    "sol": 492.0,
+    "T_optics_degC": -19.862133442776734
    },
    {
     "block": "rose_river_falls",
@@ -1473,65 +1280,59 @@
     "block": "taylorfjellet",
     "sol": 1617.0,
     "T_optics_degC": -16.840556302170288
-   },
-   {
-    "block": "wildcat_ridge",
-    "sol": 518.0,
-    "T_optics_degC": -17.75583853564547
    }
   ],
   "translation_change_mm": [
-   -0.10106710742949221,
-   0.5735896643516026,
-   1.293120335490644
+   -0.00879090267916216,
+   0.12525018863431772,
+   -0.17726778807599167
   ],
   "translation_sd_mm": [
-   0.002955601325043403,
-   0.003743344506001321,
-   0.03938945075694178
+   0.0031091013088162794,
+   0.0033468781329682334,
+   0.04286689340035962
   ]
  },
  "form": "zcam-v2",
  "state": "calibrated",
  "pixel_mm": 0.0074,
- "source": "MPPP Mastcam-Z joint (mppp_studies.calibration.ztied, 2026-11-15): one adjustment over 11 blocks (bright_angel, chal_rocks_large, enchanted_lake, hippo_pools, knob_mountain_large, marble_mountain, overlook_mountain, rose_river_falls, seitah_overlook, taylorfjellet, wildcat_ridge), the Navcam held at the models in use; promoted by hand 16 Nov 2026 from zcam63_joint_20261115 (checks failed only on the high/low ratio); ratio held at the 0.98.16 prior",
+ "source": "RPP Mastcam-Z joint (rpp_studies.calibration.ztied, 2026-11-22): one adjustment over 10 blocks (bright_angel, chal_rocks_large, enchanted_lake, hippo_pools, marble_mountain, overlook_mountain, rockytop, rose_river_falls, seitah_overlook, taylorfjellet), the Navcam held at the models in use",
  "calibration": {
-  "method": "zcam tied joint (mppp_studies.calibration.ztied)",
-  "when": "2026-11-15",
+  "method": "zcam tied joint (rpp_studies.calibration.ztied)",
+  "when": "2026-11-22",
   "blocks": [
    "bright_angel",
    "chal_rocks_large",
    "enchanted_lake",
    "hippo_pools",
-   "knob_mountain_large",
    "marble_mountain",
    "overlook_mountain",
+   "rockytop",
    "rose_river_falls",
    "seitah_overlook",
-   "taylorfjellet",
-   "wildcat_ridge"
+   "taylorfjellet"
   ],
   "eyes": {
    "ZL063": {
     "backlash": {
      "fx": {
-      "a": 8617.735573280337,
-      "b": -0.017814156742149735,
-      "sd_a": 3.0957663118562695,
-      "sd_b": 0.00032074089741625125,
+      "a": 8625.939547239359,
+      "b": -0.009844491775869907,
+      "sd_a": 6.23411108854119,
+      "sd_b": 0.00031942726870401586,
       "form": "common"
      },
      "fy": {
-      "a": 8618.065149194928,
-      "b": -0.017814156742149735,
-      "sd_a": 3.096136726200107,
-      "sd_b": 0.00032074089741625125,
+      "a": 8625.872988915226,
+      "b": -0.009844491775869907,
+      "sd_a": 6.236485417554279,
+      "sd_b": 0.00031942726870401586,
       "form": "common"
      },
      "k1": {
-      "a": -0.33766541228733393,
+      "a": -0.34149963948975326,
       "b": 0.0,
-      "sd_a": 0.00040790928395815015,
+      "sd_a": 0.0003945843362618228,
       "form": "constant"
      },
      "k2": {
@@ -1555,17 +1356,17 @@
     },
     "regular": {
      "fx": {
-      "a": 8581.7972254141,
-      "b": -0.017814156742149735,
-      "derived": "backlash a / 1.00419, the backlash slope"
+      "a": 8587.203400155926,
+      "b": -0.009844491775869907,
+      "derived": "backlash a / 1.00451, the backlash slope"
      },
      "fy": {
-      "a": 8582.125426905704,
-      "b": -0.017814156742149735,
-      "derived": "backlash a / 1.00419, the backlash slope"
+      "a": 8587.137140722483,
+      "b": -0.009844491775869907,
+      "derived": "backlash a / 1.00451, the backlash slope"
      },
      "k1": {
-      "a": -0.33766541228733393,
+      "a": -0.34149963948975326,
       "b": 0.0,
       "derived": "backlash"
      },
@@ -1585,19 +1386,19 @@
       "derived": "backlash"
      },
      "cx": {
-      "a": 902.1811105433754,
+      "a": 903.7150077988023,
       "b": 0.0,
       "derived": "pp0 + the regular-state offset"
      },
      "cy": {
-      "a": 505.6975094600865,
+      "a": 499.68039836361896,
       "b": 0.0,
       "derived": "pp0 + the regular-state offset"
      }
     },
     "reference_focus": 2523.0,
-    "bins": 136,
-    "regular_bins": 7,
+    "bins": 100,
+    "regular_bins": 14,
     "held": [
      "a_fy_regular",
      "k2",
@@ -1609,23 +1410,23 @@
    "ZR063": {
     "backlash": {
      "fx": {
-      "a": 8605.557836576023,
-      "b": 0.013342709095200425,
-      "sd_a": 5.574889847418484,
-      "sd_b": 0.00031304458206745436,
+      "a": 8611.08927363053,
+      "b": 0.02771771125565887,
+      "sd_a": 6.036840949113428,
+      "sd_b": 0.00031709960199388095,
       "form": "common"
      },
      "fy": {
-      "a": 8607.613307180982,
-      "b": 0.013342709095200425,
-      "sd_a": 5.574228386106497,
-      "sd_b": 0.00031304458206745436,
+      "a": 8611.991389044999,
+      "b": 0.02771771125565887,
+      "sd_a": 6.039556337625198,
+      "sd_b": 0.00031709960199388095,
       "form": "common"
      },
      "k1": {
-      "a": -0.3210029372493793,
+      "a": -0.3161079370697834,
       "b": 0.0,
-      "sd_a": 0.000437085671669119,
+      "sd_a": 0.0004157598944135378,
       "form": "constant"
      },
      "k2": {
@@ -1653,24 +1454,24 @@
      },
      "cy": {
       "a": 537.2673861988089,
-      "b": -0.002625170232514264,
-      "sd_b": 1.4552479403917908e-05,
+      "b": -0.0015668113985361403,
+      "sd_b": 1.3005850718261302e-05,
       "form": "pinned_slope"
      }
     },
     "regular": {
      "fx": {
-      "a": 8556.704408981055,
-      "b": 0.013342709095200425,
-      "derived": "backlash a / 1.00571, the backlash slope"
+      "a": 8559.118087206485,
+      "b": 0.02771771125565887,
+      "derived": "backlash a / 1.00607, the backlash slope"
      },
      "fy": {
-      "a": 8558.748210756836,
-      "b": 0.013342709095200425,
-      "derived": "backlash a / 1.00571, the backlash slope"
+      "a": 8560.014758012625,
+      "b": 0.02771771125565887,
+      "derived": "backlash a / 1.00607, the backlash slope"
      },
      "k1": {
-      "a": -0.3210029372493793,
+      "a": -0.3161079370697834,
       "b": 0.0,
       "derived": "backlash"
      },
@@ -1690,19 +1491,19 @@
       "derived": "backlash"
      },
      "cx": {
-      "a": 891.6566929352472,
+      "a": 894.0494828625589,
       "b": 0.0,
       "derived": "pp0 + the regular-state offset"
      },
      "cy": {
-      "a": 540.2934865662321,
-      "b": -0.002625170232514264,
+      "a": 532.7651074704864,
+      "b": -0.0015668113985361403,
       "derived": "pp0 + the regular-state offset (and the cy slope)"
      }
     },
     "reference_focus": 2514.0,
-    "bins": 138,
-    "regular_bins": 8,
+    "bins": 106,
+    "regular_bins": 12,
     "held": [
      "a_fy_regular",
      "k2",
@@ -1712,175 +1513,98 @@
    }
   },
   "residuals": {
-   "observations": 5811797,
-   "median_px": 0.19611520913523803,
-   "rms_px": 0.4758860508924247,
-   "corner_median_px": 0.2403690299782009,
-   "p95_px": 0.8423789163224917
+   "observations": 5619978,
+   "median_px": 0.1970297802580378,
+   "rms_px": 0.3731233876659424,
+   "corner_median_px": 0.247503969891647,
+   "p95_px": 0.7546555626037752
   },
   "zcam": {
-   "zcam_observations": 1340024,
-   "navcam_zcam_points": 463114,
-   "zcam_nonfinite": 27,
-   "zcam_nonfinite_share": 2.0148892855650346e-05,
-   "zcam_median_px": 0.25928154673913545,
-   "zcam_rms_px": 0.7357155851219308,
-   "zcam_p95_px": 1.5429694841165416,
-   "zcam_images": 2452,
+   "zcam_observations": 1126617,
+   "navcam_zcam_points": 396583,
+   "zcam_nonfinite": 17,
+   "zcam_nonfinite_share": 1.5089422581054609e-05,
+   "zcam_median_px": 0.2199550365612806,
+   "zcam_rms_px": 0.38597767007485984,
+   "zcam_p95_px": 0.7514894947805631,
+   "zcam_images": 2014,
    "worst_images": [
     {
-     "image": "ZR0_0078_0673859130_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
+     "image": "ZR0_0449_0706800723_318RAD_N0250446ZCAM03368_0630LMA02.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02454_s0449_ZCAM03368@rose_river_falls",
      "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 8.661111518676707,
-     "median_px": 8.93444213541498,
-     "observations": 171
+     "sequence": "ZCAM03368",
+     "sol": 449,
+     "rms_px": 3.0648352118356126,
+     "median_px": 3.0648116708795867,
+     "observations": 2
     },
     {
-     "image": "ZR0_0078_0673858852_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 7.10500824677921,
-     "median_px": 6.60772248103553,
-     "observations": 283
-    },
-    {
-     "image": "ZR0_0078_0673858880_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 6.686480522486651,
-     "median_px": 7.086851543557259,
-     "observations": 256
-    },
-    {
-     "image": "ZR0_0078_0673858952_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 6.3703026126560225,
-     "median_px": 5.928437303671574,
-     "observations": 294
-    },
-    {
-     "image": "ZR0_0446_0706545508_285RAD_N0250214ZCAM07107_063085A01.png",
-     "block": "knob_mountain_large",
-     "bin": "ZR063_F01980_s0446_ZCAM07107@knob_mountain_large",
-     "state": "backlash",
-     "sequence": "ZCAM07107",
-     "sol": 446,
-     "rms_px": 5.73835551530051,
-     "median_px": 6.0622391541280995,
-     "observations": 6
-    },
-    {
-     "image": "ZR0_0078_0673858896_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 5.700228532080056,
-     "median_px": 5.07720302660328,
-     "observations": 289
-    },
-    {
-     "image": "ZR0_0078_0673858965_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 5.681211376246284,
-     "median_px": 4.643641543038811,
-     "observations": 368
-    },
-    {
-     "image": "ZR0_0078_0673858939_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 5.6449042099765085,
-     "median_px": 4.718100643756064,
-     "observations": 424
-    },
-    {
-     "image": "ZR0_0078_0673859087_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 5.528774223217025,
-     "median_px": 3.798822603264616,
-     "observations": 65
-    },
-    {
-     "image": "ZR0_0078_0673858926_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 5.429315380772188,
-     "median_px": 4.611228040693218,
-     "observations": 401
-    },
-    {
-     "image": "ZR0_0078_0673858911_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 5.335400341486124,
-     "median_px": 4.066396271960293,
-     "observations": 398
-    },
-    {
-     "image": "ZL0_1178_0771515556_144RAD_N0540000ZCAM09219_0630LMA01.png",
+     "image": "ZL0_1178_0771514910_144RAD_N0540000ZCAM09219_0630LMA01.png",
      "block": "bright_angel",
-     "bin": "ZL063_F02850_s1178_ZCAM09219@bright_angel",
+     "bin": "ZL063_F03078_s1178_ZCAM09219@bright_angel",
      "state": "backlash",
      "sequence": "ZCAM09219",
      "sol": 1178,
-     "rms_px": 3.7794704344813104,
-     "median_px": 3.8547850457511514,
-     "observations": 5
+     "rms_px": 2.527453438726582,
+     "median_px": 0.701560966935859,
+     "observations": 11
     },
     {
-     "image": "ZR0_0078_0673858727_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02988_s0078_ZCAM08038@chal_rocks_large",
+     "image": "ZR0_0448_0706725690_178RAD_N0250446ZCAM07107_063085A02.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02064_s0448_ZCAM07107@rose_river_falls",
      "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 3.6878361939060875,
-     "median_px": 1.6517302194070653,
-     "observations": 252
+     "sequence": "ZCAM07107",
+     "sol": 448,
+     "rms_px": 2.1734166591633532,
+     "median_px": 2.117631201262892,
+     "observations": 58
     },
     {
-     "image": "ZR0_0078_0673858609_963RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02988_s0078_ZCAM08038@chal_rocks_large",
+     "image": "ZR0_0448_0706725673_178RAD_N0250446ZCAM07107_063085A02.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02064_s0448_ZCAM07107@rose_river_falls",
      "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 3.584961870882632,
-     "median_px": 0.7465159389319675,
-     "observations": 342
+     "sequence": "ZCAM07107",
+     "sol": 448,
+     "rms_px": 1.4282128446054128,
+     "median_px": 0.7982551599122494,
+     "observations": 112
+    },
+    {
+     "image": "ZR0_0556_0716304134_864RAD_N0270000ZCAM08577_0630LMA01.png",
+     "block": "enchanted_lake",
+     "bin": "ZR063_F03054_s0556_ZCAM08577_reg@enchanted_lake",
+     "state": "regular",
+     "sequence": "ZCAM08577",
+     "sol": 556,
+     "rms_px": 1.381364415577867,
+     "median_px": 0.3567236042663673,
+     "observations": 23
+    },
+    {
+     "image": "ZR0_0448_0706725637_178RAD_N0250446ZCAM07107_063085A02.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02064_s0448_ZCAM07107@rose_river_falls",
+     "state": "backlash",
+     "sequence": "ZCAM07107",
+     "sol": 448,
+     "rms_px": 1.3164161652911537,
+     "median_px": 0.9589274454817376,
+     "observations": 292
+    },
+    {
+     "image": "ZL0_0448_0706725637_178RAD_N0250446ZCAM07107_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZL063_F02070_s0448_ZCAM07107@rose_river_falls",
+     "state": "backlash",
+     "sequence": "ZCAM07107",
+     "sol": 448,
+     "rms_px": 1.3144344380607818,
+     "median_px": 1.0617854555039896,
+     "observations": 277
     },
     {
      "image": "ZR0_0093_0675176571_519RAD_N0040136ZCAM00034_0630LUA03.png",
@@ -1889,93 +1613,170 @@
      "state": "backlash",
      "sequence": "ZCAM00034",
      "sol": 93,
-     "rms_px": 3.530030759007671,
-     "median_px": 3.6915152370324487,
-     "observations": 20
+     "rms_px": 1.2834689256404863,
+     "median_px": 1.2810191895325975,
+     "observations": 2
     },
     {
-     "image": "ZR0_0446_0706545543_285RAD_N0250214ZCAM07107_063085A01.png",
-     "block": "knob_mountain_large",
-     "bin": "ZR063_F01980_s0446_ZCAM07107@knob_mountain_large",
-     "state": "backlash",
-     "sequence": "ZCAM07107",
-     "sol": 446,
-     "rms_px": 3.475840693456949,
-     "median_px": 2.176342534313652,
-     "observations": 967
+     "image": "ZL0_0556_0716304152_864RAD_N0270000ZCAM08577_0630LMA01.png",
+     "block": "enchanted_lake",
+     "bin": "ZL063_F03090_s0556_ZCAM08577_reg@enchanted_lake",
+     "state": "regular",
+     "sequence": "ZCAM08577",
+     "sol": 556,
+     "rms_px": 1.073649909605125,
+     "median_px": 0.46160709329470456,
+     "observations": 107
     },
     {
-     "image": "ZR0_0078_0673859114_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02898_s0078_ZCAM08038@chal_rocks_large",
+     "image": "ZR0_0449_0706791775_598RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02502_s0449_ZCAM08462@rose_river_falls",
      "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 3.4422264490205414,
-     "median_px": 0.36660233692320077,
-     "observations": 82
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 1.0273229219387996,
+     "median_px": 0.8693974680717189,
+     "observations": 118
     },
     {
-     "image": "ZR0_0078_0673858813_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02988_s0078_ZCAM08038@chal_rocks_large",
-     "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 3.1600048325540917,
-     "median_px": 1.5522407239326343,
-     "observations": 241
+     "image": "ZR0_0556_0716304166_894RAD_N0270000ZCAM08577_0630LMA01.png",
+     "block": "enchanted_lake",
+     "bin": "ZR063_F03054_s0556_ZCAM08577_reg@enchanted_lake",
+     "state": "regular",
+     "sequence": "ZCAM08577",
+     "sol": 556,
+     "rms_px": 0.9894291664735521,
+     "median_px": 0.4224695624949119,
+     "observations": 203
     },
     {
-     "image": "ZR0_0538_0714689286_145RAD_N0262142ZCAM08556_0630LMA01.png",
-     "block": "knob_mountain_large",
-     "bin": "ZR063_F02913_s0538_ZCAM08556@knob_mountain_large",
+     "image": "ZL0_0449_0706791966_598RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZL063_F02538_s0449_ZCAM08462@rose_river_falls",
      "state": "backlash",
-     "sequence": "ZCAM08556",
-     "sol": 538,
-     "rms_px": 3.129406285758265,
-     "median_px": 3.275537224670882,
-     "observations": 22
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 0.9774959815502714,
+     "median_px": 0.8433388891644729,
+     "observations": 70
     },
     {
-     "image": "ZR0_0078_0673858772_956RAD_N0032430ZCAM08038_063085A03.png",
-     "block": "chal_rocks_large",
-     "bin": "ZR063_F02988_s0078_ZCAM08038@chal_rocks_large",
+     "image": "ZL0_0556_0716304166_894RAD_N0270000ZCAM08577_0630LMA01.png",
+     "block": "enchanted_lake",
+     "bin": "ZL063_F03090_s0556_ZCAM08577_reg@enchanted_lake",
+     "state": "regular",
+     "sequence": "ZCAM08577",
+     "sol": 556,
+     "rms_px": 0.972117115358014,
+     "median_px": 0.46436409857727784,
+     "observations": 144
+    },
+    {
+     "image": "ZL0_0556_0716304180_848RAD_N0270000ZCAM08577_0630LMA01.png",
+     "block": "enchanted_lake",
+     "bin": "ZL063_F03090_s0556_ZCAM08577_reg@enchanted_lake",
+     "state": "regular",
+     "sequence": "ZCAM08577",
+     "sol": 556,
+     "rms_px": 0.9691213930496013,
+     "median_px": 0.42723250287270675,
+     "observations": 420
+    },
+    {
+     "image": "ZR0_0449_0706791793_639RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02502_s0449_ZCAM08462@rose_river_falls",
      "state": "backlash",
-     "sequence": "ZCAM08038",
-     "sol": 78,
-     "rms_px": 3.099200794555201,
-     "median_px": 0.9966315615567244,
-     "observations": 323
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 0.9575504075843267,
+     "median_px": 0.8061019972208346,
+     "observations": 93
+    },
+    {
+     "image": "ZR0_0556_0716304180_848RAD_N0270000ZCAM08577_0630LMA01.png",
+     "block": "enchanted_lake",
+     "bin": "ZR063_F03054_s0556_ZCAM08577_reg@enchanted_lake",
+     "state": "regular",
+     "sequence": "ZCAM08577",
+     "sol": 556,
+     "rms_px": 0.9200420902436498,
+     "median_px": 0.4268520267167741,
+     "observations": 320
+    },
+    {
+     "image": "ZR0_0449_0706791872_598RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02502_s0449_ZCAM08462@rose_river_falls",
+     "state": "backlash",
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 0.912250028969473,
+     "median_px": 0.7578776833442589,
+     "observations": 85
+    },
+    {
+     "image": "ZR0_0449_0706791748_598RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02502_s0449_ZCAM08462@rose_river_falls",
+     "state": "backlash",
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 0.9109440481674683,
+     "median_px": 0.7556271887822683,
+     "observations": 94
+    },
+    {
+     "image": "ZL0_0449_0706791872_598RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZL063_F02538_s0449_ZCAM08462@rose_river_falls",
+     "state": "backlash",
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 0.9079125199267415,
+     "median_px": 0.8417743969136158,
+     "observations": 80
+    },
+    {
+     "image": "ZR0_0449_0706791890_598RAD_N0250446ZCAM08462_063085A01.png",
+     "block": "rose_river_falls",
+     "bin": "ZR063_F02502_s0449_ZCAM08462@rose_river_falls",
+     "state": "backlash",
+     "sequence": "ZCAM08462",
+     "sol": 449,
+     "rms_px": 0.8979292970916078,
+     "median_px": 0.7755229667264459,
+     "observations": 64
     }
    ],
-   "images_over_1px": 314
+   "images_over_1px": 10
   },
-  "navcam_models": "D:\\rover_blocks\\cmods_freeze2",
+  "navcam_models": "D:\\rover_blocks_f3\\cmods_freeze3",
   "diagnostics": {
    "blocks": [
     {
      "block": "bright_angel",
      "sol": 1178.0,
      "T_optics_degC": -23.98290359154929,
-     "pitch_mdeg": 0.8680106462719966,
-     "yaw_mdeg": 0.9503193212246803,
-     "roll_mdeg": -2.1967580190142835,
+     "pitch_mdeg": -0.44590751688695424,
+     "yaw_mdeg": -0.3828632974713296,
+     "roll_mdeg": -1.9260745020802772,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8631.581382750213,
-         "b": -0.01318428910050274,
+         "a": 8628.206187909402,
+         "b": -0.005280293328307216,
          "bins": 16,
-         "observations": 209552,
+         "observations": 210284,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8636.413672808847,
-         "b": -0.058079507736605814,
+         "a": 8628.263890499726,
+         "b": -0.05166227460633207,
          "bins": 16,
-         "observations": 209552,
+         "observations": 210284,
          "weak_bins_left_out": 0
         }
        }
@@ -1983,61 +1784,62 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8621.471806801948,
-         "b": 0.019580309121887646,
+         "a": 8614.883328886708,
+         "b": 0.03296858790820303,
          "bins": 16,
-         "observations": 210872,
+         "observations": 212570,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8626.240808760056,
-         "b": -0.021879312071034926,
+         "a": 8614.063475970132,
+         "b": -0.00904814129644539,
          "bins": 16,
-         "observations": 210872,
+         "observations": 212570,
          "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 422854
     },
     {
      "block": "chal_rocks_large",
-     "sol": 96.0,
-     "T_optics_degC": -15.685045485695277,
-     "pitch_mdeg": -35.897292021549,
-     "yaw_mdeg": -1.945120170871343,
-     "roll_mdeg": 14.819622443225612,
+     "sol": 94.0,
+     "T_optics_degC": -15.935419112291349,
+     "pitch_mdeg": 1.147599399188148,
+     "yaw_mdeg": 0.6940306628915025,
+     "roll_mdeg": 16.389650092975636,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8642.369528097322,
-         "b": -0.017814156742149735,
+         "a": 8625.900022577318,
+         "b": -0.009844491775869907,
          "bins": 1,
-         "observations": 60,
+         "observations": 98,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8623.601972713657,
-         "b": -0.017814156742149735,
+         "a": 8618.161018874465,
+         "b": -0.009844491775869907,
          "bins": 1,
-         "observations": 60,
+         "observations": 98,
          "weak_bins_left_out": 0
         }
        },
        "regular": {
         "fx": {
-         "a": 8593.612179621385,
-         "b": -0.014456411595063555,
+         "a": 8579.281682884932,
+         "b": 0.019302236934081972,
          "bins": 4,
-         "observations": 7332,
+         "observations": 8278,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8591.702255508948,
-         "b": -0.020812896965693054,
+         "a": 8579.382962795038,
+         "b": 0.05117742780624839,
          "bins": 4,
-         "observations": 7332,
+         "observations": 8278,
          "weak_bins_left_out": 0
         }
        }
@@ -2045,61 +1847,78 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8615.56950362312,
-         "b": 0.04071344248915757,
+         "a": 8603.00631449443,
+         "b": 0.0696178281225757,
          "bins": 3,
-         "observations": 6291,
+         "observations": 7311,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8588.410529975006,
-         "b": 0.09741415208578143,
+         "a": 8600.941297667725,
+         "b": 0.10987246738218459,
          "bins": 3,
-         "observations": 6291,
+         "observations": 7311,
+         "weak_bins_left_out": 0
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 8547.188176556736,
+         "b": 0.02771771125565887,
+         "bins": 1,
+         "observations": 273,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8540.701782978496,
+         "b": 0.02771771125565887,
+         "bins": 1,
+         "observations": 273,
          "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 15960
     },
     {
      "block": "enchanted_lake",
      "sol": 569.0,
      "T_optics_degC": -22.076504399141633,
-     "pitch_mdeg": 0.22120461231623728,
-     "yaw_mdeg": 2.209614714637272,
-     "roll_mdeg": 2.92374054188543,
+     "pitch_mdeg": -2.545441371635016,
+     "yaw_mdeg": -3.696403126170674,
+     "roll_mdeg": -10.771808522460558,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8609.32938562313,
-         "b": -0.017814156742149735,
+         "a": 8621.044924780304,
+         "b": -0.009844491775869907,
          "bins": 12,
-         "observations": 38174,
+         "observations": 38100,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8611.729643226296,
-         "b": -0.017814156742149735,
+         "a": 8626.763840944976,
+         "b": -0.009844491775869907,
          "bins": 12,
-         "observations": 38174,
+         "observations": 38100,
          "weak_bins_left_out": 0
         }
        },
        "regular": {
         "fx": {
-         "a": 8596.434787956621,
-         "b": -0.017814156742149735,
+         "a": 8588.259773016684,
+         "b": -0.009844491775869907,
          "bins": 3,
-         "observations": 4971,
+         "observations": 2613,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8661.869946202152,
-         "b": -0.017814156742149735,
+         "a": 8445.388279232366,
+         "b": -0.009844491775869907,
          "bins": 3,
-         "observations": 4971,
+         "observations": 2613,
          "weak_bins_left_out": 0
         }
        }
@@ -2107,61 +1926,62 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8598.828348491199,
-         "b": 0.013342709095200425,
+         "a": 8607.42182543996,
+         "b": 0.02771771125565887,
          "bins": 15,
-         "observations": 37315,
+         "observations": 37325,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8602.667015976767,
-         "b": 0.013342709095200425,
+         "a": 8613.78774530021,
+         "b": 0.02771771125565887,
          "bins": 15,
-         "observations": 37315,
+         "observations": 37325,
          "weak_bins_left_out": 0
         }
        },
        "regular": {
         "fx": {
-         "a": 8579.9441096433,
-         "b": 0.013342709095200425,
+         "a": 8568.943607778632,
+         "b": 0.02771771125565887,
          "bins": 3,
-         "observations": 4942,
+         "observations": 2476,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8644.713413283154,
-         "b": 0.013342709095200425,
+         "a": 8403.34406309154,
+         "b": 0.02771771125565887,
          "bins": 3,
-         "observations": 4942,
+         "observations": 2476,
          "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 80514
     },
     {
      "block": "hippo_pools",
      "sol": 2013.0,
      "T_optics_degC": -21.059246272493574,
-     "pitch_mdeg": 2.9797928223032013,
-     "yaw_mdeg": 1.6698759548586866,
-     "roll_mdeg": -6.312262517667403,
+     "pitch_mdeg": 1.6636231125139105,
+     "yaw_mdeg": 0.3447283078801951,
+     "roll_mdeg": -6.736596509612917,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8633.007737994962,
-         "b": -0.020841175707937656,
+         "a": 8631.02022440908,
+         "b": -0.017847103920154643,
          "bins": 13,
-         "observations": 58233,
+         "observations": 55902,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8634.401731362985,
-         "b": -0.15102602824409406,
+         "a": 8627.353492732878,
+         "b": -0.14370604070443727,
          "bins": 11,
-         "observations": 57045,
+         "observations": 54804,
          "weak_bins_left_out": 2
         }
        }
@@ -2169,123 +1989,46 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8621.981133036905,
-         "b": 0.008418575938178898,
+         "a": 8616.278632217865,
+         "b": 0.01942761176246013,
          "bins": 14,
-         "observations": 58944,
+         "observations": 56433,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8620.86670368608,
-         "b": -0.11288290861057024,
+         "a": 8610.015659664248,
+         "b": -0.09901163920883782,
          "bins": 13,
-         "observations": 58072,
+         "observations": 55503,
          "weak_bins_left_out": 1
         }
        }
       }
-     }
-    },
-    {
-     "block": "knob_mountain_large",
-     "sol": 454.0,
-     "T_optics_degC": -19.176969383954155,
-     "pitch_mdeg": -18.285500322724005,
-     "yaw_mdeg": -13.04145541722582,
-     "roll_mdeg": 14.262775325326789,
-     "lines": {
-      "ZL063": {
-       "backlash": {
-        "fx": {
-         "a": 8610.939307924244,
-         "b": -0.011432197245716116,
-         "bins": 53,
-         "observations": 97627,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8689.075086736677,
-         "b": 0.13115306649432987,
-         "bins": 52,
-         "observations": 97390,
-         "weak_bins_left_out": 1
-        }
-       },
-       "regular": {
-        "fx": {
-         "a": 8616.861726147623,
-         "b": -0.017814156742149735,
-         "bins": 4,
-         "observations": 4843,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8651.304805981625,
-         "b": -0.017814156742149735,
-         "bins": 4,
-         "observations": 4843,
-         "weak_bins_left_out": 0
-        }
-       }
-      },
-      "ZR063": {
-       "backlash": {
-        "fx": {
-         "a": 8594.288293942493,
-         "b": 0.026407389092538612,
-         "bins": 54,
-         "observations": 90351,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8674.514743862532,
-         "b": 0.1779287935486068,
-         "bins": 53,
-         "observations": 90112,
-         "weak_bins_left_out": 1
-        }
-       },
-       "regular": {
-        "fx": {
-         "a": 8604.156678103116,
-         "b": 0.013342709095200425,
-         "bins": 4,
-         "observations": 2185,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8611.148655893343,
-         "b": 0.013342709095200425,
-         "bins": 4,
-         "observations": 2185,
-         "weak_bins_left_out": 0
-        }
-       }
-      }
-     }
+     },
+     "observations": 112335
     },
     {
      "block": "marble_mountain",
      "sol": 1968.0,
      "T_optics_degC": -17.725172629582808,
-     "pitch_mdeg": 0.8855690297838884,
-     "yaw_mdeg": 5.298312278327942,
-     "roll_mdeg": -4.110361444082327,
+     "pitch_mdeg": -0.3965263927113448,
+     "yaw_mdeg": 3.6679172051937177,
+     "roll_mdeg": -3.3359860280987164,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8632.691220020504,
-         "b": -0.026566347946277265,
+         "a": 8632.198973078743,
+         "b": -0.019696414266065162,
          "bins": 13,
-         "observations": 50280,
+         "observations": 49710,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8631.367025510084,
-         "b": -0.06167729365623562,
+         "a": 8629.545206377266,
+         "b": -0.06805575089089716,
          "bins": 11,
-         "observations": 49839,
+         "observations": 49468,
          "weak_bins_left_out": 2
         }
        }
@@ -2293,45 +2036,109 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8620.420732126233,
-         "b": 0.004608876912704021,
+         "a": 8616.882532070596,
+         "b": 0.01628121039791609,
          "bins": 13,
-         "observations": 49381,
+         "observations": 48914,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8619.705169745965,
-         "b": -0.0293797245927305,
+         "a": 8612.925037468673,
+         "b": -0.03077098236781314,
          "bins": 13,
-         "observations": 49381,
+         "observations": 48914,
          "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 98624
     },
     {
      "block": "overlook_mountain",
      "sol": 1155.0,
      "T_optics_degC": -26.955224490950226,
-     "pitch_mdeg": -6.379359052450753,
-     "yaw_mdeg": -3.54891183040495,
-     "roll_mdeg": 10.487776776246903,
+     "pitch_mdeg": 6.45292502397545,
+     "yaw_mdeg": 1.59688657958708,
+     "roll_mdeg": 9.65089611697384,
+     "lines": {
+      "ZL063": {
+       "regular": {
+        "fx": {
+         "a": 8592.159360004825,
+         "b": -0.009844491775869907,
+         "bins": 4,
+         "observations": 16665,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8585.507140568994,
+         "b": -0.009844491775869907,
+         "bins": 4,
+         "observations": 16665,
+         "weak_bins_left_out": 0
+        }
+       }
+      },
+      "ZR063": {
+       "regular": {
+        "fx": {
+         "a": 8571.667675325236,
+         "b": 0.02771771125565887,
+         "bins": 5,
+         "observations": 16784,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8566.344621897191,
+         "b": 0.02771771125565887,
+         "bins": 5,
+         "observations": 16784,
+         "weak_bins_left_out": 0
+        }
+       }
+      }
+     },
+     "observations": 33449
+    },
+    {
+     "block": "rockytop",
+     "sol": 492.0,
+     "T_optics_degC": -19.862133442776734,
+     "pitch_mdeg": -6.645639805448632,
+     "yaw_mdeg": -11.36085784162276,
+     "roll_mdeg": -1.9854844100640174,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8595.08967243208,
-         "b": -0.017814156742149735,
-         "bins": 4,
-         "observations": 16370,
+         "a": 8642.454181138386,
+         "b": -0.009844491775869907,
+         "bins": 3,
+         "observations": 7747,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8588.913803320862,
-         "b": -0.017814156742149735,
+         "a": 8663.073833644961,
+         "b": -0.009844491775869907,
+         "bins": 2,
+         "observations": 7700,
+         "weak_bins_left_out": 1
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 8599.45612282825,
+         "b": -0.009844491775869907,
          "bins": 4,
-         "observations": 16370,
+         "observations": 13494,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8606.707554382649,
+         "b": -0.009844491775869907,
+         "bins": 4,
+         "observations": 13494,
          "weak_bins_left_out": 0
         }
        }
@@ -2339,107 +2146,157 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8578.00835746763,
-         "b": 0.013342709095200425,
-         "bins": 5,
-         "observations": 16513,
+         "a": 8630.14131217864,
+         "b": 0.02771771125565887,
+         "bins": 2,
+         "observations": 7901,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8574.424130173871,
-         "b": 0.013342709095200425,
-         "bins": 5,
-         "observations": 16513,
+         "a": 8648.514886136098,
+         "b": 0.02771771125565887,
+         "bins": 2,
+         "observations": 7901,
+         "weak_bins_left_out": 0
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 8581.859298913114,
+         "b": 0.02771771125565887,
+         "bins": 4,
+         "observations": 13948,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8590.56830614914,
+         "b": 0.02771771125565887,
+         "bins": 4,
+         "observations": 13948,
          "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 43090
     },
     {
      "block": "rose_river_falls",
      "sol": 451.0,
      "T_optics_degC": -17.331302329192546,
-     "pitch_mdeg": -11.136435616409132,
-     "yaw_mdeg": -14.036373042398893,
-     "roll_mdeg": -14.97200250382609,
+     "pitch_mdeg": -6.147570586471528,
+     "yaw_mdeg": -8.96293941936016,
+     "roll_mdeg": 3.762439265561112,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8646.936951027135,
-         "b": -0.1471187651927333,
-         "bins": 23,
-         "observations": 26072,
+         "a": 8621.93917022293,
+         "b": -0.08542606687052492,
+         "bins": 18,
+         "observations": 18816,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8694.006595951469,
-         "b": -0.7290879075404845,
-         "bins": 22,
-         "observations": 25812,
+         "a": 8542.243477069123,
+         "b": -0.6113307706123797,
+         "bins": 17,
+         "observations": 18582,
          "weak_bins_left_out": 1
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 8593.504157544878,
+         "b": -0.009844491775869907,
+         "bins": 5,
+         "observations": 9177,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8635.131621024384,
+         "b": -0.009844491775869907,
+         "bins": 5,
+         "observations": 9177,
+         "weak_bins_left_out": 0
         }
        }
       },
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8629.921694358447,
-         "b": -0.12605658984983922,
-         "bins": 23,
-         "observations": 25798,
+         "a": 8605.117752467866,
+         "b": -0.05194078635562785,
+         "bins": 17,
+         "observations": 18448,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8658.765678500667,
-         "b": -0.719192348988328,
-         "bins": 22,
-         "observations": 25538,
+         "a": 8510.780719703682,
+         "b": -0.582925976895819,
+         "bins": 16,
+         "observations": 18217,
          "weak_bins_left_out": 1
+        }
+       },
+       "regular": {
+        "fx": {
+         "a": 8574.43407577811,
+         "b": 0.02771771125565887,
+         "bins": 6,
+         "observations": 8379,
+         "weak_bins_left_out": 0
+        },
+        "fy": {
+         "a": 8619.124301069896,
+         "b": 0.02771771125565887,
+         "bins": 6,
+         "observations": 8379,
+         "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 54820
     },
     {
      "block": "seitah_overlook",
      "sol": 119.0,
      "T_optics_degC": -21.187232967032966,
-     "pitch_mdeg": 1.5917353289217677,
-     "yaw_mdeg": 2.729569482415502,
-     "roll_mdeg": -3.696706440807642,
+     "pitch_mdeg": -1.0516911984344008,
+     "yaw_mdeg": -6.260373325921707,
+     "roll_mdeg": -3.6101887259156094,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8625.216309130716,
-         "b": 0.003094506872462586,
+         "a": 8631.874154039095,
+         "b": -0.005265561672319135,
          "bins": 7,
-         "observations": 11123,
+         "observations": 12119,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8658.539970082405,
-         "b": 0.09512908113454752,
+         "a": 8668.42861719109,
+         "b": 0.06889942267268262,
          "bins": 5,
-         "observations": 10340,
+         "observations": 10251,
          "weak_bins_left_out": 2
         }
        },
        "regular": {
         "fx": {
-         "a": 8599.771173049772,
-         "b": -0.017814156742149735,
+         "a": 8593.613336168451,
+         "b": -0.009844491775869907,
          "bins": 1,
-         "observations": 516,
+         "observations": 1235,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8609.70116608888,
-         "b": -0.017814156742149735,
+         "a": 8595.040957510952,
+         "b": -0.009844491775869907,
          "bins": 1,
-         "observations": 516,
+         "observations": 1235,
          "weak_bins_left_out": 0
         }
        }
@@ -2447,45 +2304,46 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8614.571903962169,
-         "b": 0.03009553134892791,
+         "a": 8618.900350786014,
+         "b": 0.03229626288762771,
          "bins": 7,
-         "observations": 10153,
+         "observations": 10088,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8652.04912698098,
-         "b": 0.12689603999199814,
+         "a": 8656.100932514706,
+         "b": 0.10248527977788119,
          "bins": 7,
-         "observations": 10153,
+         "observations": 10088,
          "weak_bins_left_out": 0
         }
        }
       }
-     }
+     },
+     "observations": 23442
     },
     {
      "block": "taylorfjellet",
      "sol": 1617.0,
      "T_optics_degC": -16.840556302170288,
-     "pitch_mdeg": 2.6655095471554175,
-     "yaw_mdeg": 1.2797108557629828,
-     "roll_mdeg": -1.3787362854834755,
+     "pitch_mdeg": 1.3255129331245705,
+     "yaw_mdeg": 0.3357156070897264,
+     "roll_mdeg": -0.834711948948391,
      "lines": {
       "ZL063": {
        "backlash": {
         "fx": {
-         "a": 8629.809034228041,
-         "b": 0.00024135349917447848,
+         "a": 8628.227351362813,
+         "b": 0.00570392444493387,
          "bins": 29,
-         "observations": 128228,
+         "observations": 122005,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8634.54993446184,
-         "b": -0.003838270734552895,
+         "a": 8628.043798212719,
+         "b": -0.011422777038655465,
          "bins": 27,
-         "observations": 127770,
+         "observations": 121544,
          "weak_bins_left_out": 2
         }
        }
@@ -2493,149 +2351,97 @@
       "ZR063": {
        "backlash": {
         "fx": {
-         "a": 8619.274691282688,
-         "b": 0.029597450563441024,
-         "bins": 27,
-         "observations": 125524,
+         "a": 8614.486654780374,
+         "b": 0.04042733188833565,
+         "bins": 28,
+         "observations": 119524,
          "weak_bins_left_out": 0
         },
         "fy": {
-         "a": 8625.856113150478,
-         "b": 0.026446940491949355,
+         "a": 8614.582758478635,
+         "b": 0.023954354009774866,
          "bins": 27,
-         "observations": 125524,
-         "weak_bins_left_out": 0
-        }
-       }
-      }
-     }
-    },
-    {
-     "block": "wildcat_ridge",
-     "sol": 518.0,
-     "T_optics_degC": -17.75583853564547,
-     "pitch_mdeg": -2.1455362869130643,
-     "yaw_mdeg": -8.766353057368432,
-     "roll_mdeg": -3.7724420270359125,
-     "lines": {
-      "ZL063": {
-       "backlash": {
-        "fx": {
-         "a": 8610.555059397579,
-         "b": -0.017814156742149735,
-         "bins": 7,
-         "observations": 23994,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8623.232155682828,
-         "b": -0.017814156742149735,
-         "bins": 6,
-         "observations": 23955,
+         "observations": 119523,
          "weak_bins_left_out": 1
         }
        }
-      },
-      "ZR063": {
-       "backlash": {
-        "fx": {
-         "a": 8633.091405977395,
-         "b": 0.013342709095200425,
-         "bins": 2,
-         "observations": 8689,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8650.387990782887,
-         "b": 0.013342709095200425,
-         "bins": 2,
-         "observations": 8689,
-         "weak_bins_left_out": 0
-        }
-       },
-       "regular": {
-        "fx": {
-         "a": 8578.450245471227,
-         "b": 0.013342709095200425,
-         "bins": 4,
-         "observations": 15691,
-         "weak_bins_left_out": 0
-        },
-        "fy": {
-         "a": 8589.504868230053,
-         "b": 0.013342709095200425,
-         "bins": 4,
-         "observations": 15691,
-         "weak_bins_left_out": 0
-        }
-       }
       }
-     }
+     },
+     "observations": 241529
     }
    ],
    "fits": {
     "yaw": {
-     "sd_mdeg": 6.624187958574113,
+     "sd_mdeg": 4.959911436515476,
      "vs_sol_per_1000": {
-      "n": 11,
-      "mean_x": 0.9216363636363638,
-      "intercept": -2.472800991912942,
-      "slope": 4.562136183523891,
-      "se": 2.747893625820895,
-      "z": 1.6602302726187286,
-      "rms": 5.526129227583834
+      "n": 10,
+      "mean_x": 0.9656000000000002,
+      "intercept": -2.402415864790441,
+      "slope": 4.361866541179045,
+      "se": 1.8635751255973356,
+      "z": 2.340590664291533,
+      "rms": 3.625113169817943
      },
      "vs_T": {
-      "n": 11,
-      "mean_x": -19.979636035218928,
-      "intercept": -2.4728009919129423,
-      "slope": -0.4104722417112407,
-      "se": 0.6289300290017542,
-      "z": -0.6526516826724708,
-      "rms": 6.171559153101216
-     }
+      "n": 10,
+      "mean_x": -20.295569553718142,
+      "intercept": -2.4024158647904406,
+      "slope": -0.13941299675539062,
+      "se": 0.5014118173307355,
+      "z": -0.2780409075668686,
+      "rms": 4.682813719124114
+     },
+     "blocks": 10,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
     },
     "pitch": {
-     "sd_mdeg": 11.969300341324962,
+     "sd_mdeg": 3.8437148983008913,
      "vs_sol_per_1000": {
-      "n": 11,
-      "mean_x": 0.9216363636363638,
-      "intercept": -5.875663755753947,
-      "slope": 9.651323877954562,
-      "se": 4.674792132051988,
-      "z": 2.0645461028698486,
-      "rms": 9.401202867193971
+      "n": 10,
+      "mean_x": 0.9656000000000002,
+      "intercept": -0.6643116402785797,
+      "slope": 2.2297056823948074,
+      "se": 1.7007354491867084,
+      "z": 1.311024406212649,
+      "rms": 3.30834984355502
      },
      "vs_T": {
-      "n": 11,
-      "mean_x": -19.979636035218928,
-      "intercept": -5.875663755753948,
-      "slope": -1.3367448608074446,
-      "se": 1.0742564440733164,
-      "z": -1.2443442794151056,
-      "rms": 10.541454350210632
-     }
+      "n": 10,
+      "mean_x": -20.295569553718142,
+      "intercept": -0.6643116402785796,
+      "slope": -0.45556412034696475,
+      "se": 0.3556756001985849,
+      "z": -1.280841643600542,
+      "rms": 3.3217457638598447
+     },
+     "blocks": 10,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
     },
     "roll": {
-     "sd_mdeg": 9.240028585306039,
+     "sd_mdeg": 7.95686028800063,
      "vs_sol_per_1000": {
-      "n": 11,
-      "mean_x": 0.9216363636363638,
-      "intercept": 0.5504223498879636,
-      "slope": -3.7759476761455013,
-      "se": 4.19612025094643,
-      "z": -0.8998664123826863,
-      "rms": 8.438573656316224
+      "n": 10,
+      "mean_x": 0.9656000000000002,
+      "intercept": 0.0602134828330098,
+      "slope": -3.6950286849154153,
+      "se": 3.6539936628647602,
+      "z": -1.0112301842413387,
+      "rms": 7.107918735198042
      },
      "vs_T": {
-      "n": 11,
-      "mean_x": -19.979636035218928,
-      "intercept": 0.5504223498879637,
-      "slope": -0.38880619887672985,
-      "se": 0.8884064302996834,
-      "z": -0.4376445122595241,
-      "rms": 8.717746941249478
-     }
+      "n": 10,
+      "mean_x": -20.295569553718142,
+      "intercept": 0.06021348283300979,
+      "slope": 0.3730527062641668,
+      "se": 0.797425191215397,
+      "z": 0.46782157169574473,
+      "rms": 7.447358630830844
+     },
+     "blocks": 10,
+     "left_out_under_min_observations": [],
+     "min_observations": 5000
     }
    }
   }

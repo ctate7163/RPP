@@ -117,3 +117,21 @@
 ## 20261116-092714 - Mastcam-Z 63 and 79 mm from the 15 Nov freeze joints (zcam63_joint_20261115: 13 blocks; zcam79_joint_20261115: 6 blocks), promoted by hand (Christian, 16 Nov 2026: "Promote the latest z63 and z79 models"); only the high/low ratio failed (and the 79 mm rig scatter of two blocks under 5,000 observations); ratio held at the 0.98.16 prior (63 mm 1.0045, 79 mm 1.0065)
   - `M2020_ZCAM063_focus_model.json` 6e8d66fa8ff8 from `D:\rover_blocks\camera_analysis\zcam63_joint_20261115\M2020_ZCAM063_focus_model.json`, ratio set to 1.0045 (focus model for ['ZL063', 'ZR063'] and rig)
   - `M2020_ZCAM079_focus_model.json` 82567c69253c from `D:\rover_blocks\camera_analysis\zcam79_joint_20261115\M2020_ZCAM079_focus_model.json`, ratio set to 1.0065 (focus model for ['ZL079', 'ZR079'] and rig)
+
+## 20261208-180000 - RPP 1.1.3: the package ships the promoted set (Christian, 8 Dec 2026: "we should ship pf3 models. always include the latest promoted camera, rig, mast, rover, and site parameters"): the files of `D:\rover_blocks_f3\camera_analysis\pf3\final` (Navcam and Hazcam eyes and rigs of the pf3 tied joint of 2 Dec, rig_T form; the Mastcam-Z zoom models of 22 Nov at 26, 34, 48, 63, 79 and 110 mm), the Navcam rig with the deck-target baseline promoted on 5 Dec (423.731 mm), and the new mast file (chain of the pf3 deck joint D6, Hazcam mounts; no Mastcam-Z mounts yet). Copied by hand, not by `promote_cmods`; the set of 1.1.2 is in the git history.
+  - `M2020_FL.json` 3268d46c855b
+  - `M2020_FR.json` 8c8c142edf00
+  - `M2020_F_rig.json` 4b8627ccdf5f
+  - `M2020_NL_fisheye_tangential.json` 0c9dfd854c03
+  - `M2020_NR_fisheye_tangential.json` 82b42a5dc256
+  - `M2020_N_rig.json` 46b26d8f4794
+  - `M2020_RL.json` 48ddd39a40fd
+  - `M2020_RR.json` 2314a931d71f
+  - `M2020_R_rig.json` d261f16d8bbf
+  - `M2020_ZCAM026_focus_model.json` f9c456283c43
+  - `M2020_ZCAM034_focus_model.json` e37365d75df4
+  - `M2020_ZCAM048_focus_model.json` c3171fe0b973
+  - `M2020_ZCAM063_focus_model.json` 971811c0e8cd
+  - `M2020_ZCAM079_focus_model.json` 1b9a679873ef
+  - `M2020_ZCAM110_focus_model.json` 0421b63ad3df
+  - `M2020_mast.json` a8efa0acb60f

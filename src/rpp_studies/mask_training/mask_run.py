@@ -193,8 +193,8 @@ class Run:
                 rows.append(r)
                 if i % 1000 == 0:
                     self.log(f"geometry: {i} / {len(stems)}")
-        from rpp.mask.sun_input import GEOM_V2_NAMES
-        keys = ["name", *GEOM_V2_NAMES, "error"]
+        from rpp.mask.sun_input import TABLE_NAMES
+        keys = ["name", *TABLE_NAMES, "error"]
         with open(self.out / "geometry_v2.csv", "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=keys)
             w.writeheader()
@@ -378,7 +378,7 @@ def main(argv=None) -> int:
     ap.add_argument("--msl", default=r"D:\data\msl", help="Curiosity products (navcam\\SOLnnnnn, hazcam\\SOLnnnnn)")
     ap.add_argument("--images", choices=("regen", "v8"), default="regen",
                     help="regen: today's pipeline, uncorrected (about 40 GB, a few hours); v8: masks_training_set_v8\\images")
-    ap.add_argument("--geometry-version", type=int, choices=(2, 3), default=3,
+    ap.add_argument("--geometry-version", type=int, choices=(2, 3, 4), default=3,
                     help="3 (default): rover frame, arm, suspension and the file name's rover, camera class and zoom; "
                          "2: without the file-name entries")
     ap.add_argument("--val", choices=("v1", "v2"), default="v2", help="the fair set scored (default v2, 7 Dec 2026)")

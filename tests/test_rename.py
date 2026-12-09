@@ -129,6 +129,8 @@ def test_no_python_reads_an_rpp_variable_past_the_fallback():
     """Every ``RPP_*`` read goes through rpp.env (or names it for a child environment)."""
     bad = []
     for f in list((ROOT / "src").rglob("*.py")) + list((ROOT / "scripts").rglob("*.py")):
+        if f.parent.name == "runner":             # scripts/dev/runner: standard library only, they run before the code is there
+            continue
         t = f.read_text(encoding="utf-8")
         for m in re.finditer(r"os\.(?:environ\.get|getenv)\(\s*[\"']RPP_", t):
             bad.append(f"{f.relative_to(ROOT)}:{t[:m.start()].count(chr(10)) + 1}")
@@ -252,23 +254,26 @@ def test_run_keys_did_not_change_with_the_rename():
     # 1.0: the default mask is rpp_mask_v5 (Christian, 20 Nov 2026), and a key now says which model made the masks -
     # by design a block made with the old default (rpp_mask_v3, unnamed in its key) is not this default's block.
     # Naming rpp_mask_v3 gives the keys of 0.99 and earlier, so those blocks are reused on request.
+    # 1.1.3: the package ships the pf3 camera models (Christian, 8 Dec 2026), and the models are part of a run key:
+    # the run keys below are those of the package set (078faba160de6bc4 and bca04ab04c5df34d with the set of 1.1.2);
+    # the processing keys did not change.  A block aligned with a folder named by RPP_CMODS keeps its key.
     old = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), navcam_brightness=0.9, mask_checkpoint="rpp_mask_v3")
-    assert (P.run_key(old), P.process_key(old)) == ("078faba160de6bc4", "873a5aef563fc306")
+    assert (P.run_key(old), P.process_key(old)) == ("f651e6e04a4ccb87", "873a5aef563fc306")
     for v3 in ("rpp_mask_v3", "mppp_mask_v3"):
         s3 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint=v3)
-        assert (P.run_key(s3), P.process_key(s3)) == ("bca04ab04c5df34d", "c583d0b67eada6ad"), v3
+        assert (P.run_key(s3), P.process_key(s3)) == ("37a441bd15c66257", "c583d0b67eada6ad"), v3
     s5 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint="rpp_mask_v5")
-    assert (P.run_key(s5), P.process_key(s5)) == ("1e066feb07a1815e", "bdd120c4b45307b4")
+    assert (P.run_key(s5), P.process_key(s5)) == ("176c743d43c4ef3c", "bdd120c4b45307b4")
     # 1.1.3: the default is rpp_mask_v6 (Christian, 8 Dec 2026) - by design a block made with rpp_mask_v5 as the
     # default is not this default's block; naming rpp_mask_v5 gives its keys, so it is reused on request
     s6 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint="rpp_mask_v6")
-    assert (P.run_key(s), P.process_key(s)) == (P.run_key(s6), P.process_key(s6)) == ("51a4c8f5c7956c09", "1b83e754da018d7e")
+    assert (P.run_key(s), P.process_key(s)) == (P.run_key(s6), P.process_key(s6)) == ("d8338f9c8a4151dc", "1b83e754da018d7e")
     # a freeze-3 block names the checkpoint file: its key is the file's, as before
     f3 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"),
                     mask_checkpoint=r"D:\code\RPP\checkpoints\convnext_tiny_s4_seg_20261118_v5p2_2.pt")
-    assert (P.run_key(f3), P.process_key(f3)) == ("1a4cc573e047c019", "c4495a6e68778408")
-    for ck, want in (("mppp_mask_v4", ("24426225031637e2", "c91cfb74c3e594c5")),
-                     ("rpp_mask_v4", ("24426225031637e2", "c91cfb74c3e594c5"))):
+    assert (P.run_key(f3), P.process_key(f3)) == ("1c8b519ff4f0a638", "c4495a6e68778408")
+    for ck, want in (("mppp_mask_v4", ("6a3cc828d590ba0b", "c91cfb74c3e594c5")),
+                     ("rpp_mask_v4", ("6a3cc828d590ba0b", "c91cfb74c3e594c5"))):
         s = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint=ck)
         assert (P.run_key(s), P.process_key(s)) == want, ck
 

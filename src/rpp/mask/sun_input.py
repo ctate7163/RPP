@@ -112,6 +112,13 @@ ARM_NAMES = ("has_arm",) + tuple(f"arm{j}_{f}" for j in range(1, 6) for f in ("s
 CHASSIS_NAMES = ("has_chassis", "left_bogie", "right_bogie", "left_diff", "right_diff")
 GEOM_V2_NAMES = SUN_NAMES + ROVER_NAMES + ARM_NAMES + CHASSIS_NAMES
 GEOMETRY_VERSIONS = {1: SUN_NAMES, 2: GEOM_V2_NAMES}
+# 1.1.3 (Christian, 8 Dec 2026: "masking geometry should include the focus motor count from which I can estimate
+# distance"): the Mastcam-Z focus motor count of the label (INSTRUMENT_STATE_PARMS.FOCUS_POSITION_COUNT) / 4000, with
+# its flag; with the zoom entry of version 3 it says how far the frame is focused.  A label entry, so it is a column of
+# the geometry table (TABLE_NAMES); version 4 of the vector = version 3 + these two, at the end
+FOCUS_NAMES = ("has_focus", "focus_count")
+FOCUS_COUNT_SCALE = 4000.0
+TABLE_NAMES = GEOM_V2_NAMES + FOCUS_NAMES
 ARM_LABEL_NAMES = ("JOINT 1 AZIMUTH-RESOLVER", "JOINT 2 ELEVATION-RESOLVER", "JOINT 3 ELBOW-RESOLVER",
                    "JOINT 4 WRIST-RESOLVER", "JOINT 5 TURRET-RESOLVER")
 CHASSIS_LABEL_NAMES = {"LEFT BOGIE": "left_bogie", "RIGHT BOGIE": "right_bogie",
@@ -137,7 +144,7 @@ def names_for_version(version: int) -> tuple:
 
 
 def empty_row() -> Dict[str, float]:
-    return {n: 0.0 for n in GEOM_V2_NAMES}
+    return {n: 0.0 for n in TABLE_NAMES}
 
 
 def vector_from_row(row: Optional[Dict[str, Any]], names: Sequence[str]) -> List[float]:
@@ -201,6 +208,12 @@ def geometry_row_from_label(label: Any, width: Optional[int] = None) -> Dict[str
     from ..labels import label_float, label_get
     row = empty_row()
     row.update(dict(zip(SUN_NAMES, sun_vector_from_label(label))))
+    try:                                                  # 1.1.3: the Mastcam-Z focus motor count
+        fc = label_float(label, "INSTRUMENT_STATE_PARMS.FOCUS_POSITION_COUNT")
+        if fc is not None and math.isfinite(fc) and 0 < fc < 20000:
+            row.update(has_focus=1.0, focus_count=float(fc) / FOCUS_COUNT_SCALE)
+    except Exception:                                     # noqa: BLE001 - a label without it: the flag stays 0
+        pass
     # rover frame: the Sun and the camera
     try:
         az = label_float(label, "SITE_DERIVED_GEOMETRY_PARMS.SOLAR_AZIMUTH")
@@ -260,7 +273,7 @@ def geometry_table(csv_path) -> Dict[str, Dict[str, float]]:
         for r in rd:
             stem = Path(str(r.get("name"))).stem
             if v2:
-                row = {n: vector_from_row(r, (n,))[0] for n in GEOM_V2_NAMES}
+                row = {n: vector_from_row(r, (n,))[0] for n in TABLE_NAMES}
             else:
                 v = sun_vector([r.get("sun_cam_x"), r.get("sun_cam_y"), r.get("sun_cam_z")], r.get("sun_elevation_deg"),
                                r.get("phase_deg"))
@@ -291,6 +304,8 @@ NAME_NAMES = ("rover_m2020", "rover_msl", "cam_navcam", "cam_front_hazcam", "cam
               "cam_watson", "has_ifov", "log_ifov")
 GEOM_V3_NAMES = GEOM_V2_NAMES + NAME_NAMES
 GEOMETRY_VERSIONS[3] = GEOM_V3_NAMES
+GEOM_V4_NAMES = GEOM_V3_NAMES + FOCUS_NAMES
+GEOMETRY_VERSIONS[4] = GEOM_V4_NAMES
 _M2020_RE = _re.compile(r"^([A-Z])([A-Z0-9])([A-Z0-9])_(\d{4})_(\d{10})_(\d{3})")
 _MSL_RE = _re.compile(r"^([NFR])[LR][AB]_\d{9}[A-Z0-9]{3}_")
 _ZOOM_RE = _re.compile(r"ZCAM\d{5}_(\d{3})")

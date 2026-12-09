@@ -415,6 +415,52 @@ def station_code_of(st: Optional[Dict[str, Any]], label: str = "") -> str:
     return f"S{m.group(1)}D{m.group(2)}" if m else str(label).upper()
 
 
+OVERRIDES_FILE = "station_overrides.json"
+
+
+def apply_overrides(cfg: Dict[str, Any], out_root: Optional[PathLike], log_=None) -> Dict[str, Any]:
+    """
+    1.1.3 (Christian, 8 Dec 2026: "build it so that it is easy to fix something if we spot an issue in what uploads to
+    hugging face"): the fixes of ``<out_root>/station_overrides.json`` laid over the config's stations, in place.
+
+        {"Sol0474": {"ods_exclude+": ["NLF_0474_0709027186_885RAD_N0260850NCAM13474_0A0195J02"],
+                     "mesh_args+": ["--max-edge", "0.4"], "note": "the clipped sky frame left out (9 Dec)"},
+         "Sol1454": {"skip": true, "note": "not shown until the southeast sky is fixed"}}
+
+    A key replaces the station's value; a key ending in "+" is added to its list.  ``"skip": true`` leaves the
+    station out of every run (and of the viewer's list at the next publish of the list).  Because a step's key is
+    made from its arguments, a fix makes exactly the steps it touches, and what follows them, run again; the next
+    publish replaces the station's files.  Returns {label: [keys applied]} (unknown labels under "_unknown").
+    """
+    out: Dict[str, Any] = {}
+    f = Path(out_root) / OVERRIDES_FILE if out_root else None
+    if not f or not f.is_file():
+        return out
+    try:
+        ov = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{f}: not valid JSON ({e}) - fix the file; no station is run with a half-read fix list") from e
+    for lab, fix in (ov or {}).items():
+        if str(lab).startswith("_") or not isinstance(fix, dict):
+            continue
+        st = cfg["stations"].get(lab) or cfg["stations"].get(short_label(lab))
+        if st is None:
+            out.setdefault("_unknown", []).append(lab)
+            continue
+        for k, v in fix.items():
+            if k.endswith("+"):
+                st[k[:-1]] = list(st.get(k[:-1]) or cfg.get(k[:-1]) or []) + list(v or [])
+            elif k == "skip":
+                st["experimental"] = bool(v) or st.get("experimental", False)
+                st["skipped_by_override"] = bool(v)
+            else:
+                st[k] = v
+        out[lab] = sorted(fix)
+    if out and log_:
+        log_(f"single-sites: fixes of {f}: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in out.items()))
+    return out
+
+
 def load_config(path: Optional[PathLike] = None) -> Dict[str, Any]:
     cfg = json.loads(Path(path or CONFIG).read_text(encoding="utf-8"))
     if not isinstance(cfg.get("stations"), dict) or not cfg["stations"]:
@@ -2764,6 +2810,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
             st_.pop("photometry", None)
     root = Path(a.root or rpp_env.get("RPP_SCAPES") or r"D:\rover_blocks")
     out_root = Path(a.out) if a.out else root / cfg.get("out", "single_sites")
+    apply_overrides(cfg, out_root, print)                        # 1.1.3: the station fixes of <out>/station_overrides.json
     if a.list:
         for lab, st in cfg["stations"].items():
             print(f"{lab}  {st['station']:>9}  {st.get('site') or st.get('work')}  {st.get('note', '')}")
@@ -2993,7 +3040,8 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
             except (OSError, ValueError):
                 before = {}
         doc = web.publish(out_root, a.publish, stations=list(labels), views=[web.OLD_VIEW_NAMES.get(v, v) for v in (a.publish_views or web.DEFAULT_VIEWS)], width=a.publish_width, titles=titles,
-                          render_map=True, files_dir=hf.stage_dir(out_root) if use_hf else None)
+                          render_map=True, files_dir=hf.stage_dir(out_root) if use_hf else None,
+                          ortho_root=root)             # 1.1.3: the map's mosaics are under the blocks' root, wherever --out is
         if not web.install_viewer(a.publish):
             print("the viewer page (rpp/viewer/index.html, vendor/) is not in this installation")
         msg = f"published: {len(doc['panos'])} stations in {Path(a.publish) / 'panos.json'}"

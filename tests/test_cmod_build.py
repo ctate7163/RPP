@@ -49,6 +49,7 @@ def test_a_label_that_carries_rpps_own_model_comes_back_unchanged():
     assert res["reference"] == {"name": "ROVER_NAV_FRAME", "index": [26, 630, 36], "solution_id": None}
     assert res["camera"]["inputs"] == {"sol": 464, "zoom_mm": 34, "focus_position_count": 1128.0, "backlash_state": "high"}
     assert res["camera"]["extrapolated"] == [] and list(res["camera"]["files"]) == ["M2020_ZCAM034_focus_model.json"]
+    assert res["pose_kind"] == "label" and "no mast resolver angles" in res["pose"]       # this label has no RSM group
     # the model reproduces RPP's camera (the COLMAP form) over the frame
     c = compare_cameras(PixelCamera.colmap(model, p, 1648, 1200), PixelCamera.cahv(m, 1648, 1200), step=40, fit_rotation=False)
     assert c["rms_px"] < 0.05
@@ -104,8 +105,8 @@ def test_downsampled_navcam_and_a_subframe_get_their_own_pixels():
 
 def test_no_model_no_file_and_extrapolation_is_said(tmp_path, monkeypatch, capsys):
     label, _ = _zcam_label()
-    with pytest.raises(CB.NoModel, match="48 mm"):
-        CB.build(label, "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_048085A01.IMG")
+    with pytest.raises(CB.NoModel, match="100 mm"):
+        CB.build(label, "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_100085A01.IMG")
     with pytest.raises(CB.NoModel, match="not for"):
         CB.build(label, "SIF_0682_0727479600_000RAD_N0322222SRLC08040_0000LMJ01.IMG")
     lab_nofocus = json.loads(json.dumps(label))
@@ -121,13 +122,67 @@ def test_no_model_no_file_and_extrapolation_is_said(tmp_path, monkeypatch, capsy
     # the command: one good product, one without a model - a file for the first only, exit code 2, the reasons on stderr
     from rpp.cli import main
     monkeypatch.setattr("rpp.labels.read_pds", lambda path, load_image=True: (far, None))
-    good, bad = tmp_path / late, tmp_path / "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_048085A01.IMG"
+    good, bad = tmp_path / late, tmp_path / "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_100085A01.IMG"
     good.write_bytes(b"x")
     bad.write_bytes(b"x")
     assert main(["cmod", "build", str(good), str(bad)]) == 2
     assert good.with_suffix(".cahvor").is_file() and not bad.with_suffix(".cahvor").exists()
     err = capsys.readouterr().err
-    assert "EXTRAPOLATED" in err and "no RPP model for Mastcam-Z at 48 mm" in err
+    assert "EXTRAPOLATED" in err and "no RPP model for Mastcam-Z at 100 mm" in err
+
+
+def _rsm(az_deg, el_deg):
+    return {"ARTICULATION_DEVICE_ANGLE_NAME": ["AZIMUTH-MEASURED", "ELEVATION-MEASURED", "AZIMUTH FINAL-RESOLVER", "ELEVATION FINAL-RESOLVER"],
+            "ARTICULATION_DEVICE_ANGLE": [0.0, 0.0, float(np.radians(az_deg)), float(np.radians(el_deg))]}
+
+
+def test_navcam_pose_is_rpps_own_from_the_mast_angles_and_the_rig():
+    """1.1.3 (Christian, 8 Dec 2026: "rpp cmod build should use rpp's intrinsic and extrinsic values calculated from the
+    rsm angles"): the left Navcam through the mast chain, the right through the Navcam rig; the label's own pose,
+    turned 30 arcmin away here, does not enter."""
+    from rpp import mast as MM
+    mast = MM.load_mast()
+    assert mast and mast["form"] == "mast-v1" and set(mast["hazcam"]) == {"F", "R"}
+    name, p, _ = calib.camera_at(calib.load_camera("N", "L"), -15.0, 464)
+    label = _label(name, calib.scaled(name, p, 0.25), 1280, 960, "CAHVORE", T=-15.0)
+    label["RSM_ARTICULATION_STATE"] = _rsm(181.76, 60.86)
+    L = CB.build(label, NNAME)
+    R_, C_ = MM.chain_pose(mast["chain"], "L", np.radians(181.76), np.radians(60.86), -15.0)
+    assert L["pose_kind"] == "rpp" and L["reference"]["name"] == "ROVER_NAV_FRAME" and np.allclose(L["model"].C, C_)
+    assert np.allclose(L["model"].A / np.linalg.norm(L["model"].A), R_[2], atol=3e-4)           # the boresight is the chain's
+    assert L["pointing"]["rotation_from_label_arcmin"] > 60                                     # the label here points elsewhere
+    assert "M2020_mast.json" in L["camera"]["files"] and "pose against the label's" in L["text"]
+    Rr = CB.build(label, NNAME.replace("NLF_", "NRF_"))
+    rig = calib.load_rig("N")
+    assert np.linalg.norm(Rr["model"].C - L["model"].C) == pytest.approx(rig["baseline_m"], abs=2e-6)
+    assert "the Navcam rig" in Rr["pose"] or "M2020_N_rig.json" in Rr["pose"]
+    # the label's pose on request
+    lab = CB.build(label, NNAME, pose="label")
+    assert lab["pose_kind"] == "label" and np.allclose(lab["model"].C, C_REF) and lab["pointing"] is None
+    # a Hazcam needs no mast angles: its mount on the body
+    hname, hp, _ = calib.camera_at(calib.load_camera("F", "L"), -20.0, 464)
+    hl = _label(hname, calib.scaled(hname, hp, 0.25), 1280, 960, "CAHVORE")
+    H = CB.build(hl, "FLF_0464_0708136209_896RAD_N0260694FHAZ00301_0A0295J01.IMG")
+    assert H["pose_kind"] == "rpp" and np.allclose(H["model"].C, mast["hazcam"]["F"]["C_L_m"])
+    # Mastcam-Z: no head mount in the mast file yet - the label's pose, and the file says why
+    zl, _ = _zcam_label()
+    zl["RSM_ARTICULATION_STATE"] = _rsm(100.0, 80.0)
+    Z = CB.build(zl, ZNAME)
+    assert (Z["pose_kind"] == "label" and "no Mastcam-Z mount" in Z["pose"]) or Z["pose_kind"] == "rpp"
+
+
+def test_mast_chain_round_trip_and_the_shipped_models_are_the_promoted_set():
+    from rpp import mast as MM
+    mast = MM.load_mast()
+    ch = mast["chain"]
+    R, C = MM.head_pose(ch, [0.01, 0.12, 0.03], [0.2, -0.1, 1.5], 1.0, 0.7)
+    c, Q = MM.head_mount(ch, R, C, 1.0, 0.7)
+    assert np.allclose(c, [0.01, 0.12, 0.03]) and np.allclose(Q, MM.RV([0.2, -0.1, 1.5]))
+    assert abs(np.linalg.norm(np.array(ch["params"]["c_L_m"]) - np.array(ch["params"]["c_R_m"])) - 0.4235) < 2e-4
+    rig = calib.load_rig("N")                                    # the rig promoted on 5 Dec 2026 (deck-scale baseline)
+    assert rig["baseline_m"] == pytest.approx(0.423731, abs=2e-6) and rig["translation"] == "deck"
+    from rpp.calib import models as M
+    assert sorted(M.zcam_files()) == [26, 34, 48, 63, 79, 110]
 
 
 def test_thin_prism_fisheye_in_numpy_is_colmaps():
