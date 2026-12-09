@@ -3687,6 +3687,170 @@ def rover_sources(sources, families: str) -> List[Any]:
             or getattr(s, "no_rover", False) or (getattr(s, "fill_only", False) and s.name[:1] not in ROVER_HAZCAM))]
 
 
+# 1.1.3 (Christian, 9 Dec 2026: "please make a xatlas version of van zyl. I like the four merge suggestions"): the rover's
+# texture layout by xatlas, in place of :func:`layout_charts`'s planar charts (on Sol0052: 20,956 charts, median 2
+# triangles, 23 % of the texture holding surface).  The four steps: (1) the mesh indexed (welded) and unwrapped with
+# charts that may bend (xatlas' conformal parameterization), (2) neighboring charts merged by xatlas' cost (max_cost),
+# (3) charts packed with rotation and a gutter of XATLAS_PADDING_PX texels at the kept size (half that in the GLB),
+# its colors bled from the chart, (4) the charts left tiny (XATLAS_TINY_TRIANGLES or fewer triangles) packed at
+# XATLAS_TINY_SCALE of the texel density.  "charts" keeps the old layout; RPP_ROVER_LAYOUT=xatlas switches.
+ROVER_LAYOUT = (rpp_env.get("RPP_ROVER_LAYOUT") or "charts").strip().lower()
+XATLAS_WELD_M = 1e-4
+XATLAS_MAX_COST = 4.0
+XATLAS_PADDING_PX = 4
+XATLAS_TINY_TRIANGLES = 5
+XATLAS_TINY_SCALE = 0.5
+
+
+def layout_xatlas(V: np.ndarray, F: np.ndarray, size: int, reserved: Sequence[Tuple[int, int, int, int]] = (),
+                  padding: int = XATLAS_PADDING_PX, tiny_triangles: int = XATLAS_TINY_TRIANGLES,
+                  tiny_scale: float = XATLAS_TINY_SCALE) -> Dict[str, Any]:
+    """The triangles of (V, F) unwrapped and packed by xatlas into a ``size`` square, beside the ``reserved``
+    rectangles (they are kept in the texture's left columns): the same record as :func:`layout_charts` - "uv" (m, 3, 2),
+    "tri_A", "tri_map" (the gutters filled with the nearest triangle within ``padding`` + 1 texels), "chart_of",
+    "charts", "texel_m" - with "chart_map" (size, size) int32 (the chart of each texel, -1 outside) in place of the
+    rectangles ("pos", "wh" are empty: xatlas packs the charts' shapes, whose rectangles overlap)."""
+    import cv2
+    import xatlas
+    VF = np.asarray(V, float)
+    F = np.asarray(F, np.int64)
+    m = len(F)
+    q = np.round(VF / XATLAS_WELD_M).astype(np.int64)                 # (1) indexed: one vertex per place
+    _, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+    Vw = VF[first].astype(np.float32)
+    Fw = inv.reshape(-1)[F]
+    ok = (Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 0] != Fw[:, 2])
+    kept = np.flatnonzero(ok)
+    x0 = max([r[0] + r[2] for r in reserved] + [0]) + 1               # the reserved strip's columns stay free
+    room = int(size) - x0
+
+    def unwrap():
+        at = xatlas.Atlas()
+        at.add_mesh(Vw, Fw[kept].astype(np.uint32))
+        co = xatlas.ChartOptions()
+        co.max_cost = XATLAS_MAX_COST                                  # (2) merged where the cost allows
+        po = xatlas.PackOptions()
+        po.padding, po.texels_per_unit, po.rotate_charts, po.bilinear = 0, 1000.0, True, True
+        at.generate(co, po)
+        vm, idx, uv = at[0]
+        return vm.astype(np.int64), idx.astype(np.int64), uv.astype(np.float64) * np.array([at.width, at.height])
+
+    vm, idx, uv1 = unwrap()                                            # uv1: texels at 1 mm
+    if len(idx) != len(kept):
+        raise RuntimeError(f"xatlas returned {len(idx)} faces for {len(kept)}")
+    # the charts: the output's faces joined by a shared output vertex
+    import scipy.sparse as _sp
+    from scipy.sparse.csgraph import connected_components
+    nf = len(idx)
+    G = _sp.coo_matrix((np.ones(3 * nf), (np.repeat(np.arange(nf), 3), idx.ravel())), shape=(nf, len(vm))).tocsr()
+    nch, chart = connected_components(G @ G.T, directed=False)
+    nper = np.bincount(chart, minlength=nch)
+    tiny = nper[chart] <= int(tiny_triangles)                         # per face
+    # (4) the tiny charts' parameterization shrunk about their own centers: they pack at tiny_scale of the density
+    vchart = np.zeros(len(vm), np.int64)
+    vchart[idx.ravel()] = np.repeat(chart, 3)
+    cen = np.zeros((nch, 2))
+    np.add.at(cen, vchart, uv1)
+    cnt = np.bincount(vchart, minlength=nch).astype(float)
+    cen /= np.maximum(cnt, 1)[:, None]
+    small_v = (nper <= int(tiny_triangles))[vchart]
+    uvm = uv1 / 1000.0                                                 # meters
+    uvm[small_v] = (cen[vchart[small_v]] + (uv1[small_v] - cen[vchart[small_v]]) * float(tiny_scale)) / 1000.0
+    def _area2(T):                                                     # the summed area of 2D triangles (n, 3, 2)
+        d1, d2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+        return 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])
+    tpu = float(np.sqrt(0.75 * room * room / max(float(_area2(uvm[idx]).sum()) * 1.25, 1e-12)))
+    for _ in range(40):                                                # (3) packed: the densest that fits one atlas
+        at = xatlas.Atlas()
+        at.add_mesh(Vw[vm], idx.astype(np.uint32), None, uvm.astype(np.float32))
+        co = xatlas.ChartOptions()
+        co.use_input_mesh_uvs = True
+        po = xatlas.PackOptions()
+        po.padding, po.texels_per_unit, po.resolution, po.rotate_charts, po.bilinear = int(padding), tpu, room, True, True
+        at.generate(co, po)
+        if at.atlas_count == 1 and at.width <= room and at.height <= room:
+            break
+        tpu *= 0.97
+    else:
+        raise RuntimeError("station mesh: xatlas could not pack the rover into one texture")
+    vm2, idx2, uv2 = at[0]
+    if len(idx2) != nf:
+        raise RuntimeError(f"xatlas (packing) returned {len(idx2)} faces for {nf}")
+    if not np.array_equal(vm[vm2.astype(np.int64)][idx2.astype(np.int64)], Fw[kept]):   # corners kept in order
+        raise RuntimeError("station mesh: xatlas changed the rover's triangle corners")
+    P = uv2.astype(np.float64) * np.array([at.width, at.height]) + np.array([x0, 0.0])   # texel coordinates
+    Q = P[idx2.astype(np.int64)]                                       # (nf, 3, 2)
+    uv = np.zeros((m, 3, 2))
+    uv[kept] = Q / float(size)
+    gx = (min(r[0] + r[2] for r in reserved) / 2.0) if reserved else 0.5   # a welded-away sliver: the gray strip
+    uv[~ok] = np.array([gx, 0.5]) / float(size)
+    # tri_A: a texel center (x, y, 1) -> the 3D point of the triangle under it (the affine map of its three corners)
+    tri_A = np.zeros((m, 3, 3))
+    Qh = np.concatenate([Q, np.ones((nf, 3, 1))], axis=2)             # rows [x, y, 1]
+    P3 = VF[F[kept]]                                                   # (nf, 3, 3)
+    det = np.linalg.det(Qh)
+    good = np.abs(det) > 1e-9
+    M = np.zeros((nf, 3, 3))
+    M[good] = np.linalg.solve(Qh[good], P3[good])                      # Qh @ M = P3 -> rows of M: d/dx, d/dy, offset
+    M[~good] = np.linalg.lstsq(Qh[~good].reshape(-1, 3), P3[~good].reshape(-1, 3), rcond=None)[0] if (~good).any() else 0
+    tri_A[kept] = np.transpose(M, (0, 2, 1))                           # [:, :, 0] d/dx, [:, :, 1] d/dy, [:, :, 2] offset
+    tri_map = np.full((size, size), -1, np.int32)
+    for j in range(nf):
+        cv2.fillPoly(tri_map, [np.round((Q[j] - 0.5) * 16).astype(np.int32)], int(kept[j]), shift=4)
+    empty_ = tri_map < 0
+    dist, lab = cv2.distanceTransformWithLabels(empty_.astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
+    lut = np.full(int(lab.max()) + 1, -1, np.int32)
+    lut[lab[~empty_]] = tri_map[~empty_]
+    near = empty_ & (dist <= float(padding) + 1.0)
+    tri_map[near] = lut[lab[near]]
+    for r in reserved:                                                 # the strip is the caller's
+        tri_map[int(r[1]):int(r[1] + r[3]), int(r[0]):int(r[0] + r[2]) + 1] = -1   # and its one-column margin
+    chart_of = np.full(m, -1, np.int64)
+    chart_of[kept] = chart
+    chart_map = np.where(tri_map >= 0, chart_of[np.maximum(tri_map, 0)], -1).astype(np.int32)
+    s = np.full(nch, 1.0 / tpu)
+    s[nper <= int(tiny_triangles)] /= float(tiny_scale)
+    a3 = 0.5 * np.linalg.norm(np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]), axis=1)
+    a2 = _area2(Q)
+    return {"pos": np.zeros((0, 2), np.int64), "wh": np.zeros((0, 2), np.int64), "s": s, "texel_m": 1.0 / tpu,
+            "uv": uv, "tri_A": tri_A, "tri_map": tri_map, "chart_map": chart_map, "charts": int(nch), "chart_of": chart_of,
+            "A": np.zeros((0, 3, 3)), "layout": "xatlas",
+            "xatlas": {"charts": int(nch), "tiny_charts": int((nper <= int(tiny_triangles)).sum()),
+                       "tiny_area_share": round(float(a3[tiny].sum() / max(a3.sum(), 1e-12)), 4),
+                       "texture_share": round(float(a2.sum() / float(size * size)), 4),
+                       "texel_mm": round(1000.0 / tpu, 3), "padding_px": int(padding), "max_cost": XATLAS_MAX_COST,
+                       "welded_away": int((~ok).sum()), "vertices_indexed": int(len(Vw))}}
+
+
+def fill_chart_masks(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], default: Sequence[float]) -> int:
+    """:func:`fill_charts` for a layout without rectangles (:func:`layout_xatlas`): a chart's uncolored texels from its
+    own colored ones, inside the chart's own texels only."""
+    cm = cells["chart_map"]
+    n = 0
+    ys, xs = np.nonzero(cm >= 0)
+    ids = cm[ys, xs]
+    order = np.argsort(ids, kind="stable")
+    ids, ys, xs = ids[order], ys[order], xs[order]
+    cut = np.flatnonzero(np.diff(ids)) + 1
+    for a_, b_ in zip(np.r_[0, cut], np.r_[cut, len(ids)]):
+        yy, xx = ys[a_:b_], xs[a_:b_]
+        y0, y1, x0, x1 = yy.min(), yy.max() + 1, xx.min(), xx.max() + 1
+        sl = (slice(y0, y1), slice(x0, x1))
+        region = np.zeros((y1 - y0, x1 - x0), bool)
+        region[yy - y0, xx - x0] = True
+        hv = have[sl] & region
+        if (hv | ~region).all():
+            continue
+        blk = rgb[sl]
+        if hv.any():
+            got = push_pull(blk, hv, region)
+            n += int(got.sum())
+        else:
+            blk[region] = np.asarray(default, np.float32)
+            n += int(region.sum())
+    return n
+
+
 def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX, view_radius_m: float = VIEW_RADIUS_M,
                families: Optional[str] = None, linear: bool = False, rows_per_chunk: int = 128) -> Dict[str, Any]:
     """The rover model and its texture (see the module): {"V", "F", "uv", "texture", "record"}.  ``families``: the
@@ -3742,7 +3906,10 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
     k = np.flatnonzero(seen)
     nk = nrm[k] * np.where(side[k] < 0, -1.0, 1.0)[:, None]    # the side that is seen
     gw, gh = GRAY_STRIP
-    cells = layout_charts(V, F[k], nk, area[k], size, reserved=[(0, 0, gw, gh)])      # 1.0: charts, not a cell each
+    if ROVER_LAYOUT == "xatlas":                                 # 1.1.3: the xatlas layout (see layout_xatlas)
+        cells = layout_xatlas(V, F[k], size, reserved=[(0, 0, gw, gh)])
+    else:
+        cells = layout_charts(V, F[k], nk, area[k], size, reserved=[(0, 0, gw, gh)])      # 1.0: charts, not a cell each
     args = {"size": size, "linear": linear, "up": tuple(up), "offset_m": ROVER_OFFSET_M, "families": families, "wall_min_cos": None,
             "all_cells": cells, "normals": nk, "regular_families": "".join(f for f in ROVER_HAZCAM if f in families)}
     tex = render_texture(scene, sources, args, pool, rows_per_chunk)
@@ -3767,12 +3934,14 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
     from .ods import ROVER_GRAY_REL
     from .rover_surface import GRAY_SHADE
     colored = np.zeros(have.shape, bool)
+    if cells.get("chart_map") is not None:
+        colored = cells["chart_map"] >= 0
     for (x, y), (w, h) in zip(cells["pos"], cells["wh"]):
         colored[int(y):int(y + h), int(x):int(x + w)] = True
     base = rgb[colored & have]
     g0 = ROVER_GRAY_REL * float(np.mean(base)) if len(base) else ROVER_GRAY_REL * 128.0
     gray = np.full(3, g0, np.float32)
-    cell_filled = fill_charts(rgb, have, cells, gray)
+    cell_filled = fill_chart_masks(rgb, have, cells, gray) if cells.get("chart_map") is not None else fill_charts(rgb, have, cells, gray)
     shade = 1.0 - GRAY_SHADE * (1.0 - (np.arange(gh) + 0.5) / gh)   # row j: |n . up| = (j + 0.5) / gh
     rgb[0:gh, 0:gw] = (gray[None, None, :] * shade[:, None, None])
     un = np.flatnonzero(~seen)
@@ -3793,7 +3962,7 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
            "texels_colored": round(float((colored & have).sum() / max(colored.sum(), 1)), 4),
            "cell_texels_filled": int(cell_filled), "gray_rgb": [round(float(x), 1) for x in gray],
            "charts": int(cells["charts"]), "triangles_per_chart": round(len(k) / max(int(cells["charts"]), 1), 2),
-           "chart_max_deg": CHART_MAX_DEG,
+           "chart_max_deg": CHART_MAX_DEG, "layout": cells.get("layout", "charts"), "xatlas": cells.get("xatlas"),
            "seconds": round(time.time() - t0, 1)}
     log.info("station mesh: rover %d of %d triangles textured (%.0f %% of the area; %d viewpoints within %.1f m) in %d charts, "
              "texel %s mm, %.0f %% of the texels colored by the frames (%.0f s)", len(k), len(F), 100 * rec["textured_area_share"],
