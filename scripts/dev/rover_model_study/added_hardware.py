@@ -42,6 +42,11 @@ trust everywhere is no better than that prompt):
                     beyond 3 cm or 1 deg), seen from the pair's left eye with the posed model as the occluder (a point
                     more than 2 cm behind the model's surface there is hidden), the nearest per pixel; the pair's SIFT
                     points added where fewer than --pda-min-points of them are in view;
+  --pda-prior deckjoint  (Christian, 12:15: "Use the deck joint sfm points instead") the deck joint's deck feature
+                    points (--deck-joint, jr_*.json "deckfeat": 18,251 points of 193 stations' end-of-drive Navcam pairs,
+                    RNAV mm in the survey's datum; pf3's D6 by default), those of rms <= 1 px seen from 2 or more
+                    stations, seen from the pair's left eye with the posed model as the occluder, the nearest per pixel;
+                    no ICP (they are in the survey's datum already, as rover_deck.json is);
 both with the surveyed targets and VFs in view.  The result is kept where it agrees with the pair's SGBM depth (as
 PromptDA's) and, where SGBM has nothing (the thin cables SGBM's block loses), within 25 cm of the model; the voting
 across stations (step 4) still keeps only what two stations agree on.  Each pair's picture (--save-depth) shows the
@@ -237,7 +242,8 @@ def rect_maps(cam, R, Rr, f, W, H):
 
 PRIORDA = {"prior": "sfm", "min_points": 40, "rover_tol_m": 0.03, "scale": 1.0, "frozen": "vitb", "conditioned": "vitb",
            "deck_block": r"D:\rover_blocks_f3\mars2020_sol_0009_rover_deck_zcam", "deck_min_track": 3, "deck_max_err_px": 1.5,
-           "deck_icp_max_m": 0.03, "deck_icp_max_deg": 1.0, "deck_hidden_m": 0.02, "deck_X": None}
+           "deck_icp_max_m": 0.03, "deck_icp_max_deg": 1.0, "deck_hidden_m": 0.02, "deck_X": None,
+           "deck_joint": r"D:\rover_blocks_f3\camera_analysis\pf3\D6\jr_PF3.json", "joint_max_rms_px": 1.0, "joint_min_stations": 2}
 DEPTH = {"fiducials": True, "method": "sgbm", "model": "depth-anything/prompt-depth-anything-vitl", "agree": 0.01, "save": None,
          "save_pairs": 3, "saved": {}, "net": None, "prompt_hw": (192, 256)}
 
@@ -362,11 +368,34 @@ def sfm_prior_points(folder, nL, pose, CL, Rr, f, W, H, sc):
     return out, int(on.sum())
 
 
+def joint_points():
+    """The deck joint's deck feature points in RMECH (n, 3), loaded once (PRIORDA["deck_X"])."""
+    import open3d as o3d
+    from rpp.ibr.rover_deck import MECH_IN_RNAV_M
+    f = json.loads(Path(PRIORDA["deck_joint"]).read_text(encoding="utf-8"))["deckfeat"]
+    v = list(f.values())
+    X = np.array([q["X_mm"] for q in v], float) / 1000.0
+    r = np.array([q["rms_px"] for q in v], float)
+    n = np.array([q["stations"] if not isinstance(q["stations"], list) else len(q["stations"]) for q in v], float)
+    keep = (r <= PRIORDA["joint_max_rms_px"]) & (n >= PRIORDA["joint_min_stations"])
+    X = X[keep] - MECH_IN_RNAV_M
+    V, F, _P, _m = base_model({})
+    d = scene(V, F).compute_distance(o3d.core.Tensor(X.astype(np.float32))).numpy()
+    log(f"deck joint prior: {len(v)} points in {Path(PRIORDA['deck_joint']).name}, {keep.sum()} with rms <= "
+        f"{PRIORDA['joint_max_rms_px']} px from >= {PRIORDA['joint_min_stations']} stations; distance to the model "
+        f"median {1000 * np.median(d):.1f} mm, {np.mean(d < 0.01):.2f} within 1 cm")
+    PRIORDA["deck_X"] = X
+    return X
+
+
 def deck_points():
     """The rover-deck block's points in RMECH (n, 3), loaded once: tracks of >= deck_min_track frames and a mean
-    reprojection error <= deck_max_err_px, within 0.6 m of the rover model, put on the body by one ICP."""
+    reprojection error <= deck_max_err_px, within 0.6 m of the rover model, put on the body by one ICP.  With
+    --pda-prior deckjoint: the deck joint's points (:func:`joint_points`)."""
     if PRIORDA["deck_X"] is not None:
         return PRIORDA["deck_X"]
+    if PRIORDA["prior"] == "deckjoint":
+        return joint_points()
     import open3d as o3d
     from rpp.ibr.cli import _project, _model
     from rpp.ibr.rover_deck import MECH_IN_RNAV_M
@@ -646,10 +675,10 @@ def pair_points(folder, nL, nR, pose, sc, W=2400, H=1800, f=950.0, ndisp=16 * 44
             if PRIORDA["prior"] == "sfm":
                 pts, n_on = sfm_prior_points(folder, nL, pose, CL, Rr, f, W, H, sc)
                 how = f"{len(pts)} SfM points ({n_on} on the rover)"
-            if PRIORDA["prior"] == "deck":
+            if PRIORDA["prior"] in ("deck", "deckjoint"):
                 pts = deck_prior_points(CL, Rr, f, W, H, Zm, step)
                 n_on = len(pts)
-                how = f"{len(pts)} rover-deck block points"
+                how = f"{len(pts)} {'deck joint' if PRIORDA['prior'] == 'deckjoint' else 'rover-deck block'} points"
             if PRIORDA["prior"] == "sift" or n_on < PRIORDA["min_points"]:
                 sp = sift_prior_points(L, Rg, f, float(np.linalg.norm(b)))
                 pts = np.concatenate([pts, sp]) if len(pts) else sp
@@ -953,7 +982,8 @@ def main():
     ap.add_argument("--all", action="store_true", help="every supported cluster away from the moving parts")
     ap.add_argument("--tubes", nargs="*", default=list(TUBE_KEYS), help="regions made as tubes along their skeleton")
     ap.add_argument("--depth", choices=("sgbm", "promptda", "priorda"), default="sgbm", help="step 2's depth (see the module)")
-    ap.add_argument("--pda-prior", choices=("sfm", "sift", "deck"), default=PRIORDA["prior"], help="priorda: the sparse prior")
+    ap.add_argument("--pda-prior", choices=("sfm", "sift", "deck", "deckjoint"), default=PRIORDA["prior"], help="priorda: the sparse prior")
+    ap.add_argument("--deck-joint", default=PRIORDA["deck_joint"], help="priorda deckjoint: the deck joint's jr_*.json")
     ap.add_argument("--deck-block", default=PRIORDA["deck_block"], help="priorda deck: the rover-deck block folder")
     ap.add_argument("--pda-scale", type=float, default=PRIORDA["scale"], help="priorda: share of the rectified picture")
     ap.add_argument("--pda-size", default="vitb", choices=("vits", "vitb", "vitl"), help="priorda: the coarse model")
@@ -966,8 +996,8 @@ def main():
     a = ap.parse_args()
     DEPTH.update(method=a.depth, model=a.pda_model, agree=a.pda_agree, save=a.save_depth, save_pairs=a.save_pairs, device=a.pda_device,
                  fiducials=not a.no_fiducial_prompts)
-    PRIORDA.update(prior=a.pda_prior, scale=a.pda_scale, frozen=a.pda_size, deck_block=a.deck_block)
-    if a.depth == "priorda" and a.pda_prior == "deck":
+    PRIORDA.update(prior=a.pda_prior, scale=a.pda_scale, frozen=a.pda_size, deck_block=a.deck_block, deck_joint=a.deck_joint)
+    if a.depth == "priorda" and a.pda_prior in ("deck", "deckjoint"):
         try:
             deck_points()                                 # loaded and checked once, before any station
         except Exception as e:                            # noqa: BLE001

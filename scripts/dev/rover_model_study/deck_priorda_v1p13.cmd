@@ -10,7 +10,7 @@ rem   D:\rover_blocks_f3\rover_hardware_priorda\added_priorda.npz         the ca
 rem   D:\rover_blocks_f3\rover_hardware_priorda\pics\*_priorda.jpg         picture, SGBM, prior points, result, model
 rem   D:\rover_blocks_f3\rover_hardware_priorda\deck_priorda_log.txt
 rem   D:\rover_blocks\_transfer\deck_priorda_status.txt                    a line per step (what Claude reads)
-rem   deck_priorda_v1p13.cmd [sift|deck] [stations...]   sift: the pairs' SIFT points only as the prior; deck: the
+rem   deck_priorda_v1p13.cmd [sift|deck|deckjoint] [stations...]   deckjoint: pf3 D6's deck joint points;   sift: the pairs' SIFT points only as the prior; deck: the
 rem   rover-deck block's points (D:\rover_blocks_f3\mars2020_sol_0009_rover_deck_zcam, after align_rover_deck_v1p13.cmd)
 rem   stations default: Sol0052 Sol0474 Sol1965 Sol2022 Sol0477 (Sol0477 held out of the shapes, a check)
 rem Environment: D:\code\deck_depth\venv (PromptDA's, torch with CUDA); Prior Depth Anything goes in with --no-deps; if
@@ -25,6 +25,7 @@ set "STATUS=%T%\deck_priorda_status.txt"
 set "PRIOR=sfm"
 if /i "%~1"=="sift" ( set "PRIOR=sift" & shift )
 if /i "%~1"=="deck" ( set "PRIOR=deck" & shift )
+if /i "%~1"=="deckjoint" ( set "PRIOR=deckjoint" & shift )
 set "ST="
 :args
 if not "%~1"=="" ( set "ST=!ST! %~1" & shift & goto args )
