@@ -29,6 +29,8 @@ rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
 type ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor
 ```
 
+The command needs only numpy, scipy and the Planetary Data Reader (`pip install numpy scipy pdr pvl`, then
+`pip install --no-deps rover-photogrammetry`: about 280 MB in place of 560 MB).
 The file carries the model's source, its residuals and an `EXTRAPOLATED` note where that applies. What it is and how
 to load it: [Just want a camera model?](https://ctate7163.github.io/RPP/camera-model/)
 

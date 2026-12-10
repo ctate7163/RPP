@@ -12,10 +12,26 @@ rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
 type ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor
 ```
 
-(`cat` in place of `type` on Linux and macOS.) The base install is numpy, scipy and the Planetary Data Reader. Give
+(`cat` in place of `type` on Linux and macOS.) Give
 it the PDS radiance product (`.IMG`, which carries its label); several products can be named at once, and
 `--out FOLDER` puts the files somewhere else. To try it without installing: `pipx run rover-photogrammetry cmod
 build <product>`. There is no reason to clone the repository for this.
+
+## The smallest install
+
+`pip install rover-photogrammetry` also installs the packages RPP reads and writes images with (OpenCV,
+colour-demosaicing, tifffile, piexif): about 560 MB in all. `rpp cmod build` uses none of them. From 1.1.3 it runs
+with numpy, scipy and the Planetary Data Reader alone, about 280 MB:
+
+```
+pip install numpy scipy pdr pvl
+pip install --no-deps rover-photogrammetry
+rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
+```
+
+In that environment the camera-model commands work and anything that opens an image stops with
+`No module named 'cv2'`; `pip install rover-photogrammetry` then adds the rest. (Sizes: a clean Linux environment,
+Python 3.13.)
 
 ## What you get
 

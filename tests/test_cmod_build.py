@@ -202,11 +202,12 @@ def test_thin_prism_fisheye_in_numpy_is_colmaps():
 
 
 def test_the_command_needs_neither_torch_nor_pycolmap():
-    """The modules behind ``rpp cmod build`` import no heavy package at import time (the light install)."""
+    """The modules behind ``rpp cmod build`` import no heavy package and no image package at import time (1.1.3: it runs
+    with numpy, scipy, pdr and pvl alone - docs/camera-model.md)."""
     import subprocess
     import sys
     code = ("import sys, rpp, rpp.cli, rpp.cmod_build, rpp.calib, rpp.cmod, rpp.sfm.backlash, rpp.labels; "
-            "bad = [m for m in ('torch', 'pycolmap', 'open3d', 'timm', 'kornia') if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)")
+            "bad = [m for m in ('torch', 'pycolmap', 'open3d', 'timm', 'kornia', 'cv2', 'colour', 'colour_demosaicing', 'tifffile', 'piexif', 'matplotlib') if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")})
     assert r.returncode == 0, r.stdout + r.stderr
 

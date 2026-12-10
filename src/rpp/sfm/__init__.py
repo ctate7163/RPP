@@ -32,12 +32,40 @@ Design (see ``docs/methods.md`` section 9):
 * **Temperature bins**: the final stage splits the Navcam cameras by camera temperature (:mod:`rpp.sfm.thermal`),
   each bin started from the promoted model at its temperature.
 """
-from .project import SfmProject, select_best_products  # noqa: F401
-from .database import extract_features, build_database  # noqa: F401
-from .pairs import prior_overlap_pairs  # noqa: F401
-from .matching import match  # noqa: F401
-from .reconstruction import reconstruct, bundle_adjust, initial_reconstruction  # noqa: F401
-from .export import export_for_error, plot_camera_shifts, pose_residual_table  # noqa: F401
-from .gpu import check_ba_environment, check_gpu_python  # noqa: F401
-from .health import assess_alignment, health_table, write_health  # noqa: F401
-from .zcam import focus_breathing_table, write_focus_breathing  # noqa: F401
+# 1.1.3: the names load on first use (PEP 562): ``rpp.sfm.backlash``, which ``rpp cmod build`` reads, must not load
+# OpenCV, pycolmap or torch with the package.
+_LAZY = {
+    "SfmProject": "project",
+    "select_best_products": "project",
+    "extract_features": "database",
+    "build_database": "database",
+    "prior_overlap_pairs": "pairs",
+    "match": "matching",
+    "reconstruct": "reconstruction",
+    "bundle_adjust": "reconstruction",
+    "initial_reconstruction": "reconstruction",
+    "export_for_error": "export",
+    "plot_camera_shifts": "export",
+    "pose_residual_table": "export",
+    "check_ba_environment": "gpu",
+    "check_gpu_python": "gpu",
+    "assess_alignment": "health",
+    "health_table": "health",
+    "write_health": "health",
+    "focus_breathing_table": "zcam",
+    "write_focus_breathing": "zcam",
+}
+__all__ = sorted(_LAZY)
+
+
+def __getattr__(name):
+    if name in _LAZY:
+        import importlib
+        value = getattr(importlib.import_module(f"{__name__}.{_LAZY[name]}"), name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(list(globals()) + list(_LAZY))

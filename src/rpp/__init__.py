@@ -40,8 +40,26 @@ VERSION_TAG = _tag(__version__)
 from .config import load_config, default_config, save_config_snapshot  # noqa: E402
 from .filenames import parse_filename                                   # noqa: E402
 from .waypoints import load_waypoints                                   # noqa: E402
-from .image import RPPImage                                             # noqa: E402
-from .process import process_images                                     # noqa: E402
+
+
+# 1.1.3: the image classes load on first use (PEP 562), so that ``import rpp`` - and with it ``rpp cmod build``, which
+# reads a label and fits a camera model - does not load OpenCV, colour-demosaicing, tifffile or piexif and runs
+# where they are not installed (docs/camera_models_only.md).
+_LAZY = {"RPPImage": ("image", "RPPImage"), "process_images": ("process", "process_images")}
+
+
+def __getattr__(name):
+    if name in _LAZY:
+        import importlib
+        mod, attr = _LAZY[name]
+        value = getattr(importlib.import_module(f"{__name__}.{mod}"), attr)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(list(globals()) + list(_LAZY))
 
 __all__ = [
     "__version__", "VERSION_TAG",

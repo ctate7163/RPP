@@ -21,7 +21,6 @@ The tolerance grows with the distance from the pivot (the triangles do): max(TOL
 from __future__ import annotations
 
 import json
-import struct
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 

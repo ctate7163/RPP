@@ -22,6 +22,9 @@ The development history before 1.0 is in
 - **A station takes named frames of another site / drive index taken at the same place** (`cli._same_place_frames`):
   OEB's sol 3 Mastcam-Z mosaic (site 1, drive 52) joins Sol0011_Z34, which was textured from sol 11 alone.
 - With it (dev9, held since 9 Dec): the arm joint fit and the 1 px rover edge rule; ZCAM03368 right eye only.
+- **`rpp cmod build` without OpenCV**: `import rpp` and `rpp.sfm` load their names on first use (PEP 562), so the
+  camera-model command runs with numpy, scipy, pdr and pvl alone (`pip install --no-deps`; docs/camera-model.md). The
+  base dependencies are unchanged.
 - Sky: `sky.SKY_FRINGE_DEG` (a fade above the skyline), off: the first form was no better on Hippo Pools.
 
 ## 1.1.3 — in progress
