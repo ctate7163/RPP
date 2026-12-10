@@ -608,6 +608,13 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         rec["terrain_support_points"] = sup
         if sup == 0:
             flags.append("the terrain has no measured surface (0 points of the dense cloud): a fitted ground plane")
+    try:                                                         # 1.1.3: the surface itself against the block mesh
+        from . import surface_checks
+        sf = surface_checks.check_folder(d, prefix)
+        rec["surface"] = sf
+        flags += [f"surface: {x}" for x in sf.get("flags") or []]
+    except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
+        rec["surface"] = {"failed": f"{type(e).__name__}: {e}"}
     rec["flags"] = flags
     try:                                                         # 1.1.2 z83: records only - never a flag (see WATCH_VERSION)
         rec["provenance"] = provenance()

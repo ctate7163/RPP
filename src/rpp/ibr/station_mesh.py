@@ -2177,6 +2177,103 @@ def _face_patch_from(V, F, S, P, P0, u, covered, first=True):
     return V2, F2, rec
 
 
+# 1.1.3 (Christian, 10 Dec 2026: "do not build surface as a height map.  That is the cause of all these issues.  Please
+# reverse that architecture with the fix.  make direct decimation of the block mesh the new full-3D surface.  Decimate
+# distant terrain more than close to the station's prime pivot"; and his principle of 11:35: "the full-3d surface should
+# be a simplified version of the block mesh.  This simplification must not add problematic geometry like the spikes.  It
+# should mainly fill holes smoothly and decrease triangle count far from the viewer.  Besides that, it should look a
+# lot like the block mesh").  The one-sheet terrain of 1.0.5 (top_sheet: the mesh's top surface on a 2.5 cm grid of
+# heights) cannot hold an overhang or a rock's side: under every ledge it drew needles and walls, and the steps added
+# since to take them back (view_faces, view_face_patches, split_held_walls, relax_unsupported_walls) each moved the
+# surface off the measured one.  Bell Island (Sol1454, bundle i) within 10 m, rpp.ibr.surface_checks: 1.10 m2 of steep
+# surface on no block-mesh triangle, 47 such needles, 10 % of the block's measured surface not followed, 54 mm at the
+# 99th percentile; the same block mesh decimated to the same count: 0, 0, 0 %, 2 mm.
+SURFACE = (os.environ.get("RPP_STATION_SURFACE") or "direct").strip().lower()      # "direct"; "sheet": the 1.0.5-1.1.2 terrain
+DIRECT_MIN_PIECE_M2 = 0.02      # a piece of the mesh joined to nothing else and smaller than this is left out (a floater)
+DIRECT_FLOAT_MAX_M2 = 0.25      # ... or smaller than this when it hangs DIRECT_AIR_M or more over the main piece (the
+DIRECT_AIR_M = 0.30             #     mesh step has taken out the larger floaters; a rock's top that stands alone stays)
+DIRECT_HIDDEN_FILL_M = 0.03     # a fill triangle this far or more under a measured one (straight up) fills no hole: left out
+DIRECT_STEP = 0.5               # each decimation pass keeps this share (quadric error, in the range-scaled space)
+
+
+def _pieces(F: np.ndarray, n_vertices: int) -> np.ndarray:
+    """The connected piece of every triangle (pieces share a vertex): labels (m,)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    F = np.asarray(F, np.int64)
+    a = np.concatenate([F[:, 0], F[:, 1]])
+    b = np.concatenate([F[:, 1], F[:, 2]])
+    g = coo_matrix((np.ones(len(a), np.int8), (a, b)), shape=(n_vertices, n_vertices))
+    return connected_components(g, directed=False)[1][F[:, 0]]
+
+
+def direct_surface(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: int,
+                   fill: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """The viewer's terrain as the block mesh itself, simplified: the triangles (V, F) - the mesh within the radius,
+    without the rover model - less the fill that lies hidden under measured surface (``fill``: True on the mesh step's
+    fill triangles) and less the small pieces joined to nothing; then quadric decimation to ``target`` triangles in
+    passes, in the space scaled by the range from the pivot (:func:`_range_warp`: the triangles grow with the distance,
+    most of them stay near the rover).  No vertex is created off the mesh's own surface beyond what the decimation's
+    quadric error allows.  Returns (V, F, record)."""
+    import open3d as o3d
+    P, u = np.asarray(pivot, float), _unit(up)
+    V, F = np.asarray(V, float), np.asarray(F, np.int64)
+    rec: Dict[str, Any] = {"kind": "direct", "from": int(len(F))}
+    keep = np.ones(len(F), bool)
+    if fill is not None and fill.any() and (~fill).any():
+        rc = _raycaster(V, F[~fill])
+        c = V[F[fill]].mean(axis=1)
+        t, _ = _cast(rc, c + u * 1e-4, np.broadcast_to(u, c.shape))
+        hid = np.isfinite(t) & (t >= DIRECT_HIDDEN_FILL_M)
+        keep[np.flatnonzero(fill)[hid]] = False
+        rec["fill"] = {"triangles": int(fill.sum()), "hidden_under_measured_left_out": int(hid.sum())}
+    F1 = F[keep]
+    lab = _pieces(F1, len(V))
+    T = V[F1]
+    area = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    _, inv = np.unique(lab, return_inverse=True)
+    pa = np.bincount(inv, weights=area)
+    main = int(np.argmax(pa))
+    small = pa < DIRECT_MIN_PIECE_M2
+    cand = np.flatnonzero((pa < DIRECT_FLOAT_MAX_M2) & ~small)
+    floating = np.zeros(len(pa), bool)
+    if len(cand):                                                # a larger piece is left out only when it hangs in the air
+        rc = _raycaster(V, F1[inv == main])
+        cm = np.isin(inv, cand)
+        c = T[cm].mean(axis=1)
+        t, _ = _cast(rc, c, np.broadcast_to(-u, c.shape))
+        air = np.where(np.isfinite(t), t, 0.0)
+        med = np.zeros(len(pa))
+        cnt = np.bincount(inv[cm], minlength=len(pa))
+        for k in cand:
+            med[k] = float(np.median(air[inv[cm] == k])) if cnt[k] else 0.0
+        floating[cand] = med[cand] > DIRECT_AIR_M
+    drop = small | floating
+    rec["pieces"] = {"pieces": int(len(pa)), "small_left_out": int(small.sum()), "floating_left_out": int(floating.sum()),
+                     "left_out_m2": round(float(pa[drop].sum()), 3), "largest_m2": round(float(pa[main]), 1)}
+    F1 = F1[~drop[inv]]
+    used = np.unique(F1)
+    remap = np.full(len(V), -1, np.int64)
+    remap[used] = np.arange(len(used))
+    V1, F1 = V[used], remap[F1]
+    rec["cleaned"] = int(len(F1))
+    passes = []
+    target = int(target)
+    while len(F1) > target and len(passes) < 16:
+        goal = max(int(len(F1) * DIRECT_STEP), target)
+        m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(_range_warp(V1, P)), o3d.utility.Vector3iVector(F1.astype(np.int32)))
+        m = m.simplify_quadric_decimation(target_number_of_triangles=max(goal, 4))
+        m.remove_degenerate_triangles()
+        m.remove_unreferenced_vertices()
+        n_in = len(F1)
+        V1, F1 = _range_warp(np.asarray(m.vertices), P, back=True), np.asarray(m.triangles).astype(np.int64)
+        passes.append({"from": int(n_in), "to": int(len(F1))})
+        if len(F1) >= n_in:
+            break
+    rec.update(passes=passes, triangles=int(len(F1)))
+    return V1, F1, rec
+
+
 def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TARGET_TRIANGLES, ceiling=None,
                  ceiling_key=None, support: Optional[np.ndarray] = None,
                  views: Optional[Sequence[Sequence[float]]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
@@ -2194,6 +2291,28 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
     keep &= live                                                                  # degenerate triangles (rpp.ibr.mesh)
     if not keep.any():
         raise ValueError(f"station mesh: no terrain within {radius_m:g} m of the mast axis")
+    if SURFACE == "direct":
+        try:
+            key = ("direct", float(radius_m), int(target), tuple(np.round(np.asarray(pivot, float), 6)))
+            cache = getattr(scene, "_top_sheet", None)
+            if cache is not None and cache[0] == key:           # the terrain and the scape parts ask for the same surface
+                Vt, Ft, top = cache[1]
+            else:
+                tt = getattr(scene, "terrain_triangles", None)
+                fill = None
+                if tt is not None:
+                    fill = np.ones(len(F), bool)
+                    fill[tt[0]:tt[1]] = False
+                Vt, Ft, top = direct_surface(V, F[keep], pivot, up, radius_m, target, fill=None if fill is None else fill[keep])
+                try:
+                    scene._top_sheet = (key, (Vt, Ft, top))
+                except Exception:                               # noqa: BLE001 - a scene that takes no attribute
+                    pass
+            if len(Ft):
+                return Vt, Ft, {"triangles_within_radius": int(keep.sum()), "triangles": int(len(Ft)),
+                                "radius_m": float(radius_m), "direct": top}
+        except Exception as e:                                  # noqa: BLE001 - reported, then the sheet as before
+            log.warning("station mesh: the direct surface failed (%s: %s) - the one-sheet terrain instead", type(e).__name__, e)
     if TOP_SHEET:
         try:
             tt = getattr(scene, "terrain_triangles", None)

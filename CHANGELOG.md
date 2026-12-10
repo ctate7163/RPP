@@ -9,6 +9,21 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev10 (10 Dec 2026, bundle j)
+
+- **The full-3D terrain is the block mesh, simplified** (`station_mesh.direct_surface`, `RPP_STATION_SURFACE=direct`, the
+  default; `sheet` gives the 1.0.5-1.1.2 height-map terrain).  The mesh within 40 m of the mast axis, less the fill hidden
+  under measured surface and the small loose pieces, decimated by quadric error to the triangle budget in the
+  range-scaled space: triangles grow with the distance from the pivot.  No height map, no view faces, wall split or wall
+  guard.  Bell Island within 10 m: steep surface on no block-mesh triangle 1.10 m2 -> 0, such needles 47 -> 0, distance
+  to the block mesh (99 %) 54 -> 1.5 mm; 79 s.
+- **`rpp.ibr.surface_checks`**: the full-3D terrain against the block mesh (invented steep / gentle surface, needles,
+  block surface not followed, uncolored share), in `<prefix>_surface_check.json` and as flags of the model check.
+- **A station takes named frames of another site / drive index taken at the same place** (`cli._same_place_frames`):
+  OEB's sol 3 Mastcam-Z mosaic (site 1, drive 52) joins Sol0011_Z34, which was textured from sol 11 alone.
+- With it (dev9, held since 9 Dec): the arm joint fit and the 1 px rover edge rule; ZCAM03368 right eye only.
+- Sky: `sky.SKY_FRINGE_DEG` (a fade above the skyline), off: the first form was no better on Hippo Pools.
+
 ## 1.1.3 — in progress
 
 The rebuild after 1.1.2 (plan of record: 8 Dec 2026). Each code bundle has its own development number: `1.1.3.dev1` is
