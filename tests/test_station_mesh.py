@@ -37,6 +37,11 @@ def _scene(tmp_path):
     return proj, rec, st, sc
 
 
+
+def _surface(rec):
+    """The terrain's record: the block mesh decimated directly (1.1.3, the default) or the height-map sheet."""
+    return rec.get("direct") or rec["top_sheet"]
+
 def test_terrain_texture_is_seen_from_above_the_pivot_and_hidden_faces_get_cells(tmp_path):
     """0.99.26 (Christian, 18 Nov 2026: "a simplified medium poly mesh of the 10m radius area to be textured ... projected
     onto the terrain largely from the perspective of the viewer so that the near terrain gets higher res"; "the texture
@@ -1106,7 +1111,7 @@ def test_cells_that_do_not_fit_are_given_up_from_far_to_near(tmp_path, monkeypat
     monkeypatch.setattr(SM, "layout_charts", tight)
     tp = SM.terrain_part(sc, src, st, size=512, target=5000)
     assert tp["record"]["cell_radius_m"] == 5.0 and seen[0] >= seen[1] >= seen[2]
-    assert tp["record"]["top_sheet"]["triangles"] <= 5000 + ((tp["record"]["top_sheet"].get("seen_concave") or {}).get("mesh_triangles", 0)) and tp["record"]["under_a_sheet"] == 0
+    assert _surface(tp["record"])["triangles"] <= 5000 + ((_surface(tp["record"]).get("seen_concave") or {}).get("mesh_triangles", 0)) and tp["record"]["under_a_sheet"] == 0
     assert "grown" in tp["record"]["cell_fill"] or tp["record"]["triangles_in_cells"] == 0
 
 
@@ -1123,7 +1128,7 @@ def test_the_full_3d_model_is_made_again_alone_when_only_its_code_changed(tmp_pa
     out.mkdir()
     O.render_station(proj, rec, st, sc, out, width=256, scale=1.0, rows_per_chunk=64, station_mesh="only", workers=1, prefix="Sol0091")
     part = json.loads((out / "Sol0091_station_scape_terrain.json").read_text())
-    assert part["model_code"] == SM.model_code() and part["top_sheet"]["triangles"] <= 5000 + ((part["top_sheet"].get("seen_concave") or {}).get("mesh_triangles", 0))
+    assert part["model_code"] == SM.model_code() and _surface(part)["triangles"] <= 5000 + ((_surface(part).get("seen_concave") or {}).get("mesh_triangles", 0))
     assert not SS.model_stale(out, "masked") and SS.model_stale(out, "rover")
     monkeypatch.setattr(SM, "model_code", lambda: "another")
     assert SS.model_stale(out, "masked")
