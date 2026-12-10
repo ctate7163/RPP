@@ -84,6 +84,51 @@ SURE_P = 0.97
 SURE_GROW_DEG = 0.5
 SURE_STEP_LOG = 0.02
 KEEP_FROM_LOG, KEEP_MAX_LOG = 0.06, 0.12
+
+# 1.1.3 (Christian, 10 Dec 2026, Sol2022 az 120-150: "the skyline still has a double appearance"): the frames' colors
+# come back whole up to FADE_FROM_DEG over the land's top and the sure sky takes the cleaned sky from its own edge on -
+# between the two the frames' OWN sky came back, 5-20 % darker and a little pinker than the cleaned sky: a second
+# skyline 0.3-0.6 deg over a far ridge, stepped on the grid.  The frames are now brought to the cleaned sky before they
+# come back (GAIN): their offset against it (log, each channel) is read where the sky is sure, smoothed over
+# GAIN_SIGMA_DEG, carried straight down each column and taken out of the frames' colors down to the land's top; under
+# the top it fades out over GAIN_FADE_DEG, except where the pixel is then the cleaned sky's color (GAIN_SKY_LOG: the
+# frames' sky, wherever the top was put); never on the measured surface.  Sky and the far land under it get the same factor, so a hazy hill keeps its
+# contrast against its sky; no edge is made (the field is smooth and constant down a column).
+GAIN = True
+GAIN_MAX_LOG = 0.35              # a sure-sky pixel farther than this from the cleaned sky is no sample
+GAIN_SIGMA_DEG = (1.0, 0.3)      # azimuth, elevation
+GAIN_FADE_DEG = 0.3              # under the land's top (the land takes the factor only this far down)
+GAIN_SKY_LOG = 0.06              # a pixel this near the cleaned sky once the offset is out IS the frames' sky: the whole offset
+
+
+def frame_gain(pre_g: np.ndarray, cleaned_g: np.ndarray, sure: np.ndarray, top: np.ndarray, imaged: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """The log offset of the frames against the cleaned sky, carried down the columns ((NR, W, 3) float32), and how
+    much of it the land takes ((NR, W): 1 down to the land's top, 0 from GAIN_FADE_DEG under it) - see GAIN; None
+    without samples.
+    ``pre_g`` and ``cleaned_g``: the strip before and after the sky steps on the grid; ``top``: :func:`land_top`."""
+    import cv2
+    d = np.log(np.maximum(pre_g, 1e-6) / np.maximum(cleaned_g, 1e-6)).astype(np.float32)
+    s = (sure > 0) & (imaged > 0.5) & (np.abs(d).max(axis=2) < GAIN_MAX_LOG)
+    if s.sum() < 50:
+        return None
+    sx, sy = GAIN_SIGMA_DEG[0] / 360.0 * W, GAIN_SIGMA_DEG[1] / DEG
+    pad = int(4 * sx)
+
+    def blur(x):
+        x = np.concatenate([x[:, -pad:], x, x[:, :pad]], axis=1)
+        return cv2.GaussianBlur(x, (0, 0), sigmaX=sx, sigmaY=sy, borderType=cv2.BORDER_REPLICATE)[:, pad:-pad]
+
+    den = blur(s.astype(np.float32))
+    o = blur(d * s[..., None]) / np.maximum(den, 1e-6)[..., None]
+    ok = den > 0.05
+    cols = np.arange(W)[None]
+    idx = np.maximum.accumulate(np.where(ok, np.arange(NR)[:, None], -1), axis=0)              # carried down
+    o = np.where((idx >= 0)[..., None], o[np.maximum(idx, 0), cols], 0.0)
+    known = (idx >= 0).astype(np.float32)
+    rows = np.arange(NR, dtype=np.float64)[:, None]
+    under = (rows + 0.5 - top[None, :]) * DEG                    # degrees under the land's top
+    g = (1.0 - _smoothstep(under / GAIN_FADE_DEG)) * known
+    return o.astype(np.float32), g.astype(np.float32)
 _MODEL: Dict[str, Any] = {}
 
 
@@ -374,7 +419,27 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
     wf = cv2.resize(w, (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
     wf = np.where(imaged, wf, 1.0).astype(np.float32)
     cleaned = rgb[r0:r1].astype(np.float32)
-    out = wf[..., None] * cleaned + (1.0 - wf[..., None]) * pre["rgb"].astype(np.float32)
+    frames = pre["rgb"].astype(np.float32)
+    gain_rec = None
+    if GAIN and sure is not None and sure.any():                # 1.1.3: the frames brought to the cleaned sky first
+        gn = frame_gain(cv2.resize(frames, (W, NR), interpolation=cv2.INTER_AREA), cv2.resize(cleaned, (W, NR), interpolation=cv2.INTER_AREA),
+                        sure, np.asarray(judged["top"], np.float64), judged.get("imaged", np.ones((NR, W), np.float32)))
+        if gn is not None:
+            from .raycast import LABEL_MESH, LABEL_PLANE
+            o = cv2.resize(gn[0], (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
+            g = cv2.resize(gn[1], (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
+            whole = frames * np.exp(-o)
+            is_sky = np.abs(np.log(np.maximum(whole, 1e-6) / np.maximum(cleaned, 1e-6))).max(axis=2) < GAIN_SKY_LOG
+            g = np.maximum(g, cv2.GaussianBlur(is_sky.astype(np.float32), (0, 0), 1.0) * is_sky)
+            lab = label[r0:r1]
+            g = np.where((lab == LABEL_MESH) | (lab == LABEL_PLANE), 0.0, g)
+            frames = frames * np.exp(-o * g[..., None])
+            nz = g > 0.5
+            om = o.mean(axis=2)
+            gain_rec = {"log_median": round(float(np.median(om[nz])), 4) if nz.any() else 0.0,
+                        "log_p5_p95": [round(float(v), 4) for v in np.percentile(om[nz], [5, 95])] if nz.any() else [0.0, 0.0],
+                        "sky_share": round(float(np.mean(is_sky)), 4)}
+    out = wf[..., None] * cleaned + (1.0 - wf[..., None]) * frames
     changed = float(np.mean(np.abs(out - cleaned).max(axis=2) > (2.0 if rgb.dtype != np.uint8 else 1.0)))
     rgb[r0:r1] = out.astype(rgb.dtype) if np.issubdtype(rgb.dtype, np.floating) else np.clip(np.rint(out), 0, 255).astype(rgb.dtype)
     if sky_weight is not None:
@@ -384,7 +449,7 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
             sky_weight[q0:q1] *= cv2.resize(w, (sw, q1 - q0), interpolation=cv2.INTER_AREA).astype(sky_weight.dtype)
     top = judged["top"]
     land_el = 30.0 - top * DEG
-    return {"model": judged.get("model", MODEL_FILE.name), "feature_version": judged.get("feature_version", 1), "sure_sky_share": round(float(np.mean(sure)), 4) if sure is not None else None,
+    return {"model": judged.get("model", MODEL_FILE.name), "feature_version": judged.get("feature_version", 1), "frame_gain": gain_rec, "sure_sky_share": round(float(np.mean(sure)), 4) if sure is not None else None,
             "sure_taken_share": round(taken, 4),
             "sure_rule": (f"sky for the sky steps from {SURE_ABOVE_DEG} deg over the land top where the smoothed sky chance is {SURE_P} or more"
                           if sure is not None else "off (the model's features are older than 2)" if SURE else "off"), "rows": [int(r0), int(r1)], "restored_share": round(changed, 4),

@@ -9,6 +9,16 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev12 (10 Dec 2026, bundle n)
+
+- **The second skyline over a far ridge** (`sky_model.GAIN`): the render puts the frames' colors back whole up to 0.3 deg
+  over the land's top, and the sure sky takes the cleaned sky from its own edge - between them the frames' own sky
+  came back, 5-20 % darker: a stepped band 0.3-0.6 deg over a ridge the mesh does not reach (Sol2022 az 120-150). The
+  frames are brought to the cleaned sky first: their offset is read in the sure sky, smoothed, carried down each
+  column and taken out down to the land's top (whole wherever the pixel is then the sky's color, never on the measured
+  surface). Tested on a synthetic ridge; on real frames only by `skyline_test_v1p13.cmd` on the PC. A panorama is
+  rendered again only when asked (`--steps ods --force`).
+
 ## 1.1.3.dev11 (10 Dec 2026, bundle l)
 
 - **The dark outline over the skyline** (`sky.SKY_GAIN`, SKY_VERSION 5): the frames' own sky, 5-20 % darker than the

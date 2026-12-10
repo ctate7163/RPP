@@ -308,3 +308,43 @@ def test_rover_swap_matches_the_same_model_turned_and_leaves_a_moved_part():
     m = RS.match(V, F, Vd, F)
     assert (m["idx"][200:] == np.arange(200, n)).mean() > 0.98
     assert (m["idx"][:200] == -1).mean() > 0.9
+
+
+def test_restore_brings_the_frames_sky_over_a_far_ridge_to_the_cleaned_sky(tmp_path, monkeypatch):
+    """Christian, 10 Dec 2026 (Sol2022): "the skyline still has a double appearance" - over a far ridge the mesh does not
+    reach, the frames' own darker sky came back between the ridge and the sure sky: a second skyline.  The frames are
+    brought to the cleaned sky before they come back; the ridge stays."""
+    from rpp.ibr.raycast import LABEL_FAR
+    m = _stump_model(tmp_path, "L", -0.5)
+    m["feature_version"] = 2
+    monkeypatch.setattr(SM, "load", lambda path=None: m)
+    rgb, label, rng, source, pre, el = _strip_eye()
+    r0, r1 = pre["rows"]
+    rgb[:] = 170.0                                                      # the frames' sky: 15 % under the cleaned sky's 200
+    rgb[label != LABEL_FAR] = 60.0                                      # the measured ground
+    ridge = (el < 1.5) & (el >= -2.0)
+    rgb[np.ix_(ridge, np.arange(2500, 3500))] = 60.0                    # a far ridge, no depth, 3.5 deg over the ground
+    pre = {"rows": (r0, r1), "rgb": rgb[r0:r1].copy(), "source": pre["source"]}
+    cleaned = np.full_like(rgb, 200.0)
+    land = (rgb < 100.0).all(axis=2)
+    cleaned[land] = rgb[land]
+
+    def run(on):
+        monkeypatch.setattr(SM, "GAIN", on)
+        out = cleaned.copy()
+        rec = SM.restore(out, pre, label, rng, judged=SM.judge(pre, label, rng))
+        return out, rec
+
+    off, _ = run(False)
+    on, rec = run(True)
+    band = (el < 1.9) & (el > 1.6)                                      # just over the ridge
+    lvl = lambda o: float(o[np.ix_(band, np.arange(2800, 3200))].mean())   # noqa: E731
+    assert lvl(off) < 185.0 and abs(lvl(on) - 200.0) < 6.0              # the second skyline: there before, gone now
+    body = (el < 0.5) & (el > -1.5)                                     # the ridge under its top's fade
+    assert np.allclose(on[np.ix_(body, np.arange(2800, 3200))], 60.0, rtol=0.02)
+    assert np.array_equal(on[label != LABEL_FAR], off[label != LABEL_FAR])       # the measured ground: untouched
+    crest = (el < 1.45) & (el > 1.2)                                    # the ridge's own top: at most a few percent
+    assert np.allclose(on[np.ix_(crest, np.arange(2800, 3200))], 60.0, rtol=0.2) and float(on[np.ix_((el < 1.1) & (el > 0.9), [3000])].mean()) < 62.0
+    step = lambda o: float(np.abs(np.diff(np.log(o[np.ix_(el > 2.2, [3000])][:, 0, 0]))).max())    # noqa: E731
+    assert step(on) <= step(off) + 1e-3                                 # no new step in the sky over it
+    assert rec["frame_gain"] and rec["frame_gain"]["log_median"] < -0.1
