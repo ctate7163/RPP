@@ -1,0 +1,78 @@
+{
+ "block: ties + targets": {
+  "NL aspect fy/fx (ppm)": 61.42183822702264,
+  "NL focal fx (ppm)": 105.00320498919804,
+  "NR aspect fy/fx (ppm)": 72.50367843927297,
+  "NR focal fx (ppm)": 112.22686691737377,
+  "ZL aspect fy/fx (ppm)": 79.49926977816219,
+  "ZR aspect fy/fx (ppm)": 84.02580639545256,
+  "corr NL.fy ZL.aspect": 0.18007626691305129,
+  "corr NL.fy ZR.aspect": 0.1437157991633949,
+  "corr ZL.aspect ZR.aspect": 0.38412312710893876,
+  "_n": {
+   "frames": 872,
+   "obs": 14840,
+   "points": 2264,
+   "target_obs": 373,
+   "z_frames": 451,
+   "s": 36
+  }
+ },
+ "block: targets only": {
+  "NL aspect fy/fx (ppm)": 787.4453085211516,
+  "NL focal fx (ppm)": 495.69228610743625,
+  "NR aspect fy/fx (ppm)": 1005.7807118080618,
+  "NR focal fx (ppm)": 875.2284919614943,
+  "ZL aspect fy/fx (ppm)": 9997.619383804817,
+  "ZR aspect fy/fx (ppm)": 9997.892440176218,
+  "corr NL.fy ZL.aspect": 1.5371587397625573e-06,
+  "corr NL.fy ZR.aspect": -1.035062689957306e-06,
+  "corr ZL.aspect ZR.aspect": 6.953172196854494e-10,
+  "_n": {
+   "frames": 872,
+   "obs": 373,
+   "points": 0,
+   "target_obs": 373,
+   "z_frames": 94,
+   "s": 0
+  }
+ },
+ "block: ties only": {
+  "NL aspect fy/fx (ppm)": 80.56031993208218,
+  "NL focal fx (ppm)": 144.72948607506132,
+  "NR aspect fy/fx (ppm)": 92.00305317674179,
+  "NR focal fx (ppm)": 147.25894271445378,
+  "ZL aspect fy/fx (ppm)": 97.50512659549645,
+  "ZR aspect fy/fx (ppm)": 102.72244359005398,
+  "corr NL.fy ZL.aspect": 0.27456024959709396,
+  "corr NL.fy ZR.aspect": 0.21234832991698813,
+  "corr ZL.aspect ZR.aspect": 0.49683612729619536,
+  "_n": {
+   "frames": 872,
+   "obs": 14144,
+   "points": 2216,
+   "target_obs": 0,
+   "z_frames": 457,
+   "s": 38
+  }
+ },
+ "block + archive Navcam deck pairs": {
+  "NL aspect fy/fx (ppm)": 32.804912506532766,
+  "NL focal fx (ppm)": 60.05972506677492,
+  "NR aspect fy/fx (ppm)": 34.79159602596262,
+  "NR focal fx (ppm)": 64.2170148079251,
+  "ZL aspect fy/fx (ppm)": 66.86639284330049,
+  "ZR aspect fy/fx (ppm)": 67.5534310570038,
+  "corr NL.fy ZL.aspect": 0.19402329473658816,
+  "corr NL.fy ZR.aspect": 0.19385237693485152,
+  "corr ZL.aspect ZR.aspect": 0.4672242617366908,
+  "_n": {
+   "frames": 1629,
+   "obs": 21381,
+   "points": 2301,
+   "target_obs": 373,
+   "z_frames": 447,
+   "s": 43
+  }
+ }
+}
