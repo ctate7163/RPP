@@ -14,8 +14,9 @@ KEYS = ("invented_steep_m2_near", "invented_gentle_m2_near", "needles_invented_n
 
 
 def folders(root: Path):
-    for f in sorted(root.glob("*/*/*station_scape_terrain.npz")):
-        if not f.parts[-3].startswith("_"):
+    found = sorted(root.glob("*/*station_scape_terrain.npz")) + sorted(root.glob("*/*/*station_scape_terrain.npz"))
+    for f in found:                                          # the station's folder (terrain only) and its variants
+        if not f.relative_to(root).parts[0].startswith("_") and (f.parent / "mesh.ply").is_file():
             yield f.parent, f.name[:-len("_station_scape_terrain.npz")]
 
 
@@ -23,7 +24,7 @@ def check(root: Path, tag: str) -> int:
     from rpp.ibr import surface_checks
     out = {}
     for d, prefix in folders(root):
-        name = f"{d.parent.name}/{d.name}"
+        name = str(d.relative_to(root)).replace("\\", "/")
         t0 = time.time()
         try:
             rec = surface_checks.check_folder(d, prefix, write=False)
