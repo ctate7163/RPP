@@ -53,6 +53,7 @@ def _station(project, rec, a):
     fam = getattr(a, "cameras", "N") or "N"
     st = select_station(project, rec, a.station, families=fam,
                         pivot_height=getattr(a, "pivot_height", None) or "zcam")
+    _same_place_frames(rec, st, a, fam)
     if "N" not in str(fam).upper():
         # 1.0.1 (Christian, 21 Nov 2026: "render the Z34 from the exact same pivot point as the ncam"): a station
         # rendered from Mastcam-Z frames takes the pivot of its Navcam frames - the point the Navcam station is
@@ -82,6 +83,52 @@ def _station(project, rec, a):
     log.info("station %s: %d frames, pivot %s (rms %.1f mm%s)", st.label, len(st.images),
              np.round(st.pivot, 3).tolist(), 1e3 * float(fit.get("rms_m", 0)), f"; {fit['fallback']}" if fit.get("fallback") else "")
     return st, out
+
+
+SAME_PLACE_M = 0.30      # a named frame of another site / drive index counts as this station's when its camera center
+#                          is this close to one of the station's own frames of the same eye (the mast did not move)
+
+
+def _same_place_frames(rec, st, a, fam) -> list:
+    """1.1.3 (Christian, 10 Dec 2026: "confirm that oeb zcam texture used all the z34 images including the ones taken on
+    sol 3"): it did not.  The sol 3 mosaic is named site 1 drive 52 (before the site counter moved to 3 with the rover
+    standing still), the station is site 3 drive 0, and ``--images`` kept only names among the station's own frames -
+    so z102's pattern for sol 3 matched nothing and the panorama was made from sol 11's 54 pairs alone.  Here: a
+    registered frame that an ``--images`` pattern names, of a family asked for, whose camera center lies within
+    SAME_PLACE_M of one of the station's own frames of the same eye, joins the station's frames (recorded in the
+    station's ``pivot_fit["same_place"]``).  Returns the names added."""
+    pats = [str(n) for n in (getattr(a, "images", None) or []) if any(c in str(n) for c in "*?[")]
+    if not pats:
+        return []
+    import fnmatch
+    fams = set(str(fam).upper())
+    own = set(st.images)
+    by_name = {im.name: im for im in rec.images.values()}
+    stem = lambda n: n[:-4] if n.lower().endswith(".png") else n          # noqa: E731
+    C_own: dict = {}
+    for n in st.images:
+        im = by_name.get(n)
+        if im is not None:
+            C_own.setdefault(n[:2].upper(), []).append(np.asarray(im.projection_center(), float))
+    added, far = [], 0
+    for n, im in by_name.items():
+        if n in own or n[:1].upper() not in fams or n[:2].upper() not in C_own:
+            continue
+        if not any(fnmatch.fnmatchcase(n, p) or fnmatch.fnmatchcase(stem(n), p) for p in pats):
+            continue
+        d = float(np.min(np.linalg.norm(np.asarray(C_own[n[:2].upper()]) - np.asarray(im.projection_center(), float), axis=1)))
+        if d <= SAME_PLACE_M:
+            added.append(n)
+        else:
+            far += 1
+    if added or far:
+        st.images = list(st.images) + sorted(added)
+        st.sols = sorted(set(st.sols) | {int(n[4:8]) for n in added if n[4:8].isdigit()})
+        st.pivot_fit = dict(st.pivot_fit, same_place={"added": len(added), "limit_m": SAME_PLACE_M, "left_out_farther": far,
+                                                      "sols": sorted({int(n[4:8]) for n in added if n[4:8].isdigit()})})
+        log.info("station: %d named frame(s) of another site / drive index at the same place (within %.2f m of the station's own "
+                 "frames of the same eye) join it; %d named but farther left out", len(added), SAME_PLACE_M, far)
+    return added
 
 
 def _scene(out: Path, rover_again: bool = False):

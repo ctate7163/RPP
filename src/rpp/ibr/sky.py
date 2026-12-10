@@ -617,6 +617,70 @@ def _model_at(model: np.ndarray, shape: Tuple[int, int], rows: slice = slice(Non
                      cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
+SKY_WEIGHT_FULL = 1.0            # the render's sky weight at which the clean sky is taken in full (1.0: the weight as it is)
+SKY_WEIGHT_NONE = 0.0            # ... and under which none of it is
+
+
+def _steep(w: np.ndarray) -> np.ndarray:
+    """The render's sky weight (0 at the skyline, 1 about 2.5 deg above it) as the clean sky's share: none under
+    SKY_WEIGHT_NONE, all from SKY_WEIGHT_FULL up, a smooth step between."""
+    if SKY_WEIGHT_FULL >= 1.0 and SKY_WEIGHT_NONE <= 0.0:
+        return w
+    t = np.clip((w - SKY_WEIGHT_NONE) / max(SKY_WEIGHT_FULL - SKY_WEIGHT_NONE, 1e-6), 0.0, 1.0)
+    return (t * t * (3.0 - 2.0 * t)).astype(np.float32)
+
+
+SKY_FRINGE_DEG = None            # (from, full) deg above the render's skyline: the clean sky's least share rises from 0 to 1
+#                                  between them, except over what is clearly darker than the smooth sky (far land the
+#                                  sky model missed).  None: off (the 1.1.2 behaviour)
+SKY_FRINGE_SKYLINE_W = 0.05      # the skyline: the top of the render's sky weight under this, joined to the ground
+SKY_FRINGE_DOWN_DEG = 1.5        # the margin under the skyline searched for a contrasty crest
+SKY_FRINGE_CREST_LOG = 0.30      # ... clear land: this much (log) darker than the smooth sky
+SKY_FRINGE_SMOOTH_DEG = 0.5      # ... smoothed over this much azimuth (the weight picture is 0.35 deg a pixel: no steps)
+
+
+def _fringe_floor(w: np.ndarray, lr: np.ndarray, surface: np.ndarray) -> np.ndarray:
+    """1.1.3 (Christian, 10 Dec 2026: "hippo pools and some others have a dark outline around the sky-terrain boundary.
+    Please shorten this"): the band the cleaning left as rendered above the skyline was the weight's own ramp (0 at the
+    skyline, 0.55 one degree up, 1 at 2.5 deg) plus what was "kept" up to 3 deg above the weight's 0.6 line - 1 to 4 deg
+    of the frames' darker horizon sky tracing every crest, ending in steps (the 1 deg azimuth reach of the limit).
+    Here the clean sky's least share by height above the skyline: 0 up to SKY_FRINGE_DEG[0], 1 from SKY_FRINGE_DEG[1],
+    a smooth step between - on no measured surface, and not over a pixel LAND_DARKER_LOG darker than the smooth sky."""
+    import cv2
+    ah, aw = w.shape
+    if not SKY_FRINGE_DEG:
+        return np.zeros((ah, aw), np.float32)
+    low = w < SKY_FRINGE_SKYLINE_W
+    seed = np.zeros_like(low)
+    seed[-1] = low[-1]
+    land = _joined(low, seed)
+    top = np.where(land.any(axis=0), np.argmax(land, axis=0), ah).astype(np.float32)
+    k = SKY_FRINGE_SMOOTH_DEG * aw / 360.0
+    n = int(3 * k) + 1
+    pad = np.concatenate([top[-n:], top, top[:n]])
+    sm = cv2.GaussianBlur(pad[None], (0, 0), k, borderType=cv2.BORDER_REPLICATE)[0, n:-n]
+    top = np.minimum(top, sm)                                    # never under a crest: the smoothing only lifts the valleys
+    hgt = (top[None] - np.arange(ah, dtype=np.float32)[:, None]) * 180.0 / ah          # deg above the skyline
+    f0, f1 = float(SKY_FRINGE_DEG[0]), float(SKY_FRINGE_DEG[1])
+    t = np.clip((hgt - f0) / max(f1 - f0, 1e-6), 0.0, 1.0)
+    floor = t * t * (3.0 - 2.0 * t)
+    floor[surface | (lr < -LAND_DARKER_LOG)] = 0.0
+    # down to a contrasty crest: the sky model's land (the weight's 0) starts SKY_MODEL_MARGIN_DEG above a crest in cells
+    # of 0.35 deg, and the frames' own sky left in that margin is the outline.  In a column where clear land
+    # (SKY_FRINGE_CREST_LOG darker than the smooth sky) lies within SKY_FRINGE_DOWN_DEG under the skyline, the pixels
+    # from the skyline down to the first one LAND_DARKER_LOG darker are sky too.  A faint far hill in the haze has no
+    # such land under it and stays as it is
+    n = max(1, int(round(SKY_FRINGE_DOWN_DEG * ah / 180.0)))
+    rows = np.arange(ah, dtype=np.float32)[:, None]
+    under = (rows >= top[None]) & (rows < top[None] + n)
+    dark = (lr < -LAND_DARKER_LOG) | surface
+    crest = (under & (lr < -SKY_FRINGE_CREST_LOG)).any(axis=0)
+    first_dark = np.where((under & dark).any(axis=0), np.argmax(under & dark, axis=0), 0).astype(np.float32)
+    ext = under & (rows < first_dark[None]) & crest[None] & ~dark
+    floor = np.maximum(floor, ext.astype(np.float32))
+    return cv2.GaussianBlur(floor.astype(np.float32), (0, 0), 0.7)
+
+
 def _under_edge(edge: np.ndarray, above_deg: float, az_reach_deg: float = 1.0) -> np.ndarray:
     """1.1.0: the pixels of an equirectangular grid (row 0 at the zenith) no more than ``above_deg`` above the top of
     the land's edge in their column - the edge's part joined to the bottom row, its top taken as the highest over
@@ -691,7 +755,9 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
             r = z["range"]
         surface = cv2.resize((np.isfinite(r) & (r > 0)).astype(np.uint8), (aw, ah), interpolation=cv2.INTER_AREA) > 0
         surface = cv2.dilate(surface.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
-    alpha = w * (~kept) * (~surface)
+    alpha = _steep(w) * (~kept) * (~surface)
+    lr0 = np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0)).mean(axis=2)
+    alpha = np.maximum(alpha, _fringe_floor(w, lr0, surface))
     # 1.1.0 (1 Dec 2026, Sol1968_Z34 az 290-350: a frame's overexposed sky over the ridge that the sky model took for
     # land, so the weight itself was low there): far land under the hazy horizon sky is darker than the sky, never
     # brighter - a pixel BRIGHTER than the smooth sky by SKY_OFF (the channels' mean), on no measured surface and above
