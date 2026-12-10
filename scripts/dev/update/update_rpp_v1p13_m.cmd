@@ -1,16 +1,16 @@
 @echo off
-rem D:\rover_blocks\_transfer\update_rpp_v1p13_l.cmd (10 Dec 2026, RPP 1.1.3.dev11, bundle l).
+rem D:\rover_blocks\_transfer\update_rpp_v1p13_m.cmd (10 Dec 2026, RPP 1.1.3.dev11, bundle m).
 rem Christian 12:40: "Give command to update rpp, remove parallel code versions and push the merged code to GitHub
 rem with updated docs around rpp cmod build".
-rem   1  D:\code\RPP: main pulled from GitHub, bundle l's v1p13 merged into it (stops if files are changed there)
+rem   1  D:\code\RPP: main pulled from GitHub, bundle m's v1p13 merged into it (stops if files are changed there)
 rem   2  the checks a push needs: flake8 F on src\rpp and scripts, every source parses
 rem   3  git push origin main  (no tag: nothing goes to PyPI; the docs site is built again by GitHub)
 rem   4  the spare checkouts D:\code\RPP_* moved into D:\code\_to_delete (tidy_checkouts.py: only clean checkouts
 rem      whose commit is in main; RPP_zdeck, RPP_rpi, RPP_freeze and RPP_direct stay).  Nothing is deleted.
-rem The bundle is _transfer\direct_test\rpp_v1p13_20261210l.bundle: no run takes it from there.
+rem The bundle is _transfer\direct_test\rpp_v1p13_20261210m.bundle: no run takes it from there.
 setlocal EnableDelayedExpansion
 set "T=D:\rover_blocks\_transfer"
-set "B=%T%\direct_test\rpp_v1p13_20261210l.bundle"
+set "B=%T%\direct_test\rpp_v1p13_20261210m.bundle"
 set "R=D:\code\RPP"
 if not exist "%B%" ( echo no %B% & pause & exit /b 2 )
 cd /d "%R%" || ( echo no %R% & pause & exit /b 2 )
