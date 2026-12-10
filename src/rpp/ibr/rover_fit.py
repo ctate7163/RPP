@@ -199,6 +199,7 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
     import cv2
     N = len(X)
     see = {}
+    why: Dict[str, Dict[str, np.ndarray]] = {}
     for f in frames:
         uv, ok = f.project(X)
         H, W = f.image.shape
@@ -214,9 +215,31 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
             r = scene.cast_rays(o3d.core.Tensor(np.hstack([org, dd[ins]]).astype(np.float32)))
             th = r["t_hit"].numpy() + s0
             vis[ins] = (th > L[ins] - visible_tol_m) & (th < L[ins] + visible_tol_m)
-        see[f.name] = vis & (np.abs((-dd * n).sum(1)) > FACING_MIN)
+        facing = np.abs((-dd * n).sum(1)) > FACING_MIN
+        see[f.name] = vis & facing
         if stats is not None:                                            # z97: who sees how much, per frame
             stats.setdefault("sees_by_frame", {})[f.name] = int(see[f.name].sum())
+            if _is_hazcam(f.name):                                       # 1.1.3: why a Hazcam eye does not see a point
+                gap = np.full(N, np.nan)                                 # the hit against the point's range (m; < 0: nearer)
+                if ins.any():
+                    gap[ins] = th - L[ins]
+                why.setdefault(f.name, {"inside": ins, "facing": facing, "gap": gap})
+    if stats is not None and len(why) >= 2:
+        # 1.1.3 (Christian, 10 Dec 2026: "why are the front hazcams not included?"; Sol1454: each eye sees ~360 sample
+        # points, 18 in common): for every pair of Hazcam frames, what the second does with the points the first sees
+        pairs = {}
+        for a_ in why:
+            for b_ in why:
+                if a_ == b_:
+                    continue
+                m, w_ = see[a_], why[b_]
+                occl = m & w_["inside"] & (w_["gap"] < -visible_tol_m)
+                pairs[f"{a_[:3]}->{b_[:3]}"] = {
+                    "sees": int(m.sum()), "both": int((m & see[b_]).sum()), "outside_image": int((m & ~w_["inside"]).sum()),
+                    "hit_nearer": int(occl.sum()), "hit_nearer_median_m": round(float(np.nanmedian(-w_["gap"][occl])), 3) if occl.any() else None,
+                    "hit_farther": int((m & w_["inside"] & (w_["gap"] > visible_tol_m)).sum()),
+                    "not_facing": int((m & w_["inside"] & (np.abs(w_["gap"]) <= visible_tol_m) & ~w_["facing"]).sum())}
+        stats["hazcam_pairs"] = pairs
     up = np.array([0.0, 0.0, 1.0])
     e1 = np.cross(n, up)
     bad = np.linalg.norm(e1, axis=1) < 0.2

@@ -9,6 +9,18 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev13 (10 Dec 2026, bundle o)
+
+- `sky_model.GAIN` checked on Sol2022's own saved strip (`_ods_left_presky_strip_16.png`, with the published eye's sure
+  sky as the cleaned sky): the band over the far ridge at azimuth 131 and 136 goes from 12.4-12.9 to 14.5-14.6 against a
+  sky of 14.5-14.7 (thousands of counts); no pixel of the measured surface changes; the ridge's top row +12 %, the
+  next +0.5 %. `GAIN_FADE_DEG` 0.3 -> 0.15; single pixels of the sky test taken out (a 5 px median).
+- `rover_fit`: `hazcam_pairs` in the record - for each pair of Hazcam frames, what the second does with the sample
+  points the first sees (seen by both, outside the image, a hit nearer, a hit farther, not facing).
+- `scripts/dev/rpv_fix/rpv_fix_tests_v1p13.cmd`: the direct-surface and skyline tests run as the station run does
+  (`--root D:\rover_blocks_f3 --terrain regular --any-block`); the launchers of 12:26 and 13:15 used the default root
+  and made nothing.
+
 ## 1.1.3.dev12 (10 Dec 2026, bundle n)
 
 - **The second skyline over a far ridge** (`sky_model.GAIN`): the render puts the frames' colors back whole up to 0.3 deg

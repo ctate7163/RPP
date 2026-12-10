@@ -97,7 +97,7 @@ KEEP_FROM_LOG, KEEP_MAX_LOG = 0.06, 0.12
 GAIN = True
 GAIN_MAX_LOG = 0.35              # a sure-sky pixel farther than this from the cleaned sky is no sample
 GAIN_SIGMA_DEG = (1.0, 0.3)      # azimuth, elevation
-GAIN_FADE_DEG = 0.3              # under the land's top (the land takes the factor only this far down)
+GAIN_FADE_DEG = 0.15             # under the land's top (the land takes the factor only this far down)
 GAIN_SKY_LOG = 0.06              # a pixel this near the cleaned sky once the offset is out IS the frames' sky: the whole offset
 
 
@@ -430,6 +430,7 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
             g = cv2.resize(gn[1], (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
             whole = frames * np.exp(-o)
             is_sky = np.abs(np.log(np.maximum(whole, 1e-6) / np.maximum(cleaned, 1e-6))).max(axis=2) < GAIN_SKY_LOG
+            is_sky = cv2.medianBlur(is_sky.astype(np.uint8), 5) > 0           # no single pixels either way
             g = np.maximum(g, cv2.GaussianBlur(is_sky.astype(np.float32), (0, 0), 1.0) * is_sky)
             lab = label[r0:r1]
             g = np.where((lab == LABEL_MESH) | (lab == LABEL_PLANE), 0.0, g)
