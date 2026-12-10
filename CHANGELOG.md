@@ -9,6 +9,20 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev11 (10 Dec 2026, bundle l)
+
+- **The dark outline over the skyline** (`sky.SKY_GAIN`, SKY_VERSION 5): the frames' own sky, 5-20 % darker than the
+  smooth sky, showed wherever the clean sky's alpha is under 1. Its offset is now read where the picture is surely
+  sky, smoothed, carried down each column and taken out of everything above the measured terrain before the blend; a
+  far hill keeps its contrast against its sky. Sol2022: sky darker than the smooth sky by 4 % 614 -> 24 deg2; the
+  band 0.2-1 deg over the skyline -0.03 -> 0.000 (log, median); no larger step anywhere in the sky. The views are
+  toned again (no rendering).
+- **`rpp cmod build` without OpenCV**: `import rpp` and `rpp.sfm` load their names on first use (PEP 562), so the
+  camera-model command runs with numpy, scipy, pdr and pvl alone (`pip install --no-deps`; docs/camera-model.md). The
+  base dependencies are unchanged.
+- The stations bundle i made stand (`SAME_PRODUCTS`): only the full 3D model is made again and the views toned again.
+  OEB's Sol0011_Z34 takes its sol 3 frames when it is made again by name (`--remake Sol0011_Z34`).
+
 ## 1.1.3.dev10 (10 Dec 2026, bundle j)
 
 - **The full-3D terrain is the block mesh, simplified** (`station_mesh.direct_surface`, `RPP_STATION_SURFACE=direct`, the
@@ -22,9 +36,6 @@ The development history before 1.0 is in
 - **A station takes named frames of another site / drive index taken at the same place** (`cli._same_place_frames`):
   OEB's sol 3 Mastcam-Z mosaic (site 1, drive 52) joins Sol0011_Z34, which was textured from sol 11 alone.
 - With it (dev9, held since 9 Dec): the arm joint fit and the 1 px rover edge rule; ZCAM03368 right eye only.
-- **`rpp cmod build` without OpenCV**: `import rpp` and `rpp.sfm` load their names on first use (PEP 562), so the
-  camera-model command runs with numpy, scipy, pdr and pvl alone (`pip install --no-deps`; docs/camera-model.md). The
-  base dependencies are unchanged.
 - Sky: `sky.SKY_FRINGE_DEG` (a fade above the skyline), off: the first form was no better on Hippo Pools.
 
 ## 1.1.3 — in progress

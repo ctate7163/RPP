@@ -38,7 +38,7 @@ def test_slab_smoothed_hill_kept_glow_cleaned(tmp_path):
     assert a[(A > 35) & (A < 55) & (E > 8) & (E < 15)].mean() > 0.9         # the slab's upper part: cleaned
     assert a[(A > 103) & (A < 117) & (E > 2.3) & (E < 3.2)].mean() < 0.2    # the hill: kept as rendered
     assert a[(A > 205) & (A < 225) & (E > 5) & (E < 11)].mean() > 0.9       # the glow: cleaned
-    assert r["record"]["version"] == sky.SKY_VERSION == 4
+    assert r["record"]["version"] == sky.SKY_VERSION == 5
 
 
 def test_bright_haze_does_not_eat_the_crest(tmp_path):

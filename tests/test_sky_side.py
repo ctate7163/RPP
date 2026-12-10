@@ -113,8 +113,10 @@ def test_clean_sky_takes_a_free_patch_and_keeps_a_distant_hill(tmp_path):
     r = sky.station_sky(tmp_path, "S")
     assert r["record"]["kept_deg2"] > 0
     out = sky.clean_sky(tmp_path, eye.copy())
-    assert np.array_equal(out[256:], eye[256:])              # the ground: as rendered
-    assert np.array_equal(out[226:256, 300:420], eye[226:256, 300:420])      # the hill: as rendered, to its last pixel
+    fade = int(np.ceil(6 * sky.SKY_GAIN_FADE_DEG * H / 180.0))
+    assert np.array_equal(out[256 + fade:], eye[256 + fade:])            # the ground: as rendered ...
+    assert np.allclose(out[256:], eye[256:], rtol=0.002)                 # ... (1.1.3: the sky's offset fades out into its top)
+    assert np.allclose(out[226:256, 300:420], eye[226:256, 300:420], rtol=0.01)   # the hill: as rendered
     assert r["record"]["axis_azimuth_deg"] in (29, 30, 31)
     patch = out[125:145, 710:790].astype(float) / clean[125:145, 710:790]
     assert np.abs(patch - 1.0).max() < 0.03                  # the free patch: sky again (it was 15 % dark)
@@ -139,3 +141,50 @@ def test_the_pole_takes_the_imaged_sky_not_the_renders_flat_fill():
     new, rec = sky.sky_model_sym(eye, weight, imaged)
     assert old[2].mean() < 12000 and new[2].mean() > 36000      # the zenith: the fill before, the imaged sky now
     assert new[45:50].min() > 30000 and rec["fill_deg2"] > 10000 and rec["dark_cells_out"] > 0
+
+
+def test_the_frames_darker_sky_over_the_skyline_is_brought_to_the_smooth_sky(tmp_path):
+    """Christian, 10 Dec 2026 (Hippo Pools): "a dark outline around the sky-terrain boundary ... shorten this so that it
+    is less noticeable.  Make sure that shortening this buffer does not make it worse" - the frames' own sky, darker than
+    the smooth sky, showed in the margin over the skyline; its offset is taken out before the blend, the far hill in it
+    keeps its contrast against its sky, the measured ground stays, and no new step is made."""
+    import json
+    from rpp.ibr import sky
+    H, W = 512, 1024
+    clean = np.full((H, W, 3), (20000, 20500, 21000), np.float32)
+    eye = clean.copy()
+    eye[205:256, 300:380] *= 0.88                              # a frame whose sky is 12 % darker, down to the skyline
+    eye[244:256, 325:345] *= 0.80                              # a far hill in that frame, no depth
+    eye[256:] = (6000, 9000, 14000)
+    eye = eye.astype(np.uint16)
+    weight = np.zeros((H, W), np.uint8)
+    weight[:225] = 255
+    weight[225:250] = np.linspace(255, 0, 25).astype(np.uint8)[:, None]
+    rng = np.full((H, W), np.inf, np.float32)
+    rng[256:] = 10.0
+    cv2.imwrite(str(tmp_path / "S_ods_left_16.png"), eye)
+    cv2.imwrite(str(tmp_path / "S_ods_sky_weight.png"), weight)
+    np.savez(tmp_path / "S_ods_centre_depth.npz", range=rng)
+    (tmp_path / sky.SETTINGS_FILE).write_text(json.dumps({"sky": 1}))
+
+    def band(on):
+        sky.SKY_GAIN = on
+        sky._SKY.clear()
+        r = sky.station_sky(tmp_path, "S", force=True)
+        return sky.clean_sky(tmp_path, eye.copy()).astype(np.float32), r["record"]
+
+    try:
+        off, _ = band(False)
+        on, rec = band(True)
+    finally:
+        sky.SKY_GAIN = True
+        sky._SKY.clear()
+    # the outline: the margin over the skyline (the frame's sky shows) against the cleaned sky right above it
+    dark = lambda o: float(np.log(o[240:254, 355:375].mean() / o[208:218, 355:375].mean()))    # noqa: E731
+    assert dark(off) < -0.03 and abs(dark(on)) < 0.25 * abs(dark(off))    # there before, under a quarter of it now
+    hill = lambda o: float(np.log(o[246:254, 328:342].mean() / o[246:254, 355:375].mean()))    # noqa: E731
+    assert abs(hill(on) - hill(off)) < 0.03 and hill(on) < -0.15          # the hill: as dark against its sky as before
+    step = lambda o: float(np.abs(np.diff(np.log(o[100:240, 355:375].mean(axis=2)), axis=0)).max())    # noqa: E731
+    assert step(on) <= step(off) + 1e-3                        # no new step in the sky
+    assert np.array_equal(on[300:], eye[300:])                 # the measured ground: as rendered
+    assert rec["gain"]["on"] and rec["gain"]["dark_sky_deg2_after"] < rec["gain"]["dark_sky_deg2_before"]

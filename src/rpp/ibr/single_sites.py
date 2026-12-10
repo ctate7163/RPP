@@ -808,6 +808,13 @@ SAME_PRODUCTS: Dict[str, str] = {
     # its _MIN_M, TIDY_DROP_FILL (off: its block never ran); rpp/ibr/ods.py loses RANGE_MERGE (off since 0.97.13: the
     # merge was None and is None).  The same meshes, maps and panoramas: the stations z109 made stand.
     "8a7b1027b2efeb9f": "ff461e58f51c8aee",
+    # 1.1.3.dev10 (bundles j, k) against bundle i (e9ee0e40e9f43385): rpp/ibr/surface_checks.py is new (a check of
+    # finished products), rpp/ibr/rover_model.py poses the arm by its joints only when a station's rover placement asks
+    # (rover_fit, stamped with the rover part), rpp/ibr/cli.py adds the named frames of another site index taken at the
+    # station's place - other frames for OEB's Sol0011_Z34 alone, which is made again by name (--remake Sol0011_Z34).
+    # The same meshes, maps and panoramas everywhere else: the stations bundle i made stand.  (The full 3D model and the
+    # sky have their own stamps: every station's model is made again, its views are toned again - SKY_VERSION 5.)
+    "26c3446e1726a954": "e9ee0e40e9f43385",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rpp/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
 }

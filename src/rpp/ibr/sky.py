@@ -502,7 +502,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 4                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 5                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -698,6 +698,53 @@ def _under_edge(edge: np.ndarray, above_deg: float, az_reach_deg: float = 1.0) -
     return rows >= (top[None] - above_deg * ah / 180.0)
 
 
+# 1.1.3 (Christian, 10 Dec 2026, Hippo Pools: "a dark outline around the sky-terrain boundary. Please shorten this so
+# that it is less noticeable. Make sure that shortening this buffer does not make it worse"): the outline is the
+# frames' own sky, 5-20 % darker than the smooth sky, showing where the alpha is under 1 - the margin over the skyline
+# and whatever was kept as "something there".  Moving the alpha's edge only moved the step (the first tries, held).
+# The frames' sky is now brought to the smooth sky BEFORE the blend: its offset (log, the channels' mean) is read where
+# the picture is surely sky, smoothed over SKY_GAIN_SIGMA_DEG, carried straight down each column, and taken out of
+# everything above the column's first measured surface - sky and the far land under it alike, so a far hill keeps its
+# contrast against its own sky and no edge is made (the field is smooth in azimuth and constant down a column); it
+# fades out over SKY_GAIN_FADE_DEG into the measured terrain.  Sol2022: sky zone darker than the smooth sky by 4 %
+# 580 -> 11 deg2, the band 0.2-1 deg over the skyline -0.03 -> 0.000 (median), the largest steps in the sky smaller.
+SKY_GAIN = True
+SKY_GAIN_SAMPLE_WEIGHT = 0.6     # surely sky: the render's weight over this, on no surface
+SKY_GAIN_MAX_LOG = 0.30          # ... and within this of the smooth sky (a hill in the sky zone is not a sample)
+SKY_GAIN_SIGMA_DEG = (2.0, 0.7)  # the offset's smoothing: azimuth, elevation
+SKY_GAIN_FADE_DEG = 0.4          # the fade into the measured terrain
+
+
+def _sky_gain(lr: np.ndarray, w: np.ndarray, surface: np.ndarray) -> np.ndarray:
+    """The log offset to take out of the picture (float32, the alpha's shape; 0 = nothing): see SKY_GAIN."""
+    import cv2
+    ah, aw = lr.shape
+    ppd = aw / 360.0
+    s = (w > SKY_GAIN_SAMPLE_WEIGHT) & ~surface & (np.abs(lr) < SKY_GAIN_MAX_LOG)
+    if not s.any():
+        return np.zeros((ah, aw), np.float32)
+    sx, sy = SKY_GAIN_SIGMA_DEG[0] * ppd, SKY_GAIN_SIGMA_DEG[1] * ppd
+    pad = int(4 * sx)
+
+    def blur(x, sx, sy):
+        x = np.hstack([x[:, -pad:], x, x[:, :pad]])
+        return cv2.GaussianBlur(x, (0, 0), sigmaX=sx, sigmaY=sy)[:, pad:-pad]
+
+    den = blur(s.astype(np.float32), sx, sy)
+    o = np.where(den > 0.02, blur((lr * s).astype(np.float32), sx, sy) / np.maximum(den, 1e-6), np.nan)
+    cols = np.arange(aw)[None]
+    idx = np.maximum.accumulate(np.where(np.isfinite(o), np.arange(ah)[:, None], -1), axis=0)          # carried down
+    o = np.where(idx >= 0, o[np.maximum(idx, 0), cols], np.nan)
+    idx = np.minimum.accumulate(np.where(np.isfinite(o), np.arange(ah)[:, None], ah)[::-1], axis=0)[::-1]   # ... and up
+    o = np.where(idx < ah, o[np.minimum(idx, ah - 1), cols], 0.0).astype(np.float32)
+    o = blur(o, 0.5 * sx, 1.0)
+    above = np.cumsum(surface, axis=0) == 0                      # above the column's first measured surface
+    k = max(1, int(round(3 * SKY_GAIN_FADE_DEG * ppd)))
+    down = cv2.dilate(above.astype(np.uint8), np.ones((2 * k + 1, 1), np.uint8), anchor=(0, 0))
+    g = np.maximum(cv2.GaussianBlur(down.astype(np.float32), (0, 0), sigmaX=0.5 * ppd, sigmaY=SKY_GAIN_FADE_DEG * ppd), above)
+    return (o * g).astype(np.float32)
+
+
 def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[Dict[str, Any]]:
     """1.0.7 (Christian, 24 Nov 2026: each station gets "cleaning the sky without removing distant hill, Mt, and
     valleys"): the station's clean sky, found once from its terrain-only left 16-bit eye and kept in
@@ -723,7 +770,8 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
             with np.load(out, allow_pickle=False) as z:
                 rec = json.loads(str(z["record"]))
                 if rec.get("version") == SKY_VERSION and rec.get("made_from") == stamp:
-                    return {"model": z["model"], "alpha": z["alpha"], "record": rec}
+                    return {"model": z["model"], "alpha": z["alpha"], "record": rec,
+                            "gain": z["gain"].astype(np.float32) if "gain" in z.files else None}
         except Exception:                                        # noqa: BLE001 - found again
             pass
     eye = cv2.imread(str(eye_f), cv2.IMREAD_UNCHANGED)
@@ -796,10 +844,17 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
         log.warning("sky: %s - the cleaning paints %.1f deg2 of land over (more than %.0f): check its views",
                     d.name, rec["land_painted_deg2"], LAND_PAINTED_WARN_DEG2)
     a8 = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
-    np.savez_compressed(out, model=model, alpha=a8, record=json.dumps(rec))
+    gain = _sky_gain(lr0, w, surface) if SKY_GAIN else np.zeros((ah, aw), np.float32)
+    zone = (w > 0.1) & ~surface
+    after = lr0 - gain
+    rec["gain"] = {"on": bool(SKY_GAIN), "log_median": round(float(np.median(gain[zone])), 4) if zone.any() else 0.0,
+                   "log_p5_p95": [round(float(v), 4) for v in np.percentile(gain[zone], [5, 95])] if zone.any() else [0.0, 0.0],
+                   "dark_sky_deg2_before": round(float(((lr0 * (1 - alpha) < -0.04) & zone).sum()) / px_deg2, 1),
+                   "dark_sky_deg2_after": round(float(((after * (1 - alpha) < -0.04) & zone).sum()) / px_deg2, 1)}
+    np.savez_compressed(out, model=model, alpha=a8, gain=gain.astype(np.float16), record=json.dumps(rec))
     log.info("sky: %s - %.0f deg2 smoothed (median change %.3f log), %.1f deg2 of land in the sky zone kept as rendered; axis %d deg",
              d.name, rec["smoothed_deg2"], rec["change_log_median"], rec["kept_deg2"], rec["axis_azimuth_deg"])
-    return {"model": model, "alpha": a8, "record": rec}
+    return {"model": model, "alpha": a8, "record": rec, "gain": gain}
 
 
 _SKY: Dict[str, Any] = {}
@@ -821,7 +876,8 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
         if f is not None:
             try:
                 with np.load(f, allow_pickle=False) as z:
-                    got = (z["model"].astype(np.float32), z["alpha"].astype(np.float32) / 255.0)
+                    got = (z["model"].astype(np.float32), z["alpha"].astype(np.float32) / 255.0,
+                           z["gain"].astype(np.float32) if "gain" in z.files else None)
                 if out != base:                                  # not over the rover
                     dep = next(iter(sorted(out.glob("*ods_centre_depth.npz"))), None)
                     if dep is not None:
@@ -830,7 +886,7 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
                                 ah, aw = got[1].shape
                                 rov = cv2.resize(z["rover"].astype(np.uint8), (aw, ah), interpolation=cv2.INTER_AREA) > 0
                                 rov = cv2.dilate(rov.astype(np.uint8), np.ones((35, 35), np.uint8)) > 0
-                                got = (got[0], got[1] * (~rov))
+                                got = (got[0], got[1] * (~rov), None if got[2] is None else got[2] * (~rov))
             except Exception as e:                               # noqa: BLE001 - the sky as rendered
                 log.warning("sky: no clean sky for %s (%s)", out, e)
                 got = None
@@ -838,10 +894,10 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
     got = _SKY.get("got")
     if got is None:
         return eye
-    model, alpha = got
+    model, alpha, gain = got
     H, W = eye.shape[:2]
     ah, aw = alpha.shape
-    rows = np.flatnonzero(alpha.max(axis=1) > 0)
+    rows = np.flatnonzero((alpha.max(axis=1) > 0) | ((np.abs(gain).max(axis=1) > 1e-4) if gain is not None else False))
     if not len(rows):
         return eye
     r_end = min(H, int(np.ceil((rows.max() + 1) * H / ah)) + 1)
@@ -853,5 +909,8 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
         m = _model_at(model, (H, W), slice(r0, r1))
         blk = eye[r0:r1, :, :3].astype(np.float32)
         seen = blk.max(axis=2, keepdims=True) > 0
+        if gain is not None:                                     # 1.1.3: the frames' sky brought to the smooth sky first
+            gg = cv2.remap(gain, np.repeat(xs[None], r1 - r0, 0), np.repeat(ys[:, None], W, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            blk = blk * np.exp(-gg)[..., None]
         eye[r0:r1, :, :3] = np.clip(np.rint(np.where(seen, blk * (1.0 - a) + m * a, blk)), 0, 65535).astype(np.uint16)
     return eye
