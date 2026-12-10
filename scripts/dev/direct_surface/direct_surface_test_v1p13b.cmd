@@ -24,6 +24,7 @@ title direct surface test
 >> "%STATUS%" echo %DATE% %TIME% started: %ST%
 if not exist "%B%" ( >> "%STATUS%" echo %DATE% %TIME% FAILED: no %B% & exit /b 2 )
 if not exist "%CODE%\.git" git clone -q D:\code\RPP "%CODE%"
+git -C "%CODE%" fetch -q "%T%\rpp_v1p13_20261209i.bundle" +v1p13:refs/remotes/bundle/v1p13i 2>nul
 git -C "%CODE%" fetch -q "%B%" +v1p13:refs/remotes/bundle/v1p13 || ( >> "%STATUS%" echo %DATE% %TIME% FAILED: fetch & exit /b 2 )
 git -C "%CODE%" checkout -q -f -B v1p13 refs/remotes/bundle/v1p13
 for /f %%h in ('git -C "%CODE%" rev-parse --short HEAD') do >> "%STATUS%" echo %DATE% %TIME% code %%h

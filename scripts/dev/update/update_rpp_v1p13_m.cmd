@@ -15,6 +15,7 @@ set "R=D:\code\RPP"
 if not exist "%B%" ( echo no %B% & pause & exit /b 2 )
 cd /d "%R%" || ( echo no %R% & pause & exit /b 2 )
 for /f "delims=" %%s in ('git status --porcelain --untracked-files=no') do ( echo STOPPED: changed files in %R% - nothing done & git status --short --untracked-files=no & pause & exit /b 2 )
+git fetch -q "%T%\rpp_v1p13_20261209i.bundle" +v1p13:refs/remotes/bundle/v1p13i 2>nul
 git fetch -q "%B%" +v1p13:refs/remotes/bundle/v1p13 || ( echo STOPPED: the bundle could not be read & pause & exit /b 2 )
 git checkout -q main || ( echo STOPPED: checkout main & pause & exit /b 2 )
 git pull --no-rebase --no-edit origin main || ( echo STOPPED: pull & pause & exit /b 2 )
