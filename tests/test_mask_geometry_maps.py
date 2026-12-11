@@ -1,0 +1,249 @@
+"""1.1.4: the per-pixel geometry input of the mask network (rpp.mask.geometry_maps; ConvNeXtSeg geo_channels and
+camera_groups; the lookup prior by sequence fold; the trainer's splits)."""
+import json
+import math
+
+import numpy as np
+import pytest
+
+from rpp.cmod import CameraModel
+from rpp.mask import geometry_maps as G
+
+IX = {n: i for i, n in enumerate(G.BASE_NAMES)}
+NAV = "NLF_0461_0707870000_000RAD_N0260630NCAM03461_0A0195J01"
+
+
+def _camera(C=(0.8, 0.3, -2.0), az_deg=20.0, down_deg=25.0, f=600.0, w=320, h=240, roll_deg=0.0):
+    """A CAHV camera in the rover frame (+x forward, +y starboard, +z down), looking az to starboard and down."""
+    a, e, r = math.radians(az_deg), math.radians(down_deg), math.radians(roll_deg)
+    A = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
+    Hh = np.cross([0.0, 0.0, 1.0], A)
+    Hh /= np.linalg.norm(Hh)
+    Vv = np.cross(A, Hh)
+    Hh, Vv = math.cos(r) * Hh + math.sin(r) * Vv, math.cos(r) * Vv - math.sin(r) * Hh
+    return CameraModel(np.array(C), A, f * Hh + (w - 1) / 2 * A, f * Vv + (h - 1) / 2 * A, width=w, height=h), (h, w)
+
+
+def test_the_channels_of_a_camera_and_the_shadow_coordinates():
+    cm, (h, w) = _camera()
+    sun = np.array([-math.cos(math.radians(30)), 0.0, -math.sin(math.radians(30))])    # behind the rover, 30 deg up
+    g = G.camera_geometry(cm, h, w, sun, stem=NAV)
+    m = g["maps"]
+    assert m.shape == (len(G.BASE_NAMES),) + G.grid_size(h, w) and m.dtype == np.float32
+    assert np.all(m[IX["geometry_valid"]] == 1) and g["valid_share"] == 1.0
+    assert g["group"] == G.CAMERA_GROUPS.index("NL")
+    assert abs(math.exp(g["log_hfov"]) - 2 * math.atan(159.5 / 600.0)) < 2e-3
+    d = m[IX["ray_x"]:IX["ray_z"] + 1]
+    assert np.allclose(np.linalg.norm(d, axis=0), 1.0, atol=1e-5)
+    assert np.allclose(m[IX["sin_sun_elevation"]], 0.5, atol=1e-6)
+    # the shadow direction is +x: along = the ground point's x from under the camera, across = its y
+    gh, gw = m.shape[1:]
+    c = m[:, gh // 2, gw // 2]
+    t = 2.0 / c[IX["ray_z"]]
+    assert c[IX["ground_hit"]] == 1
+    assert abs(c[IX["shadow_along"]] * G.GROUND_CLIP_M - t * c[IX["ray_x"]]) < 1e-3
+    assert abs(c[IX["shadow_across"]] * G.GROUND_CLIP_M - t * c[IX["ray_y"]]) < 1e-3
+    assert np.abs(m[IX["shadow_along"]]).max() <= 1.0
+    # the camera's own shadow: 2 m / tan(30 deg) along, 0 across - the ray to it looks away from the Sun
+    k = np.argmax(m[IX["cos_antisolar"]])
+    assert m[IX["cos_antisolar"]].ravel()[k] > 0.9
+
+
+def test_roll_and_the_cameras_own_model_are_in_the_rays():
+    """rpi's geometry_probe.pixel_rays is a centered pinhole without roll; here H and V are the label's."""
+    a, (h, w) = _camera(roll_deg=0.0)
+    b, _ = _camera(roll_deg=20.0)
+    ma, mb = G.camera_geometry(a, h, w)["maps"], G.camera_geometry(b, h, w)["maps"]
+    gh, gw = ma.shape[1:]
+    assert np.allclose(ma[1:4, gh // 2, gw // 2], mb[1:4, gh // 2, gw // 2], atol=2e-2)      # the boresight stays
+    assert np.abs(ma[1:4, 0, 0] - mb[1:4, 0, 0]).max() > 0.05                                # the corners turn
+
+
+def test_where_it_is_not_valid_every_channel_is_zero():
+    d = np.zeros((4, 5, 3))
+    d[..., 0] = 1.0
+    ok = np.ones((4, 5), bool)
+    ok[1, 2] = False
+    m = G.ray_maps(d, [0.0, 0.0, -2.0], [0.3, 0.2, -0.9], ok)
+    assert m[0, 1, 2] == 0 and np.abs(m[:, 1, 2]).max() == 0 and m[0].sum() == 19
+    e = G.frame_geometry({}, 240, 320, stem="FLF_0461_0707870000_000RAD_N0260630FHAZ02008_0A0195J01")
+    assert np.abs(e["maps"]).max() == 0 and e["group"] == G.CAMERA_GROUPS.index("FL") and e["valid_share"] == 0
+
+
+def test_camera_groups_and_their_flip():
+    names = {"NL": NAV, "ZR": "ZR0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01",
+             "RL": "RLF_0461_0707870000_000RAD_N0260630RHAZ02008_0A0195J01",
+             "WATSON": "SI1_0461_0707870000_000RAD_N0260630SRLC00001_0000LMJ01", "MSL_NL": "NLB_448822957RAD_F0440000NCAM00354M1"}
+    for k, v in names.items():
+        assert G.CAMERA_GROUPS[G.camera_group(v)] == k
+    assert G.camera_group("something_else") == 0
+    flips = {"NL": "NR", "ZR": "ZL", "RL": "RR", "WATSON": "WATSON", "MSL_NL": "MSL_NR", "OTHER": "OTHER"}
+    for a, b in flips.items():
+        assert G.CAMERA_GROUPS[G.flip_group(G.CAMERA_GROUPS.index(a))] == b
+
+
+def test_a_flip_is_the_mirror_of_the_scene():
+    rng = np.random.default_rng(0)
+    d = rng.normal(size=(5, 7, 3))
+    d /= np.linalg.norm(d, axis=-1, keepdims=True)
+    C, sun = np.array([0.7, 0.4, -1.9]), np.array([0.3, -0.6, -0.7])
+    mir = np.array([1.0, -1.0, 1.0])
+    a = G.flip(G.ray_maps(d, C, sun), G.BASE_NAMES)
+    b = G.ray_maps((d * mir)[:, ::-1], C * mir, sun * mir)
+    assert np.allclose(a, b, atol=1e-5)
+
+
+def test_a_view_of_a_crop_is_the_crops_own_geometry():
+    cm, (h, w) = _camera(w=640, h=480)
+    full = G.camera_geometry(cm, h, w, size=(60, 80))["maps"]
+    box = (100, 340, 200, 520)                                   # y0, y1, x0, x1
+    v = G.view(full, (h, w), (240, 320), box)
+    assert v.shape == (len(G.BASE_NAMES), 60, 80)
+    xs = box[2] + (np.arange(80) + 0.5) * 4 - 0.5
+    ys = box[0] + (np.arange(60) + 0.5) * 4 - 0.5
+    X, Y = np.meshgrid(xs, ys)
+    from rpp.cmod import _rays_of
+    d = _rays_of(cm, np.stack([X.ravel(), Y.ravel()], 1)).reshape(60, 80, 3)
+    assert np.abs(np.moveaxis(d, -1, 0) - v[1:4]).max() < 2e-3
+    padded = G.view(full, (h, w), (240, 320), None, (256, 400))
+    assert padded.shape == (len(G.BASE_NAMES), 64, 100) and padded[0, :60, :80].min() == 1 and padded[0, :, 80:].max() == 0
+
+
+def test_names_select_and_the_files(tmp_path):
+    assert G.names_for(["rays"]) == ["geometry_valid", "ray_x", "ray_y", "ray_z"]
+    assert G.names_for(["rays", "prior", "sun", "ground"])[-1] == "prior_masked" and len(G.names_for(["rays", "prior", "sun", "ground"])) == 10
+    with pytest.raises(ValueError):
+        G.names_for(["nothing"])
+    cm, (h, w) = _camera()
+    g = G.camera_geometry(cm, h, w, [0.2, 0.1, -0.9], stem=NAV)
+    G.save(tmp_path / "a.npz", g)
+    r = G.load(tmp_path / "a.npz")
+    assert r["group"] == g["group"] and np.abs(r["maps"] - g["maps"]).max() < 2e-3 and G.load(tmp_path / "none.npz") is None
+    s = G.select(dict(g, prior=np.full(g["maps"].shape[1:], 0.25, np.float32)), G.names_for(["rays", "prior"]))
+    assert s.shape[0] == 5 and np.allclose(s[4], 0.25) and np.allclose(s[1:4], g["maps"][1:4])
+    assert np.abs(G.select(g, G.names_for(["rays", "prior"]))[4]).max() == 0          # no table: the prior is 0
+
+
+def test_the_prior_table_never_shows_a_frame_its_own_sequence(tmp_path):
+    cm, (h, w) = _camera()
+    g = G.camera_geometry(cm, h, w, stem=NAV)
+    shape = g["maps"].shape[1:]
+    t = G.PriorTable(bin_deg=2.0, folds=5, strength_px=1.0)
+    seqs = [f"NLF_NCAM{i:05d}" for i in range(40)]
+    one, zero = np.ones(shape, np.float32), np.zeros(shape, np.float32)
+    odd = next(s for s in seqs if t.fold_of(s) == t.fold_of(seqs[0]) and s != seqs[0])
+    for s in seqs:
+        if s not in (seqs[0], odd):
+            t.add(g, zero, one, s)                               # everywhere else: never masked
+    t.add(g, one, one, seqs[0])                                  # this sequence alone: always masked
+    assert t.lookup(g, seqs[0]).max() < 0.05                     # its own frame does not see its labels
+    assert t.lookup(g, "NLF_NCAM99999").max() > 0.01             # a new sequence sees the whole table
+    other = next(s for s in seqs if t.fold_of(s) != t.fold_of(seqs[0]))
+    assert t.lookup(g, other).max() > 0.01
+    t.save(tmp_path / "t.npz")
+    u = G.PriorTable.load(tmp_path / "t.npz")
+    assert np.allclose(u.lookup(g, seqs[0]), t.lookup(g, seqs[0])) and u.sequences == t.sequences
+    e = G.empty_geometry(shape, NAV)
+    assert t.lookup(e).max() == 0
+
+
+def test_step_0_is_the_base_model_to_1e_5():
+    """Christian, 11 Dec 2026: "A test must check that at step 0 the outputs equal the base model's to within 1e-5"."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    torch.manual_seed(0)
+    base = ConvNeXtSeg(stride4=True, num_outputs=5).eval()
+    card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES))
+    x = torch.randn(2, 3, 128, 160)
+    cam = (torch.tensor([1, 4]), torch.tensor([0.5, -1.9]))
+    with torch.no_grad():
+        z0 = base(x)
+        for groups in (["rays"], ["rays", "prior"], ["rays", "prior", "sun", "ground"], []):
+            model, c2 = mc.add_geometry(base, card, groups)
+            model.eval()
+            n = len(G.names_for(groups)) if groups else 0
+            assert model.geo_channels == n and (c2.get("geometry_maps") or []) == (G.names_for(groups) if groups else [])
+            assert c2["camera_groups"] == list(G.CAMERA_GROUPS)
+            g = torch.randn(2, n, 32, 40) if n else None
+            assert (model(x, None, g, cam) - z0).abs().max() < 1e-5
+            assert (model(x) - z0).abs().max() < 1e-5
+        # and then each new input moves the output once its joining weights are not zero
+        model, _ = mc.add_geometry(base, card, ["rays"])
+        model.eval()
+        g = torch.randn(2, 4, 32, 40)
+        model.geo4.weight.normal_(0, 0.05)
+        assert (model(x, None, g, cam) - z0).abs().max() > 1e-4 and (model(x) - z0).abs().max() < 1e-5
+        model.geo4.weight.zero_()
+        model.bb.stem_0.weight[:, 3:].normal_(0, 0.05)
+        assert (model(x, None, g, cam) - z0).abs().max() > 1e-4 and (model(x) - z0).abs().max() < 1e-5
+        model.bb.stem_0.weight[:, 3:].zero_()
+        model.cam_film[-1].weight.normal_(0, 0.05)
+        za = model(x, None, g, cam)
+        zb = model(x, None, g, (torch.tensor([2, 3]), cam[1]))
+        assert (za - z0).abs().max() > 1e-4 and (za - zb).abs().max() > 1e-5
+    with pytest.raises(RuntimeError):
+        model.load_without_geometry({k: v for k, v in base.state_dict().items() if not k.startswith("head.")})
+
+
+def test_a_model_with_geometry_saves_loads_and_infers(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.infer import predict_probability
+    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    torch.manual_seed(1)
+    card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES),
+                input_size=160, canvas=[160, 128], quad_split_above=None)
+    model, card = mc.add_geometry(ConvNeXtSeg(stride4=True, num_outputs=5), card, ["rays", "sun", "ground"])
+    with torch.no_grad():
+        model.geo4.weight.normal_(0, 0.05)
+    mc.save(model, card, tmp_path / "m.pt")
+    m2, c2 = mc.load(tmp_path / "m.pt")
+    assert m2.geo_channels == 9 and m2.camera_groups == len(G.CAMERA_GROUPS)
+    cm, (h, w) = _camera(w=320, h=240)
+    geo = G.camera_geometry(cm, h, w, [0.2, 0.1, -0.9], stem=NAV)
+    img = np.random.default_rng(0).uniform(0, 255, (h, w, 3)).astype(np.float32)
+    za, zb = mc.logits(m2, c2, img), mc.logits(m2, c2, img, geo=geo)
+    assert za.shape == (h, w, 5) and np.abs(za - zb).max() > 1e-4
+    p = predict_probability(m2, c2, img, geo=geo)
+    q = predict_probability(m2, c2, img, quad_split_above=200, geo=geo)
+    assert p.shape == q.shape == (h, w) and np.isfinite(q).all()
+
+
+def test_the_trainers_splits_keep_held_out_sequences_out(tmp_path):
+    from PIL import Image
+    from rpp_studies.mask_training import multiclass as st
+    (tmp_path / "set" / "images").mkdir(parents=True)
+    (tmp_path / "set" / "masks").mkdir()
+    (tmp_path / "hand").mkdir()
+    stems = [f"NLF_{100 + i:04d}_0700000{i:03d}_000RAD_N0260630NCAM{i // 2:05d}_0A0195J01" for i in range(40)]
+    for s in stems:
+        for d in ("images", "masks"):
+            Image.fromarray(np.zeros((4, 4), np.uint8)).save(tmp_path / "set" / d / f"{s}.png")
+    hand = stems[:8]
+    for s in hand:
+        Image.fromarray(np.zeros((4, 4), np.uint8)).save(tmp_path / "hand" / f"{s}.png")
+    card = tmp_path / "best.json"
+    card.write_text(json.dumps({"held_out_frames": hand[:2]}), encoding="utf-8")
+    sp = st.splits(tmp_path / "set", tmp_path / "hand", 0.25, 0, str(card), 0.25)
+    assert sp["held"] == hand[:2] and sp["fit"] == hand[2:]
+    seq = st.mc.sequence_of
+    out = {seq(s) for s in sp["held"]} | {seq(s) for s in sp["held_binary"]}
+    assert sp["held_binary"] and not out & {seq(s) for s in sp["binary_fit"]}                 # nothing of a held-out sequence trains
+    assert not {seq(s) for s in sp["held_binary"]} & {seq(s) for s in sp["fit"]}             # nor is a fitted sequence scored
+
+
+def test_the_pipelines_call_carries_the_geometry_without_a_change_to_rpp_image():
+    """rpp.image is in the stations' code key: vector_for_card hands the maps over inside the vector it returned before."""
+    from rpp.mask.sun_input import FrameGeometry, vector_for_card
+    assert vector_for_card({"backbone": "convnext_tiny"}, {}) is None
+    cm, _ = _camera()
+    label = {"IMAGE": {"LINES": 240, "LINE_SAMPLES": 320},
+             "GEOMETRIC_CAMERA_MODEL": {"MODEL_TYPE": "CAHV", "REFERENCE_COORD_SYSTEM_NAME": "ROVER_NAV_FRAME",
+                                        "MODEL_COMPONENT_1": list(cm.C), "MODEL_COMPONENT_2": list(cm.A),
+                                        "MODEL_COMPONENT_3": list(cm.H), "MODEL_COMPONENT_4": list(cm.V)}}
+    v = vector_for_card({"geometry_maps": G.names_for(["rays"]), "camera_groups": list(G.CAMERA_GROUPS)}, label, stem=NAV)
+    assert isinstance(v, FrameGeometry) and list(v) == [] and v.geo["valid_share"] == 1.0 and v.geo["group"] == 1
+    assert v.geo["maps"].shape[1:] == G.grid_size(240, 320)

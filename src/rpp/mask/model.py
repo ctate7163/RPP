@@ -62,6 +62,7 @@ DEFAULT_CARD: Dict[str, Any] = {
 S4_CHANNELS = 48
 S2_CHANNELS = 24                 # the stride-2 image skip
 S2_WIDTH = 48                    # the stride-2 refinement's width
+CAMERA_EMBED = 16                # 1.1.4: the width of the camera group's embedding (rpp.mask.geometry_maps.CAMERA_GROUPS)
 
 
 class TinyFPN(nn.Module):
@@ -258,7 +259,8 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
 class ConvNeXtSeg(nn.Module):
     def __init__(self, backbone: str = "convnext_tiny", pretrained: bool = False, fpn_width: int = 256,
                  pretrained_file: str = None, stride4: bool = False, stride2: bool = False,
-                 sun_input: bool = False, sun_dim: int = None, num_outputs: int = 1):
+                 sun_input: bool = False, sun_dim: int = None, num_outputs: int = 1, geo_channels: int = 0,
+                 camera_groups: int = 0):
         super().__init__()
         if backbone not in SUPPORTED_BACKBONES:
             raise ValueError(f"backbone must be one of {SUPPORTED_BACKBONES}; got {backbone!r}")
@@ -309,6 +311,40 @@ class ConvNeXtSeg(nn.Module):
             with torch.no_grad():
                 self.film[-1].weight.zero_()
                 self.film[-1].bias.zero_()
+        # 1.1.4 (Christian, 11 Dec 2026, 15:00: "Per-pixel geometry channels, not a global vector ... Widen the first
+        # layer's input and add a 1x1 conv from the geometry channels into the decoder, with all new weights zero"):
+        # ``geo_channels`` maps of the frame's geometry (rpp.mask.geometry_maps: each pixel's ray in the rover frame,
+        # the Sun, the shadow's place on flat ground, the lookup prior) enter twice - as extra input channels of the
+        # backbone's first convolution, and through a 1x1 convolution added to the decoder's stride-4 features before
+        # the head.  Every new weight starts at zero: a model started from a checkpoint without the maps gives that
+        # checkpoint's output until training moves it, and a frame without maps (None) is decoded as before.
+        self.geo_channels = int(geo_channels or 0)
+        if self.geo_channels:
+            if not self.stride4:
+                raise ValueError("geometry maps need the stride-4 decoder")
+            old = self.bb.stem_0
+            new = nn.Conv2d(3 + self.geo_channels, old.out_channels, old.kernel_size, old.stride, old.padding, bias=old.bias is not None)
+            with torch.no_grad():
+                new.weight.zero_()
+                new.weight[:, :3].copy_(old.weight)
+                if old.bias is not None:
+                    new.bias.copy_(old.bias)
+            self.bb.stem_0 = new
+            self.geo4 = nn.Conv2d(self.geo_channels, fpn_width, 1)
+            with torch.no_grad():
+                self.geo4.weight.zero_()
+                self.geo4.bias.zero_()
+        # 1.1.4 (the same instructions: "a learned embedding for the camera group (NL, NR, ZL, ZR, FL, FR, RL, RR,
+        # WATSON) plus log_hfov, fed through the existing global FiLM"): the rays say where each pixel points, the
+        # embedding which camera's conventions apply.  A scale and a shift of the decoder's features, as the Sun
+        # vector's; its last layer starts at zero.
+        self.camera_groups = int(camera_groups or 0)
+        if self.camera_groups:
+            self.cam_embed = nn.Embedding(self.camera_groups, CAMERA_EMBED)
+            self.cam_film = nn.Sequential(nn.Linear(CAMERA_EMBED + 1, 64), nn.ReLU(inplace=True), nn.Linear(64, 2 * fpn_width))
+            with torch.no_grad():
+                self.cam_film[-1].weight.zero_()
+                self.cam_film[-1].bias.zero_()
         self.stride2 = bool(stride2)
         if self.stride2:
             self.skip2 = nn.Sequential(nn.Conv2d(3, S2_CHANNELS, 3, stride=2, padding=1, bias=False),
@@ -326,15 +362,24 @@ class ConvNeXtSeg(nn.Module):
                 self.refine2[-1].weight.zero_()
                 self.refine2[-1].bias.zero_()
 
-    def features(self, x):
-        """Backbone only (safe in fp16: residual stream stays < ~2e4 on M2020 imagery)."""
+    def features(self, x, geo=None):
+        """Backbone only (safe in fp16: residual stream stays < ~2e4 on M2020 imagery).  ``geo``: the geometry maps
+        for a model with ``geo_channels`` (any resolution; None: zeros)."""
+        if self.geo_channels:
+            if geo is None:
+                g = x.new_zeros((x.shape[0], self.geo_channels) + tuple(x.shape[-2:]))
+            else:
+                g = F.interpolate(geo.to(x.dtype), size=x.shape[-2:], mode="bilinear", align_corners=False)
+            x = torch.cat([x, g], dim=1)
         feats = self.bb(x)
         return [feats[i] for i in self.pick]
 
-    def decode(self, feats, size, x=None, sun=None):
+    def decode(self, feats, size, x=None, sun=None, geo=None, cam=None):
         """
         ``x``: the input image, needed by the stride-2 refinement (``stride2``); without it the stride-4 logit.
         ``sun``: (batch, SUN_DIM) Sun vectors for ``sun_input``; None: decoded without them.
+        ``geo``: (batch, geo_channels, h, w) geometry maps (any resolution); None: decoded without them.
+        ``cam``: (group indices (batch,) int64, log_hfov (batch,)) for ``camera_groups``; None: decoded without them.
 
         FPN -> ASPP -> head.  fpn.smooth -> aspp.b* -> aspp.proj is a chain of
         three convolutions with no normalization until aspp.bn, so the loss is
@@ -348,11 +393,18 @@ class ConvNeXtSeg(nn.Module):
             z = self.aspp(self.fpn(c2, c3, c4))
             z = F.interpolate(z, size=c1.shape[-2:], mode="bilinear", align_corners=False)
             z = self.fuse(torch.cat([z, self.s4(c1)], dim=1))
+            if self.geo_channels and geo is not None:
+                z = z + self.geo4(F.interpolate(geo.to(z.dtype), size=z.shape[-2:], mode="bilinear", align_corners=False))
         else:
             c2, c3, c4 = feats
             z = self.up2(self.aspp(self.fpn(c2, c3, c4)))
         if self.sun_input and sun is not None:
             f = self.film(sun.to(z.dtype))
+            w = z.shape[1]
+            z = z * (1.0 + f[:, :w, None, None]) + f[:, w:, None, None]
+        if self.camera_groups and cam is not None:
+            e = torch.cat([self.cam_embed(cam[0].long()), cam[1].to(z.dtype)[:, None]], dim=1)
+            f = self.cam_film(e.to(z.dtype))
             w = z.shape[1]
             z = z * (1.0 + f[:, :w, None, None]) + f[:, w:, None, None]
         logit = self.head(z)
@@ -363,8 +415,25 @@ class ConvNeXtSeg(nn.Module):
             logit = l2 + self.refine2(torch.cat([up(self.reduce2(z)), s2, l2], dim=1))
         return F.interpolate(logit, size=size, mode="bilinear", align_corners=False)
 
-    def forward(self, x, sun=None):
-        return self.decode(self.features(x), x.shape[-2:], x, sun)
+    def forward(self, x, sun=None, geo=None, cam=None):
+        return self.decode(self.features(x, geo), x.shape[-2:], x, sun, geo, cam)
+
+    def load_without_geometry(self, state: Dict[str, torch.Tensor]) -> List[str]:
+        """1.1.4: the weights of a checkpoint without the geometry maps and the camera embedding into this model.  The
+        first convolution's image channels are copied and its geometry channels stay zero; the new layers keep their
+        start (their joining weights zero), so the output is that checkpoint's.  Returns the names left at their start;
+        raises when anything else is missing or unexpected."""
+        state = dict(state)
+        k = "bb.stem_0.weight"
+        if self.geo_channels and k in state and state[k].shape[1] == 3:
+            w = torch.zeros_like(self.bb.stem_0.weight)
+            w[:, :3] = state[k]
+            state[k] = w
+        r = self.load_state_dict(state, strict=False)
+        other = [n for n in r.missing_keys if not n.startswith(("geo4.", "cam_embed.", "cam_film."))]
+        if other or r.unexpected_keys:
+            raise RuntimeError(f"checkpoint does not fit: missing {other[:5]}, unexpected {list(r.unexpected_keys)[:5]}")
+        return list(r.missing_keys)
 
 
 def card_path(checkpoint: PathLike) -> Path:
@@ -441,6 +510,7 @@ def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, 
     model = ConvNeXtSeg(backbone=card["backbone"], pretrained=False, fpn_width=int(card["fpn_width"]),
                         stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)),
                         sun_input=bool(card.get("sun_input", False)), sun_dim=_geometry_dim(card),
-                        num_outputs=len(card.get("classes") or []) or 1)
+                        num_outputs=len(card.get("classes") or []) or 1,
+                        geo_channels=len(card.get("geometry_maps") or []), camera_groups=len(card.get("camera_groups") or []))
     model.load_state_dict(read_state_dict_checkpoint(checkpoint, card), strict=True)
     return model.to(device).eval(), card

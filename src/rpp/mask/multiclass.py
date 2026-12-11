@@ -204,6 +204,31 @@ def from_binary(checkpoint: PathLike, noise: float = 1e-3, device: str = "cpu"):
     return model.to(device), card_for(card, init_from=str(src), trained_epochs=0)
 
 
+def add_geometry(model, card: Dict[str, Any], groups: Sequence[str] = ("rays",), camera: bool = True,
+                 device: Optional[str] = None):
+    """1.1.4: (model, card) with the per-pixel geometry input (:mod:`rpp.mask.geometry_maps`: the channel ``groups``)
+    and, with ``camera``, the camera group's embedding added to a model without them.  Every weight is kept and every
+    new weight that joins them starts at zero, so the output is unchanged until training."""
+    from .geometry_maps import CAMERA_GROUPS, GEOMETRY_MAPS_VERSION, names_for
+    from .model import ConvNeXtSeg, _geometry_dim
+    if card.get("geometry_maps") or card.get("camera_groups"):
+        raise ValueError("the model already has a geometry input")
+    names = names_for(groups) if groups else []
+    device = device or str(next(model.parameters()).device)
+    new = ConvNeXtSeg(backbone=card["backbone"], pretrained=False, fpn_width=int(card["fpn_width"]),
+                      stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)),
+                      sun_input=bool(card.get("sun_input", False)), sun_dim=_geometry_dim(card),
+                      num_outputs=len(card.get("classes") or []) or 1, geo_channels=len(names),
+                      camera_groups=len(CAMERA_GROUPS) if camera else 0)
+    new.load_without_geometry(model.state_dict())
+    extra: Dict[str, Any] = {"geometry_maps_version": GEOMETRY_MAPS_VERSION}
+    if names:
+        extra["geometry_maps"] = names
+    if camera:
+        extra["camera_groups"] = list(CAMERA_GROUPS)
+    return new.to(device), dict(card, **extra)
+
+
 def save(model, card: Dict[str, Any], path: PathLike) -> None:
     """``<name>.pt`` (plain tensors under ``model``) and its card ``<name>.json``, as rpp.mask.model reads them."""
     import torch
@@ -253,22 +278,27 @@ def prep_label(lab: np.ndarray, card: Dict[str, Any], nhw: Tuple[int, int], fill
     return out
 
 
-def logits(model, card: Dict[str, Any], img: np.ndarray, device: Optional[str] = None) -> np.ndarray:
-    """(H, W, 5) float32 logits at the image's own size (bf16 on CUDA, as trained)."""
+def logits(model, card: Dict[str, Any], img: np.ndarray, device: Optional[str] = None,
+           geo: Optional[Dict[str, Any]] = None) -> np.ndarray:
+    """(H, W, 5) float32 logits at the image's own size (bf16 on CUDA, as trained).  ``geo`` (1.1.4): the frame's
+    geometry (:func:`rpp.mask.geometry_maps.frame_geometry`, with "prior" for a model that takes the lookup prior)."""
     import torch
     import torch.nn.functional as F
     device = device or str(next(model.parameters()).device)
     x, (nh, nw) = prep(img, card)
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda")):
-        z = model(torch.from_numpy(x)[None].to(device))
+        from .infer import geometry_inputs
+        g, c = geometry_inputs(model, card, geo, img.shape[:2], (nh, nw), x.shape[1:], device)
+        z = model(torch.from_numpy(x)[None].to(device), None, g, c)
     z = z[:, :, :nh, :nw].float()
     z = F.interpolate(z, size=img.shape[:2], mode="bilinear", align_corners=False)[0]
     return z.permute(1, 2, 0).cpu().numpy()
 
 
-def predict_labels(img: np.ndarray, model, card: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+def predict_labels(img: np.ndarray, model, card: Dict[str, Any],
+                   geo: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray]:
     """-> (labels uint8 codes 0-5, confidence float32: the top class's probability)."""
-    z = logits(model, card, img)
+    z = logits(model, card, img, geo=geo)
     lab = labels_from_logits(z, threshold_of(card), nodata_mask(img))
     return lab, softmax(z).max(-1).astype(np.float32)
 
@@ -288,8 +318,9 @@ def _summary(cm: np.ndarray, frames_with: Dict[str, int]) -> Dict[str, Any]:
 
 
 def evaluate(model, card: Dict[str, Any], frames: Sequence[Tuple[np.ndarray, np.ndarray]],
-             names: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+             names: Optional[Sequence[str]] = None, geo: Any = None) -> Dict[str, Any]:
     """Per-class recall and precision over (image, hand label map) pairs, with pixel and frame counts.
+    ``geo`` (1.1.4): a function name -> the frame's geometry or None, for a model that takes it (with ``names``).
 
     With ``names`` (11 Dec 2026, Christian: "report per-frame and per-camera boom recall, so Navcam and Mastcam-Z aren't
     mixed"): ``per_camera`` (the same summary for Navcam, Mastcam-Z and Hazcam frames apart) and ``per_frame`` (each
@@ -301,7 +332,7 @@ def evaluate(model, card: Dict[str, Any], frames: Sequence[Tuple[np.ndarray, np.
     rows = []
     for k, (rgb, truth) in enumerate(frames):
         truth = np.asarray(truth)
-        lab, _ = predict_labels(rgb, model, card)
+        lab, _ = predict_labels(rgb, model, card, geo(names[k]) if (geo is not None and names is not None) else None)
         c = confusion(truth, lab)
         cm += c
         present = [n for i, n in enumerate(CLASSES) if (truth == i + 1).any()]

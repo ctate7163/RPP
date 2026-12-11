@@ -40,7 +40,8 @@ _CARD = object()          # sentinel: "take the value from the model card"
 
 @torch.no_grad()
 def predict_probability(model, card: Dict[str, Any], image_0_255: np.ndarray,
-                        quad_split_above: Any = _CARD, sun: Optional[Any] = None) -> np.ndarray:
+                        quad_split_above: Any = _CARD, sun: Optional[Any] = None,
+                        geo: Optional[Dict[str, Any]] = None) -> np.ndarray:
     """
     ``image_0_255``: H x W x 3 float/uint8 RGB on a 0-255 scale.
     Returns the H x W float32 probability of 'include' (terrain).
@@ -50,25 +51,48 @@ def predict_probability(model, card: Dict[str, Any], image_0_255: np.ndarray,
     quadrants, exactly as the model was trained, and stitched from the
     quadrant cores.  A quadrant whose core is all zero (padding) is not run:
     probability 0 there.
+
+    ``geo`` (1.1.4): the frame's geometry (rpp.mask.geometry_maps.frame_geometry) for a model whose card has
+    ``geometry_maps`` or ``camera_groups``; a quadrant takes its own part of the maps.
     """
     if image_0_255.ndim != 3 or image_0_255.shape[2] != 3:
         raise ValueError("image must be H x W x 3")
+    if getattr(sun, "geo", None) is not None or type(sun).__name__ == "FrameGeometry":   # rpp.mask.sun_input.FrameGeometry
+        geo = geo if geo is not None else sun.geo
+        sun = list(sun) or None
     thr = card.get("quad_split_above") if quad_split_above is _CARD else quad_split_above
     H0, W0 = image_0_255.shape[:2]
     if not needs_quad_split(H0, W0, thr):
-        return _predict_frame(model, card, image_0_255, sun)
+        return _predict_frame(model, card, image_0_255, sun, geo) if geo is not None else _predict_frame(model, card, image_0_255, sun)
     out = np.zeros((H0, W0), np.float32)
     for (y0, y1, x0, x1), (cy0, cy1, cx0, cx1) in quad_boxes(H0, W0, int(card.get("quad_overlap", 64))):
         if not np.any(image_0_255[cy0:cy1, cx0:cx1]):      # quadrant is pure padding
             continue
         crop = image_0_255[y0:y1, x0:x1]
-        p = _predict_frame(model, card, crop, sun)
+        p = (_predict_frame(model, card, crop, sun, geo, (y0, y1, x0, x1), (H0, W0)) if geo is not None
+             else _predict_frame(model, card, crop, sun))
         out[cy0:cy1, cx0:cx1] = p[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0]
     return out
 
 
 @torch.no_grad()
-def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Optional[Any] = None) -> np.ndarray:
+def geometry_inputs(model, card: Dict[str, Any], geo: Optional[Dict[str, Any]], image_hw, out_hw, canvas_hw, device,
+                    box=None):
+    """1.1.4: (maps tensor or None, camera tuple or None) for a model that takes them, from a frame's geometry."""
+    g = c = None
+    if geo is None:
+        return g, c
+    if getattr(model, "geo_channels", 0):
+        from .geometry_maps import select, view
+        g = torch.from_numpy(view(select(geo, card["geometry_maps"]), image_hw, out_hw, box, canvas_hw))[None].to(device)
+    if getattr(model, "camera_groups", 0):
+        c = (torch.tensor([int(geo["group"])], device=device), torch.tensor([float(geo["log_hfov"])], device=device))
+    return g, c
+
+
+def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Optional[Any] = None,
+                   geo: Optional[Dict[str, Any]] = None, box: Optional[Tuple[int, int, int, int]] = None,
+                   full_hw: Optional[Tuple[int, int]] = None) -> np.ndarray:
     device = next(model.parameters()).device
     cw, ch = canvas_of(card)
     H0, W0 = image_0_255.shape[:2]
@@ -78,10 +102,11 @@ def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Op
     x = torch.from_numpy(img).permute(2, 0, 1)[None].to(device) / 255.0
     mean = torch.tensor(card["normalisation"]["mean"], device=device).view(1, 3, 1, 1)
     std = torch.tensor(card["normalisation"]["std"], device=device).view(1, 3, 1, 1)
+    s = None
     if getattr(model, "sun_input", False) and sun is not None:   # 1.1.0: the frame's Sun vector (rpp.mask.sun_input)
-        logit = model((x - mean) / std, torch.as_tensor(np.asarray(sun, np.float32)[None], device=device))
-    else:
-        logit = model((x - mean) / std)
+        s = torch.as_tensor(np.asarray(sun, np.float32)[None], device=device)
+    g, c = geometry_inputs(model, card, geo, full_hw or (H0, W0), (nh, nw), (ch, cw), device, box)
+    logit = model((x - mean) / std, s, g, c)
     if logit.shape[1] > 1:          # 1.1.3: a multi-class model (rpp.mask.multiclass): P(terrain + sky) = sigmoid(side logit)
         from .multiclass import side_logit_torch
         logit = side_logit_torch(logit)
@@ -93,12 +118,12 @@ def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Op
 def infer_mask(image_0_255: np.ndarray, checkpoint: PathLike, device: str = "auto",
                threshold: Optional[float] = None, dilate_kernel: Optional[int] = None,
                quad_split_above: Any = _CARD, min_island_frac: Optional[float] = None,
-               sun: Optional[Any] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+               sun: Optional[Any] = None, geo: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """-> (mask uint8 0/255, probability float32, model card).  ``quad_split_above``:
     see :func:`predict_probability` (default from the card; None disables).  ``threshold``, ``dilate_kernel``,
     ``min_island_frac``: None = the card's (cards before 0.99.9 have no islands: 0)."""
     model, card = get_model(checkpoint, device)
-    prob = predict_probability(model, card, image_0_255, quad_split_above, sun)
+    prob = predict_probability(model, card, image_0_255, quad_split_above, sun, geo)
     thr = card["threshold"] if threshold is None else threshold
     dk = card["dilate_kernel"] if dilate_kernel is None else dilate_kernel
     mi = card.get("min_island_frac", 0.0) if min_island_frac is None else min_island_frac
