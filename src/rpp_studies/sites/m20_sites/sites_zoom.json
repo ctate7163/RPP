@@ -27,10 +27,9 @@
   "npart": 0,
   "ninterp": 0,
   "zpanos": [
-   1,
-   2
+   1
   ],
-  "nz": 2,
+  "nz": 1,
   "members": [
    0,
    1,
@@ -43,8 +42,9 @@
    11,
    12
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 10,
-  "nz_sites_json": 2
+  "nz_sites_json": 1
  },
  {
   "id": 2,
@@ -82,10 +82,9 @@
   "npart": 0,
   "ninterp": 0,
   "zpanos": [
-   3,
-   4
+   3
   ],
-  "nz": 2,
+  "nz": 1,
   "members": [
    4,
    5,
@@ -100,6 +99,7 @@
    21,
    22
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 9,
   "nz_sites_json": 1
  },
@@ -131,10 +131,9 @@
   "npart": 1,
   "ninterp": 0,
   "zpanos": [
-   4,
    16
   ],
-  "nz": 2,
+  "nz": 1,
   "members": [
    19,
    20,
@@ -147,8 +146,9 @@
    102,
    103
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 9,
-  "nz_sites_json": 2
+  "nz_sites_json": 1
  },
  {
   "id": 4,
@@ -191,6 +191,7 @@
    87,
    88
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 5,
   "nz_sites_json": 0
  },
@@ -226,6 +227,7 @@
    59,
    83
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 2,
   "nz_sites_json": 1
  },
@@ -257,10 +259,9 @@
   "npart": 0,
   "ninterp": 0,
   "zpanos": [
-   13,
-   14
+   13
   ],
-  "nz": 2,
+  "nz": 1,
   "members": [
    62,
    75,
@@ -269,8 +270,9 @@
    78,
    79
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 6,
-  "nz_sites_json": 2
+  "nz_sites_json": 1
  },
  {
   "id": 7,
@@ -304,8 +306,9 @@
    70,
    71
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 5,
-  "nz_sites_json": 1
+  "nz_sites_json": 0
  },
  {
   "id": 8,
@@ -368,6 +371,7 @@
    237,
    238
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 10,
   "nz_sites_json": 1
  },
@@ -394,11 +398,7 @@
    ],
    [
     670,
-    673
-   ],
-   [
-    678,
-    692
+    693
    ]
   ],
   "first": 413,
@@ -407,10 +407,9 @@
   "npart": 16,
   "ninterp": 0,
   "zpanos": [
-   23,
    24
   ],
-  "nz": 2,
+  "nz": 1,
   "members": [
    133,
    134,
@@ -444,8 +443,9 @@
    242,
    243
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 8,
-  "nz_sites_json": 2
+  "nz_sites_json": 1
  },
  {
   "id": 10,
@@ -488,6 +488,7 @@
    197,
    198
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 6,
   "nz_sites_json": 1
  },
@@ -539,6 +540,7 @@
    246,
    247
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 6,
   "nz_sites_json": 0
  },
@@ -575,6 +577,7 @@
    167,
    168
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 3,
   "nz_sites_json": 1
  },
@@ -622,6 +625,7 @@
    180,
    181
   ],
+  "nz_at_members": 3,
   "n360_sites_json": 7,
   "nz_sites_json": 3
  },
@@ -666,6 +670,7 @@
    251,
    252
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 7,
   "nz_sites_json": 0
  },
@@ -711,6 +716,7 @@
    210,
    211
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 4,
   "nz_sites_json": 0
  },
@@ -745,6 +751,7 @@
    202,
    203
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 2,
   "nz_sites_json": 1
  },
@@ -779,6 +786,7 @@
    269,
    270
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 2,
   "nz_sites_json": 0
  },
@@ -826,6 +834,7 @@
    293,
    294
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 8,
   "nz_sites_json": 1
  },
@@ -863,6 +872,7 @@
    299,
    300
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 3,
   "nz_sites_json": 1
  },
@@ -901,8 +911,9 @@
    319,
    320
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 6,
-  "nz_sites_json": 1
+  "nz_sites_json": 0
  },
  {
   "id": 21,
@@ -936,6 +947,7 @@
    324,
    325
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 3,
   "nz_sites_json": 0
  },
@@ -970,6 +982,7 @@
    338,
    339
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 2,
   "nz_sites_json": 1
  },
@@ -1011,6 +1024,7 @@
    371,
    372
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 8,
   "nz_sites_json": 1
  },
@@ -1049,6 +1063,7 @@
    415,
    416
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 5,
   "nz_sites_json": 1
  },
@@ -1090,6 +1105,7 @@
    432,
    445
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 3,
   "nz_sites_json": 1
  },
@@ -1132,6 +1148,7 @@
    443,
    444
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 8,
   "nz_sites_json": 0
  },
@@ -1166,6 +1183,7 @@
    461,
    462
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 3,
   "nz_sites_json": 0
  },
@@ -1202,6 +1220,7 @@
    490,
    491
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 4,
   "nz_sites_json": 0
  },
@@ -1244,6 +1263,7 @@
    501,
    502
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 5,
   "nz_sites_json": 0
  },
@@ -1278,6 +1298,7 @@
    509,
    510
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 2,
   "nz_sites_json": 1
  },
@@ -1318,6 +1339,7 @@
    533,
    534
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 4,
   "nz_sites_json": 1
  },
@@ -1367,6 +1389,7 @@
    535,
    536
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 7,
   "nz_sites_json": 1
  },
@@ -1408,6 +1431,7 @@
    549,
    550
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 7,
   "nz_sites_json": 0
  },
@@ -1452,6 +1476,7 @@
    593,
    594
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 9,
   "nz_sites_json": 2
  },
@@ -1498,6 +1523,7 @@
    603,
    604
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 5,
   "nz_sites_json": 1
  },
@@ -1524,10 +1550,8 @@
   "n360": 8,
   "npart": 5,
   "ninterp": 0,
-  "zpanos": [
-   51
-  ],
-  "nz": 1,
+  "zpanos": [],
+  "nz": 0,
   "members": [
    631,
    632,
@@ -1543,6 +1567,7 @@
    642,
    643
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 8,
   "nz_sites_json": 0
  },
@@ -1582,6 +1607,7 @@
    651,
    652
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 6,
   "nz_sites_json": 1
  },
@@ -1609,10 +1635,9 @@
   "npart": 3,
   "ninterp": 0,
   "zpanos": [
-   53,
    54
   ],
-  "nz": 2,
+  "nz": 1,
   "members": [
    663,
    664,
@@ -1623,8 +1648,9 @@
    670,
    671
   ],
+  "nz_at_members": 2,
   "n360_sites_json": 3,
-  "nz_sites_json": 2
+  "nz_sites_json": 1
  },
  {
   "id": 39,
@@ -1664,6 +1690,7 @@
    685,
    686
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 4,
   "nz_sites_json": 1
  },
@@ -1691,8 +1718,8 @@
   ],
   "first": 1947,
   "first_all": 1947,
-  "n360": 4,
-  "npart": 3,
+  "n360": 6,
+  "npart": 4,
   "ninterp": 0,
   "zpanos": [],
   "nz": 0,
@@ -1704,8 +1731,12 @@
    696,
    703,
    704,
-   705
+   705,
+   708,
+   709,
+   710
   ],
+  "nz_at_members": 0,
   "n360_sites_json": 4,
   "nz_sites_json": 0
  },
@@ -1744,6 +1775,7 @@
    701,
    702
   ],
+  "nz_at_members": 1,
   "n360_sites_json": 4,
   "nz_sites_json": 1
  }

@@ -1,7 +1,9 @@
 % paper.bib for "RPP: open 3D assets and multi-station photogrammetry from Mars rover images"
-% Updated 21 Nov 2026 for the merged draft.
+% Updated 30 Nov 2026 for the draft of that date (evening): Lemmon:2022 removed (not the tau record);
+% Paar:2023 (PRoViP) and Fergason:2020 (HiRISE DTM mosaic, USGS data release) added and checked against the
+% publisher and USGS pages.
 % Check before submission (written from memory or from a partial read of the source):
-%   Peleg:2001, Hedman:2017, Hedman:2018 (volume, pages, DOI); Vona:2025 (arXiv preprint; one author shown on arXiv);
+%   Peleg:2001 (volume, pages, DOI); Vona:2025 (arXiv preprint; one author shown on arXiv);
 %   Agisoft:2024 (version and year); Barnes:2018 (author order); VICAR (release year); Bhartia:2021 (author list);
 %   M2020:waypoints (cite the localization product or waypoint feed actually used, with its access date);
 %   Tate:RPP:zenodo (the concept DOI; on 21 Nov it resolved to release v1.0.0rc1. JOSS asks for the version DOI of
@@ -233,28 +235,6 @@
   doi     = {10.1109/34.910880}
 }
 
-@article{Hedman:2017,
-  author  = {Hedman, Peter and Alsisan, Suhib and Szeliski, Richard and Kopf, Johannes},
-  title   = {Casual {3D} Photography},
-  journal = {ACM Transactions on Graphics},
-  year    = {2017},
-  volume  = {36},
-  number  = {6},
-  pages   = {234:1--234:15},
-  doi     = {10.1145/3130800.3130828}
-}
-
-@article{Hedman:2018,
-  author  = {Hedman, Peter and Kopf, Johannes},
-  title   = {Instant {3D} Photography},
-  journal = {ACM Transactions on Graphics},
-  year    = {2018},
-  volume  = {37},
-  number  = {4},
-  pages   = {101:1--101:12},
-  doi     = {10.1145/3197517.3201384}
-}
-
 @software{Tate:RPP:zenodo,
   author    = {Tate, Christian D.},
   title     = {{RPP}: Rover Photogrammetry Pipeline},
@@ -263,4 +243,36 @@
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24408629},
   url       = {https://doi.org/10.5281/zenodo.24408629}
+}
+
+@misc{Lemmon:2026,
+  author       = {Lemmon, Mark},
+  title        = {The {Perseverance} Rover's {Mastcam-Z} Visible Aerosol Optical Depth Record},
+  year         = {2026},
+  publisher    = {Mendeley Data},
+  version      = {2},
+  howpublished = {Mendeley Data, V2},
+  doi          = {10.17632/gktjp9jptb.2},
+  url          = {https://doi.org/10.17632/gktjp9jptb.2}
+}
+
+@article{Paar:2023,
+  author  = {Paar, Gerhard and Ortner, Thomas and Tate, Christian and Deen, Robert G. and Abercrombie, Parker and Vona, Marsette and Proton, Jon and Bechtold, Andreas and Calef, Fred and Barnes, Robert and Koeberl, Christian and Herkenhoff, Ken and Hausrath, Elisabeth M. and Traxler, Christoph and Caballo, Piluca and Annex, Andrew M. and Gupta, Sanjeev and Bell, James F. and Maki, Justin},
+  title   = {Three-Dimensional Data Preparation and Immersive Mission-Spanning Visualization and Analysis of {Mars} 2020 {Mastcam-Z} Stereo Image Sequences},
+  journal = {Earth and Space Science},
+  year    = {2023},
+  volume  = {10},
+  number  = {3},
+  pages   = {e2022EA002532},
+  doi     = {10.1029/2022EA002532}
+}
+
+@misc{Fergason:2020,
+  author       = {Fergason, Robin L. and Galuszka, Donna M. and Hare, Trent M. and Mayer, David P. and Redding, Bonnie L.},
+  title        = {{Mars} 2020 Terrain Relative Navigation {HiRISE} {DTM} Mosaic},
+  year         = {2020},
+  publisher    = {U.S. Geological Survey},
+  howpublished = {U.S. Geological Survey data release},
+  doi          = {10.5066/P9REJ9JN},
+  url          = {https://doi.org/10.5066/P9REJ9JN}
 }
