@@ -258,7 +258,7 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
 class ConvNeXtSeg(nn.Module):
     def __init__(self, backbone: str = "convnext_tiny", pretrained: bool = False, fpn_width: int = 256,
                  pretrained_file: str = None, stride4: bool = False, stride2: bool = False,
-                 sun_input: bool = False, sun_dim: int = None):
+                 sun_input: bool = False, sun_dim: int = None, num_outputs: int = 1):
         super().__init__()
         if backbone not in SUPPORTED_BACKBONES:
             raise ValueError(f"backbone must be one of {SUPPORTED_BACKBONES}; got {backbone!r}")
@@ -275,12 +275,20 @@ class ConvNeXtSeg(nn.Module):
                                     nn.BatchNorm2d(S4_CHANNELS), nn.ReLU(inplace=True))
             self.fuse = nn.Sequential(nn.Conv2d(fpn_width + S4_CHANNELS, fpn_width, 3, padding=1, bias=False),
                                       nn.BatchNorm2d(fpn_width), nn.ReLU(inplace=True))
+        # 1.1.3 (Christian, 11 Dec 2026: the six-class rover-image model, from rpi's mc_convnext): ``num_outputs`` > 1
+        # gives one logit per class (rpp.mask.multiclass: hardware, boom, rover_shadow, terrain, sky); the card's
+        # ``classes`` sets it.  The decoder is the same, so a multi-class model starts from a binary checkpoint by
+        # splitting its last layer (rpp.mask.multiclass.from_binary).
+        self.num_outputs = int(num_outputs)
+        if self.num_outputs > 1 and stride2:
+            raise ValueError("a multi-class head with the stride-2 refinement is not supported (v5.2 and v6.4 are stride 4)")
         self.head = nn.Sequential(
             nn.Conv2d(fpn_width, fpn_width // 2, 3, padding=1, bias=False),
             nn.BatchNorm2d(fpn_width // 2), nn.ReLU(inplace=True),
-            nn.Conv2d(fpn_width // 2, 1, 1))
-        with torch.no_grad():
-            self.head[-1].bias.fill_(math.log(0.55 / 0.45))
+            nn.Conv2d(fpn_width // 2, self.num_outputs, 1))
+        if self.num_outputs == 1:
+            with torch.no_grad():
+                self.head[-1].bias.fill_(math.log(0.55 / 0.45))
         # 1.1.0 (Christian, 2 Dec 2026: "try using A finer decoder like stride 2"): ConvNeXt's first features are at
         # stride 4, so the finer level comes from the image itself - two 3x3 convolutions to stride 2 (skip2) - joined
         # with the decoder's features brought to stride 2 (reduce2), and a small head (refine2) whose output is ADDED to
@@ -432,6 +440,7 @@ def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, 
     card = read_card(checkpoint)
     model = ConvNeXtSeg(backbone=card["backbone"], pretrained=False, fpn_width=int(card["fpn_width"]),
                         stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)),
-                        sun_input=bool(card.get("sun_input", False)), sun_dim=_geometry_dim(card))
+                        sun_input=bool(card.get("sun_input", False)), sun_dim=_geometry_dim(card),
+                        num_outputs=len(card.get("classes") or []) or 1)
     model.load_state_dict(read_state_dict_checkpoint(checkpoint, card), strict=True)
     return model.to(device).eval(), card

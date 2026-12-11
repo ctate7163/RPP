@@ -9,6 +9,21 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev17 (11 Dec 2026)
+
+- `rpp.mask.multiclass` (from rpi's `mc_convnext.py`): six-class rover-image labels (0 no_data measured; 1 hardware,
+  2 boom, 3 rover_shadow, 4 terrain, 5 sky) from `ConvNeXtSeg` with a five-logit head. `from_binary` starts it from a
+  binary checkpoint (v5.2) with the last layer split so P(terrain + sky) equals the binary model's probability;
+  `ConvNeXtSeg(num_outputs=...)` and cards with `classes` load directly, and a multi-class checkpoint serves the binary
+  pipeline (`predict_probability` gives sigmoid of its side logit). `evaluate` reports per camera (Navcam, Mastcam-Z,
+  Hazcam) and per frame. CLI `python -m rpp.mask.multiclass init|predict|eval`; training in
+  `rpp_studies.mask_training.multiclass` (train, baseline, disagree). rpi's all80 checkpoints load as they are.
+- `rpp.ibr.image_checks` (moved from rpi's measured findings): `sky_blobs` flags a darker patch hanging in the sky
+  (no surface behind it, clear sky-colored span under it, against the sky step's painted sky) - catches Sol0052's
+  patch at az ~50 deg, nothing on Sol2022 or Sol0474; `saturation` on the 16-bit panorama by zone. Run by the model
+  check (`images` record, flags and warnings prefixed "image:"; flags are printed, not a publishing gate) and by
+  `python -m rpp.ibr.image_checks STATION_DIR`. Not in the code key: no station is made again.
+
 ## 1.1.3.dev16 (11 Dec 2026, bundle q, second form)
 
 - `station_mesh.NADIR_SMOOTH`: the full 3D texture's unseen ground under the rover (the disc's center, 0-1.5 m from

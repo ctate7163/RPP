@@ -615,6 +615,13 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         flags += [f"surface: {x}" for x in sf.get("flags") or []]
     except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
         rec["surface"] = {"failed": f"{type(e).__name__}: {e}"}
+    try:                                                         # 1.1.3 (11 Dec 2026, from rpi): measured checks of the images
+        from . import image_checks                               # themselves - a patch hanging in the sky, 16-bit clipping
+        ic = image_checks.check_folder(d, prefix)
+        rec["images"] = ic
+        flags += [f"image: {x}" for x in ic.get("flags") or []]
+    except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
+        rec["images"] = {"failed": f"{type(e).__name__}: {e}"}
     rec["flags"] = flags
     try:                                                         # 1.1.2 z83: records only - never a flag (see WATCH_VERSION)
         rec["provenance"] = provenance()
@@ -625,6 +632,7 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
     except Exception as e:                                       # noqa: BLE001
         rec["watch"] = {"failed": f"{type(e).__name__}: {e}", "warnings": []}
     rec["warnings"] = list((rec.get("watch") or {}).get("warnings") or [])
+    rec["warnings"] += [f"image: {x}" for x in (rec.get("images") or {}).get("warnings") or []]
     rec["seconds"] = round(time.time() - t0, 1)
     tag = "_old" if old_shell else ""
     (od / f"{p}model_check{tag}.json").write_text(json.dumps(rec, indent=1), encoding="utf-8")

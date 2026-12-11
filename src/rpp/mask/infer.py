@@ -82,6 +82,9 @@ def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Op
         logit = model((x - mean) / std, torch.as_tensor(np.asarray(sun, np.float32)[None], device=device))
     else:
         logit = model((x - mean) / std)
+    if logit.shape[1] > 1:          # 1.1.3: a multi-class model (rpp.mask.multiclass): P(terrain + sky) = sigmoid(side logit)
+        from .multiclass import side_logit_torch
+        logit = side_logit_torch(logit)
     p = torch.sigmoid(logit)[:, :, :nh, :nw]
     p = F.interpolate(p, size=(H0, W0), mode="bilinear", align_corners=False)[0, 0]
     return p.float().cpu().numpy()
