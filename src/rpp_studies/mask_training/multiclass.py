@@ -44,18 +44,76 @@ def _read_gray(p: Path, shape=None) -> np.ndarray:
     return a
 
 
-def side_iou(model, card: Dict[str, Any], set_dir: Path, stems: Sequence[str]) -> Optional[float]:
-    """Exclusion IoU of the model's keep/mask side against the binary labels (as RPP scores masks), no-data left out."""
+def geometry_reader(folder, table=None) -> Any:
+    """1.1.4: stem -> the frame's geometry (``<folder>/<stem>.npz``, made by the ``geometry`` command) or None; with a
+    :class:`rpp.mask.geometry_maps.PriorTable` its lookup prior too - without the frame's own sequence when that
+    sequence is in the table (a training frame), from the whole table otherwise (a held-out frame)."""
+    if not folder:
+        return None
+    from rpp.mask import geometry_maps as gm
+    d = Path(folder)
+
+    def read(stem: str):
+        g = gm.load(d / f"{stem}.npz")
+        if g is not None and table is not None:
+            g["prior"] = table.lookup(g, mc.sequence_of(stem))
+        return g
+    return read
+
+
+def splits(set_dir: Path, hand_dir: Path, holdout: float, seed: int, holdout_from: Optional[str],
+           held_binary: float) -> Dict[str, List[str]]:
+    """The frames of a run: the hand-labeled ones fitted and held out (``holdout_from``: the ``held_out_frames`` of
+    another run's card, to compare on the same frames), and the binary frames held out for the side IoU -
+    ``held_binary`` of the Navcam and Mastcam-Z sequences (as rpi's geometry probe: whole sequences, seed 0), without
+    the sequences that have fitted hand labels.  ``binary_fit``: the binary frames training may use - none of a
+    held-out sequence, hand or binary."""
+    stems = [p.stem for p in sorted(hand_dir.glob("*.png")) if (set_dir / "images" / p.name).is_file()]
+    if holdout_from:
+        hs = set(json.loads(Path(holdout_from).read_text(encoding="utf-8")).get("held_out_frames") or [])
+        if not hs:
+            raise SystemExit(f"{holdout_from} names no held_out_frames")
+        fit_s, held_s = [s for s in stems if s not in hs], [s for s in stems if s in hs]
+    else:
+        fit_s, held_s = mc.grouped_holdout(stems, holdout, seed)
+    all_m = sorted(p.stem for p in (set_dir / "masks").glob("*.png"))
+    fit_seq, held_seq = {mc.sequence_of(s) for s in fit_s}, {mc.sequence_of(s) for s in held_s}
+    held_bin: List[str] = []
+    if held_binary > 0:
+        _, hb = mc.grouped_holdout([s for s in all_m if s[:1].upper() in "NZ"], held_binary, 0)
+        held_bin = [s for s in hb if mc.sequence_of(s) not in fit_seq]
+    out_seq = held_seq | {mc.sequence_of(s) for s in held_bin}
+    return {"stems": stems, "fit": fit_s, "held": held_s, "held_binary": held_bin,
+            "binary_fit": [s for s in all_m if s not in set(held_s) and mc.sequence_of(s) not in out_seq]}
+
+
+def side_iou(model, card: Dict[str, Any], set_dir: Path, stems: Sequence[str], geo: Any = None,
+             by_group: bool = False) -> Any:
+    """Exclusion IoU of the model's keep/mask side against the binary labels (as RPP scores masks), no-data left out.
+    ``by_group``: {"all": IoU, "frames": n, camera group: {"iou", "frames"}}."""
+    if by_group:
+        groups: Dict[str, List[str]] = {}
+        for s in stems:
+            groups.setdefault(s[:2].upper(), []).append(s)
+        acc = {g: _side_counts(model, card, set_dir, ss, geo) for g, ss in sorted(groups.items())}
+        ti, tu = sum(v[0] for v in acc.values()), sum(v[1] for v in acc.values())
+        return {"all": round(ti / max(1, tu), 4), "frames": len(stems),
+                **{g: {"iou": round(i / max(1, u), 4), "frames": len(groups[g])} for g, (i, u) in acc.items()}}
+    i, u = _side_counts(model, card, set_dir, stems, geo)
+    return round(i / max(1, u), 4) if stems else None
+
+
+def _side_counts(model, card, set_dir: Path, stems: Sequence[str], geo: Any = None) -> tuple:
     inter = union = 0
     thr = mc.threshold_of(card)
     for s in stems:
         rgb = _read_rgb(set_dir / "images" / f"{s}.png")
         b = _read_gray(set_dir / "masks" / f"{s}.png", rgb.shape[:2]) > 127
-        k = 1 / (1 + np.exp(-mc.side_logit(mc.logits(model, card, rgb)))) > thr
+        k = 1 / (1 + np.exp(-mc.side_logit(mc.logits(model, card, rgb, geo=geo(s) if geo else None)))) > thr
         nod = mc.nodata_mask(rgb)
         inter += int((~b & ~k & ~nod).sum())
         union += int(((~b | ~k) & ~nod).sum())
-    return round(inter / max(1, union), 4) if stems else None
+    return inter, union
 
 
 def side_frames(set_dir: Path, n: int, seed: int) -> List[str]:
@@ -63,14 +121,14 @@ def side_frames(set_dir: Path, n: int, seed: int) -> List[str]:
     return random.Random(seed + 1).sample(all_m, min(n, len(all_m)))
 
 
-def evaluate_held(model, card, stems, hand: Path, set_dir: Path, n_side: int, seed: int) -> Dict[str, Any]:
+def evaluate_held(model, card, stems, hand: Path, set_dir: Path, n_side: int, seed: int, geo: Any = None) -> Dict[str, Any]:
     from PIL import Image
     model.eval()
     pairs = [(_read_rgb(set_dir / "images" / f"{s}.png"), np.asarray(Image.open(hand / f"{s}.png"))) for s in stems]
-    res = mc.evaluate(model, card, pairs, list(stems))
+    res = mc.evaluate(model, card, pairs, list(stems), geo)
     if n_side:
         pick = side_frames(set_dir, n_side, seed)
-        res["side_iou"] = side_iou(model, card, set_dir, pick)
+        res["side_iou"] = side_iou(model, card, set_dir, pick, geo)
         res["side_frames"] = len(pick)
         base = (card.get("side_iou_at_init") or {}).get(str(len(pick)))
         res["side_iou_drop"] = round(base - res["side_iou"], 4) if base is not None else None
@@ -234,17 +292,36 @@ def cmd_train(a) -> Dict[str, Any]:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     set_dir, hand_dir = Path(a.set), Path(a.hand)
-    stems = [p.stem for p in sorted(hand_dir.glob("*.png")) if (set_dir / "images" / p.name).is_file()]
-    if not stems:
+    sp = splits(set_dir, hand_dir, a.holdout, a.seed, a.holdout_from, a.held_binary)
+    stems, fit_s, held_s = sp["stems"], sp["fit"], sp["held"]
+    if not stems or not fit_s:
         raise SystemExit(f"no hand label maps in {hand_dir} with an image in {set_dir / 'images'}")
-    fit_s, held_s = mc.grouped_holdout(stems, a.holdout, a.seed)
+    # 1.1.4: the geometry input (Christian, 11 Dec 2026, 15:00) - per-pixel maps, the camera embedding, the lookup prior
+    geo_of = None
+    groups = list(a.geometry_groups or [])
+    if a.geometry:
+        from rpp.mask import geometry_maps as gm
+        table = None
+        if "prior" in groups:
+            if not a.prior_table:
+                raise SystemExit("the prior group needs --prior-table (the prior command makes it)")
+            table = gm.PriorTable.load(a.prior_table)
+            leak = {mc.sequence_of(s) for s in held_s + sp["held_binary"]} & set(table.sequences)
+            if leak:
+                raise SystemExit(f"the prior table holds {len(leak)} held-out sequences (e.g. {sorted(leak)[:3]}): "
+                                 "make it again with this run's split")
+        geo_of = geometry_reader(a.geometry, table)
+        model, card = mc.add_geometry(model, card, groups, not a.no_camera_embedding, dev)
+        missing = [s for s in fit_s + held_s if gm.load(Path(a.geometry) / f"{s}.npz") is None]
+        if missing:
+            print(json.dumps({"warning": f"{len(missing)} hand-labeled frames have no geometry file", "first": missing[:5]}), flush=True)
     weak: Dict[str, Any] = {}
     if a.weak:
         codes = [mc.CLASSES.index(c) + 1 for c in a.weak_classes.split(",")]
         for p in Path(a.weak).glob("*.png"):
             if p.stem not in held_s and (set_dir / "images" / p.name).is_file():
                 weak[p.stem] = (p, codes)
-    all_bin = sorted(p.stem for p in (set_dir / "masks").glob("*.png") if p.stem not in held_s)
+    all_bin = sp["binary_fit"]
     counts = np.zeros(5, np.int64)
     cache = {}
     for s in fit_s:
@@ -288,9 +365,23 @@ def cmd_train(a) -> Dict[str, Any]:
             wt = np.where(y != UNK, 1.0 if src == "hand" else a.weak_weight, 0.0).astype(np.float32)
         else:
             wt = wt * a.weak_weight
-        if random.random() < 0.5:                              # horizontal flip
+        fl = random.random() < 0.5                             # horizontal flip
+        if fl:
             x, y, sd, wt = x[:, :, ::-1].copy(), y[:, ::-1].copy(), sd[:, ::-1].copy(), wt[:, ::-1].copy()
-        return x, y, sd, wt
+        g, grp, hf = None, 0, 0.0
+        if geo_of is not None:                                 # the maps go the image's way: resized onto the canvas, and
+            names = card.get("geometry_maps") or []            # flipped with it (ray_y negated, left and right swapped)
+            fr = geo_of(stem)
+            g = np.zeros((len(names), -(-x.shape[1] // 4), -(-x.shape[2] // 4)), np.float32)
+            if fr is not None:
+                grp, hf = int(fr["group"]), float(fr["log_hfov"])
+                if names:
+                    g = gm.view(gm.select(fr, names), rgb.shape[:2], nhw, None, x.shape[1:])
+                    if fl:
+                        g = gm.flip(g, names)
+                if fl:
+                    grp = gm.flip_group(grp)
+        return x, y, sd, wt, g, grp, hf
 
     p_bb = [p for n, p in model.named_parameters() if n.startswith("bb.")]
     p_hd = [p for n, p in model.named_parameters() if not n.startswith("bb.")]
@@ -322,8 +413,14 @@ def cmd_train(a) -> Dict[str, Any]:
             y = torch.from_numpy(np.stack([b[1] for b in batch]).astype(np.int64)).to(dev)
             sd = torch.from_numpy(np.stack([b[2] for b in batch]).astype(np.int64)).to(dev)
             pw = torch.from_numpy(np.stack([b[3] for b in batch])).to(dev)
+            gg = cc = None
+            if geo_of is not None:
+                if card.get("geometry_maps"):
+                    gg = torch.from_numpy(np.stack([b[4] for b in batch])).to(dev)
+                if card.get("camera_groups"):
+                    cc = (torch.tensor([b[5] for b in batch], device=dev), torch.tensor([b[6] for b in batch], device=dev))
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=dev == "cuda"):
-                z = model(x)
+                z = model(x, None, gg, cc)
             z = z.float()
             yy = torch.where(y == UNK, torch.full_like(y, -100), y - 1)
             if (yy >= 0).any():
@@ -343,7 +440,7 @@ def cmd_train(a) -> Dict[str, Any]:
             tot["ce"] += float(ce.detach())
             tot["side"] += float(side.detach())
             tot["n"] += 1
-        ev = evaluate_held(model, card, held_s, hand_dir, set_dir, a.side_frames, a.seed)
+        ev = evaluate_held(model, card, held_s, hand_dir, set_dir, a.side_frames, a.seed, geo_of)
         rec = {"epoch": ep, "backbone_frozen": frozen, "ce": round(tot["ce"] / max(1, tot["n"]), 4),
                "side_loss": round(tot["side"] / max(1, tot["n"]), 4), "held_out": ev,
                "minutes": round((time.time() - t0) / 60, 1)}
@@ -363,8 +460,158 @@ def cmd_train(a) -> Dict[str, Any]:
            "class_weights": dict(zip(mc.CLASSES, [round(float(v), 3) for v in cw.cpu()])),
            "best_epoch": best[1] if best else None, "history": hist,
            "note": "held-out scores come from sequences the model never trained on; few frames per class: read the counts"}
+    res["geometry"] = {"maps": card.get("geometry_maps"), "camera_embedding": bool(card.get("camera_groups"))}
     (out / "train.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    if best:                                                   # the report of the best epoch: per class and camera on the
+        bm, bc = mc.load(out / "best.pt", dev)                 # held-out hand frames; the side on the held-out binary frames
+        bm.eval()
+        ev = next(h["held_out"] for h in hist if h["epoch"] == best[1])
+        rep = {"variant": a.name or out.name, "best_epoch": best[1], "epochs": a.epochs, "geometry": res["geometry"],
+               "held_out_hand_frames": len(held_s), "per_class": ev["per_class"],
+               "per_camera": {c: v["per_class"] for c, v in (ev.get("per_camera") or {}).items()},
+               "side_iou_60": ev.get("side_iou")}
+        if sp["held_binary"]:
+            rep["side_iou_held_binary"] = side_iou(bm, bc, set_dir, sp["held_binary"], geo_of, by_group=True)
+        (out / "report.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+        res["report"] = {k: rep[k] for k in ("best_epoch", "side_iou_60") if k in rep}
+        res["report"]["side_iou_held_binary"] = (rep.get("side_iou_held_binary") or {}).get("all")
     return res
+
+
+# ------------------------------------------------------------------------------------------------- geometry (1.1.4)
+def geometry_one(job) -> Dict[str, Any]:
+    """One frame's geometry (rpp.mask.geometry_maps.frame_geometry) for its image in the training set, which is padded
+    to the full detector frame: the label's camera model is of the product's own pixels, so the padding is taken off."""
+    pds, msl_root, set_dir, out, stem = job
+    try:
+        from PIL import Image
+        from rpp.labels import read_pds
+        from rpp.mask import geometry_maps as gm
+        from rpp_studies.mask_training.experiment import product_file
+        from rpp_studies.mask_training.mask_run import msl_product
+        with Image.open(Path(set_dir) / "images" / f"{stem}.png") as im:
+            W, H = im.size
+        f = product_file(Path(pds), stem) or msl_product(msl_root, stem)
+        if f is None:
+            gm.save(Path(out) / f"{stem}.npz", gm.empty_geometry(gm.grid_size(H, W), stem))
+            return {"name": stem, "valid_share": 0.0, "error": "no Mars 2020 or Curiosity product on this machine"}
+        label, _ = read_pds(f, load_image=False)
+        left = top = 0
+        try:                                                   # Mars 2020 engineering cameras and Mastcam-Z
+            from rpp.cmod_build import FULL_FRAME, frame_geometry
+            from rpp.filenames import parse_filename
+            fn = parse_filename(stem)
+            if fn.family in FULL_FRAME:
+                fg = frame_geometry(label, fn.family, fn.downsample_scale)
+                if (fg["full_width"], fg["full_height"]) == (W, H):
+                    left, top = fg["left"], fg["top"]
+                elif (fg["width"], fg["height"]) != (W, H):
+                    gm.save(Path(out) / f"{stem}.npz", gm.empty_geometry(gm.grid_size(H, W), stem))
+                    return {"name": stem, "valid_share": 0.0,
+                            "error": f"image size {W} x {H} is neither the product's nor its detector frame's"}
+        except ValueError:                                     # not a Mars 2020 name (Curiosity): no padding
+            pass
+        g = gm.frame_geometry(label, H, W, stem, left, top)
+        gm.save(Path(out) / f"{stem}.npz", g)
+        return {"name": stem, "valid_share": round(g["valid_share"], 4), "group": gm.CAMERA_GROUPS[g["group"]],
+                "pad_left": left, "pad_top": top}
+    except Exception as e:                                       # noqa: BLE001
+        return {"name": stem, "valid_share": 0.0, "error": f"{type(e).__name__}: {e}"}
+
+
+def cmd_geometry(a) -> Dict[str, Any]:
+    import concurrent.futures as cf
+    from rpp.mask import geometry_maps as gm
+    set_dir, out = Path(a.set), Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stems = list(a.stems) if a.stems else sorted(p.stem for p in (set_dir / "images").glob("*.png"))
+    jobs = [(a.pds, a.msl, str(set_dir), str(out), s) for s in stems]
+    with cf.ProcessPoolExecutor(max_workers=a.workers) as ex:
+        rows = list(ex.map(geometry_one, jobs, chunksize=32))
+    errs: Dict[str, int] = {}
+    by: Dict[str, List[int]] = {}
+    for r in rows:
+        r.setdefault("group", gm.CAMERA_GROUPS[gm.camera_group(r["name"])])
+        if "error" in r:
+            errs[r["error"][:60]] = errs.get(r["error"][:60], 0) + 1
+        c = by.setdefault(gm.CAMERA_GROUPS[gm.camera_group(r["name"])], [0, 0])
+        c[0] += 1
+        c[1] += int(r.get("valid_share", 0) > 0.5)
+    (out / "geometry.json").write_text(json.dumps({"rows": rows}), encoding="utf-8")
+    return {"frames": len(rows), "with_geometry": sum(1 for r in rows if r.get("valid_share", 0) > 0.5), "errors": errs,
+            "frames_and_with_geometry_by_camera_group": by, "out": str(out)}
+
+
+def prior_one(job):
+    """One binary frame on its geometry grid: (stem, share of masked pixels, share of pixels that count) per node."""
+    set_dir, stem, gh, gw = job
+    import cv2
+    rgb = _read_rgb(Path(set_dir) / "images" / f"{stem}.png")
+    keep = _read_gray(Path(set_dir) / "masks" / f"{stem}.png", rgb.shape[:2]) > 127
+    w = (~mc.nodata_mask(rgb)).astype(np.float32)
+    ws = cv2.resize(w, (gw, gh), interpolation=cv2.INTER_AREA)
+    ms = cv2.resize((~keep).astype(np.float32) * w, (gw, gh), interpolation=cv2.INTER_AREA)
+    return stem, (ms / np.maximum(ws, 1e-6)).astype(np.float16), ws.astype(np.float16)
+
+
+def cmd_prior(a) -> Dict[str, Any]:
+    """The lookup table from the binary frames training may use (:func:`splits`: no held-out sequence, hand or binary)."""
+    import concurrent.futures as cf
+    from rpp.mask import geometry_maps as gm
+    set_dir = Path(a.set)
+    sp = splits(set_dir, Path(a.hand), a.holdout, a.seed, a.holdout_from, a.held_binary)
+    table = gm.PriorTable(a.bin_deg, a.folds)
+    geos, jobs = {}, []
+    for s in sp["binary_fit"]:
+        g = gm.load(Path(a.geometry) / f"{s}.npz")
+        if g is not None and g["valid_share"] > 0:
+            geos[s] = g
+            jobs.append((str(set_dir), s, g["maps"].shape[1], g["maps"].shape[2]))
+    with cf.ProcessPoolExecutor(max_workers=a.workers) as ex:
+        for stem, ms, ws in ex.map(prior_one, jobs, chunksize=16):
+            table.add(geos[stem], ms.astype(np.float32), ws.astype(np.float32), mc.sequence_of(stem))
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.save(out)
+    held_seq = {mc.sequence_of(s) for s in sp["held"] + sp["held_binary"]}
+    return {"out": str(out), "frames": len(jobs), "sequences": len(table.sequences), "folds": a.folds, "bin_deg": a.bin_deg,
+            "held_out_sequences_in_the_table": len(held_seq & set(table.sequences)),
+            "held_binary_frames": len(sp["held_binary"]), "held_hand_frames": len(sp["held"]),
+            "label_nodes_by_camera_group": {gm.CAMERA_GROUPS[i]: int(table.n[i].sum()) for i in range(len(gm.CAMERA_GROUPS)) if table.n[i].sum() > 0}}
+
+
+def cmd_compare(a) -> Dict[str, Any]:
+    """The runs' report.json files side by side: recall / precision per class and camera on the held-out hand frames,
+    and the side IoU on the held-out binary frames (the number to read: the hand frames are few)."""
+    reps = []
+    for d in a.runs:
+        f = Path(d) / "report.json"
+        if f.is_file():
+            reps.append(json.loads(f.read_text(encoding="utf-8")))
+    if not reps:
+        raise SystemExit("no report.json in the runs")
+
+    def cell(v):
+        return "-" if not v or v.get("recall") is None else f"{v['recall']:.3f} / {v['precision']:.3f}" if v.get("precision") is not None else f"{v['recall']:.3f} / -"
+    lines = ["# Multi-class mask: geometry comparison", "",
+             f"Held-out hand frames: {reps[0].get('held_out_hand_frames')}. Recall / precision. Few frames per class and camera: "
+             "read the side IoU on the held-out binary frames first.", "",
+             "## Side IoU (keep / mask) on the held-out binary frames", "",
+             "| variant | best epoch | all | frames | " + " | ".join(g for g in ("NL", "NR", "ZL", "ZR")) + " | 60 frames |", "|---|---|---|---|---|---|---|---|---|"]
+    for r in reps:
+        s = r.get("side_iou_held_binary") or {}
+        lines.append(f"| {r['variant']} | {r['best_epoch']} of {r['epochs']} | {s.get('all', '-')} | {s.get('frames', '-')} | "
+                     + " | ".join(str((s.get(g) or {}).get("iou", "-")) for g in ("NL", "NR", "ZL", "ZR")) + f" | {r.get('side_iou_60', '-')} |")
+    cams = sorted({c for r in reps for c in (r.get("per_camera") or {})})
+    for title, pick in [("all cameras", lambda r: r["per_class"])] + [(c, (lambda r, c=c: (r.get("per_camera") or {}).get(c) or {})) for c in cams]:
+        lines += ["", f"## Held-out hand frames, {title}", "", "| variant | " + " | ".join(mc.CLASSES) + " |", "|---|" + "---|" * len(mc.CLASSES)]
+        for r in reps:
+            lines.append(f"| {r['variant']} | " + " | ".join(cell(pick(r).get(k)) for k in mc.CLASSES) + " |")
+        fr = pick(reps[0])
+        lines.append("| frames with the class | " + " | ".join(str((fr.get(k) or {}).get("frames", 0)) for k in mc.CLASSES) + " |")
+    Path(a.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"out": str(a.out), "variants": [r["variant"] for r in reps],
+            "side_iou_held_binary": {r["variant"]: (r.get("side_iou_held_binary") or {}).get("all") for r in reps}}
 
 
 def disagreement(model_lab: np.ndarray, other: np.ndarray, conf: np.ndarray, min_conf: float = 0.8) -> Dict[str, Any]:
@@ -441,7 +688,40 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--boost", nargs="*", default=[], metavar="CLASS=FACTOR",
                    help="multiply a class's loss weight (e.g. boom=3)")
+    t.add_argument("--holdout-from", metavar="CARD", help="1.1.4: hold out the held_out_frames of this model card "
+                   "(best.json of another run), to compare on the same frames")
+    t.add_argument("--held-binary", type=float, default=0.0, help="1.1.4: this share of the Navcam and Mastcam-Z binary "
+                   "sequences is kept out of training and scored at the end (side IoU of the best epoch); 0.25 as the geometry probe")
+    t.add_argument("--geometry", metavar="DIR", help="1.1.4: the frames' geometry files (the geometry command): the model "
+                   "gets the geometry input, every new weight zero")
+    t.add_argument("--geometry-groups", nargs="*", default=["rays"], help="per-pixel channel groups: rays moment sun ground prior "
+                   "(none: the camera embedding alone)")
+    t.add_argument("--prior-table", metavar="NPZ", help="the lookup table of the prior group (the prior command)")
+    t.add_argument("--no-camera-embedding", action="store_true")
+    t.add_argument("--name", default=None, help="the variant's name in report.json")
     t.add_argument("--device", default="auto")
+    for q, hlp in (("geometry", "1.1.4: each frame's geometry from its PDS label, as <stem>.npz"),
+                   ("prior", "1.1.4: the lookup table P(masked | camera group, azimuth, elevation) of the binary labels, by sequence fold")):
+        g = sub.add_parser(q, help=hlp)
+        g.add_argument("--set", default="D:/masks/masks_training_set_v8")
+        g.add_argument("--out", required=True)
+        g.add_argument("--workers", type=int, default=4)
+        if q == "geometry":
+            g.add_argument("--pds", required=True, help="the PDS root (as rpp_studies.mask_training.mask_run --pds)")
+            g.add_argument("--msl", default=None, help="the Curiosity products' root")
+            g.add_argument("--stems", nargs="*", help="only these frames (default: every image of the set)")
+        else:
+            g.add_argument("--geometry", required=True, help="the folder of the geometry command")
+            g.add_argument("--hand", required=True)
+            g.add_argument("--holdout", type=float, default=0.25)
+            g.add_argument("--seed", type=int, default=0)
+            g.add_argument("--holdout-from", default=None)
+            g.add_argument("--held-binary", type=float, default=0.0)
+            g.add_argument("--bin", type=float, default=2.0, dest="bin_deg")
+            g.add_argument("--folds", type=int, default=5)
+    k = sub.add_parser("compare", help="1.1.4: the report.json of several runs as one table")
+    k.add_argument("--runs", nargs="+", required=True)
+    k.add_argument("--out", required=True)
     c = sub.add_parser("convert", help="CVAT exports to label maps, classes in a fixed order (boom over hardware)")
     c.add_argument("--export", nargs="+", required=True, help="CVAT for images 1.1 exports (.zip or .xml)")
     c.add_argument("--sets", nargs="+", required=True, help="the label sets whose manifest.csv names the frames")
@@ -455,7 +735,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     d.add_argument("--out", required=True)
     d.add_argument("--device", default="auto")
     a = ap.parse_args(argv)
-    res = {"baseline": cmd_baseline, "train": cmd_train, "disagree": cmd_disagree, "convert": cmd_convert}[a.cmd](a)
+    res = {"baseline": cmd_baseline, "train": cmd_train, "disagree": cmd_disagree, "convert": cmd_convert,
+           "geometry": cmd_geometry, "prior": cmd_prior, "compare": cmd_compare}[a.cmd](a)
     print(json.dumps({"ok": True, "result": res}, indent=1))
     return 0
 

@@ -360,10 +360,35 @@ def row_for(table: Optional[Dict[str, Dict[str, float]]], stem: Any) -> Dict[str
     return row
 
 
+class FrameGeometry(list):
+    """1.1.4: a frame's input vector (possibly empty) that also carries its per-pixel geometry (``geo``:
+    :func:`rpp.mask.geometry_maps.frame_geometry`) for a model whose card has ``geometry_maps`` or ``camera_groups``.
+    :func:`vector_for_card` returns it where it returned the vector, so the pipeline's call (rpp.image, which is in
+    the stations' code key and stays as it is) hands both to :func:`rpp.mask.infer.infer_mask`."""
+    geo: Optional[Dict[str, Any]] = None
+
+
 def vector_for_card(card: Optional[Dict[str, Any]], label: Any, width: Optional[int] = None,
                     stem: Any = None) -> Optional[List[float]]:
     """The input vector a model of ``card`` takes for a frame's label (None for a model without a geometry input);
-    ``stem``: the product's file name, for the file-name entries of version 3."""
+    ``stem``: the product's file name, for the file-name entries of version 3.  For a model with per-pixel geometry
+    (1.1.4) a :class:`FrameGeometry`: the vector with the frame's geometry maps."""
+    if (card or {}).get("geometry_maps") or (card or {}).get("camera_groups"):
+        from ..labels import label_get
+        from .geometry_maps import frame_geometry
+        first = lambda v: v[0] if isinstance(v, (list, tuple)) and v else v          # noqa: E731
+        out = FrameGeometry(_vector_for_card(card, label, width, stem) or [])
+        try:                                                   # the mask is inferred on the product's own pixels
+            w, h = int(first(label_get(label, "IMAGE.LINE_SAMPLES"))), int(first(label_get(label, "IMAGE.LINES")))
+            out.geo = frame_geometry(label, h, w, stem=stem)
+        except Exception:                                      # noqa: BLE001 - a label without its size: no geometry
+            out.geo = None
+        return out
+    return _vector_for_card(card, label, width, stem)
+
+
+def _vector_for_card(card: Optional[Dict[str, Any]], label: Any, width: Optional[int] = None,
+                     stem: Any = None) -> Optional[List[float]]:
     names = names_for_card(card)
     if not names:
         return None

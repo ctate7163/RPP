@@ -7,7 +7,7 @@ def test_the_left_eye_is_read_where_it_shows_a_point():
     """1.1.0 (the frames against the model through their cameras, Van Zyl): the disc took the left eye's color of each
     direction from the pivot, but the eye looks from ipd / 2 beside it - the land stood 3.2 cm / range off."""
     from rpp.ibr import ods
-    from rpp.ibr.shell import eye_azimuth_shift_deg
+    from rpp.ibr.station_mesh import eye_azimuth_shift_deg
     from rpp.ibr.station_mesh import eye_directions
     P = np.zeros(3)
     up, north, east = np.array([0, 0, 1.0]), np.array([0, 1.0, 0]), np.array([1.0, 0, 0])

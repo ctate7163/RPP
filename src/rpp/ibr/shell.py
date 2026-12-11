@@ -45,12 +45,18 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, List, Dict, Optional, Tuple, Union
+from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
 
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
+
+# 1.1.4: what is not the shell's own moved out before the shell goes (Christian, 11 Dec 2026: "move useful functions out
+# of shell.py before removing it"); the names stay importable from here until then
+from .sky import SKYLINE_FILE, SKYLINE_STEP_DEG, _left_eye, ground_joined, skyline_table            # noqa: E402,F401
+from .station_mesh import (CLOSE_HOLES, HOLE_MAX_RIM_M, HOLE_MAX_SPAN_M, HOLE_RIM_KEEP_M, HOLE_WELD_M,   # noqa: E402,F401
+                           close_holes, eye_azimuth_shift_deg, terrain_faces)
 
 SHELL_VERSION = 10              # 5 (1.0.9): the shell on the terrain's disc (ON_DISC); 6: at the far field's distances; 7: the back layer colored by the far side on the disc; 8 (1.1.0): from 35 m, within its share of the model's triangles; 9 (1.1.0, 2 Dec): the land read from the left eye where it shows each point (EYE_PARALLAX); 10 (z112, 7 Dec 2026): the circle's angle slope-limited and the knee table kept in the npz, for the holes' fill - the z110 remake skipped the panorama step (its key had not changed), so the shell of before was kept; the version makes every station's next finish build it again
 SEED_NUDGE_DEG = 0.12           # see build_shell
@@ -105,41 +111,6 @@ def _rowcol(el_deg, az_deg, H: int, W: int, azimuth0_deg: float):
     r = np.clip(np.floor((90.0 - np.asarray(el_deg, float)) / 180.0 * H).astype(np.int64), 0, H - 1)
     c = np.floor(((np.asarray(az_deg, float) - azimuth0_deg) / 360.0 % 1.0) * W).astype(np.int64) % W
     return r, c
-
-
-def ground_joined(rng: np.ndarray, near_max_m: float = 120.0) -> np.ndarray:
-    """The depth image without its near pieces that hang in the sky: a connected set of near pixels (finite, within
-    ``near_max_m``) that is not joined to the image's bottom rows (the ground under the pivot) is set to infinity.
-    Returns a copy."""
-    import cv2
-    near = (np.isfinite(rng) & (rng < near_max_m)).astype(np.uint8)
-    H, W = near.shape
-    pad = np.concatenate([near, near[:, :1]], axis=1)            # the seam: column W is column 0 again
-    n, lab = cv2.connectedComponents(pad, connectivity=8)
-    if n <= 2:
-        return rng
-    # labels of the two seam columns are one piece
-    parent = np.arange(n)
-
-    def find(a):
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-    for a, b in zip(lab[:, 0], lab[:, W]):
-        if a and b:
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[rb] = ra
-    root = np.array([find(i) for i in range(n)])
-    ground = np.zeros(n, bool)
-    ground[np.unique(root[lab[int(H * 0.9):].ravel()])] = True   # what reaches the lowest tenth (72 deg below the level)
-    ground[0] = True
-    keep = ground[root][lab[:, :W]]
-    out = rng.copy()
-    drop = (near > 0) & ~keep
-    out[drop] = np.inf
-    return out
 
 
 def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM_M, dome_m: float = DOME_M,
@@ -575,17 +546,6 @@ def pano_gain(old: np.ndarray, pano: np.ndarray, rpx: float, tk_old: float, fr: 
     return np.clip(g, 0.8, 1.25)
 
 
-def eye_azimuth_shift_deg(range_m: np.ndarray, eye_offset_m: float) -> np.ndarray:
-    """1.1.0: how far (deg, + clockwise from above) an ODS eye's pixel lies from a point's direction seen from the pivot.
-    The eye's rays start ``eye_offset_m`` to the side of the pivot (- left, + right: :func:`rpp.ibr.ods.ods_rays`, the
-    separation times cos(elevation)) and look along the column's azimuth; the point at ``range_m`` from the pivot is in
-    the eye's column azimuth + asin(-offset / range) - elevation drops out, as the horizontal range and the offset
-    both scale with cos(elevation).  0 where the range is not finite or not positive (the sky)."""
-    r = np.asarray(range_m, np.float64)
-    ok = np.isfinite(r) & (r > abs(eye_offset_m))
-    return np.where(ok, np.degrees(np.arcsin(np.clip(-float(eye_offset_m) / np.where(ok, r, 1.0), -1.0, 1.0))), 0.0)
-
-
 # 1.1.0 (Christian, 2 Dec 2026, the frames against the model through their cameras): above the old circle the disc took
 # the LEFT EYE's color of each direction from the pivot, but the left eye looks from 3.2 cm to the side of the pivot
 # (half the ODS separation): every land texel came from a point 3.2 cm / range off - in the renders the land beyond
@@ -811,14 +771,6 @@ def _dirs(el_deg: np.ndarray, az_deg: np.ndarray) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------------------------------- the files
-def _left_eye(folder: Path, prefix: str) -> Optional[Path]:
-    p = f"{prefix + '_' if prefix else ''}"
-    for name in (f"{p}ods_left.png", f"{p}ods_left.jpg"):
-        if (folder / name).is_file():
-            return folder / name
-    return None
-
-
 def _stacked_left(path: Path) -> Optional[np.ndarray]:
     """The left eye (the top half) of a top-down stereo picture ``..._360_3DTD.jpg`` (BGR), or None."""
     import cv2
@@ -1072,77 +1024,6 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
     return rec
 
 
-# z114 (Christian, 7 Dec 2026, 14:24: "on the normal text, white out values above the skyline"): the skyline of a station
-# as the viewer needs it to draw the sky white in the normal (and distance) view of the full 3D model - the shell's sky
-# part carries far-field or dome distances and its triangles' normals, which painted the sky in normal-map colors.  Per
-# SKYLINE_STEP_DEG of azimuth from north (east positive), the elevation (deg) of the highest land: what is not sky in
-# the panorama's center depth (no depth and above the panorama's own skyline - the hills beyond the far field have no
-# depth - as write_disc decides it) and not the clean sky's smooth sky.  The highest of each bin, so no land is above
-# its bin's value.  Kept in ``<prefix>_station_scape_skyline.json`` and made again when its inputs change.
-SKYLINE_STEP_DEG = 0.5
-SKYLINE_FILE = "station_scape_skyline.json"
-
-
-def skyline_table(folder: PathLike, prefix: str, step_deg: float = SKYLINE_STEP_DEG) -> Optional[List[float]]:
-    """The station's skyline (deg per ``step_deg`` of azimuth from north), from its cache file when current."""
-    import cv2
-    d = Path(folder)
-    p = f"{prefix + '_' if prefix else ''}"
-    dep, eye_f = d / f"{p}ods_centre_depth.npz", _left_eye(d, prefix)
-    if eye_f is None or not dep.is_file():
-        return None
-    sc = d / f"{p}ods_sky_clean.npz"
-    made_from = [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye_f, sc) if f.is_file()]
-    cache = d / f"{p}{SKYLINE_FILE}"
-    try:
-        c = json.loads(cache.read_text(encoding="utf-8"))
-        if c.get("made_from") == made_from and float(c.get("step_deg", -1)) == float(step_deg):
-            return list(c["skyline_deg"])
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    try:
-        az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
-    except (OSError, ValueError):
-        az0 = 0.0
-    with np.load(dep) as z:
-        rng = np.asarray(z["range"], np.float32)
-    H, W = rng.shape
-    rng = ground_joined(np.where(np.isfinite(rng) & (rng > 0), rng, np.inf).astype(np.float32))   # no mesh hanging in the sky
-    sky = ~np.isfinite(rng)
-    el_rows = 90.0 - (np.arange(H) + 0.5) / H * 180.0
-    try:
-        from .station_mesh import pano_skyline
-        eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
-        sk = pano_skyline(eye[..., ::-1]) if eye is not None else None
-    except Exception as e:                                       # noqa: BLE001 - the depth's land alone
-        log.warning("skyline: no skyline of the panorama (%s)", e)
-        sk = None
-    if sk is not None:
-        sk_d = np.interp((np.arange(W) + 0.5) / W, (np.arange(len(sk)) + 0.5) / len(sk), sk, period=1.0)
-        sky &= el_rows[:, None] >= sk_d[None, :]
-    if sc.is_file():
-        try:
-            with np.load(sc, allow_pickle=True) as z:
-                al = z["alpha"].astype(np.float32) / 255.0
-            sky |= cv2.resize(al, (W, H), interpolation=cv2.INTER_AREA) > 0.5
-        except Exception as e:                                   # noqa: BLE001 - the depth's sky alone
-            log.warning("skyline: the clean sky's alpha was not read (%s)", e)
-    land = ~sky
-    has = land.any(axis=0)
-    top = np.where(has, el_rows[np.argmax(land, axis=0)] + 0.5 * 180.0 / H, -90.0)
-    n = int(round(360.0 / step_deg))
-    az = (az0 + (np.arange(W) + 0.5) / W * 360.0) % 360.0
-    out = np.full(n, -90.0)
-    np.maximum.at(out, (az / step_deg).astype(np.int64) % n, top)
-    vals = [round(float(x), 2) for x in out]
-    try:
-        cache.write_text(json.dumps({"made_from": made_from, "step_deg": step_deg, "azimuth": "deg from north, east positive; "
-                                     "bin k covers [k, k+1) x step_deg", "skyline_deg": vals}), encoding="utf-8")
-    except OSError:
-        pass
-    return vals
-
-
 def skin_files(folder: PathLike) -> Dict[str, Path]:
     """{view key: file} of the shell's color skins in ``folder`` (:func:`write_shell`)."""
     d = Path(folder)
@@ -1156,114 +1037,6 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
             if (d / name).is_file():
                 out[key] = d / name
     return out
-
-
-def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.ndarray, int]:
-    """1.0.7: the terrain part's triangles without the skins that hang in the sky (:func:`rpp.ibr.sky.drop_faces` - the
-    surface the panorama's center sees in the pixels painted with the background); (F, the number left out).
-    ``stem``: the files' prefix with its underscore."""
-    dropped = 0
-    try:
-        from .sky import clean_masks, drop_faces
-        m = clean_masks(d, stem[:-1] if stem.endswith("_") else stem)
-        if m is not None and (m["painted"].any() or m["hanging"].any() or m["floating"].any()):
-            with np.load(d / f"{stem}ods_centre_depth.npz") as zd:
-                rng = zd["range"]
-            try:
-                az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
-            except (OSError, ValueError):
-                az0 = 0.0
-            keep = drop_faces(V, F, rng, m["painted"] | m["hanging"] | m["floating"], az0)
-            dropped = int((~keep).sum())
-            F = F[keep]
-    except Exception as e:                                       # noqa: BLE001 - the terrain as it was made
-        log.warning("shell: the terrain's sky side was not cleaned (%s: %s)", type(e).__name__, e)
-    return F, dropped
-
-
-# z110 (Christian, 7 Dec 2026: "black surfaces" - black jagged patches on and beside rocks in Full 3D at Van Zyl and Chal
-# Rocks): open holes in the near terrain sheet (the cuts of the carving, the view patches and the wall guard leave
-# boundary loops that are not sewn shut: Chal Rocks 81 loops inside the rim, up to 0.9 m across within 10 m of the mast).
-# Through a hole the viewer shows its black background - there is nothing below the one sheet, and the shell begins at
-# 35 m.  Each hole is closed here, where the viewer's file is put together: a fan from the hole's centroid over its
-# rim, the new triangles textured from the disc in their own direction (the picture the pivot saw there).
-CLOSE_HOLES = True
-HOLE_MAX_RIM_M = 12.0           # a loop longer than this is not a hole (the outer rim, a large opening) and stays
-HOLE_RIM_KEEP_M = 1.0           # nor one that reaches within this of the terrain's outer radius
-HOLE_WELD_M = 1e-4              # vertices this close count as one when the rims are found
-HOLE_MAX_SPAN_M = 1.5           # a rim that is not one simple loop (several loops touching at a corner, a T-junction's slit)
-#                                 is closed too when it is this compact: Chal Rocks' largest visible hole is such a rim
-
-
-def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: float = HOLE_MAX_RIM_M,
-                rim_keep_m: float = HOLE_RIM_KEEP_M, weld_m: float = HOLE_WELD_M) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
-    """z110: the terrain sheet's holes closed.  The rims are the edges of one triangle only, found with the vertices
-    welded (a cell's triangle has its own copies of its corners); each rim that is one simple loop, no longer than
-    ``max_rim_m`` and not near the outer radius (or not simple but within ``HOLE_MAX_SPAN_M``), gets a fan of triangles
-    from its centroid, on new vertices whose
-    texture coordinates are ``uv_of`` (positions -> uv on the disc).  -> (V, F, uv, record)."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    V = np.asarray(V)
-    F = np.asarray(F, np.int64)
-    q = np.round(np.asarray(V, float) / weld_m).astype(np.int64)
-    _, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
-    inv = inv.ravel()
-    Fw = inv[F]
-    Vw = np.asarray(V, float)[first]
-    E = np.concatenate([Fw[:, [0, 1]], Fw[:, [1, 2]], Fw[:, [2, 0]]])
-    Es = np.sort(E, axis=1)
-    key = Es[:, 0] * (len(Vw) + 1) + Es[:, 1]
-    u, cnt = np.unique(key, return_counts=True)
-    one = np.isin(key, u[cnt == 1])
-    B = E[one]                                                   # directed as in their triangle
-    rec: Dict[str, Any] = {"rim_edges": int(len(B)), "loops": 0, "closed": 0, "triangles_added": 0, "m2": 0.0,
-                           "left_open": {"long": 0, "not_simple": 0, "at_the_rim": 0}}
-    if not len(B):
-        return V, F, uv, rec
-    n = len(Vw)
-    g = coo_matrix((np.ones(len(B)), (B[:, 0], B[:, 1])), shape=(n, n))
-    _, lab = connected_components(g, directed=False)
-    comp = lab[B[:, 0]]
-    outer = float(np.hypot(Vw[:, 0], Vw[:, 2]).max())
-    newV, newUV, newF = [], [], []
-    base = len(V)
-    for ci in np.unique(comp):
-        e = B[comp == ci]
-        rec["loops"] += 1
-        vv, deg = np.unique(e.ravel(), return_counts=True)
-        P = Vw[vv]
-        if np.hypot(P[:, 0], P[:, 2]).max() > outer - rim_keep_m:
-            rec["left_open"]["at_the_rim"] += 1
-            continue
-        if np.any(deg != 2) and float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))) > HOLE_MAX_SPAN_M:
-            rec["left_open"]["not_simple"] += 1
-            continue
-        rec["not_simple_closed"] = rec.get("not_simple_closed", 0) + int(np.any(deg != 2))
-        length = float(np.linalg.norm(Vw[e[:, 0]] - Vw[e[:, 1]], axis=1).sum())
-        span = float(np.linalg.norm(P.max(axis=0) - P.min(axis=0)))
-        if length > max_rim_m and span > HOLE_MAX_SPAN_M:        # a jagged slit (Van Zyl at 1.6 m: 15 m of rim, 0.7 m
-            #                                                      across) is a hole by its span
-            rec["left_open"]["long"] += 1
-            continue
-        c = Vw[vv].mean(axis=0)
-        loc = {int(v): i for i, v in enumerate(vv)}
-        k0 = base + sum(len(x) for x in newV)
-        pts = np.vstack([Vw[vv], c[None]])
-        newV.append(pts)
-        newUV.append(np.asarray(uv_of(pts), np.float32))
-        ic = k0 + len(vv)
-        for a, b in e:                                           # opposite to the rim's own direction: the same side up
-            newF.append((k0 + loc[int(b)], k0 + loc[int(a)], ic))
-            rec["m2"] += 0.5 * float(np.linalg.norm(np.cross(Vw[a] - c, Vw[b] - c)))
-        rec["closed"] += 1
-    if newF:
-        V = np.concatenate([V, np.concatenate(newV).astype(V.dtype)])
-        uv = np.concatenate([np.asarray(uv), np.concatenate(newUV).astype(np.asarray(uv).dtype)])
-        F = np.concatenate([F, np.asarray(newF, F.dtype)])
-        rec["triangles_added"] = len(newF)
-    rec["m2"] = round(rec["m2"], 3)
-    return V, F, uv, rec
 
 
 # 1.0.9 (Christian, 30 Nov 2026: "by default, render the full-3d model without the shell"): the full 3D file holds the

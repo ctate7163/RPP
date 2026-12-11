@@ -16,7 +16,52 @@ place on Mars, trust it, and show it to others.
 - Station products and RPV as experimental parts.
 - A citable release: a DOI for the software and a software paper.
 
-## Now, in 1.1.2
+## Now: 1.1.4, a cleanup release
+
+1.1.4 follows 1.1.3 without a break (1.1.3 was not tagged: its last build is 1.1.3.dev18, 11 Dec 2026). It adds no
+new product. Status of 11 Dec 2026 in brackets.
+
+- **No shell.** The full 3D model is one surface with one set of textures (Christian, 11 Dec 2026: "There should be
+  NO shell at all"). The surface stays true to the block mesh out to about 100 m, then fades into a sky dome at about
+  300 m. In order: close the direct surface's holes inside 40 m; extend the surface past 40 m in the same mesh, joined
+  to the terrain's rim with shared vertices (the shell's inner rim at 14 to 34 m lay within 5 cm of the terrain: the
+  black line in the headset); texture it from the frames, with texel size following the frames' pixel scale; drop the
+  horizon mesh and the viewer's shell skins; update the model check. [Step 0 done: what is not the shell's own is out
+  of `rpp.ibr.shell` (`close_holes`, `terrain_faces`, `eye_azimuth_shift_deg` in `station_mesh`; `ground_joined`,
+  `skyline_table` in `sky`), with no change to any product. The rest is not started.]
+- **Six-class image labels** (`rpp.mask.multiclass`) as an experimental model beside the binary rover mask, with a
+  command and a documentation page. [Code and a first 120-frame model exist; no command in `rpp`, no released model.]
+- **Geometry in the mask network.** The per-frame vector of 1.1.0 to 1.1.3 tested inert three times, because one value
+  per frame cannot say where. 1.1.4 gives every pixel its ray in the rover frame, the Sun and shadow geometry, and a
+  camera embedding. [Built and tested for identity at the start; a four-way comparison on the same held-out frames is
+  queued. It is kept only if it wins there.]
+- **A repository someone can install and test:** the history rewrite at the tag (the clone is 1.8 GB, 1.77 GB of it
+  history); one-off study scripts out of `scripts/dev`; machine paths out of the installed package; one table of the
+  environment switches; the documentation's version, install commands and status page brought up to date. [Install
+  commands, status note and version done; the rest is not started.]
+- **Gates carried over from 1.1.3,** all still open: CI green; the default mask model on Hugging Face; the status table
+  from the models' provenance; a Mastcam-Z test station; the six test stations reviewed; then the tag and PyPI.
+
+### Course check (11 Dec 2026)
+
+The goal of 1.x is that someone outside the Mars 2020 team can install RPP, make a true-scale model, trust it, and
+show it to others. Measured against that:
+
+- *On course:* the camera-model route for outside users (`rpp cmod build`, the light install) is built and tested;
+  the pf3 models ship; the direct surface ended the spikes; the shell removal answers a defect people see in the
+  headset.
+- *Behind:* nothing since 1.1.2 (5 Dec) has reached a user. 1.1.3 has 18 development builds and no tag. Of the 35
+  changes planned for it on 8 Dec, 14 were made by the audit of 9 Dec, and the release gates above have not moved
+  since. The six test stations are not reviewed.
+- *Detours since the audit,* each useful, none on the list of 8 Dec: the multi-class mask and its labeling loop, the
+  rpi inspector, the deck block and zoom-joint studies, the mast-chain candidate, the sky-patch and saturation
+  checks, and now the mask's geometry input. Three threads were opened on 11 Dec alone.
+- *What that suggests:* close before opening. Tag what is validated (the calibration and camera-model work) with the
+  gates above; give the mask's geometry input this one comparison and stop there if it does not win; do the shell
+  removal as the one asset change of 1.1.4, with one remake. Estimates have run three to four times low, so each
+  item above is larger than it looks.
+
+## Done in 1.1.2
 
 Changes that remake no station by themselves: tools, measures and named fixes with before/after numbers.  Status of
 7 Dec 2026 (z110) in brackets.
@@ -170,8 +215,8 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 
 **Station products**
 
-- **Provenance and quality for every part of a surface** (Christian, 11 Dec 2026). Each texel of the terrain, the
-  shell and the rover (or each triangle, with a texel map where it varies) records the image that colored it at the
+- **Provenance and quality for every part of a surface** (Christian, 11 Dec 2026). Each texel of the terrain (out to
+  the sky dome, from 1.1.4) and the rover (or each triangle, with a texel map where it varies) records the image that colored it at the
   best resolution, the best stereo pair that measured its point, and the quantities that say how good both are: the
   image-to-surface pixel scale (mm per source pixel on the surface), the viewing angle to the surface, the stereo
   baseline-to-range ratio and the pair's expected range error, the number of images that saw it, and whether it was

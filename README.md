@@ -55,7 +55,7 @@ normal maps for every image, a stereo 360° panorama and a 3D station model. RPV
 
 ## Supported cameras
 
-| Rover | Camera | Status in 1.1.3 |
+| Rover | Camera | Status in 1.1.4 |
 |---|---|---|
 | Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig (pf3, 2 Dec 2026; deck-scale baseline 423.731 mm) |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |
@@ -89,7 +89,7 @@ To work on the code, or to run the notebooks and the research studies, install f
 conda create -n rpp -c conda-forge python=3.12 git -y
 conda activate rpp
 git clone --depth 1 https://github.com/ctate7163/RPP.git
-cd rpp
+cd RPP
 pip install -e ".[all]"
 rpp doctor
 ```
@@ -141,7 +141,9 @@ Next steps:
 
 ## Roadmap
 
-1.0 is the validated pipeline with an experimental viewer. The
+The pipeline from PDS products to an aligned block is validated; the station products and the viewer are
+experimental. 1.1.4 is a cleanup release: one surface from the rover to the sky in the 3D station model, six-class
+image labels beside the rover mask, and a repository that is easier to install and test. The
 [roadmap](https://ctate7163.github.io/RPP/roadmap/) lists what comes next: measurement and source look-up in the
 viewer, downloads with a DOI, more Curiosity support, and a catalog of stations along the traverse.
 

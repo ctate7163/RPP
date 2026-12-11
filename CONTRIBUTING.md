@@ -12,8 +12,8 @@ Apache-2.0.
 ```bash
 conda create -n rpp -c conda-forge python=3.12 git -y
 conda activate rpp
-git clone https://github.com/ctate7163/rpp.git
-cd rpp
+git clone https://github.com/ctate7163/RPP.git
+cd RPP
 pip install -e ".[all]"
 pytest -q
 python -m flake8 --select F src/rpp scripts

@@ -1,12 +1,12 @@
 # What is validated and what is experimental
 
-RPP 1.0 is a validated pipeline with an experimental viewer. This page says which parts you can rely on, how each
+RPP is a validated pipeline with an experimental viewer. This page says which parts you can rely on, how each
 was checked, and which parts are still research.
 
-!!! note "Release candidate"
-    This page describes 1.0.0rc1. The camera models of 1.0.0 come from the third freeze run (November 2026), which
-    aligns every Mars 2020 block again with one version of the code and the models. The numbers marked *freeze 3*
-    below are filled in when that run is reviewed.
+!!! note "Development version"
+    This page describes 1.1.4 in development (December 2026). The newest release on PyPI is 1.1.2. The shipped camera
+    models are the post-freeze-3 set (pf3, 2 December 2026); the freeze-3 numbers below are from the six blocks reviewed
+    on 20 November 2026 and have not been redone for pf3.
 
 ## Validated
 
