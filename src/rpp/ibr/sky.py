@@ -16,7 +16,7 @@ From the panorama's own center depth and its left eye (16-bit where it is there)
   :data:`PAINT_TOL` of the background's local mean) and are joined to it: a surface that shows what is behind it is
   not there;
 * **hanging** - what is then left of the near surface without a way down to the ground under the pivot
-  (:func:`rpp.ibr.shell.ground_joined`): the slivers.
+  (:func:`ground_joined`): the slivers.
 
 :func:`clean_range` gives the depth without both (kept in ``<prefix>_ods_depth_clean.npz``); the shell is built from
 it (:mod:`rpp.ibr.shell`), the terrain's triangles that lie in those pixels at that depth are left out of the model
@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
@@ -93,7 +93,6 @@ def find(rng: np.ndarray, eye: np.ndarray, weight: Optional[np.ndarray] = None) 
     0-1; None: the sky is what has no surface above 20 deg).  {"painted", "hanging": H x W bool, "background": the
     share of the rows looked at, ...}."""
     import cv2
-    from .shell import ground_joined
     H, W = rng.shape
     r0, r1 = max(0, int(H * (90.0 - ROWS_DEG[0]) / 180.0)), min(H, int(np.ceil(H * (90.0 - ROWS_DEG[1]) / 180.0)))
     R = rng[r0:r1]
@@ -914,3 +913,121 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
             blk = blk * np.exp(-gg)[..., None]
         eye[r0:r1, :, :3] = np.clip(np.rint(np.where(seen, blk * (1.0 - a) + m * a, blk)), 0, 65535).astype(np.uint16)
     return eye
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 1.1.4: from rpp.ibr.shell (the shell goes; these are the panorama's, not the shell's): the depth image without the
+# pieces that hang in the sky, the panorama's left-eye file, and the station's skyline table
+# ---------------------------------------------------------------------------------------------------------------------
+def ground_joined(rng: np.ndarray, near_max_m: float = 120.0) -> np.ndarray:
+    """The depth image without its near pieces that hang in the sky: a connected set of near pixels (finite, within
+    ``near_max_m``) that is not joined to the image's bottom rows (the ground under the pivot) is set to infinity.
+    Returns a copy."""
+    import cv2
+    near = (np.isfinite(rng) & (rng < near_max_m)).astype(np.uint8)
+    H, W = near.shape
+    pad = np.concatenate([near, near[:, :1]], axis=1)            # the seam: column W is column 0 again
+    n, lab = cv2.connectedComponents(pad, connectivity=8)
+    if n <= 2:
+        return rng
+    # labels of the two seam columns are one piece
+    parent = np.arange(n)
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for a, b in zip(lab[:, 0], lab[:, W]):
+        if a and b:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+    root = np.array([find(i) for i in range(n)])
+    ground = np.zeros(n, bool)
+    ground[np.unique(root[lab[int(H * 0.9):].ravel()])] = True   # what reaches the lowest tenth (72 deg below the level)
+    ground[0] = True
+    keep = ground[root][lab[:, :W]]
+    out = rng.copy()
+    drop = (near > 0) & ~keep
+    out[drop] = np.inf
+    return out
+
+
+def _left_eye(folder: Path, prefix: str) -> Optional[Path]:
+    p = f"{prefix + '_' if prefix else ''}"
+    for name in (f"{p}ods_left.png", f"{p}ods_left.jpg"):
+        if (folder / name).is_file():
+            return folder / name
+    return None
+
+
+# z114 (Christian, 7 Dec 2026, 14:24: "on the normal text, white out values above the skyline"): the skyline of a station
+# as the viewer needs it to draw the sky white in the normal (and distance) view of the full 3D model - the shell's sky
+# part carries far-field or dome distances and its triangles' normals, which painted the sky in normal-map colors.  Per
+# SKYLINE_STEP_DEG of azimuth from north (east positive), the elevation (deg) of the highest land: what is not sky in
+# the panorama's center depth (no depth and above the panorama's own skyline - the hills beyond the far field have no
+# depth - as write_disc decides it) and not the clean sky's smooth sky.  The highest of each bin, so no land is above
+# its bin's value.  Kept in ``<prefix>_station_scape_skyline.json`` and made again when its inputs change.
+SKYLINE_STEP_DEG = 0.5
+SKYLINE_FILE = "station_scape_skyline.json"
+
+
+def skyline_table(folder: PathLike, prefix: str, step_deg: float = SKYLINE_STEP_DEG) -> Optional[List[float]]:
+    """The station's skyline (deg per ``step_deg`` of azimuth from north), from its cache file when current."""
+    import cv2
+    d = Path(folder)
+    p = f"{prefix + '_' if prefix else ''}"
+    dep, eye_f = d / f"{p}ods_centre_depth.npz", _left_eye(d, prefix)
+    if eye_f is None or not dep.is_file():
+        return None
+    sc = d / f"{p}ods_sky_clean.npz"
+    made_from = [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye_f, sc) if f.is_file()]
+    cache = d / f"{p}{SKYLINE_FILE}"
+    try:
+        c = json.loads(cache.read_text(encoding="utf-8"))
+        if c.get("made_from") == made_from and float(c.get("step_deg", -1)) == float(step_deg):
+            return list(c["skyline_deg"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
+    except (OSError, ValueError):
+        az0 = 0.0
+    with np.load(dep) as z:
+        rng = np.asarray(z["range"], np.float32)
+    H, W = rng.shape
+    rng = ground_joined(np.where(np.isfinite(rng) & (rng > 0), rng, np.inf).astype(np.float32))   # no mesh hanging in the sky
+    sky = ~np.isfinite(rng)
+    el_rows = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    try:
+        from .station_mesh import pano_skyline
+        eye = cv2.imread(str(eye_f), cv2.IMREAD_COLOR)
+        sk = pano_skyline(eye[..., ::-1]) if eye is not None else None
+    except Exception as e:                                       # noqa: BLE001 - the depth's land alone
+        log.warning("skyline: no skyline of the panorama (%s)", e)
+        sk = None
+    if sk is not None:
+        sk_d = np.interp((np.arange(W) + 0.5) / W, (np.arange(len(sk)) + 0.5) / len(sk), sk, period=1.0)
+        sky &= el_rows[:, None] >= sk_d[None, :]
+    if sc.is_file():
+        try:
+            with np.load(sc, allow_pickle=True) as z:
+                al = z["alpha"].astype(np.float32) / 255.0
+            sky |= cv2.resize(al, (W, H), interpolation=cv2.INTER_AREA) > 0.5
+        except Exception as e:                                   # noqa: BLE001 - the depth's sky alone
+            log.warning("skyline: the clean sky's alpha was not read (%s)", e)
+    land = ~sky
+    has = land.any(axis=0)
+    top = np.where(has, el_rows[np.argmax(land, axis=0)] + 0.5 * 180.0 / H, -90.0)
+    n = int(round(360.0 / step_deg))
+    az = (az0 + (np.arange(W) + 0.5) / W * 360.0) % 360.0
+    out = np.full(n, -90.0)
+    np.maximum.at(out, (az / step_deg).astype(np.int64) % n, top)
+    vals = [round(float(x), 2) for x in out]
+    try:
+        cache.write_text(json.dumps({"made_from": made_from, "step_deg": step_deg, "azimuth": "deg from north, east positive; "
+                                     "bin k covers [k, k+1) x step_deg", "skyline_deg": vals}), encoding="utf-8")
+    except OSError:
+        pass
+    return vals

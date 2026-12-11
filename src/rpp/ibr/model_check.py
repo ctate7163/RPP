@@ -72,7 +72,7 @@ def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[D
     tex = cv2.imread(str(d / f"{p}station_scape_terrain.jpg"), cv2.IMREAD_COLOR)
     tF = z["F"]
     if not old_shell:                                            # as the model is put together (1.0.7)
-        from .shell import terrain_faces
+        from .station_mesh import terrain_faces
         tF, _ = terrain_faces(d, p, z["V"], tF)
     parts = [{"name": "terrain", "V": z["V"].astype(np.float32), "F": tF.astype(np.uint32), "uv": z["uv"].astype(np.float32), "tex": tex}]
     f = d / f"{p}station_scape_shell.npz"
@@ -548,7 +548,7 @@ def watch(folder: PathLike, prefix: str, eye_path: Optional[PathLike] = None, az
 def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell: bool = False, out_dir: Optional[PathLike] = None) -> Dict[str, Any]:
     """The model of the terrain-only ``folder`` checked; the record is written to ``<prefix>_model_check.json``."""
     import cv2
-    from .shell import _left_eye
+    from .sky import _left_eye
     t0 = time.time()
     d = Path(folder)
     od = Path(out_dir) if out_dir else d

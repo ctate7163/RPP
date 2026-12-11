@@ -333,7 +333,7 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
            "dome_m": rec.get("dome_m") or 3000.0, "whole": True, "experimental": True, "parts": list(rec.get("parts") or [])}
     if rec.get("one_texture"):                                   # z114: the skyline, for a white sky in the normal view
         try:
-            from .shell import SKYLINE_STEP_DEG, skyline_table
+            from .sky import SKYLINE_STEP_DEG, skyline_table
             sk = skyline_table(folder, glb.name[: -len("_station_scape.glb")])
             if sk:
                 out["skyline_deg"], out["skyline_step_deg"] = sk, SKYLINE_STEP_DEG

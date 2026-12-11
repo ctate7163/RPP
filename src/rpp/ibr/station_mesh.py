@@ -2906,8 +2906,7 @@ def sky_model(pano: np.ndarray, circle_el_deg: float) -> np.ndarray:
 
 def eye_directions(d: np.ndarray, range_m: np.ndarray, eye_offset_m: float, up, north, east) -> np.ndarray:
     """1.1.0: the directions (n, 3) in which an ODS eye (its rays ``eye_offset_m`` to the side of the pivot: - left,
-    + right) shows the points ``range_m`` along the unit directions ``d`` from the pivot (rpp.ibr.shell.eye_azimuth_shift_deg)."""
-    from .shell import eye_azimuth_shift_deg
+    + right) shows the points ``range_m`` along the unit directions ``d`` from the pivot (:func:`eye_azimuth_shift_deg`)."""
     u, n_, e = _unit(up), _unit(north), _unit(east)
     d = np.asarray(d, float)
     el = np.arcsin(np.clip(d @ u, -1.0, 1.0))
@@ -4611,3 +4610,126 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 1.1.4: from rpp.ibr.shell (the shell goes; these are the terrain's): the eye's azimuth shift, the terrain's triangles
+# without the skins that hang in the sky, and the hole closer
+# ---------------------------------------------------------------------------------------------------------------------
+def eye_azimuth_shift_deg(range_m: np.ndarray, eye_offset_m: float) -> np.ndarray:
+    """1.1.0: how far (deg, + clockwise from above) an ODS eye's pixel lies from a point's direction seen from the pivot.
+    The eye's rays start ``eye_offset_m`` to the side of the pivot (- left, + right: :func:`rpp.ibr.ods.ods_rays`, the
+    separation times cos(elevation)) and look along the column's azimuth; the point at ``range_m`` from the pivot is in
+    the eye's column azimuth + asin(-offset / range) - elevation drops out, as the horizontal range and the offset
+    both scale with cos(elevation).  0 where the range is not finite or not positive (the sky)."""
+    r = np.asarray(range_m, np.float64)
+    ok = np.isfinite(r) & (r > abs(eye_offset_m))
+    return np.where(ok, np.degrees(np.arcsin(np.clip(-float(eye_offset_m) / np.where(ok, r, 1.0), -1.0, 1.0))), 0.0)
+
+
+def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.ndarray, int]:
+    """1.0.7: the terrain part's triangles without the skins that hang in the sky (:func:`rpp.ibr.sky.drop_faces` - the
+    surface the panorama's center sees in the pixels painted with the background); (F, the number left out).
+    ``stem``: the files' prefix with its underscore."""
+    dropped = 0
+    try:
+        from .sky import clean_masks, drop_faces
+        m = clean_masks(d, stem[:-1] if stem.endswith("_") else stem)
+        if m is not None and (m["painted"].any() or m["hanging"].any() or m["floating"].any()):
+            with np.load(d / f"{stem}ods_centre_depth.npz") as zd:
+                rng = zd["range"]
+            try:
+                az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
+            except (OSError, ValueError):
+                az0 = 0.0
+            keep = drop_faces(V, F, rng, m["painted"] | m["hanging"] | m["floating"], az0)
+            dropped = int((~keep).sum())
+            F = F[keep]
+    except Exception as e:                                       # noqa: BLE001 - the terrain as it was made
+        log.warning("shell: the terrain's sky side was not cleaned (%s: %s)", type(e).__name__, e)
+    return F, dropped
+
+
+# z110 (Christian, 7 Dec 2026: "black surfaces" - black jagged patches on and beside rocks in Full 3D at Van Zyl and Chal
+# Rocks): open holes in the near terrain sheet (the cuts of the carving, the view patches and the wall guard leave
+# boundary loops that are not sewn shut: Chal Rocks 81 loops inside the rim, up to 0.9 m across within 10 m of the mast).
+# Through a hole the viewer shows its black background - there is nothing below the one sheet, and the shell begins at
+# 35 m.  Each hole is closed here, where the viewer's file is put together: a fan from the hole's centroid over its
+# rim, the new triangles textured from the disc in their own direction (the picture the pivot saw there).
+CLOSE_HOLES = True
+HOLE_MAX_RIM_M = 12.0           # a loop longer than this is not a hole (the outer rim, a large opening) and stays
+HOLE_RIM_KEEP_M = 1.0           # nor one that reaches within this of the terrain's outer radius
+HOLE_WELD_M = 1e-4              # vertices this close count as one when the rims are found
+HOLE_MAX_SPAN_M = 1.5           # a rim that is not one simple loop (several loops touching at a corner, a T-junction's slit)
+#                                 is closed too when it is this compact: Chal Rocks' largest visible hole is such a rim
+
+
+def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: float = HOLE_MAX_RIM_M,
+                rim_keep_m: float = HOLE_RIM_KEEP_M, weld_m: float = HOLE_WELD_M) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
+    """z110: the terrain sheet's holes closed.  The rims are the edges of one triangle only, found with the vertices
+    welded (a cell's triangle has its own copies of its corners); each rim that is one simple loop, no longer than
+    ``max_rim_m`` and not near the outer radius (or not simple but within ``HOLE_MAX_SPAN_M``), gets a fan of triangles
+    from its centroid, on new vertices whose
+    texture coordinates are ``uv_of`` (positions -> uv on the disc).  -> (V, F, uv, record)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    V = np.asarray(V)
+    F = np.asarray(F, np.int64)
+    q = np.round(np.asarray(V, float) / weld_m).astype(np.int64)
+    _, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+    inv = inv.ravel()
+    Fw = inv[F]
+    Vw = np.asarray(V, float)[first]
+    E = np.concatenate([Fw[:, [0, 1]], Fw[:, [1, 2]], Fw[:, [2, 0]]])
+    Es = np.sort(E, axis=1)
+    key = Es[:, 0] * (len(Vw) + 1) + Es[:, 1]
+    u, cnt = np.unique(key, return_counts=True)
+    one = np.isin(key, u[cnt == 1])
+    B = E[one]                                                   # directed as in their triangle
+    rec: Dict[str, Any] = {"rim_edges": int(len(B)), "loops": 0, "closed": 0, "triangles_added": 0, "m2": 0.0,
+                           "left_open": {"long": 0, "not_simple": 0, "at_the_rim": 0}}
+    if not len(B):
+        return V, F, uv, rec
+    n = len(Vw)
+    g = coo_matrix((np.ones(len(B)), (B[:, 0], B[:, 1])), shape=(n, n))
+    _, lab = connected_components(g, directed=False)
+    comp = lab[B[:, 0]]
+    outer = float(np.hypot(Vw[:, 0], Vw[:, 2]).max())
+    newV, newUV, newF = [], [], []
+    base = len(V)
+    for ci in np.unique(comp):
+        e = B[comp == ci]
+        rec["loops"] += 1
+        vv, deg = np.unique(e.ravel(), return_counts=True)
+        P = Vw[vv]
+        if np.hypot(P[:, 0], P[:, 2]).max() > outer - rim_keep_m:
+            rec["left_open"]["at_the_rim"] += 1
+            continue
+        if np.any(deg != 2) and float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))) > HOLE_MAX_SPAN_M:
+            rec["left_open"]["not_simple"] += 1
+            continue
+        rec["not_simple_closed"] = rec.get("not_simple_closed", 0) + int(np.any(deg != 2))
+        length = float(np.linalg.norm(Vw[e[:, 0]] - Vw[e[:, 1]], axis=1).sum())
+        span = float(np.linalg.norm(P.max(axis=0) - P.min(axis=0)))
+        if length > max_rim_m and span > HOLE_MAX_SPAN_M:        # a jagged slit (Van Zyl at 1.6 m: 15 m of rim, 0.7 m
+            #                                                      across) is a hole by its span
+            rec["left_open"]["long"] += 1
+            continue
+        c = Vw[vv].mean(axis=0)
+        loc = {int(v): i for i, v in enumerate(vv)}
+        k0 = base + sum(len(x) for x in newV)
+        pts = np.vstack([Vw[vv], c[None]])
+        newV.append(pts)
+        newUV.append(np.asarray(uv_of(pts), np.float32))
+        ic = k0 + len(vv)
+        for a, b in e:                                           # opposite to the rim's own direction: the same side up
+            newF.append((k0 + loc[int(b)], k0 + loc[int(a)], ic))
+            rec["m2"] += 0.5 * float(np.linalg.norm(np.cross(Vw[a] - c, Vw[b] - c)))
+        rec["closed"] += 1
+    if newF:
+        V = np.concatenate([V, np.concatenate(newV).astype(V.dtype)])
+        uv = np.concatenate([np.asarray(uv), np.concatenate(newUV).astype(np.asarray(uv).dtype)])
+        F = np.concatenate([F, np.asarray(newF, F.dtype)])
+        rec["triangles_added"] = len(newF)
+    rec["m2"] = round(rec["m2"], 3)
+    return V, F, uv, rec
