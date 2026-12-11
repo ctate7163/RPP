@@ -89,46 +89,54 @@ KEEP_FROM_LOG, KEEP_MAX_LOG = 0.06, 0.12
 # come back whole up to FADE_FROM_DEG over the land's top and the sure sky takes the cleaned sky from its own edge on -
 # between the two the frames' OWN sky came back, 5-20 % darker and a little pinker than the cleaned sky: a second
 # skyline 0.3-0.6 deg over a far ridge, stepped on the grid.  The frames are now brought to the cleaned sky before they
-# come back (GAIN): their offset against it (log, each channel) is read where the sky is sure, smoothed over
-# GAIN_SIGMA_DEG, carried straight down each column and taken out of the frames' colors down to the land's top; under
-# the top it fades out over GAIN_FADE_DEG, except where the pixel is then the cleaned sky's color (GAIN_SKY_LOG: the
-# frames' sky, wherever the top was put); never on the measured surface.  Sky and the far land under it get the same factor, so a hazy hill keeps its
-# contrast against its sky; no edge is made (the field is smooth and constant down a column).
+# come back (GAIN): their offset against it (log, each channel) is read inside the sure sky, smoothed over
+# GAIN_SIGMA_DEG and carried straight down each column, as is the cleaned sky itself.  A pixel whose color, the offset
+# out, is the cleaned sky's (GAIN_SKY_LOG) is the frames' sky and loses the offset; land keeps the frames' colors as
+# they are (the first form, 13:20, also gave the offset to everything above the land's top line: light rectangles on
+# far land where that line ran low, and a 12 % rim on a ridge's top row - Sol2022 on the PC, 15:41); never on the
+# measured surface.  The sky steps' own edge is a mix with the frames as they were, so it kept a 1-2 px dark line
+# along the old band's top: where the cleaned strip is darker than the frames' sky brought up, it takes that.
 GAIN = True
 GAIN_MAX_LOG = 0.35              # a sure-sky pixel farther than this from the cleaned sky is no sample
 GAIN_SIGMA_DEG = (1.0, 0.3)      # azimuth, elevation
-GAIN_FADE_DEG = 0.15             # under the land's top (the land takes the factor only this far down)
-GAIN_SKY_LOG = 0.06              # a pixel this near the cleaned sky once the offset is out IS the frames' sky: the whole offset
+GAIN_INSIDE_DEG = 0.3            # samples: this far inside the sure sky (the sky steps' own edge is a mix)
+GAIN_SKY_LOG = (0.04, 0.10)      # the offset out, a pixel within the first of the cleaned sky is the frames' sky (the whole
+#                                  offset), beyond the second it is land (none of it); between them a smooth step
+GAIN_MIX_LOG = 0.015             # the cleaned strip darker than the frames' sky brought up by twice this: it takes that
 
-
-def frame_gain(pre_g: np.ndarray, cleaned_g: np.ndarray, sure: np.ndarray, top: np.ndarray, imaged: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-    """The log offset of the frames against the cleaned sky, carried down the columns ((NR, W, 3) float32), and how
-    much of it the land takes ((NR, W): 1 down to the land's top, 0 from GAIN_FADE_DEG under it) - see GAIN; None
-    without samples.
-    ``pre_g`` and ``cleaned_g``: the strip before and after the sky steps on the grid; ``top``: :func:`land_top`."""
+def frame_gain(pre_g: np.ndarray, cleaned_g: np.ndarray, sure: np.ndarray, imaged: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """On the grid: the log offset of the frames against the cleaned sky and the cleaned sky itself (both (NR, W, 3)
+    float32, each read where the sky is sure - the inside of it: the sky steps' own edge is a mix -, smoothed and
+    carried straight down the columns), and that edge ((NR, W), 1 on it).  None without samples.  See GAIN.
+    ``pre_g`` and ``cleaned_g``: the strip before and after the sky steps on the grid."""
     import cv2
     d = np.log(np.maximum(pre_g, 1e-6) / np.maximum(cleaned_g, 1e-6)).astype(np.float32)
-    s = (sure > 0) & (imaged > 0.5) & (np.abs(d).max(axis=2) < GAIN_MAX_LOG)
+    k = max(1, int(round(GAIN_INSIDE_DEG / DEG)))
+    inside = cv2.erode((sure > 0).astype(np.uint8), np.ones((2 * k + 1, 2 * k + 1), np.uint8)) > 0
+    s = inside & (imaged > 0.5) & (np.abs(d).max(axis=2) < GAIN_MAX_LOG)
     if s.sum() < 50:
         return None
     sx, sy = GAIN_SIGMA_DEG[0] / 360.0 * W, GAIN_SIGMA_DEG[1] / DEG
     pad = int(4 * sx)
 
-    def blur(x):
+    def blur(x, sx=sx, sy=sy):
         x = np.concatenate([x[:, -pad:], x, x[:, :pad]], axis=1)
         return cv2.GaussianBlur(x, (0, 0), sigmaX=sx, sigmaY=sy, borderType=cv2.BORDER_REPLICATE)[:, pad:-pad]
 
     den = blur(s.astype(np.float32))
-    o = blur(d * s[..., None]) / np.maximum(den, 1e-6)[..., None]
     ok = den > 0.05
     cols = np.arange(W)[None]
-    idx = np.maximum.accumulate(np.where(ok, np.arange(NR)[:, None], -1), axis=0)              # carried down
-    o = np.where((idx >= 0)[..., None], o[np.maximum(idx, 0), cols], 0.0)
-    known = (idx >= 0).astype(np.float32)
-    rows = np.arange(NR, dtype=np.float64)[:, None]
-    under = (rows + 0.5 - top[None, :]) * DEG                    # degrees under the land's top
-    g = (1.0 - _smoothstep(under / GAIN_FADE_DEG)) * known
-    return o.astype(np.float32), g.astype(np.float32)
+    idx = np.maximum.accumulate(np.where(ok, np.arange(NR)[:, None], -1), axis=0)              # carried down ...
+    up = np.minimum.accumulate(np.where(ok, np.arange(NR)[:, None], NR)[::-1], axis=0)[::-1]    # ... and up
+    row = np.where(idx >= 0, idx, np.minimum(up, NR - 1))
+    none = (idx < 0) & (up >= NR)                                # a column without a sample: its neighbors' (the blur)
+    out = []
+    for v in (d, np.log(np.maximum(cleaned_g, 1e-6)).astype(np.float32)):
+        f = (blur(v * s[..., None]) / np.maximum(den, 1e-6)[..., None])[row, cols]
+        wgt = (~none).astype(np.float32)
+        f = blur(f * wgt[..., None], sy=1.0) / np.maximum(blur(wgt, sy=1.0), 1e-6)[..., None]   # no step between columns
+        out.append(f.astype(np.float32))
+    return out[0], np.exp(out[1]), ((sure > 0) & ~inside).astype(np.float32)
 _MODEL: Dict[str, Any] = {}
 
 
@@ -423,23 +431,28 @@ def restore(rgb: np.ndarray, pre: Dict[str, Any], label: np.ndarray, rng: np.nda
     gain_rec = None
     if GAIN and sure is not None and sure.any():                # 1.1.3: the frames brought to the cleaned sky first
         gn = frame_gain(cv2.resize(frames, (W, NR), interpolation=cv2.INTER_AREA), cv2.resize(cleaned, (W, NR), interpolation=cv2.INTER_AREA),
-                        sure, np.asarray(judged["top"], np.float64), judged.get("imaged", np.ones((NR, W), np.float32)))
+                        sure, judged.get("imaged", np.ones((NR, W), np.float32)))
         if gn is not None:
             from .raycast import LABEL_MESH, LABEL_PLANE
             o = cv2.resize(gn[0], (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
-            g = cv2.resize(gn[1], (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)
-            whole = frames * np.exp(-o)
-            is_sky = np.abs(np.log(np.maximum(whole, 1e-6) / np.maximum(cleaned, 1e-6))).max(axis=2) < GAIN_SKY_LOG
-            is_sky = cv2.medianBlur(is_sky.astype(np.uint8), 5) > 0           # no single pixels either way
-            g = np.maximum(g, cv2.GaussianBlur(is_sky.astype(np.float32), (0, 0), 1.0) * is_sky)
+            ref = cv2.resize(gn[1], (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR)            # the cleaned sky, carried down
+            # how much a pixel is the frames' sky: its color, the offset out, against the cleaned sky (1 to 0, no step)
+            dev = np.abs(np.log(np.maximum(frames * np.exp(-o), 1e-6) / np.maximum(ref, 1e-6))).max(axis=2)
+            g = 1.0 - _smoothstep((cv2.blur(dev, (3, 3)) - GAIN_SKY_LOG[0]) / (GAIN_SKY_LOG[1] - GAIN_SKY_LOG[0]))
             lab = label[r0:r1]
-            g = np.where((lab == LABEL_MESH) | (lab == LABEL_PLANE), 0.0, g)
+            g = np.where((lab == LABEL_MESH) | (lab == LABEL_PLANE), 0.0, g).astype(np.float32)
             frames = frames * np.exp(-o * g[..., None])
+            # the sky steps' own edge is a mix with the frames as they were: where the cleaned strip is still darker
+            # than the frames' sky brought up, it takes that
+            lum = lambda x: np.log(np.maximum(x, 1e-6)).mean(axis=2)     # noqa: E731
+            edge = np.clip(cv2.resize(cv2.dilate(gn[2], np.ones((3, 3), np.uint8)), (Wf, r1 - r0), interpolation=cv2.INTER_LINEAR), 0.0, 1.0)
+            mix = _smoothstep((lum(frames) - lum(cleaned) - GAIN_MIX_LOG) / GAIN_MIX_LOG) * g * edge     # on that edge only
+            cleaned = cleaned * (1.0 - mix[..., None]) + frames * mix[..., None]
             nz = g > 0.5
             om = o.mean(axis=2)
             gain_rec = {"log_median": round(float(np.median(om[nz])), 4) if nz.any() else 0.0,
                         "log_p5_p95": [round(float(v), 4) for v in np.percentile(om[nz], [5, 95])] if nz.any() else [0.0, 0.0],
-                        "sky_share": round(float(np.mean(is_sky)), 4)}
+                        "sky_share": round(float(np.mean(nz)), 4), "mix_share": round(float(np.mean(mix > 0.5)), 4)}
     out = wf[..., None] * cleaned + (1.0 - wf[..., None]) * frames
     changed = float(np.mean(np.abs(out - cleaned).max(axis=2) > (2.0 if rgb.dtype != np.uint8 else 1.0)))
     rgb[r0:r1] = out.astype(rgb.dtype) if np.issubdtype(rgb.dtype, np.floating) else np.clip(np.rint(out), 0, 255).astype(rgb.dtype)

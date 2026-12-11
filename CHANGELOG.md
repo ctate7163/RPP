@@ -9,6 +9,18 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev14 (10 Dec 2026, bundle p)
+
+- `sky_model.GAIN`, second form, after Sol2022's render on the PC (15:41): the band over the far ridge was gone
+  (12.3-12.9 -> 14.4-14.5 thousand counts, sky 14.5-14.8) but a 1-2 px dark line stayed along its old top, and far land
+  got light rectangles where the land's top line ran low. Now only a pixel whose color, the offset out, is the cleaned
+  sky's loses the offset (a smooth step, 0.04-0.10 log); land keeps the frames' colors; the offset and the cleaned
+  sky are read inside the sure sky and blended between columns; on the sky steps' own edge the cleaned strip takes
+  the frames' sky where it is still darker. On Sol2022's saved strip: band 14.4-14.6, the ridge's rows unchanged, no
+  pixel of the measured surface changed.
+- `scripts/dev/rpv_fix/rpv_fix_tests2_v1p13.cmd`: Sol2022's panoramas again, and a fresh copy of Sol0086 through the
+  model step (the model check's "levels off the panorama" flags of the first test are on copies two runs had touched).
+
 ## 1.1.3.dev13 (10 Dec 2026, bundle o)
 
 - `sky_model.GAIN` checked on Sol2022's own saved strip (`_ods_left_presky_strip_16.png`, with the published eye's sure

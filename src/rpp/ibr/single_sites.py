@@ -815,11 +815,11 @@ SAME_PRODUCTS: Dict[str, str] = {
     # The same meshes, maps and panoramas everywhere else: the stations bundle i made stand.  (The full 3D model and the
     # sky have their own stamps: every station's model is made again, its views are toned again - SKY_VERSION 5.)
     "26c3446e1726a954": "e9ee0e40e9f43385",
-    # 1.1.3.dev13 (bundle o; dev12 was 808e44d16db7f335): rpp/ibr/sky_model.py brings the frames to the cleaned sky before they come back over far
+    # 1.1.3.dev14 (bundle p; dev12 was 808e44d16db7f335, dev13 4ebf0d189307d078): rpp/ibr/sky_model.py brings the frames to the cleaned sky before they come back over far
     # land (GAIN: the second skyline over a far ridge).  The meshes and maps are the same; a panorama differs in the
     # strip over its far land and is rendered again when asked (rpp single-sites STATION --steps ods --force), not by
     # itself: 20-45 minutes a station.
-    "4ebf0d189307d078": "e9ee0e40e9f43385",
+    "dd72a34dfaa14919": "e9ee0e40e9f43385",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rpp/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
 }
