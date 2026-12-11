@@ -170,6 +170,16 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
 
 **Station products**
 
+- **Provenance and quality for every part of a surface** (Christian, 11 Dec 2026). Each texel of the terrain, the
+  shell and the rover (or each triangle, with a texel map where it varies) records the image that colored it at the
+  best resolution, the best stereo pair that measured its point, and the quantities that say how good both are: the
+  image-to-surface pixel scale (mm per source pixel on the surface), the viewing angle to the surface, the stereo
+  baseline-to-range ratio and the pair's expected range error, the number of images that saw it, and whether it was
+  seen, filled from its rim, or invented (with the triangle tags of 1.1.3). Written as layers beside the textures and
+  summarized per station. What it is for: the renderer blurs only where the data are coarse or missing and keeps
+  sharp what was seen sharp (1.1.3 smooths the unseen ground under the rover as one patch, `NADIR_SMOOTH`, without
+  knowing why each texel is poor); the model check and rpi can point to the frames behind a defect; the viewer's
+  "click to source" and measurement get their uncertainty from the same layers.
 - **Brightness that agrees between images.** One phase-angle (opposition) correction fitted over many sols, scored by
   how well overlapping images of the same ground agree after it, in place of today's conservative first estimate;
   the left and right Navcam brightness and flat fields checked in the same study; and the frames' skies matched
