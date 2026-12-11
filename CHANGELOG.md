@@ -9,6 +9,13 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev18 (11 Dec 2026)
+
+- `rpp_studies.mask_training.multiclass convert`: CVAT exports to label maps with the classes drawn in a fixed order,
+  boom over hardware. Every boom mask lies inside a hardware mask (about 99 %), all at z_order 0, and rpi's converter
+  drew shapes in file order, so the arm was boom in some frames and hardware in others. `train --boost CLASS=FACTOR`.
+- Launchers: `mc_train_all120_v1p13.cmd` (120 frames, from v5.2), `update_rpp_v1p13_q.cmd`.
+
 ## 1.1.3.dev17 (11 Dec 2026)
 
 - `rpp.mask.multiclass` (from rpi's `mc_convnext.py`): six-class rover-image labels (0 no_data measured; 1 hardware,

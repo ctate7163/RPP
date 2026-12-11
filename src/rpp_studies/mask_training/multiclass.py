@@ -1,5 +1,6 @@
 """Training the six-class rover-image model (rpp.mask.multiclass); from rpi's ``mc_convnext.py`` (11 Dec 2026).
 
+  python -m rpp_studies.mask_training.multiclass convert --export ZIP [ZIP ...] --sets SET [SET ...] --train D:/masks/masks_training_set_v8 --out DIR
   python -m rpp_studies.mask_training.multiclass baseline --model mc_init.pt --set D:/masks/masks_training_set_v8
   python -m rpp_studies.mask_training.multiclass train --init mc_init.pt --hand LABELS --set D:/masks/masks_training_set_v8 --out DIR
   python -m rpp_studies.mask_training.multiclass disagree --model DIR/best.pt --labels OTHER_LABELS --set ... --out disagree.csv
@@ -76,6 +77,144 @@ def evaluate_held(model, card, stems, hand: Path, set_dir: Path, n_side: int, se
     return res
 
 
+# ------------------------------------------------------------------------------------------------- CVAT exports
+# 11 Dec 2026 (Christian: "For some reason the mast boom class is not training"): in the CVAT exports every boom mask
+# lies inside a hardware mask (98-100 % of its pixels; task 3: 18 frames), all at z_order 0, and rpi's converter drew
+# the shapes in file order, the last one winning - so the arm was boom in some frames and hardware in others (task 3:
+# hardware drawn after boom in 8 of 18).  Here the classes are drawn in a fixed order, the more specific on top.
+DRAW_ORDER = ("terrain", "sky", "rover_shadow", "hardware", "boom")
+NAMES = {"no_data": 0, "hardware": 1, "boom": 2, "rover_shadow": 3, "terrain": 4, "sky": 5}
+
+
+def _rle_mask(el, W: int, H: int) -> np.ndarray:
+    """A CVAT 1.1 ``<mask>`` (rle over its box, row-major, starting with 0s) on a W x H canvas."""
+    rle = [int(x) for x in el.get("rle").split(",")]
+    left, top, w, h = (int(float(el.get(k))) for k in ("left", "top", "width", "height"))
+    flat = np.zeros(w * h, bool)
+    p, v = 0, False
+    for n in rle:
+        flat[p:p + n] = v
+        p += n
+        v = not v
+    m = np.zeros((H, W), bool)
+    m[top:top + h, left:left + w] = flat.reshape(h, w)[: max(0, H - top), : max(0, W - left)]
+    return m
+
+
+def _shape_mask(el, W: int, H: int) -> Optional[np.ndarray]:
+    import cv2
+    if el.tag == "mask":
+        return _rle_mask(el, W, H)
+    if el.tag == "polygon":
+        pts = np.array([[float(v) for v in xy.split(",")] for xy in el.get("points").split(";")], np.float32)
+        m = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(m, [np.round(pts).astype(np.int32)], 1)
+        return m.astype(bool)
+    return None                                   # boxes, lines and points are not labels here (reported)
+
+
+def rasterize_cvat(image_el, include: np.ndarray, nodata: np.ndarray, out_hw) -> tuple:
+    """One CVAT ``<image>`` -> (labels uint8 at ``out_hw``, record).  Classes drawn in :data:`DRAW_ORDER`; a class lands
+    only on its own side of the binary label ``include`` (keep = terrain + sky); no-data pixels 0; the rest 255."""
+    import cv2
+    W, H = int(image_el.get("width")), int(image_el.get("height"))
+    masks: Dict[str, np.ndarray] = {}
+    skipped = 0
+    for el in image_el:
+        name = el.get("label")
+        if name not in NAMES or name == "no_data":
+            continue
+        m = _shape_mask(el, W, H)
+        if m is None:
+            skipped += 1
+            continue
+        masks[name] = masks.get(name, np.zeros((H, W), bool)) | m
+    oh, ow = out_hw
+    lab = np.full((oh, ow), mc.UNK, np.uint8)
+    rec: Dict[str, Any] = {"shapes_skipped": skipped, "side_conflict_px": 0}
+    if "boom" in masks and "hardware" in masks:
+        rec["boom_inside_hardware"] = round(float((masks["boom"] & masks["hardware"]).sum()) / max(1, int(masks["boom"].sum())), 3)
+    for name in DRAW_ORDER:
+        if name not in masks:
+            continue
+        m = cv2.resize(masks[name].astype(np.uint8), (ow, oh), interpolation=cv2.INTER_NEAREST).astype(bool)
+        code = NAMES[name]
+        side = ~include if code in (1, 2, 3) else include
+        rec["side_conflict_px"] += int((m & ~side & ~nodata).sum())
+        lab[m & side] = code
+    lab[nodata] = 0
+    for name, code in NAMES.items():
+        if code:
+            rec[f"{name}_px"] = int((lab == code).sum())
+    return lab, rec
+
+
+def cmd_convert(a) -> Dict[str, Any]:
+    """CVAT exports (zip or xml) -> one label map per frame (codes 0-5, 255 unlabeled) at the training image's size.
+    Each export's frames are found in the given sets' manifest.csv by file name; images and binary masks come from
+    ``--train`` (masks_training_set_v8).  Writes ``<out>/labels``, ``<out>/preview`` and ``<out>/report.csv``."""
+    import csv
+    import io
+    import zipfile
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    man = {}
+    for sd in a.sets:
+        f = Path(sd) / "manifest.csv"
+        if f.is_file():
+            for r in csv.DictReader(open(f, encoding="utf-8")):
+                man[r["file"]] = r
+    out = Path(a.out)
+    for d in ("labels", "preview"):
+        (out / d).mkdir(parents=True, exist_ok=True)
+    rows = []
+    unmatched = 0
+    for ex in a.export:
+        p = Path(ex)
+        if p.suffix.lower() == ".zip":
+            with zipfile.ZipFile(p) as z:
+                name = next(n for n in z.namelist() if n.lower().endswith(".xml"))
+                root = ET.parse(io.BytesIO(z.read(name))).getroot()
+        else:
+            root = ET.parse(p).getroot()
+        for im in root.iter("image"):
+            fname = Path(im.get("name")).name
+            r = man.get(fname)
+            if r is None:
+                unmatched += 1
+                continue
+            if not len(list(im)):
+                continue
+            stem = r["stem"]
+            rgb = _read_rgb(Path(a.train) / "images" / f"{stem}.png")
+            inc = _read_gray(Path(a.train) / "masks" / f"{stem}.png", rgb.shape[:2]) > 127
+            nod = mc.nodata_mask(rgb)
+            lab, rec = rasterize_cvat(im, inc, nod, rgb.shape[:2])
+            Image.fromarray(lab).save(out / "labels" / f"{stem}.png")
+            pv = Image.fromarray(mc.colorize(rgb, lab))
+            pv.thumbnail((1200, 1200))
+            pv.save(out / "preview" / f"{stem}.jpg", quality=85)
+            rows.append({"stem": stem, "export": p.name, "camera": mc.camera_of(stem), **rec})
+    if not rows:
+        raise SystemExit("no labeled frame of the exports matched a manifest")
+    keys = sorted({k for r in rows for k in r}, key=lambda k: (k not in ("stem", "export", "camera"), k))
+    with open(out / "report.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=keys)
+        w.writeheader()
+        w.writerows(rows)
+    by_cam: Dict[str, Dict[str, int]] = {}
+    for r in rows:
+        c = by_cam.setdefault(r["camera"], {})
+        for n, code in NAMES.items():
+            if code and r.get(f"{n}_px"):
+                c[n] = c.get(n, 0) + 1
+    return {"frames": len(rows), "unmatched_images": unmatched, "frames_with_class_by_camera": by_cam,
+            "boom_px": sum(r.get("boom_px", 0) for r in rows), "out": str(out),
+            "boom_inside_hardware_median": float(np.median([r["boom_inside_hardware"] for r in rows if "boom_inside_hardware" in r]))
+            if any("boom_inside_hardware" in r for r in rows) else None}
+
+
+
 def cmd_baseline(a) -> Dict[str, Any]:
     """The starting model's side IoU, stored in its card so epochs can be compared."""
     model, card = mc.load(a.model, mc._device(a.device))
@@ -113,7 +252,11 @@ def cmd_train(a) -> Dict[str, Any]:
         cache[s] = lab
         for i in range(5):
             counts[i] += int((lab == i + 1).sum())
-    cw = torch.from_numpy(mc.class_weights(counts)).to(dev)
+    w_np = mc.class_weights(counts)
+    for item in a.boost or []:                               # e.g. boom=3: that class's weight times 3
+        k, v = item.split("=")
+        w_np[mc.CLASSES.index(k)] *= float(v)
+    cw = torch.from_numpy(w_np).to(dev)
     UNK = mc.UNK
 
     def sample(stem: str, src: str):
@@ -296,7 +439,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     t.add_argument("--side-frames", type=int, default=60)
     t.add_argument("--max-side-drop", type=float, default=0.01)
     t.add_argument("--seed", type=int, default=0)
+    t.add_argument("--boost", nargs="*", default=[], metavar="CLASS=FACTOR",
+                   help="multiply a class's loss weight (e.g. boom=3)")
     t.add_argument("--device", default="auto")
+    c = sub.add_parser("convert", help="CVAT exports to label maps, classes in a fixed order (boom over hardware)")
+    c.add_argument("--export", nargs="+", required=True, help="CVAT for images 1.1 exports (.zip or .xml)")
+    c.add_argument("--sets", nargs="+", required=True, help="the label sets whose manifest.csv names the frames")
+    c.add_argument("--train", default="D:/masks/masks_training_set_v8")
+    c.add_argument("--out", required=True)
     d = sub.add_parser("disagree")
     d.add_argument("--model", required=True)
     d.add_argument("--labels", required=True)
@@ -305,7 +455,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     d.add_argument("--out", required=True)
     d.add_argument("--device", default="auto")
     a = ap.parse_args(argv)
-    res = {"baseline": cmd_baseline, "train": cmd_train, "disagree": cmd_disagree}[a.cmd](a)
+    res = {"baseline": cmd_baseline, "train": cmd_train, "disagree": cmd_disagree, "convert": cmd_convert}[a.cmd](a)
     print(json.dumps({"ok": True, "result": res}, indent=1))
     return 0
 

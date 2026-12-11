@@ -79,3 +79,20 @@ def test_from_binary_save_load_and_the_binary_pipeline(binary_ckpt, tmp_path):
     assert ev["mean_recall"] == 1.0
     assert set(ev["per_camera"]) == {"navcam", "mastcam-z"} and ev["per_camera"]["navcam"]["frames"] == 1
     assert ev["per_frame"][1]["camera"] == "mastcam-z"
+
+
+def test_cvat_boom_drawn_over_hardware_whatever_the_file_order():
+    import xml.etree.ElementTree as ET
+    from rpp_studies.mask_training import multiclass as tr
+
+    def rle(box_w, box_h, on):          # a full box of ones
+        return f"{0},{box_w * box_h}" if on else f"{box_w * box_h}"
+    xml = ('<image name="a.jpg" width="10" height="10">'
+           f'<mask label="boom" rle="{rle(4, 4, True)}" left="2" top="2" width="4" height="4" z_order="0"/>'
+           f'<mask label="hardware" rle="{rle(10, 10, True)}" left="0" top="0" width="10" height="10" z_order="0"/>'
+           '</image>')
+    im = ET.fromstring(xml)
+    inc = np.zeros((10, 10), bool)                               # all on the mask side
+    lab, rec = tr.rasterize_cvat(im, inc, np.zeros((10, 10), bool), (10, 10))
+    assert (lab[2:6, 2:6] == 2).all() and (lab == 1).sum() == 100 - 16
+    assert rec["boom_inside_hardware"] == 1.0
