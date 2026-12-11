@@ -3008,6 +3008,58 @@ def smooth_sky(rgb: np.ndarray, far: np.ndarray, size: int, rpx: float, knee, fe
     return int(len(ys))
 
 
+def nadir_patch(gap: np.ndarray, center_px: int = None) -> np.ndarray:
+    """1.1.3 (see NADIR_SMOOTH): the texels of ``gap`` (the disc's unseen ground) joined to those within
+    ``center_px`` of the texture's center - the ground under the rover.  An empty mask when the center is seen."""
+    import cv2
+    center_px = NADIR_CENTER_PX if center_px is None else int(center_px)
+    n = gap.shape[0]
+    c = n // 2
+    r = max(1, center_px)
+    win = gap[max(0, c - r):c + r + 1, max(0, c - r):c + r + 1]
+    if not win.any():
+        return np.zeros(gap.shape, bool)
+    nl, lab = cv2.connectedComponents(gap.astype(np.uint8), connectivity=8)
+    ids = np.unique(lab[max(0, c - r):c + r + 1, max(0, c - r):c + r + 1])
+    ids = ids[ids > 0]
+    return np.isin(lab, ids) if len(ids) else np.zeros(gap.shape, bool)
+
+
+def smooth_nadir(rgb: np.ndarray, patch: np.ndarray, sigma_frac: float = None, sigma_min_px: float = None,
+                 feather_frac: float = None) -> Dict[str, Any]:
+    """1.1.3 (see NADIR_SMOOTH): the ``patch`` texels (already filled from their rim) replaced by a wide Gaussian of
+    the texture about them (the rim's seen texels take part), mixed in over a feather from the patch's edge: an even
+    tone with no radial streaks.  ``rgb`` float (H, W, 3) in place.  Returns a record."""
+    import cv2
+    sigma_frac = NADIR_SIGMA_FRAC if sigma_frac is None else float(sigma_frac)
+    sigma_min_px = NADIR_SIGMA_MIN_PX if sigma_min_px is None else float(sigma_min_px)
+    feather_frac = NADIR_FEATHER_FRAC if feather_frac is None else float(feather_frac)
+    npx = int(patch.sum())
+    if not npx:
+        return {"texels": 0}
+    r_eq = float(np.sqrt(npx / np.pi))
+    sig = max(sigma_min_px, sigma_frac * r_eq)
+    ys, xs = np.nonzero(patch)
+    pad = int(np.ceil(3 * sig)) + 2
+    y0, y1 = max(0, ys.min() - pad), min(patch.shape[0], ys.max() + pad + 1)
+    x0, x1 = max(0, xs.min() - pad), min(patch.shape[1], xs.max() + pad + 1)
+    sub = rgb[y0:y1, x0:x1].astype(np.float32)
+    pm = patch[y0:y1, x0:x1]
+    k = max(1, int(sig // 8))                                   # the blur at a coarser grid: the tone has no detail
+    h, w = sub.shape[:2]
+    small = cv2.resize(sub, (max(1, w // k), max(1, h // k)), interpolation=cv2.INTER_AREA)
+    blur = cv2.GaussianBlur(small, (0, 0), sig / k)
+    blur = cv2.resize(blur, (w, h), interpolation=cv2.INTER_LINEAR)
+    d = cv2.distanceTransform(pm.astype(np.uint8), cv2.DIST_L2, 5)
+    feather = max(1.0, feather_frac * r_eq)
+    t = np.clip(d / feather, 0.0, 1.0)
+    t = (t * t * (3.0 - 2.0 * t))[..., None]
+    out = sub * (1.0 - t) + blur * t
+    sub[pm] = out[pm]
+    rgb[y0:y1, x0:x1] = sub.astype(rgb.dtype)
+    return {"texels": npx, "radius_px": round(r_eq, 1), "sigma_px": round(sig, 1), "feather_px": round(feather, 1)}
+
+
 def push_pull(rgb: np.ndarray, have: np.ndarray, region: np.ndarray) -> np.ndarray:
     """The texels of ``region`` that are not ``have`` filled from the ones that are, coarse to fine (a pull-push
     pyramid); ``rgb`` float (H, W, 3) changed in place.  Returns the texels filled."""
@@ -3056,6 +3108,17 @@ def fill_cells(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], default
 PANO_FILL = True
 PANO_FILL_CHUNK = 4_000_000
 GROW_COLORS = True              # 1.0.5: a cell's texels no frame colored take colors grown in from the patch's seen edges
+# 1.1.3 (Christian, 11 Dec 2026, Sol0052 "the center of the full-3d textures have a star pattern. Why is this?"):
+# the disc's center is the ground under the rover (0-1.5 m from the pivot), which no frame sees.  PANO_FILL gave it
+# the panorama's nadir, itself filled column by column - and the panorama's columns are the disc's radii, so the
+# fill came out as a star.  The unseen patch about the center (NADIR_SMOOTH) does not read the panorama: it is
+# filled from its seen rim and then smoothed (a Gaussian NADIR_SIGMA_FRAC of the patch's equivalent radius, at
+# least NADIR_SIGMA_MIN_PX), mixed in over NADIR_FEATHER_FRAC of that radius from the rim: one even ground tone.
+NADIR_SMOOTH = True
+NADIR_CENTER_PX = 6             # the patch is the unseen ground touching this many texels about the disc's center
+NADIR_SIGMA_FRAC = 0.35
+NADIR_SIGMA_MIN_PX = 8.0
+NADIR_FEATHER_FRAC = 0.25
 
 
 def _bilinear(rgb: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -3704,9 +3767,15 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     del ax
     seen_disc = in_disc & have
     pano_filled = 0
+    nadir = None
+    if NADIR_SMOOTH:                                             # 1.1.3: the ground under the rover - not the panorama's
+        nadir = nadir_patch(in_disc & ~have & (~sky if sky is not None else True))     # star-shaped nadir
     if PANO_FILL and full and sky_pano is not None:
-        pano_filled = pano_fill(rgb, have, in_disc & ~have & (~sky if sky is not None else True), size, rpx,
-                                theta_max, knee, sky_pano, (up, north, east), C=C, rc=rc)
+        gap = in_disc & ~have & (~sky if sky is not None else True)
+        if nadir is not None:
+            gap &= ~nadir
+        pano_filled = pano_fill(rgb, have, gap, size, rpx, theta_max, knee, sky_pano, (up, north, east), C=C, rc=rc)
+        del gap
     if full and sky is not None and (sky & have & in_disc).any():
         # the sky's unseen texels from the seen sky, the ground's from the ground: no terrain color runs up the sky
         ground = in_disc & ~sky
@@ -3715,6 +3784,14 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
         del ground
     else:
         filled = push_pull(rgb, have & in_disc, in_disc)
+    nadir_rec = None
+    if nadir is not None and nadir.any():
+        try:
+            nadir_rec = smooth_nadir(rgb, nadir)
+        except Exception as e:                                  # noqa: BLE001 - the rim's fill as it is
+            log.warning("station mesh: the ground under the rover was not smoothed (%s: %s)", type(e).__name__, e)
+            nadir_rec = {"failed": f"{type(e).__name__}: {e}"}
+    del nadir
     sky_white = None
     sky_smoothed = 0
     if full and SKY_IMAGED and sky is not None:                  # 1.0.1: the panorama's own sky, smoothed above the skyline
@@ -3759,7 +3836,8 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
                under_a_sheet=int(under.sum()), cell_radius_m=float(cell_radius),
                cell_texel_mm=None if cells["texel_m"] is None else round(1000 * cells["texel_m"], 2),
                disc_texels_colored=round(float(seen_disc.sum() / max(n_disc_texels, 1)), 4),
-               disc_texels_from_panorama=int(pano_filled), disc_texels_filled=int(filled.sum()), cell_texels_filled=int(cell_filled),
+               disc_texels_from_panorama=int(pano_filled), nadir_smoothed=nadir_rec,
+               disc_texels_filled=int(filled.sum()), cell_texels_filled=int(cell_filled),
                cell_fill="grown in from the patch's seen edges" if cell_grown else "one color per cell",
                border_texels_filled=int(border_filled), warped=warp,
                mrad_per_texel=round(1000 * (knee[0] / (knee[1] * rpx) if knee else theta_max / rpx), 4))
