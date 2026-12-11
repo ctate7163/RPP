@@ -9,6 +9,28 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev0 (11 Dec 2026)
+
+1.1.4 is a cleanup release (see the roadmap). Branch `v1p14`; the running 1.1.3 station runs do not take it.
+
+- **Shell removal, step 0** (no product changes; `code_hash()` is unchanged): `close_holes`, `terrain_faces` and
+  `eye_azimuth_shift_deg` moved from `rpp.ibr.shell` to `rpp.ibr.station_mesh`; `ground_joined`, `_left_eye` and
+  `skyline_table` to `rpp.ibr.sky`. `shell.py` imports them back, so old imports work until the shell goes.
+- **`rpp.mask.geometry_maps`** (new): per-pixel geometry of a frame from its label's own camera model: a validity
+  channel, the unit ray in the rover frame, the ray's moment, the angle to the antisolar direction and the Sun's
+  elevation, the ground point of a below-horizon ray along and across the shadow direction, camera groups, and
+  `PriorTable`, the lookup P(masked | camera group, azimuth, elevation) fitted by sequence fold.
+- **`ConvNeXtSeg(geo_channels=..., camera_groups=...)`**: the first convolution widened for the maps and a 1 x 1
+  convolution into the decoder; a learned camera-group embedding with log(field of view) through FiLM. Every new
+  weight starts at zero: at step 0 the outputs equal the base model's to 1e-5 (tested).
+  `rpp.mask.multiclass.add_geometry`.
+- **Trainer** (`rpp_studies.mask_training.multiclass`): commands `geometry` (each frame's maps from its PDS label) and
+  `prior` (the table); `train --geometry DIR --geometry-groups ... --prior-table NPZ --holdout-from CARD
+  --held-binary 0.25`; flips negate `ray_y` and swap left and right cameras; `report.json` with recall and precision
+  per class and camera and the side IoU on the held-out binary frames. Launcher `mc_train_geo_v1p14.cmd`.
+- Documentation: version, install commands (`cd RPP`), the status page's note, a six-class section in the masks page,
+  the roadmap's 1.1.4 section and course check.
+
 ## 1.1.3.dev18 (11 Dec 2026)
 
 - `rpp_studies.mask_training.multiclass convert`: CVAT exports to label maps with the classes drawn in a fixed order,

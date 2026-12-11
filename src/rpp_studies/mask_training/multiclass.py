@@ -531,6 +531,7 @@ def cmd_geometry(a) -> Dict[str, Any]:
     errs: Dict[str, int] = {}
     by: Dict[str, List[int]] = {}
     for r in rows:
+        r.setdefault("group", gm.CAMERA_GROUPS[gm.camera_group(r["name"])])
         if "error" in r:
             errs[r["error"][:60]] = errs.get(r["error"][:60], 0) + 1
         c = by.setdefault(gm.CAMERA_GROUPS[gm.camera_group(r["name"])], [0, 0])
@@ -577,6 +578,40 @@ def cmd_prior(a) -> Dict[str, Any]:
             "held_out_sequences_in_the_table": len(held_seq & set(table.sequences)),
             "held_binary_frames": len(sp["held_binary"]), "held_hand_frames": len(sp["held"]),
             "label_nodes_by_camera_group": {gm.CAMERA_GROUPS[i]: int(table.n[i].sum()) for i in range(len(gm.CAMERA_GROUPS)) if table.n[i].sum() > 0}}
+
+
+def cmd_compare(a) -> Dict[str, Any]:
+    """The runs' report.json files side by side: recall / precision per class and camera on the held-out hand frames,
+    and the side IoU on the held-out binary frames (the number to read: the hand frames are few)."""
+    reps = []
+    for d in a.runs:
+        f = Path(d) / "report.json"
+        if f.is_file():
+            reps.append(json.loads(f.read_text(encoding="utf-8")))
+    if not reps:
+        raise SystemExit("no report.json in the runs")
+
+    def cell(v):
+        return "-" if not v or v.get("recall") is None else f"{v['recall']:.3f} / {v['precision']:.3f}" if v.get("precision") is not None else f"{v['recall']:.3f} / -"
+    lines = ["# Multi-class mask: geometry comparison", "",
+             f"Held-out hand frames: {reps[0].get('held_out_hand_frames')}. Recall / precision. Few frames per class and camera: "
+             "read the side IoU on the held-out binary frames first.", "",
+             "## Side IoU (keep / mask) on the held-out binary frames", "",
+             "| variant | best epoch | all | frames | " + " | ".join(g for g in ("NL", "NR", "ZL", "ZR")) + " | 60 frames |", "|---|---|---|---|---|---|---|---|---|"]
+    for r in reps:
+        s = r.get("side_iou_held_binary") or {}
+        lines.append(f"| {r['variant']} | {r['best_epoch']} of {r['epochs']} | {s.get('all', '-')} | {s.get('frames', '-')} | "
+                     + " | ".join(str((s.get(g) or {}).get("iou", "-")) for g in ("NL", "NR", "ZL", "ZR")) + f" | {r.get('side_iou_60', '-')} |")
+    cams = sorted({c for r in reps for c in (r.get("per_camera") or {})})
+    for title, pick in [("all cameras", lambda r: r["per_class"])] + [(c, (lambda r, c=c: (r.get("per_camera") or {}).get(c) or {})) for c in cams]:
+        lines += ["", f"## Held-out hand frames, {title}", "", "| variant | " + " | ".join(mc.CLASSES) + " |", "|---|" + "---|" * len(mc.CLASSES)]
+        for r in reps:
+            lines.append(f"| {r['variant']} | " + " | ".join(cell(pick(r).get(k)) for k in mc.CLASSES) + " |")
+        fr = pick(reps[0])
+        lines.append("| frames with the class | " + " | ".join(str((fr.get(k) or {}).get("frames", 0)) for k in mc.CLASSES) + " |")
+    Path(a.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"out": str(a.out), "variants": [r["variant"] for r in reps],
+            "side_iou_held_binary": {r["variant"]: (r.get("side_iou_held_binary") or {}).get("all") for r in reps}}
 
 
 def disagreement(model_lab: np.ndarray, other: np.ndarray, conf: np.ndarray, min_conf: float = 0.8) -> Dict[str, Any]:
@@ -684,6 +719,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             g.add_argument("--held-binary", type=float, default=0.0)
             g.add_argument("--bin", type=float, default=2.0, dest="bin_deg")
             g.add_argument("--folds", type=int, default=5)
+    k = sub.add_parser("compare", help="1.1.4: the report.json of several runs as one table")
+    k.add_argument("--runs", nargs="+", required=True)
+    k.add_argument("--out", required=True)
     c = sub.add_parser("convert", help="CVAT exports to label maps, classes in a fixed order (boom over hardware)")
     c.add_argument("--export", nargs="+", required=True, help="CVAT for images 1.1 exports (.zip or .xml)")
     c.add_argument("--sets", nargs="+", required=True, help="the label sets whose manifest.csv names the frames")
@@ -698,7 +736,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     d.add_argument("--device", default="auto")
     a = ap.parse_args(argv)
     res = {"baseline": cmd_baseline, "train": cmd_train, "disagree": cmd_disagree, "convert": cmd_convert,
-           "geometry": cmd_geometry, "prior": cmd_prior}[a.cmd](a)
+           "geometry": cmd_geometry, "prior": cmd_prior, "compare": cmd_compare}[a.cmd](a)
     print(json.dumps({"ok": True, "result": res}, indent=1))
     return 0
 

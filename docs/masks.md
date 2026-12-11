@@ -5,7 +5,7 @@ rover shadows and other artificial objects are **excluded**: the arm, drill bits
 tubes and debris. The mask keeps features on the rover from tying the stations of a block together.
 
 The masks come from a segmentation network: a ConvNeXt-tiny backbone, a feature pyramid, a light ASPP block and a
-stride-4 decoder with one logit. The models are released on Hugging Face,
+stride-4 decoder with one logit (five for the six-class label models, below). The models are released on Hugging Face,
 [`ctate7163/rpp-mask`](https://huggingface.co/ctate7163/rpp-mask). RPP downloads the default model on first use,
 checks its SHA-256 against `src/rpp/data/models.json` and keeps it in the user cache.
 
@@ -59,6 +59,31 @@ the models and what is cached, and `rpp mask fetch NAME` downloads one.
 
 All of these settings come from the model card stored in the safetensors metadata (`mppp_card`). See
 [Methods §5](methods.md#5-masks).
+
+## Six-class labels (experimental, 1.1.4)
+
+`rpp.mask.multiclass` gives one of six codes per pixel from the same network with a five-logit head: 0 no data
+(measured, not learned), 1 rover hardware, 2 boom, 3 rover shadow, 4 terrain, 5 sky. A label model starts from a
+binary model with its last layer split, so that P(terrain) + P(sky) is the binary model's probability; it can
+therefore also serve as the binary mask.
+
+```bash
+python -m rpp.mask.multiclass predict --model best.pt IMAGE_OR_FOLDER --out OUT
+```
+
+State on 11 December 2026: trained on 120 hand-labeled frames (Navcam and Mastcam-Z only: no Hazcam, WATSON or
+Curiosity frame has six-class labels yet). On the 26 held-out frames of whole held-out sequences, at epoch 8 of a run
+that was stopped at epoch 9 of 16, recall / precision were: hardware 0.988 / 0.983, boom 0.972 / 0.801, rover shadow
+0.942 / 0.972, terrain 0.996 / 1.000, sky 0.997 / 0.983. Ten of those frames hold a boom and five are Mastcam-Z, so
+read the boom and the Mastcam-Z numbers as rough. Its keep/mask side scores 0.975 against 0.980 for the binary model
+it started from (60 binary frames). No label model is released, and none is a default.
+
+**Geometry input (1.1.4, under test).** A label model can take each pixel's line of sight
+(`rpp.mask.geometry_maps`): the unit ray in the rover frame from the product's own camera model, the angle to the
+antisolar direction, where a ray below the horizon meets flat ground along and across the shadow direction, and a
+lookup prior P(masked | camera, azimuth, elevation) fitted without the frame's own sequence; the camera's group
+(NL, NR, ZL, ZR, FL, FR, RL, RR, WATSON) and field of view enter through a learned embedding. Every new weight starts
+at zero, so a model with the input starts as the model without it. Whether it helps is not measured yet.
 
 ## Training a new model
 
