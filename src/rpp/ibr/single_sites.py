@@ -817,8 +817,7 @@ SAME_PRODUCTS: Dict[str, str] = {
     "26c3446e1726a954": "e9ee0e40e9f43385",
     # 1.1.3.dev14 (bundle p; dev12 was 808e44d16db7f335, dev13 4ebf0d189307d078): rpp/ibr/sky_model.py brings the frames to the cleaned sky before they come back over far
     # land (GAIN: the second skyline over a far ridge).  The meshes and maps are the same; a panorama differs in the
-    # strip over its far land and is rendered again when asked (rpp single-sites STATION --steps ods --force), not by
-    # itself: 20-45 minutes a station.
+    # strip over its far land: rendered again once by ODS_STAMP (dev15), 20-45 minutes a station.
     "dd72a34dfaa14919": "e9ee0e40e9f43385",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rpp/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
@@ -869,6 +868,13 @@ def block_stamp(work: PathLike) -> str:
     except Exception:                                            # noqa: BLE001 - a block without its settings file
         rad = None
     return f"model:{model}|radiometry:{rad}"
+
+
+# 1.1.3.dev15 (Christian, 10 Dec 2026: the short lists, then a full remake, after the direct surface and the sky fixes):
+# both fixes are in the render (rpp.ibr.sky_model.restore) and in the full 3D model, neither in the mesh or the depth
+# maps.  This text is part of the panorama step's key alone: every station's panoramas and model are made again once,
+# its mesh and depth maps stand.  Change the text to render every panorama again.
+ODS_STAMP = "render 1.1.3.dev15: the frames brought to the cleaned sky (sky_model.GAIN), same-place frames"
 
 
 def step_key(argv: Sequence[str], before: str, code: str, inputs: Sequence[PathLike] = (), block: str = "") -> str:
@@ -948,7 +954,7 @@ def steps_made(run: Dict[str, Any]) -> bool:
         tf = c["argv"][c["argv"].index("--terrain-from") + 1] if "--terrain-from" in c["argv"] else None
         before = keys.get(v, "") + (json.dumps(_read(step_record(tf, "mesh")).get("key")) if tf else "")
         if step == "ods":
-            before += "".join(ods_keys)
+            before += "".join(ods_keys) + ODS_STAMP
         key = step_key(c["argv"], before, code, clouds, block=stamp)
         keys[v] = key
         if step == "ods":
@@ -1383,7 +1389,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
                         tf = c["argv"][c["argv"].index("--terrain-from") + 1] if "--terrain-from" in c["argv"] else None
                         before = keys.get(v, "") + (json.dumps(_read(step_record(tf, "mesh")).get("key")) if tf else "")
                         if step == "ods":                  # the second variant uses the first one's levels
-                            before += "".join(ods_keys)
+                            before += "".join(ods_keys) + ODS_STAMP
                         if "stamp" not in run:                # 1.0.1: the block's model and radiometry
                             run["stamp"] = block_stamp(work_)
                         key = step_key(c["argv"], before, code, clouds, block=run["stamp"])

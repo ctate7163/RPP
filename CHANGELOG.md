@@ -9,6 +9,12 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.3.dev15 (10 Dec 2026, bundle q)
+
+- `single_sites.ODS_STAMP`: a text in the panorama step's key alone. With it every station's panoramas and full 3D
+  model are made again once (the direct surface, the sky fixes, OEB's sol 3 frames); meshes and depth maps stand. The
+  render code is bundle p's.
+
 ## 1.1.3.dev14 (10 Dec 2026, bundle p)
 
 - `sky_model.GAIN`, second form, after Sol2022's render on the PC (15:41): the band over the far ridge was gone
