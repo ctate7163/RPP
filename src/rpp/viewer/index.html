@@ -199,7 +199,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });   // 0.98.14: the
 // in a headset the 3D files' pictures are taken from their ETC1S copies by default - an 8192 px terrain texture is
 // about 45 MB on the GPU instead of 358 MB as RGBA (Sol0248) - and from the JPEGs where a station has none yet.
 // ?ktx2=uastc or ?ktx2=etc1s chooses a mode on any device; ?ktx2=off (or jpg) uses the JPEGs.
-const KTX2_HEADSET_DEFAULT = 'etc1s';
+// 12 Dec 2026 (Christian: "use the high quality compressed texture form"): UASTC in the headset (close to the JPEG;
+// an 8192 px texture is about 90 MB on the GPU as ASTC 4x4, against 45 MB as ETC1S), the ETC1S copy where a station has
+// no UASTC one, then the JPEG.  ?ktx2=etc1s goes back.
+const KTX2_HEADSET_DEFAULT = 'uastc';
 const KTX2_MODE = (() => {
   let m = null;
   try { m = new URLSearchParams(location.search).get('ktx2'); } catch (e) { m = null; }
@@ -216,15 +219,19 @@ async function ktx2Load(url) {
   return ktx2Loader.loadAsync(url);
 }
 async function glbTexture(rs, src, decode) {                     // a .glb picture's texture: its KTX2 copy, else the picture
-  const u = KTX2_MODE && rs && rs.ktx2 && rs.ktx2[KTX2_MODE] && rs.ktx2[KTX2_MODE]['img' + src];
-  if (u) {
-    try { const t = await ktx2Load(new URL(u, base).href); t.userData.ktx2 = KTX2_MODE; return t; }
-    catch (e) { console.warn('ktx2: the picture of the file instead', u, e); }
+  for (const mode of (KTX2_MODE === 'uastc' ? ['uastc', 'etc1s'] : KTX2_MODE ? [KTX2_MODE] : [])) {
+    const u = rs && rs.ktx2 && rs.ktx2[mode] && rs.ktx2[mode]['img' + src];
+    if (!u) continue;
+    try { const t = await ktx2Load(new URL(u, base).href); t.userData.ktx2 = mode; return t; }
+    catch (e) { console.warn('ktx2: the next form instead', u, e); }
   }
   return new THREE.Texture(await decode());
 }
 function fixCompressed(t) { if (t.isCompressedTexture) { t.generateMipmaps = false; t.flipY = false; } return t; }   // its own mipmaps
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// 12 Dec 2026 (Christian: the rover "looks shimmering" in VR): ?xrscale=1.3 renders the headset's picture larger and
+// scales it down (supersampling; 1 = as before, the default; more costs frame rate).  A try-out switch, set before a session.
+try { const xs = parseFloat(new URLSearchParams(location.search).get('xrscale')); if (xs >= 0.5 && xs <= 2) renderer.xr.setFramebufferScaleFactor(xs); } catch (e) { /* as before */ }
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');

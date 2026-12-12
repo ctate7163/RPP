@@ -9,6 +9,21 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev5 (12 Dec 2026, afternoon) - on trial: `direct_test` only, not in the runners
+
+- **One surface.** `rpp.ibr.mesh.one_surface_poisson`: the station cloud meshed once, in a space where the range from
+  the pivot is compressed (`range_warp`; cells about 1 cm near the rover, 5 cm across at 30 m), mapped back, without
+  Poisson's underside (`trim_underside`). No zones, no overlap, nothing to cut or stitch (`ONE_SURFACE`; off: the
+  zones as before). No density trim (it opened holes by the rover in the warped space) and the rubber-sheet rule by
+  the cell's size at its range. This changes the code key: every station is made again from its mesh.
+- **Layers check** in the model check (`layers`): the share of the view with a second surface within 3 cm behind the
+  first, from the mast and three other eyes, and by ring of distance. Over 0.5 % is a flag.
+- Tests: `tests/test_one_surface.py` (rough synthetic ground: no vertical line crosses the terrain twice, one
+  connected sheet, no holes; the zones do cross twice; the layers check sees a second sheet).
+- `scripts/dev/one_surface`: the three-station trial (`one_surface_test_v1p14.cmd`, before and after, a VERDICT line).
+- Viewer: UASTC textures by default in the headset (ETC1S, then JPEG, where a station has none); `?xrscale=1.3`
+  to try supersampling against the rover's shimmer.
+
 ## 1.1.4.dev4 (11 Dec 2026, evening; 12 Dec, 06:00)
 
 - 12 Dec, 06:00: `STITCH_ZONE_SEAMS` is OFF. On rough ground the zip refused many sectors (Sol0477: 17.5 of 25.1 m
