@@ -9,6 +9,25 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev3 (11 Dec 2026, evening)
+
+Shell plan step 1 (holes inside 40 m), first part: the zone seams.
+- The black rings in the direct surface at 4, 12, 20 and 30 m are not holes in the data. The block mesh is meshed
+  per zone (`rpp.ibr.mesh.MESH_ZONES`), each zone kept 0.3 m past its edge and never joined to the next, so every
+  zone circle has two overlapping, open sheets (and each sheet's Poisson underside, 0.1 to 0.3 m below).
+- `rpp.ibr.station_mesh.stitch_zone_seams` (on by default, `STITCH_ZONE_SEAMS`): at each zone circle inside the
+  surface's radius, both sheets are cut 0.45 m either side of the circle and their top edges (one vertex, the
+  highest, per 3 cm of arc) are zipped with a strip. A step is left open across a gap in a rim, a step over 0.30 m,
+  or where a strip triangle would be steeper than 45 deg and taller than 0.15 m: a real hole or a cliff stays open.
+- Sol0052 (40 m direct surface, 550k triangles): open edges seen from the mast on the zone circles 1,398 m -> 109 m;
+  joined length matches the arcs (22.7/25.1, 74/75, 129/126, 188/189 m). The strip (357 m2) is 0.4 % steeper than
+  45 deg (block mesh near the circles: 1.2 %). Surface check: invented steep 0, needles 0, lost share near 0.5 %
+  (limit 3 %), median distance to the block mesh 0.6 mm. Other holes (mostly south, 10 to 40 m) unchanged: next.
+- This changes station products. Stations already made keep theirs; a remake is Christian's call.
+- `tests/test_zone_seams.py`: two overlapping zones with an underside end up covered exactly once; a real hole and
+  a 1 m step are left open; `direct_surface` records the seams. `code_hash()` unchanged (dd72a34dfaa14919).
+- American spelling in `station_mesh.py` (neighbor).
+
 ## 1.1.4.dev2 (11 Dec 2026, 18:00 check)
 
 From the first geometry run's `geometry.json` (5,444 frames; every Navcam and Mastcam-Z frame got rays):

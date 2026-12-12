@@ -1700,7 +1700,7 @@ def split_held_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray]
 def relax_unsupported_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.ndarray], pivot, up) -> Tuple[np.ndarray, Dict[str, Any]]:
     """1.1.2 z84: the sheet's walls that no MVS point carries let down to the surface round them.  The vertices of an
     unsupported wall (:func:`unsupported_walls`) that are themselves away from every fused point, and such vertices
-    WALL_RINGS rings round them, take the mean height of their neighbours (along ``up`` only), WALL_ITER times; every
+    WALL_RINGS rings round them, take the mean height of their neighbors (along ``up`` only), WALL_ITER times; every
     vertex near a fused point stays where it is.  A wall the points measure stays (a rock's seen face); a sheet
     stretched over the blind side of a rock (Rockytop Sol0474: 278 such slivers at 2-4 m behind the rock, 0.6 m tall)
     becomes a slope from the rock's top to the ground behind it.  Returns (V, record)."""
@@ -1721,7 +1721,7 @@ def relax_unsupported_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.n
     mov = np.zeros(len(V), bool)
     mov[F[walls].ravel()] = True
     mov &= free
-    # neighbours (undirected edges) for the rings and the Laplacian
+    # neighbors (undirected edges) for the rings and the Laplacian
     E = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
     E = np.vstack([E, E[:, ::-1]])
     for _ in range(int(WALL_RINGS)):
@@ -1818,7 +1818,7 @@ def _view_lookup(X: np.ndarray, P: np.ndarray, vi: Dict[str, Any]) -> Tuple[np.n
 
 
 def _bisect(V: np.ndarray, F: np.ndarray, tris: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Longest-edge bisection of the triangles ``tris`` (conforming: the neighbour across a cut edge is cut too; one
+    """Longest-edge bisection of the triangles ``tris`` (conforming: the neighbor across a cut edge is cut too; one
     edge per triangle per call).  Returns (V, F, the new vertices' indices)."""
     a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
     L = np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)], 1)
@@ -2196,6 +2196,210 @@ DIRECT_HIDDEN_FILL_M = 0.03     # a fill triangle this far or more under a measu
 DIRECT_STEP = 0.5               # each decimation pass keeps this share (quadric error, in the range-scaled space)
 
 
+# 1.1.4 (11 Dec 2026, the shell plan's step 1): the block mesh is Poisson per range zone (rpp.ibr.mesh.MESH_ZONES: 0-4,
+# 4-12, 12-20, 20-30 m and beyond), each zone kept to ZONE_OVERLAP_M past its edges and the zones never joined.  The
+# direct surface keeps the block mesh, so at 4, 12, 20 and 30 m two sheets overlap with open rims: thin cracks all
+# round the station (Sol0052: about 4,000 m of open edge on the four circles against 1,900 m on every real hole
+# together).  Here each circle's band (ZONE_SEAM_HALF_M either side) is cut out and the two clean rims are zipped
+# together along the azimuth - only where both rims are there and close in height, so a real hole that reaches the
+# circle stays open.
+STITCH_ZONE_SEAMS = True
+ZONE_SEAM_HALF_M = 0.45          # the band cut out either side of a zone circle: past ZONE_OVERLAP_M (0.3 m) and the
+#                                  other zone's triangles that end there (Sol0052: at 0.35 m its pieces still reached the cut)
+ZONE_SEAM_REACH_M = 0.30         # a rim vertex lies within this outside the band
+ZONE_SEAM_STEP_M = 0.25          # two neighbors on a rim farther apart than this (plus 1 % of the range) are not joined
+ZONE_SEAM_RISE_M = 0.30          # nor a rim vertex to the other rim's when their heights differ by more than this (plus 2 %)
+ZONE_SEAM_MAX_SLOPE_DEG = 45.0   # nor a strip triangle steeper than this that also rises more than ZONE_SEAM_WALL_M: a gap
+ZONE_SEAM_WALL_M = 0.15          # stays open rather than become a wall (Sol0052: without it 8.6 % of the strips' area was
+#                                  steeper than 45 deg, against 1.2 % of the block mesh at the circles - the start of the
+#                                  spikes Christian asked never to see again).  Steep slivers a few cm high are kept: left
+#                                  out, they open more cracks than they close
+
+
+def _clip_cylinder(V: np.ndarray, F: np.ndarray, r: np.ndarray, rho: float, inside: bool):
+    """The parts of the triangles ``F`` on one side of the vertical cylinder of radius ``rho`` (``r``: each vertex's
+    horizontal distance): (new vertices (k, 3), triangles on V + new, rim edges (two indices on V + new each, the cut
+    across every clipped triangle)).  A new vertex is made once per cut edge, so neighbors stay joined; its place is
+    linear in the distance along the edge (the edges are centimeters)."""
+    s = (r[F] <= rho) if inside else (r[F] >= rho)
+    n_in = s.sum(axis=1)
+    whole = F[n_in == 3]
+    cut = F[(n_in == 1) | (n_in == 2)]
+    sc = s[(n_in == 1) | (n_in == 2)]
+    if not len(cut):
+        return np.zeros((0, 3)), whole, np.zeros((0, 2), np.int64)
+    # rotate each cut triangle so that its odd vertex (the one alone on its side) comes first
+    odd = np.where(sc.sum(axis=1) == 1, np.argmax(sc, axis=1), np.argmin(sc, axis=1))
+    idx = (odd[:, None] + np.arange(3)[None]) % 3
+    T = np.take_along_axis(cut, idx, axis=1)
+    lone_in = np.take_along_axis(sc, idx, axis=1)[:, 0]
+    a, b, c = T[:, 0], T[:, 1], T[:, 2]
+    ek = np.concatenate([np.sort(np.stack([a, b], 1), 1), np.sort(np.stack([a, c], 1), 1)])
+    uk, inv = np.unique(ek, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    ra, rb = r[uk[:, 0]], r[uk[:, 1]]
+    w = np.clip((rho - ra) / np.where(np.abs(rb - ra) > 1e-12, rb - ra, 1e-12), 0.0, 1.0)
+    NV = V[uk[:, 0]] * (1 - w)[:, None] + V[uk[:, 1]] * w[:, None]
+    base = len(V)
+    pab = base + inv[:len(T)]
+    pac = base + inv[len(T):]
+    tris = [whole]
+    one = lone_in                                                # the lone vertex is kept: one triangle
+    tris.append(np.stack([a[one], pab[one], pac[one]], 1))
+    two = ~lone_in                                               # the two others are kept: a quad as two triangles
+    tris.append(np.stack([pab[two], b[two], c[two]], 1))
+    tris.append(np.stack([pab[two], c[two], pac[two]], 1))
+    rim = np.stack([pab, pac], 1)
+    return NV, np.concatenate(tris), rim
+
+
+ZONE_SEAM_LAYER_M = 0.08         # a zone's Poisson surface has an underside 0.1 to 0.3 m below its top (Sol0052): only the
+#                                  rim vertices within this of the highest at their azimuth are zipped (the top layer,
+#                                  the one the viewer sees)
+
+
+# True: every rim vertex of the top sheet, not one per bin (Sol0052: more fins, 1.9 % of the strip over 45 deg against 0.4 %)
+ZONE_SEAM_ALL_TOP = False
+ZONE_SEAM_LAYER_M_ALL = 0.05
+ZONE_SEAM_BIN_M = 0.03           # the rim's upper edge: one vertex (the highest) every this much along the circle
+
+
+def _top_layer(ids: np.ndarray, th: np.ndarray, h: np.ndarray, R: float) -> np.ndarray:
+    """The rim's upper edge: in every ZONE_SEAM_BIN_M of the circle the highest rim vertex, if it is within
+    ZONE_SEAM_LAYER_M of the highest in its wider neighborhood (so a bin that holds only the underside gives none).
+    One vertex per bin makes the rim a single line along the azimuth: the zip between two such lines has no fins
+    (Sol0052 at 20 m, where the top and the underside are under 10 cm apart: 5 to 10 cm high fins with the layers
+    mixed)."""
+    if not len(ids):
+        return ids
+    nb = max(8, int(np.ceil(2 * np.pi * R / ZONE_SEAM_BIN_M)))
+    k = np.clip(((th[ids] + np.pi) / (2 * np.pi) * nb).astype(np.int64), 0, nb - 1)
+    o = np.lexsort((-h[ids], k))                                 # by bin, highest first
+    ks = k[o]
+    first = np.r_[True, ks[1:] != ks[:-1]]
+    best = ids[o[first]]
+    kb = ks[first]
+    wide = 5                                                     # the neighborhood: this many bins either side
+    top = np.full(nb, -np.inf)
+    top[kb] = h[best]
+    from scipy.ndimage import maximum_filter1d
+    env = maximum_filter1d(top, size=2 * wide + 1, mode="wrap")
+    if not ZONE_SEAM_ALL_TOP:
+        return best[h[best] >= env[kb] - ZONE_SEAM_LAYER_M]
+    return ids[h[ids] >= np.maximum(env[k], h[ids]) - ZONE_SEAM_LAYER_M_ALL]
+
+
+def _zip_rims(V, th, h, rim_a, rim_b, R: float, step: float, rise: float) -> Tuple[np.ndarray, float]:
+    """The strip between two rims round a circle: their vertices in azimuth order, walked together; each step joins
+    the vertex that comes next (on either rim) to the current pair, so every strip triangle shares an edge with the
+    one before.  A step is left open where a rim's next vertex is farther than ``step`` from its last (a gap in that
+    rim), where the two rims' current vertices are more than ``step`` apart along the circle, or where their heights
+    differ by more than ``rise``.  -> (triangles (k, 3), length joined along the first rim, m)."""
+    if not len(rim_a) or not len(rim_b):
+        return np.zeros((0, 3), np.int64), 0.0
+    A = _top_layer(np.unique(rim_a.ravel()), th, h, R)
+    Bv = _top_layer(np.unique(rim_b.ravel()), th, h, R)
+    if len(A) < 2 or len(Bv) < 2:
+        return np.zeros((0, 3), np.int64), 0.0
+    A = A[np.argsort(th[A], kind="stable")]
+    Bv = Bv[np.argsort(th[Bv], kind="stable")]
+    na, nb = len(A), len(Bv)
+    tA = np.concatenate([th[A], th[A] + 2 * np.pi])             # once round, and the start again
+    tB = np.concatenate([th[Bv], th[Bv] + 2 * np.pi])
+    i = 0
+    j = int(np.searchsorted(tB, tA[0]))
+    j = max(0, min(j, nb - 1))
+    out = []
+    joined = 0.0
+    ia_end = na                                                  # stop when rim A is once round
+    guard = 2 * (na + nb) + 4
+    while i < ia_end and guard > 0:
+        guard -= 1
+        a, b = A[i % na], Bv[j % nb]
+        ta_next = tA[i + 1] if i + 1 < len(tA) else np.inf
+        tb_next = tB[j + 1] if j + 1 < len(tB) else np.inf
+        adv_a = ta_next <= tb_next
+        if adv_a:
+            a2 = A[(i + 1) % na]
+            ok = (np.linalg.norm(V[a2] - V[a]) <= step and abs(tA[i] - tB[j]) * R <= step
+                  and abs(h[a] - h[b]) <= rise and abs(h[a2] - h[b]) <= rise)
+            if ok:
+                out.append((a, a2, b))
+                joined += float(np.linalg.norm(V[a2] - V[a]))
+            i += 1
+        else:
+            b2 = Bv[(j + 1) % nb]
+            ok = (np.linalg.norm(V[b2] - V[b]) <= step and abs(tA[i] - tB[j + 1]) * R <= step
+                  and abs(h[a] - h[b]) <= rise and abs(h[a] - h[b2]) <= rise)
+            if ok:
+                out.append((a, b2, b))
+            j += 1
+    T = np.asarray(out, np.int64).reshape(-1, 3)
+    if len(T):                                                   # once round can repeat the first steps: no duplicates
+        T = np.unique(T, axis=0)
+    return T, joined
+
+
+def stitch_zone_seams(V: np.ndarray, F: np.ndarray, pivot, up, radii: Sequence[float],
+                      half_m: float = ZONE_SEAM_HALF_M) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """(V, F, record): the mesh with each zone circle's band (``radii``, horizontal distance from the pivot, +-
+    ``half_m``) cut out exactly on the two circles, and a strip of triangles zipping the two rims together along the
+    azimuth.  The rims' vertices are new ones on the circles (the original vertices are kept and none moves).  A
+    strip triangle is made only where both rims are there at that azimuth (ZONE_SEAM_STEP_M) and their heights agree
+    (ZONE_SEAM_RISE_M): a real hole that reaches the circle stays open."""
+    V = np.asarray(V, float)
+    F = np.asarray(F, np.int64)
+    P, u = np.asarray(pivot, float), _unit(up)
+    e1 = _unit(np.cross(u, [1.0, 0.0, 0.0] if abs(u[0]) < 0.9 else [0.0, 1.0, 0.0]))
+    e2 = np.cross(u, e1)
+    rec: Dict[str, Any] = {"radii_m": [float(R) for R in radii], "half_m": float(half_m), "seams": []}
+    if not len(F) or not len(radii):
+        return V, F, rec
+
+    def polar(X):
+        d = X - P
+        x, y = d @ e1, d @ e2
+        return np.hypot(x, y), np.arctan2(y, x), d @ u
+    n_cut = 0
+    for R in sorted(float(x) for x in radii):
+        r, _, _ = polar(V)
+        lo, hi = R - half_m, R + half_m
+        rmin, rmax = r[F].min(axis=1), r[F].max(axis=1)
+        clear = (rmax <= lo) | (rmin >= hi)
+        touch = F[~clear]
+        n_cut += int((~clear).sum())
+        NV1, T1, rim1 = _clip_cylinder(V, touch, r, lo, inside=True)
+        V = np.concatenate([V, NV1]) if len(NV1) else V
+        r1 = np.concatenate([r, np.full(len(NV1), lo)]) if len(NV1) else r
+        NV2, T2, rim2 = _clip_cylinder(V, touch, r1, hi, inside=False)
+        V = np.concatenate([V, NV2]) if len(NV2) else V
+        F = np.concatenate([F[clear], T1, T2])
+        s: Dict[str, Any] = {"radius_m": R, "rim_edges": [int(len(rim1)), int(len(rim2))]}
+        _, th, h = polar(V)
+        step = ZONE_SEAM_STEP_M + 0.01 * R
+        rise = ZONE_SEAM_RISE_M + 0.02 * R
+        T, joined = _zip_rims(V, th, h, rim1, rim2, R, step, rise)
+        if len(T):
+            n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+            nn = np.linalg.norm(n, axis=1)
+            hh = (V[T] - P) @ u
+            tall = hh.max(axis=1) - hh.min(axis=1) > ZONE_SEAM_WALL_M
+            flat = ((np.abs(n @ u) >= np.cos(np.radians(ZONE_SEAM_MAX_SLOPE_DEG)) * nn) | ~tall) & (nn > 0)
+            s["steep_left_open"] = int((~flat).sum())
+            T, n = T[flat], n[flat]
+            dn = n @ u < 0
+            T[dn] = T[dn][:, [0, 2, 1]]
+            F = np.concatenate([F, T])
+        s["triangles"] = int(len(T))
+        if len(rim1):
+            s["inner_rim_m"] = round(float(np.linalg.norm(V[rim1[:, 0]] - V[rim1[:, 1]], axis=1).sum()), 1)
+        s["inner_rim_joined_m"] = round(joined, 1)
+        s["arc_m"] = round(2 * np.pi * R, 1)
+        rec["seams"].append(s)
+    rec["triangles_touched"] = n_cut
+    return V, F, rec
+
+
 def _pieces(F: np.ndarray, n_vertices: int) -> np.ndarray:
     """The connected piece of every triangle (pieces share a vertex): labels (m,)."""
     from scipy.sparse import coo_matrix
@@ -2219,6 +2423,24 @@ def direct_surface(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, tar
     P, u = np.asarray(pivot, float), _unit(up)
     V, F = np.asarray(V, float), np.asarray(F, np.int64)
     rec: Dict[str, Any] = {"kind": "direct", "from": int(len(F))}
+    if STITCH_ZONE_SEAMS:                                        # 1.1.4: the block mesh's zone circles joined (see above)
+        from .mesh import MESH_ZONES
+        radii = [float(z[1]) for z in MESH_ZONES if z[1] is not None and float(z[1]) < float(radius_m) - 1.0]
+        n0 = len(F)
+        if fill is not None:
+            fill = np.asarray(fill, bool)
+        if fill is not None:                                     # the cut re-forms the triangles near the circles: the
+            d_ = V - P                                           # fill flags are kept for the triangles left whole
+            rr = np.linalg.norm(d_ - np.outer(d_ @ u, u), axis=1)
+            near = np.zeros(len(F), bool)
+            for R in radii:
+                near |= (rr[F].max(axis=1) > R - ZONE_SEAM_HALF_M) & (rr[F].min(axis=1) < R + ZONE_SEAM_HALF_M)
+            fill_far = fill[~near]
+        V, F2, srec = stitch_zone_seams(V, F, P, u, radii)
+        if fill is not None:                                     # stitch_zone_seams keeps the untouched triangles first,
+            fill = np.concatenate([fill_far, np.zeros(len(F2) - len(fill_far), bool)])     # in their order
+        F = F2
+        rec["zone_seams"] = dict(srec, triangles_before=int(n0), triangles_after=int(len(F)))
     keep = np.ones(len(F), bool)
     if fill is not None and fill.any() and (~fill).any():
         rc = _raycaster(V, F[~fill])
