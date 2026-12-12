@@ -19,8 +19,14 @@ Sky (Christian, 19:21, after Sol0369_Z34's white dome):
   the sky from az 65 to 295 deg as bright as the horizon toward the Sun (2 to 2.5 times its dark part, over display
   white, 22 % of the sky rows white), with steps where the widening fill doubled its reach. The model at 45 deg of
   elevation is now 19-20k (was 26-39k), and the band itself is unchanged. A sky imaged higher up keeps the fill as it
-  was. `SKY_VERSION` 6: every station's clean sky is made again at its next run; only thin-band stations (Mastcam-Z
-  pans) change.
+  was. The thin band's sky is also capped at `SKY_THIN_MAX_RATIO` = 1.5 times that dark part (each cell's color
+  kept): Sol0369_Z34's band rose to 54k toward az 100 against 18k at az 0 (display white near the horizon); over the
+  cap the frames' sky is "bright" and painted with the capped sky. Checked with RPP's own tone (`tone_pipeline` of
+  the cleaned 16-bit eye, which reproduces the published panorama): display-white sky rows 22.5 % -> 0 %.
+  `SKY_VERSION` 6: every station's clean sky is made again at its next run; only thin-band stations (Mastcam-Z pans)
+  change.
+  Not fixed: frame-shaped blocks of the frames' sky behind the far hills (az 140-290 deg, 3-7 deg up), where the
+  render's sky weight is 0 (taken for land) and the frames differ in brightness (the run used `--no-gains`).
 - `rpp.ibr.image_checks.sky_white` (in the model check's `images`): the share of the sky over 3 deg that is display
   white in the 8-bit left eye, by 30 deg of azimuth; a flag over 5 %, a warning over 1 %. The 16-bit saturation
   check could not see it (Sol0369_Z34: 0 at the ceiling). `CHECKS_VERSION` 2.

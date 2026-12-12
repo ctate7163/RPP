@@ -620,6 +620,7 @@ def sky_model_sym(eye: np.ndarray, weight: np.ndarray, imaged: Optional[np.ndarr
 SKY_THIN_TOP_DEG = 15.0          # a band whose top lies under this (median over the azimuth) is thin
 SKY_THIN_FADE_DEG = 12.0
 SKY_THIN_ZENITH_PCT = 20.0
+SKY_THIN_MAX_RATIO = 1.5         # the thin band's sky is at most this times its dark part's brightness
 
 
 def _thin_band(val: np.ndarray, seen: np.ndarray) -> Dict[str, Any]:
@@ -645,7 +646,17 @@ def _thin_band(val: np.ndarray, seen: np.ndarray) -> Dict[str, Any]:
     d = np.clip(top[None, :] - rows + 0.5, 0.0, None) * 180.0 / H     # degrees above the band's top
     w = (1.0 - np.exp(-d / SKY_THIN_FADE_DEG))[..., None]
     out = val * (1.0 - w) + zen[None, None, :] * w
-    return {"applied": True, "val": out, "band_top_deg_median": round(med, 1), "fade_deg": SKY_THIN_FADE_DEG,
+    # the band itself is capped at SKY_THIN_MAX_RATIO times the dark part's brightness (its own color kept): a Mastcam-Z
+    # frame's sky toward the Sun, or with stray light, was up to 3 times the band's dark part on Sol0369_Z34 (54k
+    # against 18k, display white) - capped, the frames' sky over the cap is "bright" (station_sky) and painted with
+    # the capped sky, so neither the glow nor a frame's brighter block stays white
+    zl = float(zen.mean())
+    lo = out.mean(axis=2)
+    cap = SKY_THIN_MAX_RATIO * zl
+    k = np.where(lo > cap, cap / np.maximum(lo, 1e-9), 1.0)[..., None]
+    n_cap = int((k[..., 0] < 1.0).sum())
+    out = out * k
+    return {"applied": True, "val": out, "capped_cells": n_cap, "max_ratio": SKY_THIN_MAX_RATIO, "band_top_deg_median": round(med, 1), "fade_deg": SKY_THIN_FADE_DEG,
             "toward": [round(float(v), 1) for v in zen], "band_brightness_p20_p95": [round(float(cut), 1),
                                                                                round(float(np.percentile(lv, 95)), 1)]}
 

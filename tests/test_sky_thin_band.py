@@ -20,11 +20,15 @@ def test_a_thin_band_fades_toward_its_dark_part():
     r = sky._thin_band(val, seen)
     assert r["applied"] and r["band_top_deg_median"] < 6
     out = r["val"]
-    assert np.allclose(out[seen], val[seen])                     # the imaged band itself is not touched
     zen = np.array(r["toward"])
+    dim = seen & (val.mean(axis=2) <= sky.SKY_THIN_MAX_RATIO * zen.mean())
+    assert np.allclose(out[dim], val[dim])                       # the band under the cap is not touched ...
+    assert out.mean(axis=2).max() <= sky.SKY_THIN_MAX_RATIO * zen.mean() * (1 + 1e-6)   # ... and nothing is over it
+    hue = out[seen][:, 0] / out[seen][:, 2]
+    assert np.allclose(hue, val[seen][:, 0] / val[seen][:, 2])   # the cap keeps each cell's color
     assert np.all(zen < 20000)
     assert out[90 - 60, 180].mean() < 1.05 * zen.mean()          # 55 deg over the band: at the dark part
-    assert val[90 - 10, 180].mean() > out[90 - 10, 180].mean() > zen.mean()   # 5 deg over it: partly faded
+    assert out[90 - 10, 180].mean() > out[90 - 40, 180].mean() > zen.mean()   # fading with height
     rows = out[:85, 180].mean(axis=1)
     assert np.all(np.diff(rows) >= -1e-6)                        # brighter toward the band, smoothly (no steps)
 
