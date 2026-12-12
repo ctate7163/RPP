@@ -289,3 +289,42 @@ def test_a_rear_hazcam_cahvore_with_pupil_terms_keeps_its_rays():
     for gcm, (w, h), least in ((RLF_0461, (1280, 960), 0.95), (FLF_0461, (5120, 3840), 0.95)):
         g = G.camera_geometry(CameraModel.from_label(gcm), h, w)
         assert g["valid_share"] >= least, g["valid_share"]
+
+
+def test_mask_v6p5_starts_out_as_the_lookup_prior(tmp_path):
+    """Christian, 11 Dec 2026, 19:19: v6.5 on a fresh ConvNeXt, "start knowing the ... rover pointing info": the lookup
+    prior added as a log-odds, the head at zero - at step 0 the side is the prior's, keep where there is no geometry."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.model import DEFAULT_CARD, PRIOR_CLIP
+    template = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False,
+                    classes=list(mc.CLASSES), input_size=160, canvas=[160, 128], quad_split_above=None,
+                    init_from="v5.2", side_iou_at_init={"60": 0.97})
+    torch.manual_seed(2)
+    model, card = mc.fresh(template, ["rays", "prior", "sun", "ground"], pretrained=False)
+    model.eval()
+    names = card["geometry_maps"]
+    assert card["prior_start"] and "side_iou_at_init" not in card and card["init_from"].startswith("imagenet")
+    ip, iv = names.index("prior_masked"), names.index("geometry_valid")
+    g = torch.zeros(2, len(names), 32, 40)
+    p = torch.rand(2, 32, 40) * 0.98 + 0.01
+    g[:, ip], g[:, iv] = p, 1.0
+    g[1, iv, :, :20] = 0.0                                       # no geometry on the left half of frame 2
+    x = torch.randn(2, 3, 128, 160)
+    cam = (torch.tensor([1, 3]), torch.tensor([0.5, -1.9]))
+    with torch.no_grad():
+        side = mc.side_logit_torch(model(x, None, g, cam))[:, 0]
+        want = torch.nn.functional.interpolate(-torch.logit(g[:, [ip]].clamp(PRIOR_CLIP, 1 - PRIOR_CLIP)),     # at stride 4,
+                                               size=(128, 160), mode="bilinear", align_corners=False)[:, 0]  # then up
+        assert (side[0] - want[0]).abs().max() < 1e-4
+        assert side[1, :, :70].abs().max() < 1e-4                # no geometry: even odds (the threshold keeps it)
+        assert (side[1, :, 90:] - want[1, :, 90:]).abs().max() < 1e-4
+        assert mc.side_logit_torch(model(x))[:, 0].abs().max() < 1e-4      # no maps at all: no prior
+        model.prior_scale.fill_(0.5)
+        assert (mc.side_logit_torch(model(x, None, g, cam))[0, 0] - 0.5 * want[0]).abs().max() < 1e-4
+    mc.save(model, card, tmp_path / "v65.pt")
+    m2, c2 = mc.load(tmp_path / "v65.pt")
+    assert m2.prior_start == (ip, iv) and abs(float(m2.prior_scale) - 0.5) < 1e-6
+    with pytest.raises(ValueError):
+        mc.fresh(template, ["rays"], pretrained=False)            # the prior start needs the prior channel

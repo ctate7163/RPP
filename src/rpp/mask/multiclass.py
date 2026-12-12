@@ -229,6 +229,50 @@ def add_geometry(model, card: Dict[str, Any], groups: Sequence[str] = ("rays",),
     return new.to(device), dict(card, **extra)
 
 
+def fresh(template: Dict[str, Any], groups: Sequence[str] = ("rays", "prior"), camera: bool = True,
+          prior_start: bool = True, pretrained_file: Optional[str] = None, device: str = "cpu",
+          pretrained: bool = True):
+    """1.1.4 mask v6.5 (Christian, 11 Dec 2026, 19:19: "run this on a fresh install of convnext"): a new five-class
+    model on the ImageNet-22k ConvNeXt (rpp.mask.model.create_backbone: ``pretrained_file``, the hub or its cache),
+    a new decoder, the geometry maps of ``groups``, the camera embedding and - with ``prior_start`` - the lookup prior
+    added to the output (rpp.mask.model.ConvNeXtSeg ``prior_start``).  The head's last layer starts at zero, with
+    biases that make the masked and kept classes equally likely: the model starts out as the prior (side log-odds
+    -logit(prior)) and as "keep" where there is no prior.  ``template``: a card whose preprocessing (input size,
+    canvas, normalisation, threshold) the model uses - a multi-class card such as the v5.2-started init's."""
+    import math
+    import torch
+    from .geometry_maps import CAMERA_GROUPS, GEOMETRY_MAPS_VERSION, names_for
+    from .model import ConvNeXtSeg, prior_start_of
+    names = names_for(groups) if groups else []
+    if prior_start and "prior_masked" not in names:
+        raise ValueError("prior_start needs the prior group")
+    card = card_for({k: v for k, v in template.items() if k not in (
+        "init_from", "trained_epochs", "history", "held_out_frames", "fit_frames", "side_iou_at_init", "geometry_maps",
+        "camera_groups", "prior_start", "classes", "codes", "architecture", "output")})
+    card.update({"geometry_maps_version": GEOMETRY_MAPS_VERSION, "geometry_nodata_blank": True,
+                 "init_from": f"imagenet-22k ({card['backbone']}), new decoder", "trained_epochs": 0,
+                 "sun_input": False})
+    card.pop("geometry_names", None)
+    if names:
+        card["geometry_maps"] = names
+    if camera:
+        card["camera_groups"] = list(CAMERA_GROUPS)
+    if prior_start:
+        card["prior_start"] = True
+    model = ConvNeXtSeg(backbone=card["backbone"], pretrained=pretrained, pretrained_file=pretrained_file,
+                        fpn_width=int(card["fpn_width"]), stride4=True, stride2=False, sun_input=False,
+                        num_outputs=len(CLASSES), geo_channels=len(names),
+                        camera_groups=len(CAMERA_GROUPS) if camera else 0, prior_start=prior_start_of(card))
+    card["stride4"], card["stride2"] = True, False
+    last = model.head[-1]
+    with torch.no_grad():
+        last.weight.zero_()
+        b = torch.zeros(len(CLASSES))
+        b[3:] = math.log(3 / 2)                  # terrain, sky: log-sum-exp equal to hardware + boom + shadow's
+        last.bias.copy_(b)
+    return model.to(device), card
+
+
 def save(model, card: Dict[str, Any], path: PathLike) -> None:
     """``<name>.pt`` (plain tensors under ``model``) and its card ``<name>.json``, as rpp.mask.model reads them."""
     import torch

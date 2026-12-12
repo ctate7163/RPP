@@ -311,10 +311,17 @@ def cmd_train(a) -> Dict[str, Any]:
                 raise SystemExit(f"the prior table holds {len(leak)} held-out sequences (e.g. {sorted(leak)[:3]}): "
                                  "make it again with this run's split")
         geo_of = geometry_reader(a.geometry, table)
-        model, card = mc.add_geometry(model, card, groups, not a.no_camera_embedding, dev)
+        if a.init_imagenet:                                    # mask v6.5: a fresh ConvNeXt; v5.2's card only for the input
+            model, card = mc.fresh(card, groups, not a.no_camera_embedding, a.prior_start, a.pretrained_file, dev)
+        else:
+            if a.prior_start:
+                raise SystemExit("--prior-start goes with --init-imagenet (a head that starts at zero)")
+            model, card = mc.add_geometry(model, card, groups, not a.no_camera_embedding, dev)
         missing = [s for s in fit_s + held_s if gm.load(Path(a.geometry) / f"{s}.npz") is None]
         if missing:
             print(json.dumps({"warning": f"{len(missing)} hand-labeled frames have no geometry file", "first": missing[:5]}), flush=True)
+    elif a.init_imagenet:
+        raise SystemExit("--init-imagenet needs --geometry (mask v6.5 is the geometry model)")
     weak: Dict[str, Any] = {}
     if a.weak:
         codes = [mc.CLASSES.index(c) + 1 for c in a.weak_classes.split(",")]
@@ -452,7 +459,9 @@ def cmd_train(a) -> Dict[str, Any]:
         c = dict(card, trained_epochs=ep, held_out_frames=held_s, fit_frames=fit_s, history=hist)
         mc.save(model, c, out / "last.pt")
         score = ev.get("mean_recall") or 0.0
-        if ev.get("side_iou_drop") is not None and ev["side_iou_drop"] > a.max_side_drop:
+        if a.init_imagenet:                                    # a fresh model: the side counts as much as the classes
+            score = 0.5 * score + 0.5 * (ev.get("side_iou") or 0.0)
+        elif ev.get("side_iou_drop") is not None and ev["side_iou_drop"] > a.max_side_drop:
             score -= 1.0
         if best is None or score > best[0]:
             best = (score, ep)
@@ -462,7 +471,10 @@ def cmd_train(a) -> Dict[str, Any]:
            "class_weights": dict(zip(mc.CLASSES, [round(float(v), 3) for v in cw.cpu()])),
            "best_epoch": best[1] if best else None, "history": hist,
            "note": "held-out scores come from sequences the model never trained on; few frames per class: read the counts"}
-    res["geometry"] = {"maps": card.get("geometry_maps"), "camera_embedding": bool(card.get("camera_groups"))}
+    res["geometry"] = {"maps": card.get("geometry_maps"), "camera_embedding": bool(card.get("camera_groups")),
+                       "prior_start": bool(card.get("prior_start")), "init": card.get("init_from")}
+    if getattr(model, "prior_start", None):
+        res["prior_scale"] = round(float(model.prior_scale.detach().cpu()), 4)
     (out / "train.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     if best:                                                   # the report of the best epoch: per class and camera on the
         bm, bc = mc.load(out / "best.pt", dev)                 # held-out hand frames; the side on the held-out binary frames
@@ -594,6 +606,153 @@ def cmd_prior(a) -> Dict[str, Any]:
             "label_nodes_by_camera_group": {gm.CAMERA_GROUPS[i]: int(table.n[i].sum()) for i in range(len(gm.CAMERA_GROUPS)) if table.n[i].sum() > 0}}
 
 
+def keep_map(model, card: Dict[str, Any], rgb: np.ndarray, geo: Any = None) -> np.ndarray:
+    """1.1.4: the keep side (bool, image size) of a multi-class or a binary ConvNeXtSeg, as RPP thresholds it."""
+    import torch
+    import torch.nn.functional as F
+    thr = mc.threshold_of(card)
+    if card.get("classes"):
+        z = mc.side_logit(mc.logits(model, card, rgb, geo=geo))
+        return 1 / (1 + np.exp(-z)) > thr
+    dev = str(next(model.parameters()).device)
+    x, (nh, nw) = mc.prep(rgb, card)
+    with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=dev.startswith("cuda")):
+        z = model(torch.from_numpy(x)[None].to(dev))
+    z = F.interpolate(z[:, :, :nh, :nw].float(), size=rgb.shape[:2], mode="bilinear", align_corners=False)[0, 0]
+    return torch.sigmoid(z).cpu().numpy() > thr
+
+
+def prior_keep(geo: Optional[Dict[str, Any]], shape) -> Optional[np.ndarray]:
+    """1.1.4: the lookup prior alone as a mask: keep where P(masked) < 0.5 (and where there is no geometry)."""
+    import cv2
+    if geo is None or geo.get("prior") is None:
+        return None
+    from rpp.mask import geometry_maps as gm
+    m = gm.view(np.stack([np.asarray(geo["prior"], np.float32), geo["maps"][0].astype(np.float32)]), shape, shape,
+                None, shape)
+    p = cv2.resize(m[0], (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR)
+    v = cv2.resize(m[1], (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR) > 0.5
+    return ~(v & (p >= 0.5))
+
+
+def _paired(a: Dict[str, tuple], b: Dict[str, tuple], n_boot: int = 2000, seed: int = 0) -> Dict[str, Any]:
+    """Model a against b on the same frames: pooled IoU difference with a 95 % interval from resampling whole
+    sequences, and the frames each wins (per-frame IoU, frames with a union of at least 1 % of the frame)."""
+    stems = sorted(set(a) & set(b))
+    seqs: Dict[str, List[str]] = {}
+    for st in stems:
+        seqs.setdefault(mc.sequence_of(st), []).append(st)
+    keys = sorted(seqs)
+    ia = np.array([[sum(a[x][0] for x in seqs[k]), sum(a[x][1] for x in seqs[k])] for k in keys], float)
+    ib = np.array([[sum(b[x][0] for x in seqs[k]), sum(b[x][1] for x in seqs[k])] for k in keys], float)
+    d0 = ia[:, 0].sum() / max(ia[:, 1].sum(), 1) - ib[:, 0].sum() / max(ib[:, 1].sum(), 1)
+    rng = np.random.default_rng(seed)
+    ds = []
+    for _ in range(n_boot):
+        k = rng.integers(0, len(keys), len(keys))
+        ds.append(ia[k, 0].sum() / max(ia[k, 1].sum(), 1) - ib[k, 0].sum() / max(ib[k, 1].sum(), 1))
+    big = [st for st in stems if max(a[st][1], b[st][1]) >= 0.01 * a[st][2]]
+    fa = np.array([a[st][0] / max(a[st][1], 1) for st in big])
+    fb = np.array([b[st][0] / max(b[st][1], 1) for st in big])
+    return {"frames": len(stems), "sequences": len(keys), "pooled_iou_difference": round(float(d0), 4),
+            "ci95": [round(float(np.percentile(ds, 2.5)), 4), round(float(np.percentile(ds, 97.5)), 4)],
+            "frames_compared": len(big), "wins": int((fa > fb + 1e-4).sum()), "losses": int((fa < fb - 1e-4).sum()),
+            "median_frame_difference": round(float(np.median(fa - fb)), 4) if len(big) else None}
+
+
+def cmd_score(a) -> Dict[str, Any]:
+    """1.1.4 (Christian, 11 Dec 2026, 19:19): binary and multi-class models, and the lookup prior alone, on the SAME
+    frames - the held-out binary frames of a run's split and the held-out hand frames' binary masks - as the side
+    (keep / mask) IoU RPP scores, pooled, by camera group and paired against ``--reference``."""
+    import torch
+    set_dir = Path(a.set)
+    sp = splits(set_dir, Path(a.hand), 0.25, 0, a.holdout_from, a.held_binary)
+    sets = {"held_binary": sp["held_binary"], "held_hand": sp["held"]}
+    table = None
+    from rpp.mask import geometry_maps as gm
+    if a.prior_table:
+        table = gm.PriorTable.load(a.prior_table)
+    geo_of = geometry_reader(a.geometry, table) if a.geometry else None
+    dev = mc._device(a.device)
+    models: Dict[str, Any] = {}
+    for item in a.models:
+        name, _, path = item.partition("=")
+        if name == "prior" and not path:
+            if geo_of is None or table is None:
+                raise SystemExit("the prior needs --geometry and --prior-table")
+            models[name] = None
+            continue
+        from rpp.mask.hub import resolve_checkpoint
+        from rpp.mask.model import load_model
+        src = Path(path) if Path(path).is_file() else Path(resolve_checkpoint(path))
+        m, c = load_model(src, dev)
+        models[name] = (m.eval(), c, str(src))
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    counts: Dict[str, Dict[str, Dict[str, tuple]]] = {k: {n: {} for n in models} for k in sets}
+    for k, stems in sets.items():
+        for st in stems:
+            rgb = _read_rgb(set_dir / "images" / f"{st}.png")
+            b = _read_gray(set_dir / "masks" / f"{st}.png", rgb.shape[:2]) > 127
+            nod = mc.nodata_mask(rgb)
+            g = geo_of(st) if geo_of else None
+            for n, mm in models.items():
+                if mm is None:
+                    keep = prior_keep(g, rgb.shape[:2])
+                    if keep is None:
+                        keep = np.ones(rgb.shape[:2], bool)
+                else:
+                    m, c, _ = mm
+                    keep = keep_map(m, c, rgb, g if (c.get("geometry_maps") or c.get("camera_groups")) else None)
+                inter = int((~b & ~keep & ~nod).sum())
+                union = int(((~b | ~keep) & ~nod).sum())
+                counts[k][n][st] = (inter, union, int((~nod).sum()))
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+    out: Dict[str, Any] = {"models": {n: (mm[2] if mm else "lookup prior P(masked) >= 0.5") for n, mm in models.items()},
+                           "reference": a.reference, "sets": {}}
+    for k, per in counts.items():
+        rec: Dict[str, Any] = {"frames": len(sets[k]), "pooled": {}, "by_group": {}, "paired": {}}
+        for n, fr in per.items():
+            ti, tu = sum(v[0] for v in fr.values()), sum(v[1] for v in fr.values())
+            rec["pooled"][n] = round(ti / max(tu, 1), 4)
+            grp: Dict[str, List[int]] = {}
+            for st, v in fr.items():
+                gg = grp.setdefault(st[:2].upper(), [0, 0, 0])
+                gg[0] += v[0]
+                gg[1] += v[1]
+                gg[2] += 1
+            rec["by_group"][n] = {gk: {"iou": round(v[0] / max(v[1], 1), 4), "frames": v[2]} for gk, v in sorted(grp.items())}
+        if a.reference in per:
+            for n in per:
+                if n != a.reference:
+                    rec["paired"][f"{n} - {a.reference}"] = _paired(per[n], per[a.reference])
+        out["sets"][k] = rec
+        with open(Path(a.out).with_name(Path(a.out).stem + f"_{k}_frames.csv"), "w", encoding="utf-8") as f:
+            names = list(per)
+            f.write("stem," + ",".join(f"{n}_iou" for n in names) + "\n")
+            for st in sets[k]:
+                f.write(st + "," + ",".join(str(round(per[n][st][0] / max(per[n][st][1], 1), 4)) for n in names) + "\n")
+    lines = ["# Side IoU (keep / mask) on the same frames", ""]
+    for k, rec in out["sets"].items():
+        lines += [f"## {k} ({rec['frames']} frames)", "", "| model | pooled | " + " | ".join(
+            sorted({g for v in rec["by_group"].values() for g in v})) + " |"]
+        gs = sorted({g for v in rec["by_group"].values() for g in v})
+        lines.append("|---|---|" + "---|" * len(gs))
+        for n in rec["pooled"]:
+            lines.append(f"| {n} | {rec['pooled'][n]} | " + " | ".join(
+                str(rec["by_group"][n].get(g, {}).get("iou", "")) for g in gs) + " |")
+        if rec["paired"]:
+            lines += ["", "| against the reference | pooled difference | 95 % (by sequence) | frames won / lost | median frame |",
+                      "|---|---|---|---|---|"]
+            for n, v in rec["paired"].items():
+                lines.append(f"| {n} | {v['pooled_iou_difference']:+.4f} | {v['ci95'][0]:+.4f} to {v['ci95'][1]:+.4f} | "
+                             f"{v['wins']} / {v['losses']} of {v['frames_compared']} | {v['median_frame_difference']} |")
+        lines.append("")
+    Path(a.out).write_text("\n".join(lines), encoding="utf-8")
+    Path(a.out).with_suffix(".json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    return {"out": a.out, **{k: v["pooled"] for k, v in out["sets"].items()}}
+
+
 def cmd_compare(a) -> Dict[str, Any]:
     """The runs' report.json files side by side: recall / precision per class and camera on the held-out hand frames,
     and the side IoU on the held-out binary frames (the number to read: the hand frames are few)."""
@@ -712,6 +871,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                    "(none: the camera embedding alone)")
     t.add_argument("--prior-table", metavar="NPZ", help="the lookup table of the prior group (the prior command)")
     t.add_argument("--no-camera-embedding", action="store_true")
+    t.add_argument("--init-imagenet", action="store_true", help="1.1.4 mask v6.5: a fresh ImageNet-22k ConvNeXt and a new "
+                   "decoder (--init gives only the card: input size, canvas, normalisation, threshold)")
+    t.add_argument("--pretrained-file", default=None, help="the ImageNet weights as a file (else the hub or its cache)")
+    t.add_argument("--prior-start", action="store_true", help="1.1.4 mask v6.5: the lookup prior added to the output as "
+                   "a log-odds, so the model starts out as the prior (needs the prior group and --init-imagenet)")
     t.add_argument("--name", default=None, help="the variant's name in report.json")
     t.add_argument("--device", default="auto")
     for q, hlp in (("geometry", "1.1.4: each frame's geometry from its PDS label, as <stem>.npz"),
@@ -733,6 +897,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             g.add_argument("--held-binary", type=float, default=0.0)
             g.add_argument("--bin", type=float, default=2.0, dest="bin_deg")
             g.add_argument("--folds", type=int, default=5)
+    sc = sub.add_parser("score", help="1.1.4: binary and multi-class models and the lookup prior on the same held-out frames")
+    sc.add_argument("--models", nargs="+", required=True, metavar="NAME=CHECKPOINT",
+                    help="checkpoints or registry names (rpp_mask_v5); 'prior' alone: the lookup prior")
+    sc.add_argument("--reference", default="v5.2")
+    sc.add_argument("--set", default="D:/masks/masks_training_set_v8")
+    sc.add_argument("--hand", required=True)
+    sc.add_argument("--holdout-from", required=True, metavar="CARD")
+    sc.add_argument("--held-binary", type=float, default=0.25)
+    sc.add_argument("--geometry")
+    sc.add_argument("--prior-table")
+    sc.add_argument("--out", required=True, help="summary .md (with .json and per-frame .csv beside it)")
+    sc.add_argument("--device", default="auto")
     k = sub.add_parser("compare", help="1.1.4: the report.json of several runs as one table")
     k.add_argument("--runs", nargs="+", required=True)
     k.add_argument("--out", required=True)
@@ -750,7 +926,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     d.add_argument("--device", default="auto")
     a = ap.parse_args(argv)
     res = {"baseline": cmd_baseline, "train": cmd_train, "disagree": cmd_disagree, "convert": cmd_convert,
-           "geometry": cmd_geometry, "prior": cmd_prior, "compare": cmd_compare}[a.cmd](a)
+           "geometry": cmd_geometry, "prior": cmd_prior, "compare": cmd_compare, "score": cmd_score}[a.cmd](a)
     print(json.dumps({"ok": True, "result": res}, indent=1))
     return 0
 
