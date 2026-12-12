@@ -43,6 +43,13 @@ Mask v6.5 and scoring (Christian, 19:19):
 - `score`: binary and multi-class checkpoints (or registry names such as `rpp_mask_v5`) and the lookup prior alone
   on the same held-out binary and hand frames; pooled and per camera side IoU, each model against `--reference`
   with a 95 % interval from resampling whole sequences, frames won and lost, per-frame CSV.
+- Stride 2 and spare classes (Christian, 19:48): the stride-2 refinement now takes a multi-class head (one
+  correction per output, zero at the start; it sees every output's stride-4 logit; a binary stride-2 checkpoint keeps
+  its shapes). `rpp.mask.multiclass.SPARE_NAMES`: up to two spare outputs for codes 6 and 7, classes to be defined -
+  in neither side (the side logit, the prior and the labels use the five), starting at a bias of -9; labels with
+  codes 6 and 7 train them once they exist. Trainer: `--stride2`, `--spare-classes 2` (with `--init-imagenet`);
+  `score --reference` takes several models. Launcher `scripts/dev/mask/mask_v6p5s2_v1p14.cmd`: v6.5 with both, so
+  its score against v6.5 is the stride-2 refinement's.
 - Launchers: `scripts/dev/mask/mask_score_v1p14.cmd` (v5.2 against the geometry A/B) and
   `scripts/dev/mask/mask_v6p5_v1p14.cmd` (v6.5, 40 epochs, then scored). They replace the 8 Dec v6.5 recipe.
 

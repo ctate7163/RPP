@@ -44,6 +44,12 @@ CODES = {0: "no_data", 1: "hardware", 2: "boom", 3: "rover_shadow", 4: "terrain"
 KEEP = (3, 4)          # channels: terrain, sky
 MASK = (0, 1, 2)       # channels: hardware, boom, rover_shadow
 UNK = 255
+# 1.1.4 (Christian, 11 Dec 2026, 19:48: "Add seventh and eighth unspecified classes that we will define in the future"):
+# a model may carry spare outputs after the five - codes 6 and 7, named SPARE_NAMES until they are defined.  They are in
+# neither side (the side logit, the prior and the labels use KEEP and MASK only), start at SPARE_BIAS (a probability
+# of about 1e-4 of the five's) and no label trains them up until a label set has those codes; the card lists them.
+SPARE_NAMES = ("unassigned_6", "unassigned_7")
+SPARE_BIAS = -9.0
 COLORS = {0: (0, 0, 0), 1: (230, 60, 60), 2: (240, 160, 30), 3: (150, 60, 200), 4: (90, 170, 90), 5: (80, 150, 230),
           255: (128, 128, 128)}
 
@@ -231,14 +237,15 @@ def add_geometry(model, card: Dict[str, Any], groups: Sequence[str] = ("rays",),
 
 def fresh(template: Dict[str, Any], groups: Sequence[str] = ("rays", "prior"), camera: bool = True,
           prior_start: bool = True, pretrained_file: Optional[str] = None, device: str = "cpu",
-          pretrained: bool = True):
+          pretrained: bool = True, stride2: bool = False, spare: int = 0):
     """1.1.4 mask v6.5 (Christian, 11 Dec 2026, 19:19: "run this on a fresh install of convnext"): a new five-class
     model on the ImageNet-22k ConvNeXt (rpp.mask.model.create_backbone: ``pretrained_file``, the hub or its cache),
     a new decoder, the geometry maps of ``groups``, the camera embedding and - with ``prior_start`` - the lookup prior
     added to the output (rpp.mask.model.ConvNeXtSeg ``prior_start``).  The head's last layer starts at zero, with
     biases that make the masked and kept classes equally likely: the model starts out as the prior (side log-odds
     -logit(prior)) and as "keep" where there is no prior.  ``template``: a card whose preprocessing (input size,
-    canvas, normalisation, threshold) the model uses - a multi-class card such as the v5.2-started init's."""
+    canvas, normalisation, threshold) the model uses - a multi-class card such as the v5.2-started init's.
+    ``stride2``: the stride-2 refinement (its correction starts at zero); ``spare``: 0-2 spare outputs (SPARE_NAMES)."""
     import math
     import torch
     from .geometry_maps import CAMERA_GROUPS, GEOMETRY_MAPS_VERSION, names_for
@@ -259,16 +266,24 @@ def fresh(template: Dict[str, Any], groups: Sequence[str] = ("rays", "prior"), c
         card["camera_groups"] = list(CAMERA_GROUPS)
     if prior_start:
         card["prior_start"] = True
+    if not 0 <= int(spare) <= len(SPARE_NAMES):
+        raise ValueError(f"spare outputs: 0 to {len(SPARE_NAMES)}")
+    classes = list(CLASSES) + list(SPARE_NAMES[:int(spare)])
+    card["classes"] = classes
+    if spare:
+        card["spare_classes"] = list(SPARE_NAMES[:int(spare)])
+        card["codes"] = dict(card["codes"], **{str(6 + i): n for i, n in enumerate(SPARE_NAMES[:int(spare)])})
     model = ConvNeXtSeg(backbone=card["backbone"], pretrained=pretrained, pretrained_file=pretrained_file,
-                        fpn_width=int(card["fpn_width"]), stride4=True, stride2=False, sun_input=False,
-                        num_outputs=len(CLASSES), geo_channels=len(names),
+                        fpn_width=int(card["fpn_width"]), stride4=True, stride2=bool(stride2), sun_input=False,
+                        num_outputs=len(classes), geo_channels=len(names),
                         camera_groups=len(CAMERA_GROUPS) if camera else 0, prior_start=prior_start_of(card))
-    card["stride4"], card["stride2"] = True, False
+    card["stride4"], card["stride2"] = True, bool(stride2)
     last = model.head[-1]
     with torch.no_grad():
         last.weight.zero_()
-        b = torch.zeros(len(CLASSES))
-        b[3:] = math.log(3 / 2)                  # terrain, sky: log-sum-exp equal to hardware + boom + shadow's
+        b = torch.zeros(len(classes))
+        b[3:5] = math.log(3 / 2)                 # terrain, sky: log-sum-exp equal to hardware + boom + shadow's
+        b[5:] = SPARE_BIAS
         last.bias.copy_(b)
     return model.to(device), card
 

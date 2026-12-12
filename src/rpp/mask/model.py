@@ -283,8 +283,8 @@ class ConvNeXtSeg(nn.Module):
         # ``classes`` sets it.  The decoder is the same, so a multi-class model starts from a binary checkpoint by
         # splitting its last layer (rpp.mask.multiclass.from_binary).
         self.num_outputs = int(num_outputs)
-        if self.num_outputs > 1 and stride2:
-            raise ValueError("a multi-class head with the stride-2 refinement is not supported (v5.2 and v6.4 are stride 4)")
+        # 1.1.4 (Christian, 11 Dec 2026, 19:48): the stride-2 refinement takes a multi-class head too - its last layer
+        # gives one correction per output (zero at the start), and it sees every output's stride-4 logit
         self.head = nn.Sequential(
             nn.Conv2d(fpn_width, fpn_width // 2, 3, padding=1, bias=False),
             nn.BatchNorm2d(fpn_width // 2), nn.ReLU(inplace=True),
@@ -367,11 +367,11 @@ class ConvNeXtSeg(nn.Module):
                                        nn.BatchNorm2d(S2_CHANNELS), nn.ReLU(inplace=True))
             self.reduce2 = nn.Sequential(nn.Conv2d(fpn_width, S2_WIDTH, 1, bias=False),
                                          nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True))
-            self.refine2 = nn.Sequential(nn.Conv2d(S2_WIDTH + S2_CHANNELS + 1, S2_WIDTH, 3, padding=1, bias=False),
+            self.refine2 = nn.Sequential(nn.Conv2d(S2_WIDTH + S2_CHANNELS + self.num_outputs, S2_WIDTH, 3, padding=1, bias=False),
                                          nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True),
                                          nn.Conv2d(S2_WIDTH, S2_WIDTH, 3, padding=1, bias=False),
                                          nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True),
-                                         nn.Conv2d(S2_WIDTH, 1, 1))
+                                         nn.Conv2d(S2_WIDTH, self.num_outputs, 1))
             with torch.no_grad():
                 self.refine2[-1].weight.zero_()
                 self.refine2[-1].bias.zero_()

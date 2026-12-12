@@ -312,10 +312,11 @@ def cmd_train(a) -> Dict[str, Any]:
                                  "make it again with this run's split")
         geo_of = geometry_reader(a.geometry, table)
         if a.init_imagenet:                                    # mask v6.5: a fresh ConvNeXt; v5.2's card only for the input
-            model, card = mc.fresh(card, groups, not a.no_camera_embedding, a.prior_start, a.pretrained_file, dev)
+            model, card = mc.fresh(card, groups, not a.no_camera_embedding, a.prior_start, a.pretrained_file, dev,
+                                   stride2=a.stride2, spare=a.spare_classes)
         else:
-            if a.prior_start:
-                raise SystemExit("--prior-start goes with --init-imagenet (a head that starts at zero)")
+            if a.prior_start or a.stride2 or a.spare_classes:
+                raise SystemExit("--prior-start, --stride2 and --spare-classes go with --init-imagenet (a new head)")
             model, card = mc.add_geometry(model, card, groups, not a.no_camera_embedding, dev)
         missing = [s for s in fit_s + held_s if gm.load(Path(a.geometry) / f"{s}.npz") is None]
         if missing:
@@ -340,6 +341,9 @@ def cmd_train(a) -> Dict[str, Any]:
     for item in a.boost or []:                               # e.g. boom=3: that class's weight times 3
         k, v = item.split("=")
         w_np[mc.CLASSES.index(k)] *= float(v)
+    n_out = len(card.get("classes") or mc.CLASSES)
+    if n_out > len(w_np):                                     # spare outputs (codes 6, 7): no label yet; weight 1
+        w_np = np.concatenate([w_np, np.ones(n_out - len(w_np), w_np.dtype)])
     cw = torch.from_numpy(w_np).to(dev)
     UNK = mc.UNK
 
@@ -354,7 +358,7 @@ def cmd_train(a) -> Dict[str, Any]:
             lab = cache.get(stem)
             if lab is None:
                 lab = np.asarray(Image.open(hand_dir / f"{stem}.png"))
-            lab = np.where((lab >= 1) & (lab <= 5), lab, UNK).astype(np.uint8)
+            lab = np.where((lab >= 1) & (lab <= n_out), lab, UNK).astype(np.uint8)   # codes 6, 7: spare outputs
         elif src == "weak":
             p, codes = weak[stem]
             w = np.asarray(Image.open(p))
@@ -468,10 +472,11 @@ def cmd_train(a) -> Dict[str, Any]:
             mc.save(model, c, out / "best.pt")
     res = {"out": str(out), "device": dev, "fit_frames": len(fit_s), "held_out_frames": held_s,
            "binary_frames": len(all_bin), "weak_frames": len(weak),
-           "class_weights": dict(zip(mc.CLASSES, [round(float(v), 3) for v in cw.cpu()])),
+           "class_weights": dict(zip(card.get("classes") or mc.CLASSES, [round(float(v), 3) for v in cw.cpu()])),
            "best_epoch": best[1] if best else None, "history": hist,
            "note": "held-out scores come from sequences the model never trained on; few frames per class: read the counts"}
     res["geometry"] = {"maps": card.get("geometry_maps"), "camera_embedding": bool(card.get("camera_groups")),
+                       "stride2": bool(card.get("stride2")), "spare_classes": card.get("spare_classes") or [],
                        "prior_start": bool(card.get("prior_start")), "init": card.get("init_from")}
     if getattr(model, "prior_start", None):
         res["prior_scale"] = round(float(model.prior_scale.detach().cpu()), 4)
@@ -722,10 +727,11 @@ def cmd_score(a) -> Dict[str, Any]:
                 gg[1] += v[1]
                 gg[2] += 1
             rec["by_group"][n] = {gk: {"iou": round(v[0] / max(v[1], 1), 4), "frames": v[2]} for gk, v in sorted(grp.items())}
-        if a.reference in per:
-            for n in per:
-                if n != a.reference:
-                    rec["paired"][f"{n} - {a.reference}"] = _paired(per[n], per[a.reference])
+        for ref in a.reference:
+            if ref in per:
+                for n in per:
+                    if n != ref and f"{ref} - {n}" not in rec["paired"]:
+                        rec["paired"][f"{n} - {ref}"] = _paired(per[n], per[ref])
         out["sets"][k] = rec
         with open(Path(a.out).with_name(Path(a.out).stem + f"_{k}_frames.csv"), "w", encoding="utf-8") as f:
             names = list(per)
@@ -873,6 +879,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     t.add_argument("--no-camera-embedding", action="store_true")
     t.add_argument("--init-imagenet", action="store_true", help="1.1.4 mask v6.5: a fresh ImageNet-22k ConvNeXt and a new "
                    "decoder (--init gives only the card: input size, canvas, normalisation, threshold)")
+    t.add_argument("--stride2", action="store_true", help="1.1.4: with --init-imagenet, the stride-2 refinement (one "
+                   "correction per output, zero at the start)")
+    t.add_argument("--spare-classes", type=int, default=0, choices=(0, 1, 2), help="1.1.4: with --init-imagenet, spare "
+                   "outputs for codes 6 and 7 (classes to be defined; in neither side until then)")
     t.add_argument("--pretrained-file", default=None, help="the ImageNet weights as a file (else the hub or its cache)")
     t.add_argument("--prior-start", action="store_true", help="1.1.4 mask v6.5: the lookup prior added to the output as "
                    "a log-odds, so the model starts out as the prior (needs the prior group and --init-imagenet)")
@@ -900,7 +910,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sc = sub.add_parser("score", help="1.1.4: binary and multi-class models and the lookup prior on the same held-out frames")
     sc.add_argument("--models", nargs="+", required=True, metavar="NAME=CHECKPOINT",
                     help="checkpoints or registry names (rpp_mask_v5); 'prior' alone: the lookup prior")
-    sc.add_argument("--reference", default="v5.2")
+    sc.add_argument("--reference", nargs="+", default=["v5.2"], help="each model is paired against each of these")
     sc.add_argument("--set", default="D:/masks/masks_training_set_v8")
     sc.add_argument("--hand", required=True)
     sc.add_argument("--holdout-from", required=True, metavar="CARD")

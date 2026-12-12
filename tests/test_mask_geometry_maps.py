@@ -328,3 +328,44 @@ def test_mask_v6p5_starts_out_as_the_lookup_prior(tmp_path):
     assert m2.prior_start == (ip, iv) and abs(float(m2.prior_scale) - 0.5) < 1e-6
     with pytest.raises(ValueError):
         mc.fresh(template, ["rays"], pretrained=False)            # the prior start needs the prior channel
+
+
+def test_stride2_and_two_spare_outputs_start_as_the_prior_too(tmp_path):
+    """Christian, 11 Dec 2026, 19:48: the stride-2 refinement for the multi-class head, and a seventh and an eighth class
+    to be defined later - both inert at the start: the side is still the prior's, the spares nearly impossible."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.model import DEFAULT_CARD, PRIOR_CLIP, ConvNeXtSeg
+    template = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False,
+                    classes=list(mc.CLASSES), codes={str(k): v for k, v in mc.CODES.items()}, input_size=160,
+                    canvas=[160, 128], quad_split_above=None)
+    torch.manual_seed(3)
+    model, card = mc.fresh(template, ["rays", "prior"], pretrained=False, stride2=True, spare=2)
+    model.eval()
+    assert card["stride2"] and card["classes"][5:] == list(mc.SPARE_NAMES) and card["codes"]["7"] == "unassigned_7"
+    names = card["geometry_maps"]
+    ip, iv = names.index("prior_masked"), names.index("geometry_valid")
+    g = torch.zeros(1, len(names), 32, 40)
+    g[:, ip], g[:, iv] = torch.rand(1, 32, 40) * 0.9 + 0.05, 1.0
+    x = torch.randn(1, 3, 128, 160)
+    with torch.no_grad():
+        z = model(x, None, g, (torch.tensor([2]), torch.tensor([0.1])))
+        assert z.shape[1] == 7
+        # the stride-2 path: the stride-4 logit (with the prior) upsampled twice, bilinear - the correction is zero
+        lo = torch.nn.functional.interpolate(-torch.logit(g[:, [ip]].clamp(PRIOR_CLIP, 1 - PRIOR_CLIP)), size=(64, 80),
+                                             mode="bilinear", align_corners=False)
+        want = torch.nn.functional.interpolate(lo, size=(128, 160), mode="bilinear", align_corners=False)[:, 0]
+        assert (mc.side_logit_torch(z)[:, 0] - want).abs().max() < 1e-4
+        p = torch.softmax(z, 1)
+        assert p[:, 5:].max() < 1e-3                           # the spares: nearly impossible until labels train them
+        model.refine2[-1].weight.normal_(0, 0.05)
+        assert (model(x, None, g, (torch.tensor([2]), torch.tensor([0.1]))) - z).abs().max() > 1e-4
+    mc.save(model, card, tmp_path / "s2.pt")
+    m2, c2 = mc.load(tmp_path / "s2.pt")
+    assert m2.num_outputs == 7 and m2.stride2
+    lab = mc.labels_from_logits(np.random.default_rng(0).normal(size=(8, 8, 7)).astype(np.float32), 0.4)
+    assert lab.min() >= 1 and lab.max() <= 5                    # labels never take a spare code
+    binary = ConvNeXtSeg(stride4=True, stride2=True)            # a binary stride-2 checkpoint keeps its shapes
+    from rpp.mask.model import S2_CHANNELS, S2_WIDTH
+    assert binary.refine2[0].in_channels == S2_WIDTH + S2_CHANNELS + 1 and binary.refine2[-1].out_channels == 1
