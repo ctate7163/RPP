@@ -9,6 +9,16 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev11 (12 Dec 2026, 16:50) - on trial: `direct_test` only, not in the runners
+
+- `scripts/dev/one_surface/render_classes.py` (Christian: "Use the multi class mask model to understand the graphical
+  output better"): the multi-class mask model labels each frame and the model's render from the same camera; the share
+  of the frame's terrain the render lacks, the share of its sky the render covers, and the rover's overlap are logged
+  per frame and station, with pictures of the worst frames. A log, not a gate.
+- `one_surface_check.py`: stations by name, named before / after records, the render classes beside the verdict.
+- The trial and the short-list launchers: 16 workers; their check records are copied to `D:\rover_stations\_checks`
+  (where rpi reads).
+
 ## 1.1.4.dev10 (12 Dec 2026, 16:00) - on trial: `direct_test` only, not in the runners
 
 - Viewer (Christian: "only load the 8k after the 4k is loaded and there is enough memory for it"): the rover wears the

@@ -2,8 +2,10 @@
 root, the layers check (rpp.ibr.model_check.layers), the holes and curtains off the pivot, and the surface check
 against the block mesh (rpp.ibr.surface_checks).  Nothing is written into the station folders.
 
-    python one_surface_check.py check ROOT TAG     -> ROOT\\_checks\\TAG.json
-    python one_surface_check.py summary ROOT       -> ROOT\\_checks\\summary.txt (before against after, worse marked)
+    python one_surface_check.py check ROOT TAG [STATION ...]     -> ROOT\\_checks\\TAG.json (only these stations)
+    python one_surface_check.py summary ROOT [BEFORE AFTER NAME] -> ROOT\\_checks\\NAME.txt (default before, after,
+                                                                    summary): before against after, worse marked; the
+                                                                    render classes (render_classes.py) as a log beside
 """
 import json
 import sys
@@ -46,10 +48,12 @@ def vertical_lines(V, F, step=0.05, radius=40.0):
     return out, round(float((c > 1).mean()), 5), round(float((c == 0).mean()), 5)
 
 
-def check(root: Path, tag: str) -> int:
+def check(root: Path, tag: str, stations=()) -> int:
     from rpp.ibr import model_check as mc
     out = {}
     for d, prefix in folders(root):
+        if stations and d.name not in stations:
+            continue
         t0 = time.time()
         rec = {}
         try:
@@ -84,9 +88,20 @@ def check(root: Path, tag: str) -> int:
     return 0
 
 
-def summary(root: Path) -> int:
+RENDER = ("terrain_lost_median", "terrain_lost_worst", "sky_covered_median", "sky_covered_worst", "hardware_iou_median")
+
+
+def _render(c: Path, tag: str) -> dict:
+    try:
+        return json.loads((c / f"render_classes_{tag}.json").read_text(encoding="utf-8")).get("stations") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def summary(root: Path, before: str = "before", after: str = "after", name: str = "summary") -> int:
     c = root / "_checks"
-    b, a = (json.loads((c / f"{t}.json").read_text(encoding="utf-8")) for t in ("before", "after"))
+    b, a = (json.loads((c / f"{t}.json").read_text(encoding="utf-8")) for t in (before, after))
+    rb_, ra_ = _render(c, before), _render(c, after)
     lines, worse = [], []
     for st in sorted(set(b) | set(a)):
         rb, ra = b.get(st, {}), a.get(st, {})
@@ -101,12 +116,18 @@ def summary(root: Path) -> int:
         lines.append(f"   layers from the mast by ring  {(rb.get('layers') or {}).get('mast_by_ring_m')} -> {(ra.get('layers') or {}).get('mast_by_ring_m')}")
         lines.append(f"   vertical lines by ring        {rb.get('vertical_by_ring')} -> {ra.get('vertical_by_ring')}")
         lines.append(f"   model check flags            {rb.get('model_check_flags')} -> {ra.get('model_check_flags')}")
+        if st in rb_ or st in ra_:                               # the mask model's reading of the renders: a log, no verdict
+            for k in RENDER:
+                lines.append(f"   render classes: {k:22s} {(rb_.get(st) or {}).get(k)} -> {(ra_.get(st) or {}).get(k)}")
+        else:
+            lines.append("   render classes: not run")
     lines.append("")
     lines.append("VERDICT: " + ("WORSE in: " + "; ".join(worse) if worse else "nothing worse than before"))
-    (c / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (c / f"{name}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 1 if worse else 0
 
 
 if __name__ == "__main__":
-    sys.exit(check(Path(sys.argv[2]), sys.argv[3]) if sys.argv[1] == "check" else summary(Path(sys.argv[2])))
+    sys.exit(check(Path(sys.argv[2]), sys.argv[3], tuple(sys.argv[4:])) if sys.argv[1] == "check"
+             else summary(Path(sys.argv[2]), *sys.argv[3:6]))
