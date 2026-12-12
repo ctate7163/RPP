@@ -9,6 +9,14 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev10 (12 Dec 2026, 16:00) - on trial: `direct_test` only, not in the runners
+
+- Viewer (Christian: "only load the 8k after the 4k is loaded and there is enough memory for it"): the rover wears the
+  file's own 4096 px picture first, always (with mipmaps where its layout allows, dev9). The 8192 px one is fetched
+  1.5 s after the rover is in the scene and put in its place only where the device takes it and reports 8 GB or more
+  (a desktop that reports nothing counts; a headset or phone that reports nothing does not). `?rover=4k` never, `?rover=8k`
+  always. Before, the 8192 one was loaded first and alone.
+
 ## 1.1.4.dev9 (12 Dec 2026, 15:40) - on trial: `direct_test` only, not in the runners
 
 - **Rover texture read through mipmaps** (Christian: "reduce rover texture aliesing in the deck"): the page read the
