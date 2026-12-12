@@ -9,6 +9,16 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev8 (12 Dec 2026, 15:20) - on trial: `direct_test` only, not in the runners
+
+- **Antenna housing tilts with the dish** (Christian: "an extra piece that should rotate with the large flat disk"): the
+  box about the elevation shaft, between the gimbal and the dish (18 pieces of NASA's file, 338 vertices), stayed
+  level; it is in the tilting group now (`HGA_HOUSING_TILTS`, `scripts/build_rover_model.py`). `perseverance_rmech.npz`
+  rebuilt: 286 triangles of the part "antenna" moved (up to 68 mm), every other part identical.
+- **Deck target discs as the mast sees them** (Christian: AFT1 "needs to come ~4 mm toward the front"): a disc is
+  moved in its own plane to where the mast head sees the surveyed point (`FIDUCIAL_EYE_M`), not to the point's foot on
+  the plane. AFT1's plate is 2.5 mm high in the model, so its disc moves 5.1 mm forward (dev7: 0.3 mm).
+
 ## 1.1.4.dev7 (12 Dec 2026, 15:00) - on trial: `direct_test` only, not in the runners
 
 - **Deck target discs on the survey** (`rover_model.FIDUCIAL_DISCS`): the model's discs of the body are moved in their

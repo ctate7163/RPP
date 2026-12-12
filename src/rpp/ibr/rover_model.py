@@ -360,13 +360,14 @@ def base_key() -> str:
 # targets as discs of 24 mm radius.  Through the label cameras of Sol0461 and Sol2022 the surveyed positions fall on
 # the targets in the frames; the model's discs do not all: RPFA2 sits 18 mm off its target (11.4 mm aft, 13.7 mm to
 # the left), RPFA1 8 mm (7.5 mm high on its panel, 3.6 mm to the right), AFT1 1 mm, TDF1-4 within 1 mm.  Each disc of
-# the body is moved in its own plane onto its surveyed position (data/rover/rover_vf_points.json, RNAV; TDF4 as
+# the body is moved in its own plane to where the mast sees its surveyed position (data/rover/rover_vf_points.json, RNAV; TDF4 as
 # fitted).  The discs on the differential (LDIFF, RDIFF: part "suspension", within 1.3 mm) and AFT2 (no disc in the
 # model; behind the antenna from the mast) are left.  FIDUCIAL_DISCS = False: the model's discs as NASA has them.
 FIDUCIAL_DISCS = True
 FIDUCIAL_DISC_M = (0.044, 0.052)          # a disc: two extents in this range ...
 FIDUCIAL_THICK_M = 0.012                  # ... the third under this
 FIDUCIAL_NEAR_M = 0.03                    # ... and its center this near a surveyed target
+FIDUCIAL_EYE_M = (0.711, 0.557, -0.84)     # RMECH: the mast head (between the Navcams), from where the discs are seen
 RNAV_OF_RMECH_M = (0.09002, 0.0, -1.13338)    # the RMECH origin in RNAV (RIMFAX CDR SIS 3.3.2, Table 7)
 
 
@@ -409,9 +410,16 @@ def _place_discs(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str
         if d.min() > FIDUCIAL_NEAR_M:
             continue
         own = np.unique(Fp[fl == c])
-        nrm = np.zeros(3)
-        nrm[int(np.argmin(vmax[c] - vmin[c]))] = 1.0              # the discs lie in the model's axis planes (AFT1: nearly)
-        mv = t - cen[c]
+        X = V0[own]
+        cc = X.mean(axis=0)
+        nrm = np.linalg.svd(X - cc)[2][2]                         # the disc's own plane (AFT1's is tilted 10 deg)
+        # where the mast cameras see the surveyed point on the disc's plane (12 Dec, Christian on AFT1: "needs to
+        # come ~4 mm toward the front" - its plate is 2.5 mm high in the model, which the mast sees as 4 mm aft)
+        eye = np.asarray(FIDUCIAL_EYE_M, float)
+        ray = t - eye
+        den = float(ray @ nrm)
+        hit = eye + ray * (float((cc - eye) @ nrm) / den) if abs(den) > 1e-9 else t
+        mv = hit - cen[c]
         mv = mv - (mv @ nrm) * nrm                                # in the disc's plane: it stays on its surface
         V0[own] += mv
         rec[name] = {"moved_mm": [round(1000 * float(x), 1) for x in mv], "vertices": int(len(own))}

@@ -19,14 +19,19 @@ def test_target_discs_sit_on_the_surveyed_positions():
     V, F, P, meta = RM.load_with_parts(None)
     rec = meta["fiducial_discs"]
     assert set(rec) == {"AFT1", "RPFA1", "RPFA2", "TDF1", "TDF2", "TDF3", "TDF4"}
-    assert np.allclose(rec["RPFA2"]["moved_mm"], [-11.4, 13.7, 0.0], atol=0.2)       # the two that were off
+    assert np.allclose(rec["RPFA2"]["moved_mm"][1], 13.7, atol=0.2) and rec["RPFA2"]["moved_mm"][0] < -11.0   # the two that were off
     assert np.allclose(rec["RPFA1"]["moved_mm"], [0.0, 3.6, 7.5], atol=0.2)
+    assert 3.0 < rec["AFT1"]["moved_mm"][0] < 7.0                # Christian: "~4 mm toward the front"
     X = V[np.unique(F[P == meta["parts"].index("body")])]
-    for name, t in _targets().items():                           # a disc's rim: 24 mm from the target, all round
+    eye = np.asarray(RM.FIDUCIAL_EYE_M)
+    for name, t in _targets().items():                           # from the mast the disc's center lies on its target
         d = np.linalg.norm(X - t, axis=1)
-        rim = X[(d > 0.020) & (d < 0.027)]
+        rim = X[(d > 0.018) & (d < 0.030)]
         assert len(rim) >= 16, name
-        assert np.linalg.norm(rim.mean(axis=0) - t) < 0.004, (name, 1000 * (rim.mean(axis=0) - t))
+        c = rim.mean(axis=0)
+        a, b = c - eye, t - eye
+        ang = np.arccos(np.clip(a @ b / np.linalg.norm(a) / np.linalg.norm(b), -1, 1))
+        assert ang < 1.0e-3, (name, ang)                         # 1 mrad: 3 Navcam pixels at full size
 
 
 def test_discs_can_be_left_as_nasa_has_them(monkeypatch):
