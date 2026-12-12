@@ -9,6 +9,37 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev4 (11 Dec 2026, evening)
+
+Sky (Christian, 19:21, after Sol0369_Z34's white dome):
+- `rpp.ibr.sky.sky_model_sym`: when the frames saw the sky only in a thin band over the land (its top under
+  `SKY_THIN_TOP_DEG` = 15 deg, median over the azimuth), the fill above the band fades toward the band's darkest
+  part (its 20th percentile of brightness, in its own color) with a 12 deg e-folding, instead of carrying each
+  column's band to the pole. Sol0369_Z34 (band top 7.5 deg, 603 one-degree cells of imaged sky): the fill had made
+  the sky from az 65 to 295 deg as bright as the horizon toward the Sun (2 to 2.5 times its dark part, over display
+  white, 22 % of the sky rows white), with steps where the widening fill doubled its reach. The model at 45 deg of
+  elevation is now 19-20k (was 26-39k), and the band itself is unchanged. A sky imaged higher up keeps the fill as it
+  was. `SKY_VERSION` 6: every station's clean sky is made again at its next run; only thin-band stations (Mastcam-Z
+  pans) change.
+- `rpp.ibr.image_checks.sky_white` (in the model check's `images`): the share of the sky over 3 deg that is display
+  white in the 8-bit left eye, by 30 deg of azimuth; a flag over 5 %, a warning over 1 %. The 16-bit saturation
+  check could not see it (Sol0369_Z34: 0 at the ceiling). `CHECKS_VERSION` 2.
+
+Mask v6.5 and scoring (Christian, 19:19):
+- `rpp.mask.model.ConvNeXtSeg(prior_start=...)`: the lookup prior P(masked | camera group, azimuth, elevation)
+  added to the output as a log-odds times a learned scale (starts at 1): to the masked classes' logits of a
+  five-class head, subtracted from a binary keep logit; nothing where the geometry is not valid. Card key
+  `prior_start`.
+- `rpp.mask.multiclass.fresh`: a new five-class model on the ImageNet-22k ConvNeXt with the geometry maps, the
+  camera embedding and the prior start; its head starts at zero, so at step 0 it is the prior (test to 1e-4).
+- Trainer: `train --init-imagenet --prior-start [--pretrained-file]`; with a fresh model the best epoch is chosen
+  by half mean recall + half side IoU (the init card's side baseline does not apply).
+- `score`: binary and multi-class checkpoints (or registry names such as `rpp_mask_v5`) and the lookup prior alone
+  on the same held-out binary and hand frames; pooled and per camera side IoU, each model against `--reference`
+  with a 95 % interval from resampling whole sequences, frames won and lost, per-frame CSV.
+- Launchers: `scripts/dev/mask/mask_score_v1p14.cmd` (v5.2 against the geometry A/B) and
+  `scripts/dev/mask/mask_v6p5_v1p14.cmd` (v6.5, 40 epochs, then scored). They replace the 8 Dec v6.5 recipe.
+
 ## 1.1.4.dev3 (11 Dec 2026, evening)
 
 Shell plan step 1 (holes inside 40 m), first part: the zone seams.

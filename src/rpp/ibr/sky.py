@@ -501,7 +501,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 5                  # 1.0.8: the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 6                  # 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -601,9 +601,53 @@ def sky_model_sym(eye: np.ndarray, weight: np.ndarray, imaged: Optional[np.ndarr
         if have.all():
             break
     val = np.where(have[..., None], val, np.nanmedian(np.where(ok[..., None], cell, np.nan), axis=(0, 1)))
+    thin = _thin_band(val, ok | mok)
+    if thin.get("applied"):
+        val = thin.pop("val")
     model = ndi.gaussian_filter(val, sigma=(2.0, 6.0, 0), mode=("nearest", "wrap", "nearest")).astype(np.float32)
     return model, {"axis_azimuth_deg": int(az0), "asymmetry_log_median": round(float(best or 0.0), 4), "sky_cells": int(ok.sum()),
-                   "fill_deg2": round(n_fill / 16.0, 1), "dark_cells_out": n_dark}
+                   "fill_deg2": round(n_fill / 16.0, 1), "dark_cells_out": n_dark, "thin_band": thin}
+
+
+# 1.1.4.dev4 (Christian, 11 Dec 2026, Sol0369_Z34: "a white dome over most of the sky"): a Mastcam-Z pan sees the sky
+# only in a band a few degrees over the land (Sol0369_Z34: 603 one-degree cells, the band's top at about 5 deg).  The fill
+# above carried each column's band straight up to the pole, and the band is the sky's brightest part - toward the Sun
+# and along the hazy horizon - so a third of the sky went as bright as the horizon toward the Sun (2-2.5 times its
+# darkest part, over display white), with steps where the widening fill doubled its reach.  The sky over a thin band
+# now fades, above the band's top in its column, toward the band's darkest part (its SKY_THIN_ZENITH_PCT percentile of
+# brightness, in its own color): one SKY_THIN_FADE_DEG e-folding.  A sky the frames saw higher up keeps the fill as it
+# was (it reaches only a few degrees there).
+SKY_THIN_TOP_DEG = 15.0          # a band whose top lies under this (median over the azimuth) is thin
+SKY_THIN_FADE_DEG = 12.0
+SKY_THIN_ZENITH_PCT = 20.0
+
+
+def _thin_band(val: np.ndarray, seen: np.ndarray) -> Dict[str, Any]:
+    """The fill above a thin band of imaged sky faded toward the band's dark part (see SKY_THIN_TOP_DEG).  ``val``:
+    the filled model (180 x 360 x 3, row 0 at +90 deg; on ``seen`` the sky as folded), ``seen``: the cells the frames
+    saw (or their mirror about the Sun's axis)."""
+    H, W = seen.shape
+    cols = seen.any(axis=0)
+    if cols.sum() < 10:
+        return {"applied": False, "reason": "too few columns with sky"}
+    top = np.where(cols, seen.argmax(axis=0), -1).astype(np.float64)     # the highest seen row in each column
+    xs = np.flatnonzero(cols)
+    top = np.interp(np.arange(W), xs, top[xs], period=W)                 # columns without sky: from their neighbors
+    top_el = 90.0 - (top + 0.5) * 180.0 / H
+    med = float(np.median(top_el))
+    if med >= SKY_THIN_TOP_DEG:
+        return {"applied": False, "band_top_deg_median": round(med, 1)}
+    lum = val.mean(axis=2)
+    lv = lum[seen]
+    cut = np.percentile(lv, SKY_THIN_ZENITH_PCT)
+    zen = np.median(val[seen & (lum <= cut)], axis=0)
+    rows = (np.arange(H) + 0.5)[:, None]
+    d = np.clip(top[None, :] - rows + 0.5, 0.0, None) * 180.0 / H     # degrees above the band's top
+    w = (1.0 - np.exp(-d / SKY_THIN_FADE_DEG))[..., None]
+    out = val * (1.0 - w) + zen[None, None, :] * w
+    return {"applied": True, "val": out, "band_top_deg_median": round(med, 1), "fade_deg": SKY_THIN_FADE_DEG,
+            "toward": [round(float(v), 1) for v in zen], "band_brightness_p20_p95": [round(float(cut), 1),
+                                                                               round(float(np.percentile(lv, 95)), 1)]}
 
 
 def _model_at(model: np.ndarray, shape: Tuple[int, int], rows: slice = slice(None)) -> np.ndarray:
