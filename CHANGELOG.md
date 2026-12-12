@@ -9,6 +9,14 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev6 (12 Dec 2026, 14:30) - on trial: `direct_test` only, not in the runners
+
+- `trim_underside` keeps measured overhangs: a down-facing triangle with at least 4 measured down-facing points within
+  2 cells of its center stays. On Sol0477's cloud (thinned, estimated normals, depth 10) the dev5 rule left 20 % of the
+  measured down-tilted points at 0-4 m without surface (the zones 5 %); now 6 %.
+- The trial's check (`one_surface_check.py`) also counts the vertical lines that cross the terrain twice or more, and
+  that find none, by ring; both are judged in the verdict. The layers check sees only a second surface within 3 cm.
+
 ## 1.1.4.dev5 (12 Dec 2026, afternoon) - on trial: `direct_test` only, not in the runners
 
 - **One surface.** `rpp.ibr.mesh.one_surface_poisson`: the station cloud meshed once, in a space where the range from

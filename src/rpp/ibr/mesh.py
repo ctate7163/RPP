@@ -698,6 +698,13 @@ ONE_MAX_DEPTH = 12                # the octree is never deeper than this
 UNDERSIDE_COS = -0.2              # a triangle facing down more than this (its normal on the up axis) ...
 UNDERSIDE_ABOVE_M = 1.0           # ... with the surface above it within this is Poisson's underside: dropped
 UNDERSIDE_PASSES = 3
+# 1.1.4.dev6 (12 Dec 2026, Sol0477's cloud): the rule above also took measured overhang faces - a real overhang always
+# has its rock above it (measured down-tilted points left without surface: 10-20 %, the zones 5-13 %).  A down-facing
+# triangle stays when measured points that themselves face down lie on it.
+OVERHANG_POINT_COS = -0.1         # a measured point "faces down": its normal on the up axis under this
+OVERHANG_CELLS = 2.0              # ... and lies within this many cells (at the triangle's range) of the triangle's center
+OVERHANG_MIN_M = 0.03
+OVERHANG_POINTS = 4               # ... at least this many of them
 ONE_RUBBER_CELLS = 6.0            # a triangle this many cells long at its range, seen at a grazing angle, is a rubber sheet
 
 
@@ -727,18 +734,32 @@ def range_warp_normals(N: np.ndarray, X: np.ndarray, P: Sequence[float], near_m:
 
 
 def trim_underside(V: np.ndarray, F: np.ndarray, up: Sequence[float], cos_down: float = UNDERSIDE_COS,
-                   above_m: float = UNDERSIDE_ABOVE_M, passes: int = UNDERSIDE_PASSES) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+                   above_m: float = UNDERSIDE_ABOVE_M, passes: int = UNDERSIDE_PASSES,
+                   down_points: Optional[np.ndarray] = None, reach_m=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """Poisson's underside left out: the triangles that face down (normal . up < ``cos_down``) with the surface
     above them within ``above_m`` (a ray up from the triangle's center).  An overhang facing down with nothing over
-    it stays.  Then the small pieces left hanging are dropped (see :func:`clean_arrays`' components)."""
+    it stays, and so does a measured one: a triangle with one of ``down_points`` (the cloud's points whose own
+    normals face down) within ``reach_m(centers)`` of its center.  Then the small pieces left hanging are dropped
+    (see :func:`clean_arrays`' components)."""
     o3d = _o3d()
     u = np.asarray(up, float) / np.linalg.norm(up)
-    rep: Dict[str, Any] = {"passes": []}
+    rep: Dict[str, Any] = {"passes": [], "measured_overhang_kept": 0}
+    tree = None
+    if down_points is not None and len(down_points) and reach_m is not None:
+        from scipy.spatial import cKDTree
+        tree = cKDTree(np.asarray(down_points, float))
     for _ in range(int(passes)):
         if not len(F):
             break
         cen, n, _ = triangle_geometry(V, F)
         cand = np.flatnonzero((n @ u) < cos_down)
+        if tree is not None and len(cand):                       # measured overhangs stay
+            kk = min(OVERHANG_POINTS, tree.n)                    # not one stray point: the k-th nearest
+            dd, _ = tree.query(cen[cand], k=kk)
+            dd = dd if dd.ndim == 1 else dd[:, -1]
+            held = dd <= np.asarray(reach_m(cen[cand]), float)
+            rep["measured_overhang_kept"] = max(rep["measured_overhang_kept"], int(held.sum()))
+            cand = cand[~held]
         if not len(cand):
             rep["passes"].append(0)
             break
@@ -794,7 +815,16 @@ def one_surface_poisson(points: np.ndarray, normals: Optional[np.ndarray], pivot
         bad = (longest > ONE_RUBBER_CELLS * cell) & (np.abs((n * v).sum(axis=1)) < graze * np.maximum(r, 1e-9))
         crep["steps"].append({"step": "rubber_sheets (by cell size, 1.1.4)", "removed": int(bad.sum())})
         V, F = keep_triangles(V, F, ~bad)
-    V, F, under = trim_underside(V, F, up)
+    u_ = np.asarray(up, float) / np.linalg.norm(up)
+    cell0 = ext * 1.1 / 2 ** depth
+
+    def reach(c):                                                # OVERHANG_CELLS cells at the triangle's range
+        rr = np.linalg.norm(np.asarray(c, float) - P, axis=1)
+        return np.maximum(OVERHANG_MIN_M, OVERHANG_CELLS * cell0 * np.maximum(rr / ONE_NEAR_M, 1.0) ** ONE_RANGE_POWER)
+    down = None
+    if normals is not None and len(normals) == len(X):
+        down = X[(np.asarray(normals, float) @ u_) < OVERHANG_POINT_COS]
+    V, F, under = trim_underside(V, F, up, down_points=down, reach_m=reach)
     crep["steps"].append({"step": "underside (1.1.4)", "removed": under["dropped"] + under.get("pieces_dropped", 0), **under})
     crep["triangles_out"], crep["vertices_out"] = int(len(F)), int(len(V))
     how = dict(how, method="one poisson in range-warped space (1.1.4)", warped_extent_m=round(ext, 2), depth=depth,

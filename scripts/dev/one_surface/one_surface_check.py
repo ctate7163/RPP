@@ -12,7 +12,7 @@ from pathlib import Path
 
 SURF = ("invented_steep_m2_near", "needles_invented_near", "lost_share_near", "uncolored_share_near", "triangles")
 WORSE_BY = 1.10          # "worse": more than 10 % above before (and above a small floor)
-FLOOR = {"layers_worst": 0.002, "holes": 0.0005, "curtains": 0.0005, "invented_steep_m2_near": 0.02,
+FLOOR = {"vertical_twice": 0.005, "vertical_none": 0.005, "layers_worst": 0.002, "holes": 0.0005, "curtains": 0.0005, "invented_steep_m2_near": 0.02,
          "needles_invented_near": 2, "lost_share_near": 0.005, "uncolored_share_near": 0.001}
 
 
@@ -20,6 +20,30 @@ def folders(root: Path):
     for f in sorted(root.glob("*/*station_scape_terrain.npz")):
         if not f.relative_to(root).parts[0].startswith("_"):
             yield f.parent, f.name[:-len("_station_scape_terrain.npz")]
+
+
+RINGS = (0.0, 4.0, 12.0, 20.0, 30.0, 40.0)
+
+
+def vertical_lines(V, F, step=0.05, radius=40.0):
+    """dev6: the share of vertical lines (y up, the pivot at the origin) that cross the terrain twice or more, and
+    that find none, per ring - the number the unit test asserts; the layers check is blind past 3 cm along the ray."""
+    import numpy as np
+    import open3d as o3d
+    sc = o3d.t.geometry.RaycastingScene()
+    sc.add_triangles(o3d.core.Tensor(np.ascontiguousarray(V, np.float32)), o3d.core.Tensor(np.ascontiguousarray(F, np.uint32)))
+    g = np.arange(-radius, radius, step, dtype=np.float32)
+    gx, gz = np.meshgrid(g, g)
+    h = np.hypot(gx, gz)
+    m = h < radius
+    gx, gz, h = gx[m], gz[m], h[m]
+    rays = np.stack([gx, np.full_like(gx, 500.0), gz, np.zeros_like(gx), np.full_like(gx, -1.0), np.zeros_like(gx)], axis=1)
+    c = sc.count_intersections(o3d.core.Tensor(rays)).numpy()
+    out = {}
+    for lo, hi in zip(RINGS[:-1], RINGS[1:]):
+        k = (h >= lo) & (h < hi)
+        out[f"{lo:g}-{hi:g}"] = {"twice": round(float((c[k] > 1).mean()), 4), "none": round(float((c[k] == 0).mean()), 4)}
+    return out, round(float((c > 1).mean()), 5), round(float((c == 0).mean()), 5)
 
 
 def check(root: Path, tag: str) -> int:
@@ -35,6 +59,8 @@ def check(root: Path, tag: str) -> int:
             rec["layers_worst"] = lay["worst"]
             op = mc.off_pivot(casters, fade_m=mc.terrain_fade(d, prefix))
             rec["holes"], rec["curtains"] = op["worst_holes"], op["worst_curtains"]
+            t = casters[0].part                                  # the terrain alone
+            rec["vertical_by_ring"], rec["vertical_twice"], rec["vertical_none"] = vertical_lines(t["V"], t["F"])
         except Exception as e:                               # noqa: BLE001
             rec["view_failed"] = f"{type(e).__name__}: {e}"
         try:
@@ -65,7 +91,7 @@ def summary(root: Path) -> int:
     for st in sorted(set(b) | set(a)):
         rb, ra = b.get(st, {}), a.get(st, {})
         lines.append(st)
-        for k in ("layers_worst", "holes", "curtains") + SURF:
+        for k in ("vertical_twice", "vertical_none", "layers_worst", "holes", "curtains") + SURF:
             vb, va = rb.get(k), ra.get(k)
             mark = ""
             if k in FLOOR and isinstance(vb, (int, float)) and isinstance(va, (int, float)) and va > max(vb * WORSE_BY, FLOOR[k]):
@@ -73,6 +99,7 @@ def summary(root: Path) -> int:
                 worse.append(f"{st} {k}")
             lines.append(f"   {k:28s} {vb} -> {va}{mark}")
         lines.append(f"   layers from the mast by ring  {(rb.get('layers') or {}).get('mast_by_ring_m')} -> {(ra.get('layers') or {}).get('mast_by_ring_m')}")
+        lines.append(f"   vertical lines by ring        {rb.get('vertical_by_ring')} -> {ra.get('vertical_by_ring')}")
         lines.append(f"   model check flags            {rb.get('model_check_flags')} -> {ra.get('model_check_flags')}")
     lines.append("")
     lines.append("VERDICT: " + ("WORSE in: " + "; ".join(worse) if worse else "nothing worse than before"))

@@ -102,3 +102,25 @@ def test_layers_check_sees_a_second_sheet():
     r = np.hypot(V2[F][:, :, 0], V2[F][:, :, 2]).mean(axis=1)
     two = mc.layers([C(V, F), C(V2, F[(r > 4) & (r < 12)])])
     assert two["worst"] > mc.LAYER_LIMIT and two["mast_by_ring_m"]["4-12"] > 0.3
+
+
+def test_a_measured_overhang_is_not_trimmed_as_underside():
+    """dev6: a down-facing sheet under the surface goes; the same sheet stays where measured down-facing points lie on it."""
+    from rpp.ibr import mesh
+    g = np.linspace(-2, 2, 41)
+    X, Y = np.meshgrid(g, g)
+    i = np.arange(41 * 41).reshape(41, 41)
+    Fu = np.concatenate([np.stack([i[:-1, :-1], i[1:, :-1], i[:-1, 1:]], -1).reshape(-1, 3),
+                         np.stack([i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 3)])
+    top = np.stack([X.ravel(), Y.ravel(), np.zeros(X.size)], axis=1)
+    low = top - [0, 0, 0.3]
+    V = np.vstack([top, low])
+    if mesh.triangle_geometry(top, Fu)[1][0, 2] < 0:             # the upper sheet faces up
+        Fu = Fu[:, ::-1]
+    F = np.vstack([Fu, Fu[:, ::-1] + len(top)])                  # the lower sheet faces down
+    V1, F1, rep = mesh.trim_underside(V, F, (0, 0, 1))
+    assert len(F1) == len(Fu) and rep["dropped"] == len(Fu)
+    pts = low[(low[:, 0] > 0)]                                   # measured, down-facing, on half of the lower sheet
+    pts = np.repeat(pts, 4, axis=0) + np.random.default_rng(0).normal(0, 0.005, (4 * len(pts), 3))
+    V2, F2, rep2 = mesh.trim_underside(V, F, (0, 0, 1), down_points=pts, reach_m=lambda c: np.full(len(c), 0.08))
+    assert rep2["measured_overhang_kept"] > 0.4 * len(Fu) and len(Fu) < len(F2) < len(F)
