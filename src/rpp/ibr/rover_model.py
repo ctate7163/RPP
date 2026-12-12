@@ -348,6 +348,7 @@ def base_key() -> str:
     h.update(json.dumps([PART_NUDGE, PART_REMOVE], sort_keys=True, default=str).encode())
     if FIDUCIAL_DISCS:                                       # 1.1.4
         h.update(b"fiducial discs on the survey")
+        h.update(json.dumps([FIDUCIAL_EYE_M, FIDUCIAL_BY_EYE_M], sort_keys=True).encode())
     if PART_ADD:                                             # (no change to the key while there are none)
         h.update(json.dumps(PART_ADD, sort_keys=True, default=str).encode())
         h.update(b"outward")                                 # 3 Dec 2026: the added shapes wound outward
@@ -367,6 +368,8 @@ FIDUCIAL_DISCS = True
 FIDUCIAL_DISC_M = (0.044, 0.052)          # a disc: two extents in this range ...
 FIDUCIAL_THICK_M = 0.012                  # ... the third under this
 FIDUCIAL_NEAR_M = 0.03                    # ... and its center this near a surveyed target
+# Christian, 12 Dec 2026, 14:45, on the frames with AFT1's disc at its surveyed sight line: "Move 1 another 5mm forward"
+FIDUCIAL_BY_EYE_M = {"AFT1": (0.005, 0.0, 0.0)}      # RMECH, added in the disc's plane after the survey's placement
 FIDUCIAL_EYE_M = (0.711, 0.557, -0.84)     # RMECH: the mast head (between the Navcams), from where the discs are seen
 RNAV_OF_RMECH_M = (0.09002, 0.0, -1.13338)    # the RMECH origin in RNAV (RIMFAX CDR SIS 3.3.2, Table 7)
 
@@ -419,7 +422,7 @@ def _place_discs(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str
         ray = t - eye
         den = float(ray @ nrm)
         hit = eye + ray * (float((cc - eye) @ nrm) / den) if abs(den) > 1e-9 else t
-        mv = hit - cen[c]
+        mv = hit - cen[c] + np.asarray(FIDUCIAL_BY_EYE_M.get(name, (0.0, 0.0, 0.0)), float)
         mv = mv - (mv @ nrm) * nrm                                # in the disc's plane: it stays on its surface
         V0[own] += mv
         rec[name] = {"moved_mm": [round(1000 * float(x), 1) for x in mv], "vertices": int(len(own))}

@@ -199,6 +199,23 @@ def rover_forward_azimuth(mark: Dict[str, Any]) -> Optional[float]:
     return round((float(mark["text_centre_azimuth_deg"]) - off) % 360.0, 2)
 
 
+def rover_layout(folder: Path) -> Optional[str]:
+    """1.1.4: how the rover part's texture is laid out ("xatlas": charts with gutters, readable through mipmaps;
+    "charts": the older small pieces), from its record; None without one.  For the page ("rover_layout")."""
+    from .station_mesh import _part_files
+    for d in (Path(folder), Path(folder) / "with_rover"):
+        rp = _part_files(d, "rover") if d.is_dir() else None
+        if rp is None:
+            continue
+        try:
+            lay = json.loads(rp[2].read_text(encoding="utf-8")).get("layout")
+        except (OSError, ValueError):
+            lay = None
+        if lay:
+            return str(lay)
+    return None
+
+
 def rover_full(folder: Path, dst_dir: Path) -> Optional[str]:
     """1.0.9 (Christian, 28 Nov 2026: "The rover is blurry in every station"): the rover part's kept 8192 px picture
     (``<prefix>_station_mesh_rover.jpg`` of the station's ``with_rover`` folder; 1.18 mm a texel at Enchanted Lake,
@@ -266,6 +283,9 @@ def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
     full = rover_full(folder, dst.parent)                        # 1.0.9: the rover's 8192 px picture
     if full:
         out["rover_full"] = full
+    lay = rover_layout(folder)                                   # 1.1.4: mipmaps on the rover where its layout allows
+    if lay:
+        out["rover_layout"] = lay
     return out
 
 
@@ -375,6 +395,9 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
     full = rover_full(folder, dst.parent)                        # 1.0.9: the rover's 8192 px picture
     if full:
         out["rover_full"] = full
+    lay = rover_layout(folder)                                   # 1.1.4: mipmaps on the rover where its layout allows
+    if lay:
+        out["rover_layout"] = lay
     return out
 
 
@@ -400,6 +423,9 @@ def station_mesh(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> Op
     full = rover_full(folder, dst.parent)                        # 1.0.9: the rover's 8192 px picture
     if full:
         out["rover_full"] = full
+    lay = rover_layout(folder)                                   # 1.1.4: mipmaps on the rover where its layout allows
+    if lay:
+        out["rover_layout"] = lay
     return out
 
 

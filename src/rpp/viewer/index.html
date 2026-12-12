@@ -990,8 +990,16 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
           // neighboring triangles take their colors from far-apart pieces the GPU picks a coarse mipmap level - an
           // average of unrelated pieces - and the rover shows a speckle along every triangle edge (worst on a phone).
           // Its texture is now read at full resolution only: no mipmaps.
-          if (rs.triangles != null && me.name === 'rover') {
+          // 1.1.4 (Christian, 12 Dec 2026: "reduce rover texture aliesing in the deck"): since 1.1.3 the rover's
+          // texture is laid out by xatlas - large charts with a gutter of bled color (4 texels at 8192, 2 at 4096) -
+          // so it can be read through mipmaps (clean down to a quarter of its size; below that only at a distance
+          // where a deck texel is far under a pixel) with anisotropic filtering for the deck seen at a slant.  Read
+          // without them, the 8192 px picture shimmered wherever the screen or headset showed it smaller than its
+          // texels.  A station's entry says so ("rover_layout": "xatlas"); ?rovermip=1 / 0 forces it on / off.
+          if (rs.triangles != null && me.name === 'rover' && !roverMipOk(rs)) {
             t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;
+          } else if (rs.triangles != null && me.name === 'rover') {
+            t.anisotropy = renderer.capabilities.getMaxAnisotropy();
           }
           fixCompressed(t); t.needsUpdate = true;
           shared.set(key, t); textures = [t];
@@ -1484,6 +1492,8 @@ let centerTex = null, centerUrl = null, centerId = 0, centerSize = '', fullFaile
 // headset, where it is what the eye resolves at the deck (about 1 mm a texel at 1.5 m, the 4096 one 2.4 mm) - but
 // not on a phone (?rover=8k there to try it); ?rover=4k keeps the files' own picture everywhere
 const ROVER_Q = new URLSearchParams(location.search).get('rover');
+const ROVER_MIP_Q = new URLSearchParams(location.search).get('rovermip');
+const roverMipOk = (rs) => ROVER_MIP_Q === '1' || (ROVER_MIP_Q !== '0' && rs && rs.rover_layout === 'xatlas');
 const roverFullOk = () => ROVER_Q !== '4k' && maxTex >= 8192 &&
   (ROVER_Q === '8k' || /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent) || !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
 const fullOk = () => !fullFailed && maxTex >= 16384 && (navigator.deviceMemory || 8) >= 8 &&

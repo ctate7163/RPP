@@ -9,6 +9,18 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev9 (12 Dec 2026, 15:40) - on trial: `direct_test` only, not in the runners
+
+- **Rover texture read through mipmaps** (Christian: "reduce rover texture aliesing in the deck"): the page read the
+  rover's texture at full resolution only (22 Nov, for the old layout of one piece a triangle), so the 8192 px
+  picture shimmered wherever it was shown smaller than its texels. A rover laid out by xatlas (since 1.1.3.dev8:
+  charts with a 4-texel gutter of bled color) is now read with mipmaps and the device's full anisotropic filtering.
+  The station's entry says so (`rover_layout`, `rpp.ibr.web.rover_layout`); `?rovermip=1` / `0` forces it. No station
+  is made again for this: the page and the list change at the next publish.
+- AFT1's disc 5 mm more forward, by eye on the frames (`FIDUCIAL_BY_EYE_M`; Christian: "Move 1 another 5mm forward"):
+  9.9 mm in all, the outline then takes in the target's white rim.
+- Test fixed for the dev5 change of the headset's default to UASTC.
+
 ## 1.1.4.dev8 (12 Dec 2026, 15:20) - on trial: `direct_test` only, not in the runners
 
 - **Antenna housing tilts with the dish** (Christian: "an extra piece that should rotate with the large flat disk"): the
