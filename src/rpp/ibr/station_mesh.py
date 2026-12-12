@@ -2203,7 +2203,10 @@ DIRECT_STEP = 0.5               # each decimation pass keeps this share (quadric
 # together).  Here each circle's band (ZONE_SEAM_HALF_M either side) is cut out and the two clean rims are zipped
 # together along the azimuth - only where both rims are there and close in height, so a real hole that reaches the
 # circle stays open.
-STITCH_ZONE_SEAMS = True
+# OFF (12 Dec 2026, 06:00): on rough ground the zip refuses many sectors (Sol0477: 17.5 of 25.1 m joined at 4 m) but
+# the 0.9 m band was cut away all round, so the seams opened into black rings (Sol0477, Sol0484_Z34: 300+ deg2 not
+# drawn, 3.5 % holes).  To come back only with the cut limited to the sectors the zip joins.
+STITCH_ZONE_SEAMS = False
 ZONE_SEAM_HALF_M = 0.45          # the band cut out either side of a zone circle: past ZONE_OVERLAP_M (0.3 m) and the
 #                                  other zone's triangles that end there (Sol0052: at 0.35 m its pieces still reached the cut)
 ZONE_SEAM_REACH_M = 0.30         # a rim vertex lies within this outside the band

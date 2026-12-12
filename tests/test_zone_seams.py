@@ -99,9 +99,10 @@ def test_a_real_hole_at_the_circle_and_a_step_stay_open():
     assert rec["seams"][0]["triangles"] == 0
 
 
-def test_the_direct_surface_records_the_seams():
+def test_the_direct_surface_records_the_seams(monkeypatch):
     import pytest
     pytest.importorskip("open3d")
+    monkeypatch.setattr(sm, "STITCH_ZONE_SEAMS", True)          # off by default since 12 Dec (opened rings on rough ground)
     V, F = _join(_sheet(0.5, 4.3, 0.0, step=0.1), _sheet(3.7, 13.0, 0.02, step=0.2), _sheet(11.7, 20.0, 0.05, step=0.3))
     V1, F1, rec = sm.direct_surface(V, F, np.array([0.0, 0.0, 1.5]), np.array([0.0, 0.0, 1.0]), 20.0, 20000)
     assert [s["radius_m"] for s in rec["zone_seams"]["seams"]] == [4.0, 12.0]

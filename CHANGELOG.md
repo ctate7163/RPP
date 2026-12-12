@@ -9,7 +9,15 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
-## 1.1.4.dev4 (11 Dec 2026, evening)
+## 1.1.4.dev4 (11 Dec 2026, evening; 12 Dec, 06:00)
+
+- 12 Dec, 06:00: `STITCH_ZONE_SEAMS` is OFF. On rough ground the zip refused many sectors (Sol0477: 17.5 of 25.1 m
+  joined at 4 m, 66 of 75 m at 12 m) while the 0.9 m band was cut away all round, so the seams opened into black
+  rings: Sol0477 and Sol0484_Z34 have 309 and 319 deg2 not drawn and 3.5 % holes (Sol0477 had no flag on 9 Dec).
+  Stations made with it on (bundles 585e18f1 to 731d42bb): Sol0181_Z34, Sol0204, Sol0210, Sol0477, Sol0502,
+  Sol0484_Z34, Sol0209_Z34, and Sol0213_Z34 and Sol0518_Z34 (running at 06:00). It comes back only with the cut
+  limited to the sectors the zip joins.
+
 
 Sky (Christian, 19:21, after Sol0369_Z34's white dome):
 - `rpp.ibr.sky.sky_model_sym`: when the frames saw the sky only in a thin band over the land (its top under
