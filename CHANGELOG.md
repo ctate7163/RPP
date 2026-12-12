@@ -50,6 +50,11 @@ Mask v6.5 and scoring (Christian, 19:19):
   codes 6 and 7 train them once they exist. Trainer: `--stride2`, `--spare-classes 2` (with `--init-imagenet`);
   `score --reference` takes several models. Launcher `scripts/dev/mask/mask_v6p5s2_v1p14.cmd`: v6.5 with both, so
   its score against v6.5 is the stride-2 refinement's.
+- 12 Dec, 00:40: v6.5's first start (11 Dec 21:19) failed at once: no ImageNet weights. The hub answered DNS, its
+  download failed, and `create_backbone` then never looked in the cache. It now does, and its error carries the
+  download's message. `rpp.mask.model.find_pretrained_file` (trainer `--pretrained-file auto`): RPP_IMAGENET_WEIGHTS,
+  the checkpoints folders, any snapshot in the HF cache, then a download - and prints where it looked.
+  `mask_v6p5_v1p14b.cmd` (v6.5 again with `auto`); `mask_v6p5s2_v1p14.cmd` uses `auto` too.
 - Launchers: `scripts/dev/mask/mask_score_v1p14.cmd` (v5.2 against the geometry A/B) and
   `scripts/dev/mask/mask_v6p5_v1p14.cmd` (v6.5, 40 epochs, then scored). They replace the 8 Dec v6.5 recipe.
 

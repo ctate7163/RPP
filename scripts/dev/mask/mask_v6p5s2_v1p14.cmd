@@ -37,8 +37,9 @@ call :code || exit /b 2
 findstr /c:"SPARE_NAMES" "%CODE%\src\rpp\mask\multiclass.py" >nul || ( >> "%STATUS%" echo %DATE% %TIME% FAILED: the bundle has no spare outputs ^(1.1.4.dev4 of 19:55 or later^) & exit /b 2 )
 if not exist "%GEO%\prior_table.npz" ( >> "%STATUS%" echo %DATE% %TIME% FAILED: no %GEO%\prior_table.npz & exit /b 1 )
 if not exist "%GEO%\geometry\geometry.json" ( >> "%STATUS%" echo %DATE% %TIME% FAILED: no %GEO%\geometry & exit /b 1 )
-set "PF="
-for %%f in (D:\code\RPP_mask\checkpoints\convnext_tiny.fb_in22k.safetensors) do if exist "%%f" set "PF=--pretrained-file %%f"
+rem 12 Dec: the first start found no ImageNet weights (the hub download failed and the cache was not tried);
+rem "auto" looks in RPP_IMAGENET_WEIGHTS, the checkpoints folders and the HF cache, then downloads, and says where it looked
+set "PF=--pretrained-file auto"
 if not exist "%OUT%" mkdir "%OUT%"
 if not exist "%OUT%\model\report.json" (
   >> "%STATUS%" echo %DATE% %TIME% training !PF!

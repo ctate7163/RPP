@@ -20,7 +20,7 @@ import json
 import math
 import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
 import torch.nn as nn
@@ -220,6 +220,41 @@ def load_backbone_weights(bb: nn.Module, backbone: str, path: PathLike) -> Dict[
             f"from {Path(path).name}"}
 
 
+def find_pretrained_file(backbone: str, extra: Sequence[PathLike] = ()) -> Tuple[Optional[str], List[str]]:
+    """1.1.4: a local file of ImageNet weights for ``backbone``, and what was tried.  In order: RPP_IMAGENET_WEIGHTS,
+    ``extra``, ``<backbone>.fb_in22k.safetensors`` (then ``.fb_in1k``) in RPP_CHECKPOINTS, the checkpoints folders of
+    D:\\code\\RPP_mask and D:\\code\\RPP, the Hugging Face cache (HF_HOME or ~/.cache/huggingface, any snapshot),
+    then a download from the hub into that cache."""
+    import glob
+    import os
+    tried: List[str] = []
+    names = [f"{backbone}.fb_in22k", f"{backbone}.fb_in22k_ft_in1k", f"{backbone}.fb_in1k"]
+    cands: List[str] = []
+    if os.environ.get("RPP_IMAGENET_WEIGHTS"):
+        cands.append(os.environ["RPP_IMAGENET_WEIGHTS"])
+    cands += [str(p) for p in extra]
+    dirs = [os.environ.get("RPP_CHECKPOINTS") or "", r"D:\code\RPP_mask\checkpoints", r"D:\code\RPP\checkpoints"]
+    for d in dirs:
+        if d:
+            cands += [str(Path(d) / f"{n}.safetensors") for n in names]
+    hf = Path(os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface")) / "hub"
+    for n in names:
+        cands += sorted(glob.glob(str(hf / f"models--timm--{n}" / "snapshots" / "*" / "model.safetensors")))
+    for c in cands:
+        tried.append(c)
+        if c and Path(c).is_file():
+            return c, tried
+    for n in names[:1] + names[2:]:
+        try:
+            from huggingface_hub import hf_hub_download
+            p = hf_hub_download(f"timm/{n}", "model.safetensors")
+            tried.append(f"hub timm/{n}: {p}")
+            return p, tried
+        except Exception as e:                                # noqa: BLE001
+            tried.append(f"hub timm/{n}: {type(e).__name__}: {str(e)[:200]}")
+    return None, tried
+
+
 def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None):
     """
     timm ConvNeXt (features_only).  ImageNet weights, in order: ``pretrained_file``
@@ -247,7 +282,13 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
         try:
             return timm.create_model(name, features_only=True, pretrained=True)
         except Exception as e:                                # noqa: BLE001
-            errors.append(f"{name}: {type(e).__name__}")
+            # 1.1.4 (12 Dec 2026, mask v6.5's first start): the hub answered DNS but the download failed, and the
+            # cache was never looked at - now it is, and the error says why the download failed
+            cached = _cached_weights(name)
+            if cached:
+                return timm.create_model(backbone, features_only=True, pretrained=True,
+                                         pretrained_cfg_overlay=dict(file=cached))
+            errors.append(f"{name}: {type(e).__name__}: {str(e)[:200]}")
     raise RuntimeError(
         f"No ImageNet weights for {backbone}: huggingface.co is {'unreachable' if offline else 'reachable'} "
         f"and the local cache has none ({'; '.join(errors)}).  Options: "

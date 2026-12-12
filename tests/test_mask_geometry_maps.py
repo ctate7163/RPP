@@ -369,3 +369,21 @@ def test_stride2_and_two_spare_outputs_start_as_the_prior_too(tmp_path):
     binary = ConvNeXtSeg(stride4=True, stride2=True)            # a binary stride-2 checkpoint keeps its shapes
     from rpp.mask.model import S2_CHANNELS, S2_WIDTH
     assert binary.refine2[0].in_channels == S2_WIDTH + S2_CHANNELS + 1 and binary.refine2[-1].out_channels == 1
+
+
+def test_the_imagenet_weights_are_found_without_the_hub(tmp_path, monkeypatch):
+    """12 Dec 2026: mask v6.5's first start failed - the hub download failed and the cache was never tried."""
+    pytest.importorskip("torch")
+    from rpp.mask.model import find_pretrained_file
+    monkeypatch.delenv("RPP_IMAGENET_WEIGHTS", raising=False)
+    monkeypatch.delenv("RPP_CHECKPOINTS", raising=False)
+    snap = tmp_path / "hub" / "models--timm--convnext_tiny.fb_in22k" / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "model.safetensors").write_bytes(b"x")
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    p, tried = find_pretrained_file("convnext_tiny")
+    assert p == str(snap / "model.safetensors") and tried
+    own = tmp_path / "mine.safetensors"
+    own.write_bytes(b"y")
+    monkeypatch.setenv("RPP_IMAGENET_WEIGHTS", str(own))
+    assert find_pretrained_file("convnext_tiny")[0] == str(own)

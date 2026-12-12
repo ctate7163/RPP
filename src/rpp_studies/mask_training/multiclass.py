@@ -311,6 +311,14 @@ def cmd_train(a) -> Dict[str, Any]:
                 raise SystemExit(f"the prior table holds {len(leak)} held-out sequences (e.g. {sorted(leak)[:3]}): "
                                  "make it again with this run's split")
         geo_of = geometry_reader(a.geometry, table)
+        if a.init_imagenet and a.pretrained_file == "auto":   # 1.1.4: find the ImageNet weights (and say where it looked)
+            from rpp.mask.model import find_pretrained_file
+            a.pretrained_file, tried = find_pretrained_file(card.get("backbone") or "convnext_tiny")
+            print(json.dumps({"imagenet_weights": a.pretrained_file, "tried": tried}), flush=True)
+            if not a.pretrained_file:
+                raise SystemExit("no ImageNet weights found (see 'tried'); put timm's model.safetensors of "
+                                 "convnext_tiny.fb_in22k at D:\\code\\RPP_mask\\checkpoints\\convnext_tiny.fb_in22k.safetensors "
+                                 "or set RPP_IMAGENET_WEIGHTS")
         if a.init_imagenet:                                    # mask v6.5: a fresh ConvNeXt; v5.2's card only for the input
             model, card = mc.fresh(card, groups, not a.no_camera_embedding, a.prior_start, a.pretrained_file, dev,
                                    stride2=a.stride2, spare=a.spare_classes)
@@ -883,7 +891,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                    "correction per output, zero at the start)")
     t.add_argument("--spare-classes", type=int, default=0, choices=(0, 1, 2), help="1.1.4: with --init-imagenet, spare "
                    "outputs for codes 6 and 7 (classes to be defined; in neither side until then)")
-    t.add_argument("--pretrained-file", default=None, help="the ImageNet weights as a file (else the hub or its cache)")
+    t.add_argument("--pretrained-file", default=None, help="the ImageNet weights as a file (else the hub or its cache); "
+                   "'auto': look in the usual places, then download (rpp.mask.model.find_pretrained_file)")
     t.add_argument("--prior-start", action="store_true", help="1.1.4 mask v6.5: the lookup prior added to the output as "
                    "a log-odds, so the model starts out as the prior (needs the prior group and --init-imagenet)")
     t.add_argument("--name", default=None, help="the variant's name in report.json")
