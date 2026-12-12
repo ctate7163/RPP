@@ -26,7 +26,7 @@ PathLike = Union[str, Path]
 ARM_JOINTS = ("JOINT 1 AZIMUTH-RESOLVER", "JOINT 2 ELEVATION-RESOLVER", "JOINT 3 ELBOW-RESOLVER",
               "JOINT 4 WRIST-RESOLVER", "JOINT 5 TURRET-RESOLVER")
 RSM_AZ, RSM_EL = "AZIMUTH FINAL-RESOLVER", "ELEVATION FINAL-RESOLVER"
-STATE_VERSION = 1
+STATE_VERSION = 2          # 2 (1.1.4): "hga_deg", the high-gain antenna's azimuth and elevation
 
 
 def _floats(v: Any) -> List[Optional[float]]:
@@ -62,8 +62,11 @@ def state_from_label(label: Dict[str, Any]) -> Dict[str, Any]:
     a = [arm.get(n) for n in ARM_JOINTS]
     rsm = _named(label_get(label, "RSM_ARTICULATION_STATE"))
     az, el = rsm.get(RSM_AZ), rsm.get(RSM_EL)
+    hga = _named(label_get(label, "HGA_ARTICULATION_STATE"))
+    haz, hel = hga.get("AZIMUTH"), hga.get("ELEVATION")
     return {"arm_deg": [math.degrees(x) for x in a] if all(x is not None for x in a) else None,
-            "rsm_deg": [math.degrees(az), math.degrees(el)] if az is not None and el is not None else None}
+            "rsm_deg": [math.degrees(az), math.degrees(el)] if az is not None and el is not None else None,
+            "hga_deg": [math.degrees(haz), math.degrees(hel)] if haz is not None and hel is not None else None}
 
 
 def label_path(root: PathLike, name: str) -> Optional[Path]:
@@ -132,6 +135,11 @@ def frame_states(names: Iterable[str], pds_root: Optional[PathLike] = None, cach
 def arm_deg(states: Dict[str, Dict[str, Any]], name: str) -> Optional[Sequence[float]]:
     st = states.get(name) or {}
     return st.get("arm_deg")
+
+
+def hga_deg(states: Dict[str, Dict[str, Any]], name: str) -> Optional[Sequence[float]]:
+    st = states.get(name) or {}
+    return st.get("hga_deg")
 
 
 def rsm_deg(states: Dict[str, Dict[str, Any]], name: str) -> Optional[Sequence[float]]:

@@ -346,6 +346,8 @@ def base_key() -> str:
     import hashlib
     h = hashlib.sha1(FILE.read_bytes())
     h.update(json.dumps([PART_NUDGE, PART_REMOVE], sort_keys=True, default=str).encode())
+    if FIDUCIAL_DISCS:                                       # 1.1.4
+        h.update(b"fiducial discs on the survey")
     if PART_ADD:                                             # (no change to the key while there are none)
         h.update(json.dumps(PART_ADD, sort_keys=True, default=str).encode())
         h.update(b"outward")                                 # 3 Dec 2026: the added shapes wound outward
@@ -354,10 +356,73 @@ def base_key() -> str:
     return h.hexdigest()[:16]
 
 
+# 1.1.4 (Christian, 12 Dec 2026: "Deck fiducial models moved to match the images"): NASA's model carries the deck
+# targets as discs of 24 mm radius.  Through the label cameras of Sol0461 and Sol2022 the surveyed positions fall on
+# the targets in the frames; the model's discs do not all: RPFA2 sits 18 mm off its target (11.4 mm aft, 13.7 mm to
+# the left), RPFA1 8 mm (7.5 mm high on its panel, 3.6 mm to the right), AFT1 1 mm, TDF1-4 within 1 mm.  Each disc of
+# the body is moved in its own plane onto its surveyed position (data/rover/rover_vf_points.json, RNAV; TDF4 as
+# fitted).  The discs on the differential (LDIFF, RDIFF: part "suspension", within 1.3 mm) and AFT2 (no disc in the
+# model; behind the antenna from the mast) are left.  FIDUCIAL_DISCS = False: the model's discs as NASA has them.
+FIDUCIAL_DISCS = True
+FIDUCIAL_DISC_M = (0.044, 0.052)          # a disc: two extents in this range ...
+FIDUCIAL_THICK_M = 0.012                  # ... the third under this
+FIDUCIAL_NEAR_M = 0.03                    # ... and its center this near a surveyed target
+RNAV_OF_RMECH_M = (0.09002, 0.0, -1.13338)    # the RMECH origin in RNAV (RIMFAX CDR SIS 3.3.2, Table 7)
+
+
+def _place_discs(V0: np.ndarray, F0: np.ndarray, P0: np.ndarray, meta0: Dict[str, Any]) -> None:
+    """:data:`FIDUCIAL_DISCS`: the body's target discs moved in their planes onto the surveyed positions, in place;
+    what was moved goes into ``meta0["fiducial_discs"]`` (mm, RMECH)."""
+    f = FILE.with_name("rover_vf_points.json")
+    if not FIDUCIAL_DISCS or "body" not in meta0["parts"] or not f.is_file():
+        return
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    pts = json.loads(f.read_text(encoding="utf-8")).get("points") or {}
+    T = {k: np.asarray(v["rnav_m"], float) - np.asarray(RNAV_OF_RMECH_M) for k, v in pts.items() if "target" in str(v.get("kind"))}
+    sel = np.flatnonzero(P0 == meta0["parts"].index("body"))
+    if not T or not len(sel):
+        return
+    Fp = F0[sel]
+    _, inv = np.unique(np.round(V0 * 1e4).astype(np.int64), axis=0, return_inverse=True)
+    inv = np.asarray(inv).ravel()
+    Fw = inv[Fp]
+    n = int(inv.max()) + 1
+    g = coo_matrix((np.ones(3 * len(Fw)), (np.r_[Fw[:, 0], Fw[:, 1], Fw[:, 2]], np.r_[Fw[:, 1], Fw[:, 2], Fw[:, 0]])), shape=(n, n))
+    _, lab = connected_components(g, directed=False)
+    fl = lab[Fw[:, 0]]
+    vmin = np.full((n, 3), np.inf)
+    vmax = -vmin
+    np.minimum.at(vmin, lab[inv], V0)
+    np.maximum.at(vmax, lab[inv], V0)
+    with np.errstate(invalid="ignore"):                      # the labels of other parts stay at +-inf
+        ext = np.sort(vmax - vmin, axis=1)
+        cen = 0.5 * (vmax + vmin)
+    disc = np.flatnonzero((ext[:, 2] > FIDUCIAL_DISC_M[0]) & (ext[:, 2] < FIDUCIAL_DISC_M[1]) & (ext[:, 1] > FIDUCIAL_DISC_M[0])
+                          & (ext[:, 0] < FIDUCIAL_THICK_M) & np.isin(np.arange(n), np.unique(fl)))
+    rec: Dict[str, Any] = {}
+    for name, t in sorted(T.items()):
+        if not len(disc):
+            break
+        d = np.linalg.norm(cen[disc] - t, axis=1)
+        c = int(disc[int(np.argmin(d))])
+        if d.min() > FIDUCIAL_NEAR_M:
+            continue
+        own = np.unique(Fp[fl == c])
+        nrm = np.zeros(3)
+        nrm[int(np.argmin(vmax[c] - vmin[c]))] = 1.0              # the discs lie in the model's axis planes (AFT1: nearly)
+        mv = t - cen[c]
+        mv = mv - (mv @ nrm) * nrm                                # in the disc's plane: it stays on its surface
+        V0[own] += mv
+        rec[name] = {"moved_mm": [round(1000 * float(x), 1) for x in mv], "vertices": int(len(own))}
+    meta0["fiducial_discs"] = rec
+
+
 def _base() -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
     d = np.load(FILE)
     V0, F0, P0, meta0 = d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], json.loads(str(d["meta"]))
     _nudge(V0, F0, P0, meta0)                                # 1.0.1: a piece set by eye against the Navcam frames
+    _place_discs(V0, F0, P0, meta0)                          # 1.1.4: the deck target discs on their surveyed positions
     keep = ~_remove_mask(V0, F0, P0, meta0)                  # 1.0.7: pieces the rover does not have
     return _add_primitives(V0, F0[keep], P0[keep], meta0)    # 3 Dec 2026: pieces NASA's model does not have
 
@@ -456,8 +521,12 @@ def apply_moves(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any
     """``V`` with each wheel group's vertices translated by its move (RMECH m; rpp.ibr.rover_fit) - and (1.1.0) the
     arm's ("ARM": six numbers, a move and a rotation vector about the arm's own vertex centroid)."""
     V = np.array(V, float, copy=True)
-    groups = wheel_groups(V, F, P, meta) if any(k not in (ARM_GROUP, ARM_JOINTS_GROUP) for k in (moves or {})) else {}
+    groups = wheel_groups(V, F, P, meta) if any(k not in (ARM_GROUP, ARM_JOINTS_GROUP, HGA_GROUP) for k in (moves or {})) else {}
     for k, mv in (moves or {}).items():
+        if k == HGA_GROUP:                                      # 1.1.4: the antenna at its label's pose
+            if len(mv) == 2:
+                V = hga_posed(V, F, P, meta, mv)
+            continue
         if k == ARM_JOINTS_GROUP:
             if len(mv) == 5 and arm_chain_available():
                 V = arm_posed(V, F, P, meta, np.asarray(ARM_LABEL_STOW_DEG, float) + np.asarray(mv, float))
@@ -517,6 +586,69 @@ def model_in_block(pose: Dict[str, Any], parts: Optional[Sequence[str]] = None) 
     remap = np.full(len(V), -1, np.int64)
     remap[used] = np.arange(len(used))
     return mech_to_block(V[used], pose), remap[F]
+
+
+# 1.1.4 (Christian, 12 Dec 2026: the high-gain antenna "rotated with the real antenna"): the antenna posed from the
+# image label's HGA_ARTICULATION_STATE (AZIMUTH, ELEVATION; rpp.ibr.frame_state).  The model's neutral pose (0.97.0:
+# arm toward +y, the dish tilted 45 deg) IS the labels' parked pose: on sols 52, 461, 477, 1411, 1454, 1965 and 2022
+# the label reads azimuth 65.0, elevation -45.0 deg, and with azimuth = label + HGA_ZERO_AZ_DEG (the arm's direction
+# in NASA's model, 25 deg), tilt = label elevation, the dish's outline falls on the dish through the label cameras of
+# six stations (a free fit moves it 4 mm, 0.6 deg - inside the label cameras' own error).  A station whose label
+# reads another pose gets the antenna turned to it (pose "moves" HGA: [label azimuth, label elevation] deg).  The
+# sense of the two angles away from the parked pose is NOT checked on images (no frame of another pose was at hand).
+HGA_GROUP = "HGA"
+HGA_FILE = FILE.with_name("perseverance_hga.npz")
+HGA_AXIS_XY_M = (-0.46, -0.475)          # RMECH: the gimbal's vertical (azimuth) axis  (scripts/build_rover_model.py)
+HGA_GIMBAL_M = (-0.436, -0.463, -0.25)   # RMECH: the top of the gimbal, where the dish's arm starts
+HGA_ZERO_AZ_DEG = 25.0                   # the arm's direction in NASA's model = label azimuth 0
+HGA_PARKED_LABEL_DEG = (65.0, -45.0)     # the label's pose the model is built in
+HGA_POSED_FROM_DEG = 0.5                 # a label this far from the parked pose turns the antenna
+
+
+def hga_pose_points(X0: np.ndarray, groups: np.ndarray, az_deg: float, tilt_deg: float) -> np.ndarray:
+    """The antenna's points ``X0`` (RMECH, NASA's pose) with the arm toward ``az_deg`` (from +x toward +y) and the
+    dish turned ``tilt_deg`` about the arm; ``groups``: 0 fixed, 1 turns in azimuth, 2 also tilts."""
+    from scipy.spatial.transform import Rotation as R
+    ax = np.array([HGA_AXIS_XY_M[0], HGA_AXIS_XY_M[1], 0.0])
+    g0 = np.asarray(HGA_GIMBAL_M, float)
+    Rz = R.from_euler("z", np.radians(az_deg - HGA_ZERO_AZ_DEG)).as_matrix()
+    a = np.array([np.cos(np.radians(az_deg)), np.sin(np.radians(az_deg)), 0.0])
+    g = (g0 - ax) @ Rz.T + ax
+    Rt = R.from_rotvec(a * np.radians(tilt_deg)).as_matrix()
+    V = np.array(X0, float, copy=True)
+    groups = np.asarray(groups)
+    m = groups >= 1
+    V[m] = (V[m] - ax) @ Rz.T + ax
+    m = groups == 2
+    V[m] = (V[m] - g) @ Rt.T + g
+    return V
+
+
+def hga_label_differs(label_deg: Optional[Sequence[float]], within_deg: float = HGA_POSED_FROM_DEG) -> bool:
+    """True when the label's (azimuth, elevation) is another pose than the one the model is built in."""
+    if label_deg is None or len(label_deg) != 2 or not np.isfinite(np.asarray(label_deg, float)).all():
+        return False
+    d = np.asarray(label_deg, float) - np.asarray(HGA_PARKED_LABEL_DEG, float)
+    d[0] = (d[0] + 180.0) % 360.0 - 180.0
+    return bool(np.abs(d).max() > within_deg)
+
+
+def hga_posed(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any], label_deg: Sequence[float]) -> np.ndarray:
+    """``V`` with the antenna at the label's (azimuth, elevation) in degrees.  The antenna's vertices are found by
+    their places in the parked pose (HGA_FILE: "parked", "x0", "group"); a vertex not found there stays."""
+    if "antenna" not in meta["parts"] or not HGA_FILE.is_file():
+        return V
+    from scipy.spatial import cKDTree
+    if "hga" not in _cache:
+        d = np.load(HGA_FILE)
+        _cache["hga"] = (cKDTree(d["parked"]), d["x0"].astype(float), d["group"])
+    tree, x0, grp = _cache["hga"]
+    vi = np.unique(F[P == meta["parts"].index("antenna")])
+    dist, j = tree.query(V[vi], k=1)
+    ok = dist < 1e-4
+    V = np.array(V, float, copy=True)
+    V[vi[ok]] = hga_pose_points(x0[j[ok]], grp[j[ok]], float(label_deg[0]) + HGA_ZERO_AZ_DEG, float(label_deg[1]))
+    return V
 
 
 MAST_DILATE_FRAC = 0.012          # the mast mask grown by this share of the frame's width (pose and model error)

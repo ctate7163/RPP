@@ -9,6 +9,19 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev7 (12 Dec 2026, 15:00) - on trial: `direct_test` only, not in the runners
+
+- **Deck target discs on the survey** (`rover_model.FIDUCIAL_DISCS`): the model's discs of the body are moved in their
+  planes onto the surveyed positions (RPFA2 by 18 mm, RPFA1 by 8 mm, AFT1 and TDF1-4 by 1 mm or less). Through the
+  label cameras of Sol0461, Sol1965 and Sol2022 the moved discs lie on the targets in the frames.
+- **High-gain antenna from the labels.** `frame_state` reads `HGA_ARTICULATION_STATE` (`hga_deg`, state version 2). The
+  model's neutral pose is the labels' parked pose: azimuth 65.0, elevation -45.0 deg on sols 52, 461, 477, 1411, 1454,
+  1965 and 2022 (model azimuth = label + 25 deg, tilt = label elevation); the dish's outline falls on the dish in the
+  frames of six stations, so nothing moves there. A station whose label reads another pose gets the antenna turned to
+  it (`rover_model.hga_posed`, pose move `HGA`, `data/rover/perseverance_hga.npz`); the sense of the angles away from
+  the parked pose is not checked on images yet.
+- `scripts/build_rover_model.py`: `hga_groups`; the rebuilt model file is identical to the shipped one.
+
 ## 1.1.4.dev6 (12 Dec 2026, 14:30) - on trial: `direct_test` only, not in the runners
 
 - `trim_underside` keeps measured overhangs: a down-facing triangle with at least 4 measured down-facing points within

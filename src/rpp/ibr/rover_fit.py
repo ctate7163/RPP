@@ -991,7 +991,7 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     rec["arm"] = arm
     # 6. (1.1.3) the arm's joints on the masks - in place of the rigid move (kinematics only, Christian 7 Dec)
     try:
-        label_arm = None
+        label_arm = label_hga = None
         for fs_ in (out / "frame_states.json", out.parent / "frame_states.json"):
             if fs_.is_file() and frames:                          # the label's arm angles (rpp.ibr.frame_state)
                 try:
@@ -999,6 +999,8 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
                     sts = sts.get("frames", sts) if isinstance(sts, dict) else {}
                     label_arm = next((sts[Path(f.name).stem].get("arm_deg") for f in frames
                                       if isinstance(sts.get(Path(f.name).stem), dict) and sts[Path(f.name).stem].get("arm_deg")), None)
+                    label_hga = next((sts[Path(f.name).stem].get("hga_deg") for f in frames
+                                      if isinstance(sts.get(Path(f.name).stem), dict) and sts[Path(f.name).stem].get("hga_deg")), None)
                 except Exception:                                 # noqa: BLE001 - no label state: taken as stowed
                     label_arm = None
                 break
@@ -1006,6 +1008,18 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     except Exception as e:                                        # noqa: BLE001 - the arm as the model has it
         aj = {"taken": False, "error": f"{type(e).__name__}: {e}"}
     rec["arm_joints"] = aj
+    # 7. (1.1.4) the high-gain antenna at its label's pose, when that is not the pose the model is built in
+    try:
+        from .rover_model import HGA_GROUP, HGA_PARKED_LABEL_DEG, hga_label_differs
+        rec["hga"] = {"label_deg": None if label_hga is None else [round(float(x), 2) for x in label_hga],
+                      "parked_deg": list(HGA_PARKED_LABEL_DEG), "posed": bool(hga_label_differs(label_hga))}
+        if rec["hga"]["posed"]:
+            pose["moves"] = dict(pose.get("moves") or {}, **{HGA_GROUP: [float(label_hga[0]), float(label_hga[1])]})
+            log.warning("rover fit: the high-gain antenna's label reads %s deg, not the parked %s - the antenna is turned to it "
+                        "(the sense of the angles away from the parked pose is not checked on images)", rec["hga"]["label_deg"],
+                        list(HGA_PARKED_LABEL_DEG))
+    except Exception as e:                                        # noqa: BLE001 - the antenna as the model has it
+        rec["hga"] = {"error": f"{type(e).__name__}: {e}"}
     if aj.get("taken"):
         from .rover_model import ARM_JOINTS_GROUP
         pose["moves"] = dict(pose.get("moves") or {}, **{ARM_JOINTS_GROUP: aj["deg"]})
