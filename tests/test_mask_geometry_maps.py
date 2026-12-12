@@ -77,6 +77,7 @@ def test_camera_groups_and_their_flip():
     for k, v in names.items():
         assert G.CAMERA_GROUPS[G.camera_group(v)] == k
     assert G.camera_group("something_else") == 0
+    assert G.CAMERA_GROUPS[G.camera_group("NLMV0413_0703611573_929RAD_N0220712VCE_15901_0A02LLJ01")] == "NL"
     flips = {"NL": "NR", "ZR": "ZL", "RL": "RR", "WATSON": "WATSON", "MSL_NL": "MSL_NR", "OTHER": "OTHER"}
     for a, b in flips.items():
         assert G.CAMERA_GROUPS[G.flip_group(G.CAMERA_GROUPS.index(a))] == b
@@ -277,3 +278,14 @@ def test_the_trainer_and_inference_blank_the_padding(tmp_path):
     g0, _ = geometry_inputs(model, dict(card, geometry_nodata_blank=False), dict(geo, nodata_view=nd), (h, w), (120, 160), (128, 160), "cpu")
     assert g0[0, 0, :30, :].min() == 1                           # a model trained without the rule is fed as it was trained
     assert g[0, 0, :30, :15].min() == 1 and g[0, :, :, 15:].abs().max() == 0 and g[0, :, 30:].abs().max() == 0   # 120 of 128 rows hold the image
+
+
+def test_a_rear_hazcam_cahvore_with_pupil_terms_keeps_its_rays():
+    """dev2: the check projects 10 m out; the non-central rear Hazcam model of sol 461 (tests/test_hazcam.py) passes."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_hazcam import FLF_0461, RLF_0461
+    for gcm, (w, h), least in ((RLF_0461, (1280, 960), 0.95), (FLF_0461, (5120, 3840), 0.95)):
+        g = G.camera_geometry(CameraModel.from_label(gcm), h, w)
+        assert g["valid_share"] >= least, g["valid_share"]

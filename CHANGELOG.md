@@ -9,6 +9,18 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev2 (11 Dec 2026, 18:00 check)
+
+From the first geometry run's `geometry.json` (5,444 frames; every Navcam and Mastcam-Z frame got rays):
+- The ray check projects 10 m along the ray, with a tolerance of 0.5 px or 0.25 deg, whichever is larger. The rear
+  Hazcams' CAHVORE is not central, so at 1 m a right ray missed its pixel by up to 7 px at quarter resolution: 8
+  Hazcam frames had under half their rays. The sol-461 rear Hazcam now keeps 100 % (test).
+- Camera groups: the VCE Navcam frames (`NLMV0413_...`, 16 in the set) are NL / NR, not OTHER. Their products are
+  not found by the training set's product lookup, so they still have no rays.
+- Geometry command: a label without its subframe keywords (`FRF_0802_..._0M0195J02` raised a TypeError) is taken
+  as unpadded when the image is the product's own size, and gets no geometry otherwise.
+- These apply to geometry made from now on (a new `--out` folder); the running A/B keeps its files.
+
 ## 1.1.4.dev1 (11 Dec 2026)
 
 - No geometry where there is no data: `rpp.mask.geometry_maps.blank_nodata` sets every geometry channel to 0 on the

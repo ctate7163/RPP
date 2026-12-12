@@ -503,14 +503,26 @@ def geometry_one(job) -> Dict[str, Any]:
             from rpp.cmod_build import FULL_FRAME, frame_geometry
             from rpp.filenames import parse_filename
             fn = parse_filename(stem)
+            fg = None
             if fn.family in FULL_FRAME:
-                fg = frame_geometry(label, fn.family, fn.downsample_scale)
+                try:
+                    fg = frame_geometry(label, fn.family, fn.downsample_scale)
+                except (TypeError, KeyError, ValueError):          # a label without its subframe keywords (FRF_0802 ... 0M0195J02)
+                    fg = None
+            if fg is not None:
                 if (fg["full_width"], fg["full_height"]) == (W, H):
                     left, top = fg["left"], fg["top"]
                 elif (fg["width"], fg["height"]) != (W, H):
                     gm.save(Path(out) / f"{stem}.npz", gm.empty_geometry(gm.grid_size(H, W), stem))
                     return {"name": stem, "valid_share": 0.0,
                             "error": f"image size {W} x {H} is neither the product's nor its detector frame's"}
+            elif fn.family in FULL_FRAME:                      # the subframe is unknown: only an image of the product's own size
+                from rpp.labels import label_get
+                first = lambda v: v[0] if isinstance(v, (list, tuple)) and v else v          # noqa: E731
+                lw, lh = label_get(label, "IMAGE.LINE_SAMPLES"), label_get(label, "IMAGE.LINES")
+                if lw is None or lh is None or (int(first(lw)), int(first(lh))) != (W, H):
+                    gm.save(Path(out) / f"{stem}.npz", gm.empty_geometry(gm.grid_size(H, W), stem))
+                    return {"name": stem, "valid_share": 0.0, "error": "the label gives no subframe and the image is padded"}
         except ValueError:                                     # not a Mars 2020 name (Curiosity): no padding
             pass
         g = gm.frame_geometry(label, H, W, stem, left, top)
