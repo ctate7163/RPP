@@ -93,7 +93,7 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
 
 def test_version():
     import rpp
-    assert rpp.__version__.startswith("1.1.3") and rpp.VERSION_TAG == "v1p1"
+    assert rpp.__version__.startswith("1.1.4") and rpp.VERSION_TAG == "v1p1"
     # 1.1.3: every bundle has its own number (1.1.3.dev1, .dev2, ...); the changelog has one section for the release,
     # and CITATION.cff names a development version only once it is released
     import re
