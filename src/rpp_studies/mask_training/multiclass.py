@@ -377,6 +377,8 @@ def cmd_train(a) -> Dict[str, Any]:
                 grp, hf = int(fr["group"]), float(fr["log_hfov"])
                 if names:
                     g = gm.view(gm.select(fr, names), rgb.shape[:2], nhw, None, x.shape[1:])
+                    if card.get("geometry_nodata_blank"):        # no data: no geometry (1.1.4.dev1)
+                        g = gm.blank_nodata(g, mc.prep_label(nod.astype(np.uint8), card, nhw, fill=1))
                     if fl:
                         g = gm.flip(g, names)
                 if fl:

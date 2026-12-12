@@ -9,6 +9,18 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev1 (11 Dec 2026)
+
+- No geometry where there is no data: `rpp.mask.geometry_maps.blank_nodata` sets every geometry channel to 0 on the
+  no-data pixels (exact zeros joined to the frame's edge: the padding to the detector frame). In the trainer and in
+  inference, for models whose card has `geometry_nodata_blank` (every model `add_geometry` makes from now on); the
+  models of the first geometry A/B (dev0) are fed as they were trained. The lookup prior's table already left the
+  no-data pixels out (zero weight), and the hand labels' code 0 is never learned.
+- Launchers: `rpv_process5.py` (after a restart a cut-off station is waited for, not recorded as made: Sol0369_Z34 at
+  15:23), `rpv_process5_v1p14.cmd`, `rpv_process5_reverse_v1p14.cmd` (queue task 0017), `rpv_only_rockytop_belva_v1p14b.cmd`,
+  `update_rpp_v1p14_a.cmd`. The DINOv3 probe (`dinov3_probe.py`, `dinov3_probe_v1p14.cmd`, task 0015b) is in the
+  transfer folder only: DINOv3 is not under Apache-2.0.
+
 ## 1.1.4.dev0 (11 Dec 2026)
 
 1.1.4 is a cleanup release (see the roadmap). Branch `v1p14`; the running 1.1.3 station runs do not take it.

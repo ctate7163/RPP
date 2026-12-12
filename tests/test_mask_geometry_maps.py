@@ -247,3 +247,33 @@ def test_the_pipelines_call_carries_the_geometry_without_a_change_to_rpp_image()
     v = vector_for_card({"geometry_maps": G.names_for(["rays"]), "camera_groups": list(G.CAMERA_GROUPS)}, label, stem=NAV)
     assert isinstance(v, FrameGeometry) and list(v) == [] and v.geo["valid_share"] == 1.0 and v.geo["group"] == 1
     assert v.geo["maps"].shape[1:] == G.grid_size(240, 320)
+
+
+def test_no_data_has_no_geometry():
+    """Christian, 11 Dec 2026, 16:35: the geometry must leave out the no-data pixels (the padding to the detector frame)."""
+    m = np.ones((4, 8, 10), np.float32)
+    nd = np.zeros((32, 40), bool)
+    nd[:, 20:] = True                                            # the right half is padding
+    out = G.blank_nodata(m, nd)
+    assert out[:, :, :5].min() == 1 and out[:, :, 5:].max() == 0
+    assert G.blank_nodata(m, None) is m
+
+
+def test_the_trainer_and_inference_blank_the_padding(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.infer import geometry_inputs
+    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES),
+                input_size=160, canvas=[160, 128], quad_split_above=None)
+    model, card = mc.add_geometry(ConvNeXtSeg(stride4=True, num_outputs=5), card, ["rays"])
+    cm, (h, w) = _camera(w=320, h=240)
+    geo = G.camera_geometry(cm, h, w, stem=NAV)
+    nd = np.zeros((128, 160), np.uint8)
+    nd[:, 60:] = 1
+    g, _ = geometry_inputs(model, card, dict(geo, nodata_view=nd), (h, w), (120, 160), (128, 160), "cpu")
+    assert card["geometry_nodata_blank"]
+    g0, _ = geometry_inputs(model, dict(card, geometry_nodata_blank=False), dict(geo, nodata_view=nd), (h, w), (120, 160), (128, 160), "cpu")
+    assert g0[0, 0, :30, :].min() == 1                           # a model trained without the rule is fed as it was trained
+    assert g[0, 0, :30, :15].min() == 1 and g[0, :, :, 15:].abs().max() == 0 and g[0, :, 30:].abs().max() == 0   # 120 of 128 rows hold the image

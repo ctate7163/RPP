@@ -56,7 +56,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
 }
 BASE_NAMES = GROUPS["valid"] + GROUPS["rays"] + GROUPS["moment"] + GROUPS["sun"] + GROUPS["ground"]   # what a frame's file holds
 ALL_NAMES = BASE_NAMES + GROUPS["prior"]
-GEOMETRY_MAPS_VERSION = 2
+GEOMETRY_MAPS_VERSION = 2       # of the files; the no-data rule below is applied when the maps are used, not stored
 MOMENT_SCALE_M = 2.0            # the mast head is about 2 m from the rover frame's origin
 GROUND_CLIP_M = 15.0
 GRID_STEP_PX = 16
@@ -276,6 +276,22 @@ def view(maps: np.ndarray, image_hw: Tuple[int, int], out_hw: Tuple[int, int],
     full = np.zeros((maps.shape[0], int(math.ceil(ch / stride)), int(math.ceil(cw / stride))), np.float32)
     full[:, :th, :tw] = out[:, :full.shape[1], :full.shape[2]]
     return full
+
+
+def blank_nodata(maps: np.ndarray, nodata: Optional[np.ndarray]) -> np.ndarray:
+    """1.1.4 (Christian, 11 Dec 2026, 16:35: "Does the geometry prior map filter for the no_data ... class? If not, then
+    add that"): every channel 0 (not valid) where the image has no data - the exact-zero pixels joined to the frame's
+    edge (:func:`rpp.mask.multiclass.nodata_mask`: the padding to the full detector frame, a sub-frame's black border).
+    A camera model still gives those pixels a ray, but there is nothing in them to classify, and the lookup prior
+    would put a P(masked) there.  ``maps``: (C, h, w) as the network sees them; ``nodata``: the image's (H, W) bool
+    mask, already brought onto the same view as the maps (any size; a cell is blanked when most of it is no-data)."""
+    if nodata is None:
+        return maps
+    import cv2
+    nd = np.asarray(nodata, np.float32)
+    if nd.shape != maps.shape[1:]:
+        nd = cv2.resize(nd, (maps.shape[2], maps.shape[1]), interpolation=cv2.INTER_AREA)
+    return (maps * (nd < 0.5)[None]).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

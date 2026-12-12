@@ -221,7 +221,7 @@ def add_geometry(model, card: Dict[str, Any], groups: Sequence[str] = ("rays",),
                       num_outputs=len(card.get("classes") or []) or 1, geo_channels=len(names),
                       camera_groups=len(CAMERA_GROUPS) if camera else 0)
     new.load_without_geometry(model.state_dict())
-    extra: Dict[str, Any] = {"geometry_maps_version": GEOMETRY_MAPS_VERSION}
+    extra: Dict[str, Any] = {"geometry_maps_version": GEOMETRY_MAPS_VERSION, "geometry_nodata_blank": True}
     if names:
         extra["geometry_maps"] = names
     if camera:
@@ -288,6 +288,8 @@ def logits(model, card: Dict[str, Any], img: np.ndarray, device: Optional[str] =
     x, (nh, nw) = prep(img, card)
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda")):
         from .infer import geometry_inputs
+        if geo is not None and getattr(model, "geo_channels", 0):            # 1.1.4: no geometry where there is no data
+            geo = dict(geo, nodata_view=prep_label(nodata_mask(img).astype(np.uint8), card, (nh, nw), fill=1))
         g, c = geometry_inputs(model, card, geo, img.shape[:2], (nh, nw), x.shape[1:], device)
         z = model(torch.from_numpy(x)[None].to(device), None, g, c)
     z = z[:, :, :nh, :nw].float()

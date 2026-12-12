@@ -83,8 +83,10 @@ def geometry_inputs(model, card: Dict[str, Any], geo: Optional[Dict[str, Any]], 
     if geo is None:
         return g, c
     if getattr(model, "geo_channels", 0):
-        from .geometry_maps import select, view
-        g = torch.from_numpy(view(select(geo, card["geometry_maps"]), image_hw, out_hw, box, canvas_hw))[None].to(device)
+        from .geometry_maps import blank_nodata, select, view
+        m = view(select(geo, card["geometry_maps"]), image_hw, out_hw, box, canvas_hw)
+        nd = geo.get("nodata_view") if card.get("geometry_nodata_blank") else None   # models trained so (1.1.4.dev1 on)
+        g = torch.from_numpy(blank_nodata(m, nd))[None].to(device)
     if getattr(model, "camera_groups", 0):
         c = (torch.tensor([int(geo["group"])], device=device), torch.tensor([float(geo["log_hfov"])], device=device))
     return g, c
@@ -105,6 +107,12 @@ def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Op
     s = None
     if getattr(model, "sun_input", False) and sun is not None:   # 1.1.0: the frame's Sun vector (rpp.mask.sun_input)
         s = torch.as_tensor(np.asarray(sun, np.float32)[None], device=device)
+    if geo is not None and getattr(model, "geo_channels", 0):  # 1.1.4: no geometry where the image has no data
+        from .multiclass import nodata_mask
+        nd = np.zeros((ch, cw), np.uint8)
+        nd[:nh, :nw] = cv2.resize(nodata_mask(image_0_255).astype(np.uint8), (nw, nh), interpolation=cv2.INTER_NEAREST)
+        nd[nh:, :], nd[:, nw:] = 1, 1
+        geo = dict(geo, nodata_view=nd)
     g, c = geometry_inputs(model, card, geo, full_hw or (H0, W0), (nh, nw), (ch, cw), device, box)
     logit = model((x - mean) / std, s, g, c)
     if logit.shape[1] > 1:          # 1.1.3: a multi-class model (rpp.mask.multiclass): P(terrain + sky) = sigmoid(side logit)
