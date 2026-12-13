@@ -1024,7 +1024,7 @@ def _left_eye(folder: Path, prefix: str) -> Optional[Path]:
 # the panorama's center depth (no depth and above the panorama's own skyline - the hills beyond the far field have no
 # depth - as write_disc decides it) and not the clean sky's smooth sky.  The highest of each bin, so no land is above
 # its bin's value.  Kept in ``<prefix>_station_scape_skyline.json`` and made again when its inputs change.
-SKYLINE_STEP_DEG = 0.5
+SKYLINE_STEP_DEG = 1.0                                           # 1.1.4.dev16 (Christian, 13 Dec 2026): every degree, not 0.5
 SKYLINE_FILE = "station_scape_skyline.json"
 
 
