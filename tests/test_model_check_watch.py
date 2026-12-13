@@ -9,7 +9,7 @@ from rpp.ibr import model_check as M
 
 
 def _eye(sun_enu, surge=1.0, H=360, W=720, az0=0.0):
-    """A flat grey panorama whose terrain is ``surge`` times brighter within 9 deg of the antisolar point."""
+    """A flat gray panorama whose terrain is ``surge`` times brighter within 9 deg of the antisolar point."""
     el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
     az = az0 + (np.arange(W) + 0.5) / W * 360.0
     E, A = np.meshgrid(np.radians(el), np.radians(az), indexing="ij")

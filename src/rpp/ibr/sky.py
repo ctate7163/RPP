@@ -686,7 +686,7 @@ def _steep(w: np.ndarray) -> np.ndarray:
 
 SKY_FRINGE_DEG = None            # (from, full) deg above the render's skyline: the clean sky's least share rises from 0 to 1
 #                                  between them, except over what is clearly darker than the smooth sky (far land the
-#                                  sky model missed).  None: off (the 1.1.2 behaviour)
+#                                  sky model missed).  None: off (the 1.1.2 behavior)
 SKY_FRINGE_SKYLINE_W = 0.05      # the skyline: the top of the render's sky weight under this, joined to the ground
 SKY_FRINGE_DOWN_DEG = 1.5        # the margin under the skyline searched for a contrasty crest
 SKY_FRINGE_CREST_LOG = 0.30      # ... clear land: this much (log) darker than the smooth sky

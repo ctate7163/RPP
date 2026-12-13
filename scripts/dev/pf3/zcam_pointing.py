@@ -165,7 +165,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    res = analyse(rows)
+    res = analyze(rows)
     res.update(mount_fit=a.mount_fit, chain=chain.get("name") or str(a.chain), points=len(P), frames=len(rows))
     (out / "zcam_pointing.json").write_text(json.dumps(res, indent=1, default=float), encoding="utf-8")
     (out / "zcam_pointing.md").write_text(report(res), encoding="utf-8")
@@ -173,7 +173,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return 0
 
 
-def analyse(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def analyze(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     axes = (("pitch", "x"), ("yaw", "y"), ("roll", "z"))
     res: Dict[str, Any] = {"px_median_before": float(np.median([r["px_before"] for r in rows])),
                            "px_median_after": float(np.median([r["px_after"] for r in rows])),

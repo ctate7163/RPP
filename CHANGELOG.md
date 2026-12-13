@@ -9,6 +9,26 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev13 (13 Dec 2026, 08:30) - tests and CI only; no station product changes
+
+From an outside review of the GitHub test runs (Christian: "Do 1-3").
+- Deterministic failures fixed: the viewer page carries the release (1.1.4) and `web.install_viewer` stamps each
+  bundle's own number into the installed page (`stamp_viewer_version`), so a version bump no longer touches
+  `index.html`; `RPP_STATION_SURFACE`, `RPP_IMAGENET_WEIGHTS` and `RPP_CHECKPOINTS` read through `rpp.env`; American
+  spelling in 29 places (comments, docs, one test name, `zcam_pointing.analyze`); the Mastcam-Z focus test takes a
+  zoom out of a copy of the model (every shipped zoom has one now); the single-sites tests follow `--fill-cameras NFR`
+  (rear Hazcams for context, 1.1.3) and OEB's every-Mastcam-Z-frame arguments (dev12); the rover's second coloring
+  pass is tested under the 1.1.3 rule (the mask is asked within `ROVER_NEAR_PX`).
+- `xatlas` declared in the `stations` extra and `envs/rpp.yml` (with `open3d`, `huggingface_hub`, `kornia`): the
+  rover layout's default since 1.1.3; without it the planar charts are used, with a printed warning.
+- `rpp maps` checks its step before anything else: `maps nonsense` (test_cli) had downloaded the waypoint table into
+  the tracked `src/rpp_studies/sites/m20_sites/M20_waypoints.json` and made an output folder.
+- `MANIFEST.in`: the code of conduct from `docs/`.
+- CI: a quick job (about a minute; version, manifest, extras, spelling, renames) before the full suite; JUnit XML of
+  every leg kept as an artifact, skip reasons in the log (`-rfEs`); the paper check shows as a failed step instead of
+  being hidden by `|| true`.
+- New `tests/test_meta.py`.
+
 ## 1.1.4.dev11 (12 Dec 2026, 16:50) - on trial: `direct_test` only, not in the runners
 
 - `scripts/dev/one_surface/render_classes.py` (Christian: "Use the multi class mask model to understand the graphical
@@ -534,7 +554,7 @@ of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--
   cross-validated over sols, in rotation and in pixels.  Writes pointing_split.md/.json, per-image CSV,
   pointing_corrections.json (proposals; nothing reads it) and two figures.  Special task `pointing_split`
   (`_transfer\pointing_split_v1p12.cmd`) waits for deck_promptda_large_2's exit line, then runs.  First run on the
-  531 images whose RSM angles were cached: label 4.33 px as labelled, 1.89 px with each image's rotation fitted (floor
+  531 images whose RSM angles were cached: label 4.33 px as labeled, 1.89 px with each image's rotation fitted (floor
   0.42 px); RPP model 1.29 px, 0.54 px with each image's rotation fitted.  The first look's "constant -82/+99/-26 mdeg"
   compared the deck resection (law camera axes) with the label's axes and so held a camera-frame difference, not only
   pointing.
@@ -661,7 +681,7 @@ of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--
       field (the snap moves vertices after the support step).
     - `rpp.ibr.station_mesh.relax_unsupported_walls` (`WALL_GUARD`): the sheet's steep, tall triangles that the fused
       points do not carry are let down - their vertices away from every point, and such vertices two rings round them,
-      take their neighbours' mean height (along up only); every vertex near a point stays. Sol0474 near the rock (the
+      take their neighbors' mean height (along up only); every vertex near a point stays. Sol0474 near the rock (the
       station's MVS points standing in for the block cloud): 432 unsupported walls to 48, at most 0.97 m moved; the 48
       left have all their corners on points (a gap between the rock's top and the ground behind it). Recorded as
       `top_sheet.wall_guard`; the model check warns above 150 left.

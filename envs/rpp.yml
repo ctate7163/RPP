@@ -27,5 +27,9 @@ dependencies:
       - safetensors
       - pycolmap>=4.2,<4.3
       - pyceres>=2.6,<2.7
+      - kornia>=0.7
+      - open3d>=0.20
+      - huggingface_hub
+      - xatlas
       - pytest
       - nbformat

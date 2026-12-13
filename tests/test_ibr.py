@@ -1152,7 +1152,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     z = SS.plan(cfg, tmp_path, labels=["Sol0690_Z34"])[0]["commands"]
     zm = [c for c in z if c["variant"] == "masked"]                              # 0.98.22: + the rover variant
     assert len(zm) == 4 and {c["variant"] for c in z} == {"masked", "rover"}
-    assert "--context-images" in zm[-1]["argv"] and zm[-1]["argv"][-11:] == ["--cameras", "Z", "--sols", "690", "692", "--zcam-scale", "0.5", "--fill-cameras", "NF", "--no-gains", "--rover-zcam"]   # 0.98.30: + the sol 692 deck pan; 0.99.13: no gains; 0.99.46: its deck pan colors the rover
+    assert "--context-images" in zm[-1]["argv"] and zm[-1]["argv"][-11:] == ["--cameras", "Z", "--sols", "690", "692", "--zcam-scale", "0.5", "--fill-cameras", "NFR", "--no-gains", "--rover-zcam"]   # 1.1.3: + R (Christian: "Include rear hazcams only for context"); 0.98.30: + the sol 692 deck pan; 0.99.13: no gains; 0.99.46: its deck pan colors the rover
     rs = [c for c in SS.plan(cfg, tmp_path, labels=["Sol0052"], rover_surface=True)[0]["commands"] if c["step"] == "ods"]
     assert [c["argv"][-4:] == ["--eyes", "left", "right", "center"] for c in rs] == [c["variant"] == "rover" for c in rs]
     new98p6 = {"Sol0009", "Sol0180", "Sol0204", "Sol0248", "Sol0361", "Sol0565", "Sol1955", "Sol1965", "Sol1189"}      # 0.98.6, 0.98.7: eight more stations (Christian, 14 Nov 2026)
@@ -2130,7 +2130,11 @@ def test_web_publish_lists_the_stereo_jpegs_and_reduces_them(tmp_path):
     assert cv2.imread(str(tmp_path / "web5" / "panos" / "S1_rover_360_center_16k.jpg")).shape == (128, 256, 3)
     assert web.CENTER_FULL_WIDTH == 16384 and "center_full" in page and "maxTex >= 16384" in page
     from rpp import __version__
-    assert cen["rpp"] == __version__ and f"const RPV_VERSION = '{__version__}';" in page   # the page's own version
+    # the page's own version: the package's page carries the release, the installed page every bundle's own number
+    # (1.1.4.dev13, CI on 13 Dec 2026: a dev bump no longer has to edit index.html)
+    assert cen["rpp"] == __version__ and f"const RPV_VERSION = '{__version__.split('.dev')[0]}';" in page
+    assert web.install_viewer(tmp_path / "web_page")
+    assert f"const RPV_VERSION = '{__version__}';" in (tmp_path / "web_page" / "index.html").read_text(encoding="utf-8")
     for t in ("centerFileOf", "EYE_LAYER", "['center', 3]", 'id="ver"', "rendered with RPP"):
         assert t in page, t
     im = cv2.imread(str(web.label_pano(tmp_path / "t.jpg", width=512)))

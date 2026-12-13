@@ -1079,9 +1079,23 @@ def install_viewer(web_dir: PathLike, source: Optional[PathLike] = None) -> bool
         return True
     web.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src / "index.html", web / "index.html")
+    stamp_viewer_version(web / "index.html")
     shutil.copytree(src / "vendor", web / "vendor", dirs_exist_ok=True)
     install_analytics(web)
     return True
+
+
+def stamp_viewer_version(page: PathLike) -> bool:
+    """1.1.4.dev13: the installed page says the RPP that put it up (``const RPV_VERSION = '...'``).  The package's page
+    carries the release (1.1.4); every dev number of a bundle is written here, so a version bump never has to touch
+    index.html (CI, 13 Dec 2026: the page still said 1.1.2)."""
+    from .. import __version__
+    p = Path(page)
+    t = p.read_text(encoding="utf-8")
+    new, n = re.subn(r"const RPV_VERSION = '[^']*';", f"const RPV_VERSION = '{__version__}';", t, count=1)
+    if n and new != t:
+        p.write_text(new, encoding="utf-8")
+    return bool(n)
 
 
 ANALYTICS_FILE = "analytics.json"

@@ -42,7 +42,6 @@ panorama.
 """
 from __future__ import annotations
 
-import os
 import json
 import logging
 import struct
@@ -2188,7 +2187,7 @@ def _face_patch_from(V, F, S, P, P0, u, covered, first=True):
 # surface off the measured one.  Bell Island (Sol1454, bundle i) within 10 m, rpp.ibr.surface_checks: 1.10 m2 of steep
 # surface on no block-mesh triangle, 47 such needles, 10 % of the block's measured surface not followed, 54 mm at the
 # 99th percentile; the same block mesh decimated to the same count: 0, 0, 0 %, 2 mm.
-SURFACE = (os.environ.get("RPP_STATION_SURFACE") or "direct").strip().lower()      # "direct"; "sheet": the 1.0.5-1.1.2 terrain
+SURFACE = (rpp_env.get("RPP_STATION_SURFACE") or "direct").strip().lower()      # "direct"; "sheet": the 1.0.5-1.1.2 terrain
 DIRECT_MIN_PIECE_M2 = 0.02      # a piece of the mesh joined to nothing else and smaller than this is left out (a floater)
 DIRECT_FLOAT_MAX_M2 = 0.25      # ... or smaller than this when it hangs DIRECT_AIR_M or more over the main piece (the
 DIRECT_AIR_M = 0.30             #     mesh step has taken out the larger floaters; a rock's top that stands alone stays)

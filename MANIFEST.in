@@ -2,7 +2,7 @@
 # products, see tests/conftest.py; many of them need the repository's scripts, docs and studies as well), and the
 # documents a reviewer looks for. The studies, notebooks, Windows scripts, paper and documentation site stay in the
 # git repository (https://github.com/ctate7163/rpp).
-include LICENSE NOTICE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md CODE_OF_CONDUCT.md pyproject.toml
+include LICENSE NOTICE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md pyproject.toml
 graft src/rpp/data
 graft src/rpp/viewer
 recursive-include tests *.py
@@ -12,6 +12,7 @@ prune studies
 prune notebooks
 prune paper
 prune docs
+include docs/CODE_OF_CONDUCT.md
 prune scripts
 prune envs
 prune "Claude outputs"

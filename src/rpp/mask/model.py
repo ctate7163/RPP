@@ -230,10 +230,11 @@ def find_pretrained_file(backbone: str, extra: Sequence[PathLike] = ()) -> Tuple
     tried: List[str] = []
     names = [f"{backbone}.fb_in22k", f"{backbone}.fb_in22k_ft_in1k", f"{backbone}.fb_in1k"]
     cands: List[str] = []
-    if os.environ.get("RPP_IMAGENET_WEIGHTS"):
-        cands.append(os.environ["RPP_IMAGENET_WEIGHTS"])
+    from .. import env as rpp_env
+    if rpp_env.get("RPP_IMAGENET_WEIGHTS"):
+        cands.append(rpp_env.get("RPP_IMAGENET_WEIGHTS"))
     cands += [str(p) for p in extra]
-    dirs = [os.environ.get("RPP_CHECKPOINTS") or "", r"D:\code\RPP_mask\checkpoints", r"D:\code\RPP\checkpoints"]
+    dirs = [rpp_env.get("RPP_CHECKPOINTS") or "", r"D:\code\RPP_mask\checkpoints", r"D:\code\RPP\checkpoints"]
     for d in dirs:
         if d:
             cands += [str(Path(d) / f"{n}.safetensors") for n in names]

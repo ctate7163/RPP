@@ -131,13 +131,13 @@ def _sym_cost(g: np.ndarray, cx: int, cy: int, R: int) -> Tuple[float, float]:
 
 # z106 (Christian, 7 Dec 2026: "make a Sub-pixel fiducial refinement method and test it against current results.  How
 # much better is it?  How can we inject it into the standard fiducial finding process?").  The quadrant target is
-# point-symmetric about its centre, and an affine view (foreshortening) keeps that, so the centre c minimises
+# point-symmetric about its center, and an affine view (foreshortening) keeps that, so the center c minimizes
 # sum_p w(p) [I(c + p) - I(c - p) - 2 g.p]^2 over a disk (g: an odd brightness gradient across the target), solved by
 # Levenberg-Marquardt on a cubic-spline image.  Tested on 38 deck frames (19 pairs, sols 123-2009): the 6-parameter
 # resection residual per fiducial (scaled for the fitted parameters) falls from 0.74 to 0.60 px median (251 -> 203 µrad),
 # better in 70 % of the images; radius 10-14 full px and the taper hardly matter, wider windows (28-40 px) are worse.
 REFINE_RADIUS_FULL_PX = 14.0     # disk radius of the least-squares point-symmetry fit (full-resolution px)
-REFINE_MAX_MOVE_PX = 1.0         # native px: the refined centre is kept only this close to the detector's
+REFINE_MAX_MOVE_PX = 1.0         # native px: the refined center is kept only this close to the detector's
 REFINE_MAX_SD_PX = 0.25          # native px: and only with this formal precision or better
 # z116 (Christian, 8 Dec 2026: put the pre-paper tests into one command): the environment variable RPP_FIDUCIAL_REFINE=lsq
 # turns it on for one run (pre_paper_tests_v1p12.cmd writes pf3/tests/T6_lsq that way); unset, nothing changes
@@ -148,7 +148,7 @@ def refine_point_symmetry(gray: np.ndarray, x: float, y: float, scale: float = 1
                           radius_full_px: float = REFINE_RADIUS_FULL_PX, gradient: bool = True
                           ) -> Optional[Dict[str, float]]:
     """
-    Least-squares point-symmetry centre of a quadrant target near native pixel (x, y): -> {"x", "y" (native),
+    Least-squares point-symmetry center of a quadrant target near native pixel (x, y): -> {"x", "y" (native),
     "sd" (formal 1-sigma, native px, both axes in quadrature), "move" (native px from (x, y))}, or None (off the
     image, no convergence, or moved more than 2 native px).
     """
@@ -206,8 +206,8 @@ def detect_target(gray: np.ndarray, x: float, y: float, scale: float = 1.0,
     its rotation, then ``cv2.cornerSubPix`` (the center is a saddle) where that stays within ``MAX_CORNER_PX``
     (``method`` "corner", else "symmetry").  None when no symmetric, contrasted window is found or the best one is
     on the search border.  ``refine`` "lsq" (or REFINE_DEFAULT = "lsq" with "default"): then the least-squares
-    point-symmetry centre (:func:`refine_point_symmetry`) where it stays within REFINE_MAX_MOVE_PX with a formal sd
-    within REFINE_MAX_SD_PX (``method`` "lsq"; the detector's centre kept in x_detector / y_detector).
+    point-symmetry center (:func:`refine_point_symmetry`) where it stays within REFINE_MAX_MOVE_PX with a formal sd
+    within REFINE_MAX_SD_PX (``method`` "lsq"; the detector's center kept in x_detector / y_detector).
     """
     import cv2
     g = gray if gray.dtype == np.float32 else gray.astype(np.float32)
@@ -246,7 +246,7 @@ def detect_target(gray: np.ndarray, x: float, y: float, scale: float = 1.0,
     if method == "corner":
         xs, ys = float(cs[0]), float(cs[1])
     out = {"x": float(xs), "y": float(ys), "cost": cost, "sd": float(SD[j, i]), "corner_dev": dcs, "method": method}
-    # z106: the least-squares point-symmetry centre ("lsq"; ``refine`` "default" follows REFINE_DEFAULT, None skips it)
+    # z106: the least-squares point-symmetry center ("lsq"; ``refine`` "default" follows REFINE_DEFAULT, None skips it)
     mode = REFINE_DEFAULT if refine == "default" else refine
     if mode == "lsq":
         rf = refine_point_symmetry(g, xs, ys, s)

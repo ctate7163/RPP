@@ -36,7 +36,7 @@ def rotv(v):
 class Problem:
     def __init__(self):
         self.gn, self.gp, self.gv = [], [], []          # global names, prior sd, value (all 0: offsets)
-        self.frames = []                                 # dict(R0 NL cam-from-rnav, C0 NL centre, T, sol, prior_rot_mrad, prior_pos_mm)
+        self.frames = []                                 # dict(R0 NL cam-from-rnav, C0 NL center, T, sol, prior_rot_mrad, prior_pos_mm)
         self.pts = []                                    # tie points: X0 (3,), prior_mm
         self.obs = []                                    # dicts
         self.fid = {}                                    # name -> X survey (rnav m)
@@ -160,7 +160,7 @@ class Problem:
                     Rr = rotv(v) @ self.Rrig0
                     R = Rr @ R
                     b = self.nav_rig_t + np.array([self.G(th, f"rig.db.{c}") for c in "xyz"]) * 1e-3
-                    C = C + np.einsum("nji,j->ni", Rf[f], b)      # NR centre: C_NL + R_NL^T b
+                    C = C + np.einsum("nji,j->ni", Rf[f], b)      # NR center: C_NL + R_NL^T b
                 Xc = np.einsum("nij,nj->ni", R, Xq - C)
                 mdl, p = NAV[cam]; p = np.array(p, float)
                 pp = np.tile(p, (q.sum(), 1))
@@ -172,7 +172,7 @@ class Problem:
             elif cam in ("ZL", "ZR"):
                 mr = np.array([[self.G(th, f"{cam}.mrot.{c}") for c in "xyz"]]) * 1e-3
                 mp = np.array([self.G(th, f"{cam}.mpos.{c}") for c in "xyz"]) * 1e-3
-                Rm, dm = self.zmounts[cam]                       # Z cam from NL cam; Z centre in NL frame
+                Rm, dm = self.zmounts[cam]                       # Z cam from NL cam; Z center in NL frame
                 Rz = np.einsum("ij,njk->nik", rotv(mr)[0] @ Rm, R)
                 Cz = C + np.einsum("nji,j->ni", R, dm + mp)
                 Xc = np.einsum("nij,nj->ni", Rz, Xq - Cz)

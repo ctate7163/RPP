@@ -470,7 +470,7 @@ def knee_table(rng: np.ndarray, tk_old: float, azimuth0_deg: float = 0.0, skylin
 
 
 def slope_limited(x: np.ndarray, max_step: float) -> np.ndarray:
-    """z110: the smallest circular sequence >= ``x`` whose neighbours differ by at most ``max_step`` (the upper envelope
+    """z110: the smallest circular sequence >= ``x`` whose neighbors differ by at most ``max_step`` (the upper envelope
     of cones of that slope on every sample): two sweeps each way, twice around for the wrap."""
     y = np.asarray(x, float).copy()
     n = len(y)

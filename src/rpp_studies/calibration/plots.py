@@ -1056,8 +1056,8 @@ def plot_fiducial_coverage(rows: Sequence[Dict[str, Any]], path: PathLike, cell_
     frames. this will justify getting new deck images of the fiducials in other parts of their frame"; 09:33: "the
     make_figures format ... The color axis can be relative and show zero as the lowest values. Use 128 pixel
     cells"): the deck-target detections counted per ``cell_px`` cell of the full NL and NR frames, side by side on one
-    colour axis relative to the densest cell of either eye, zero included (empty cells at the bottom of the scale);
-    the frame's centre lines dashed (7 Dec 09:42: no suptitle, short titles).  Returns the coverage numbers (per eye: detections, images, share in the top
+    color axis relative to the densest cell of either eye, zero included (empty cells at the bottom of the scale);
+    the frame's center lines dashed (7 Dec 09:42: no suptitle, short titles).  Returns the coverage numbers (per eye: detections, images, share in the top
     half and top third, share of cells with no detection), or None without rows."""
     rows = list(rows or [])
     if not rows:

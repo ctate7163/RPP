@@ -1,4 +1,4 @@
-"""z106: the least-squares point-symmetry refinement finds a quadrant target's centre to a few hundredths of a pixel."""
+"""z106: the least-squares point-symmetry refinement finds a quadrant target's center to a few hundredths of a pixel."""
 import numpy as np
 
 from rpp_studies.calibration import fiducials as FD
@@ -15,7 +15,7 @@ def _target(cx, cy, size=96, sigma=1.2, slope=(0.002, -0.001)):
     return img.astype(np.float32)
 
 
-def test_refine_recovers_subpixel_centre():
+def test_refine_recovers_subpixel_center():
     rng = np.random.default_rng(1)
     errs = []
     for _ in range(10):

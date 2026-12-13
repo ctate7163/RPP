@@ -244,7 +244,7 @@ def fresh(template: Dict[str, Any], groups: Sequence[str] = ("rays", "prior"), c
     added to the output (rpp.mask.model.ConvNeXtSeg ``prior_start``).  The head's last layer starts at zero, with
     biases that make the masked and kept classes equally likely: the model starts out as the prior (side log-odds
     -logit(prior)) and as "keep" where there is no prior.  ``template``: a card whose preprocessing (input size,
-    canvas, normalisation, threshold) the model uses - a multi-class card such as the v5.2-started init's.
+    canvas, normalization, threshold) the model uses - a multi-class card such as the v5.2-started init's.
     ``stride2``: the stride-2 refinement (its correction starts at zero); ``spare``: 0-2 spare outputs (SPARE_NAMES)."""
     import math
     import torch
@@ -312,7 +312,7 @@ def threshold_of(card: Dict[str, Any]) -> float:
 
 def prep(img: np.ndarray, card: Dict[str, Any]) -> Tuple[np.ndarray, Tuple[int, int]]:
     """RPP's preprocessing (rpp.mask.infer): long side to input_size inside the canvas, pad bottom/right, 0-1,
-    normalisation.  -> (3 x CH x CW float32, (nh, nw))."""
+    normalization.  -> (3 x CH x CW float32, (nh, nw))."""
     import cv2
     from .model import canvas_of, fit_to_canvas
     cw, ch = canvas_of(card)

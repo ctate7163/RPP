@@ -9,7 +9,7 @@ images (the floor of Paper 2 Table A).  `fiducials.refine_point_symmetry` = leas
 |---|---|---|
 | stored (pf3 T6: point symmetry + cornerSubPix) | 0.74 px (251 urad) | - |
 | detector run again | 0.76 px | - |
-| LSQ from the stored centres, R = 14 full px | 0.60 px (203 urad) | 70 % (77 %, p = 0.011, without 3 images holding a > 3 px bad detection) |
+| LSQ from the stored centers, R = 14 full px | 0.60 px (203 urad) | 70 % (77 %, p = 0.011, without 3 images holding a > 3 px bad detection) |
 | LSQ R = 20 / 28 / 40 | 0.61 / 0.63 / 0.80 px | 58 / 55 / 42 % |
 | `detect_target(refine="lsq")` (gated: move <= 1 px, sd <= 0.25 px) | 0.63 px (213 urad) without the 3 | 69 %, p = 0.04 |
 

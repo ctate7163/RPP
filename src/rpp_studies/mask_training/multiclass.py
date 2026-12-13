@@ -802,7 +802,7 @@ def cmd_compare(a) -> Dict[str, Any]:
 
 
 def disagreement(model_lab: np.ndarray, other: np.ndarray, conf: np.ndarray, min_conf: float = 0.8) -> Dict[str, Any]:
-    """Where the model is confident and another labelling says another class (0 / 255 in either skipped)."""
+    """Where the model is confident and another labeling says another class (0 / 255 in either skipped)."""
     ok = (model_lab >= 1) & (model_lab <= 5) & (other >= 1) & (other <= 5)
     sure = ok & (conf >= min_conf)
     dis = sure & (model_lab != other)
@@ -817,7 +817,7 @@ def disagreement(model_lab: np.ndarray, other: np.ndarray, conf: np.ndarray, min
 
 
 def cmd_disagree(a) -> Dict[str, Any]:
-    """Frames where the model confidently disagrees with another labelling: candidates for the next CVAT batch."""
+    """Frames where the model confidently disagrees with another labeling: candidates for the next CVAT batch."""
     import csv
     from PIL import Image
     model, card = mc.load(a.model, mc._device(a.device))
@@ -886,7 +886,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     t.add_argument("--prior-table", metavar="NPZ", help="the lookup table of the prior group (the prior command)")
     t.add_argument("--no-camera-embedding", action="store_true")
     t.add_argument("--init-imagenet", action="store_true", help="1.1.4 mask v6.5: a fresh ImageNet-22k ConvNeXt and a new "
-                   "decoder (--init gives only the card: input size, canvas, normalisation, threshold)")
+                   "decoder (--init gives only the card: input size, canvas, normalization, threshold)")
     t.add_argument("--stride2", action="store_true", help="1.1.4: with --init-imagenet, the stride-2 refinement (one "
                    "correction per output, zero at the start)")
     t.add_argument("--spare-classes", type=int, default=0, choices=(0, 1, 2), help="1.1.4: with --init-imagenet, spare "

@@ -525,7 +525,10 @@ def test_stations_in_sol_order_butler_z34_and_rose_river_falls():
     labs = [r["label"] for r in runs]
     assert labs[:2] == ["Sol0009", "Sol0011_Z34"]
     z = next(c["argv"] for c in runs[1]["commands"] if c["step"] == "ods")
-    assert "Z?0_0011_*_N0030000ZCAM*_034*" in z and not any(c["step"] == "depthmaps" for c in runs[1]["commands"])
+    # 1.1.4.dev12 (Christian, 12 Dec 2026: "make sure zcam uses all the zcam images"): every Mastcam-Z frame at the
+    # place, any sol or zoom
+    assert z[z.index("--images") + 1] == "Z?0_*" and "--sols" not in z
+    assert not any(c["step"] == "depthmaps" for c in runs[1]["commands"])
     assert cfg["stations"]["Sol0449"]["work"] == "mars2020_sol_0449_rose_river_falls_zcam"
     import json as _json
     from rpp.waypoints.sites import load_site_table
@@ -1356,14 +1359,21 @@ def test_the_rover_is_textured_where_the_frames_see_it_even_where_their_masks_mi
     src = O.station_sources(proj, rec, st, scale=1.0)
     base = SM.rover_part(sc, src, st, size=256)["record"]
     assert base["frames"] == len(src) and base["seen_by_frames"] > 0
-    for s in src:                                       # masks that see no rover anywhere
-        s.model_rover = np.zeros((s.H, s.W), bool)
+    for s in src:                                       # masks that miss half the rover's pixels, each missed one
+        yy, xx = np.mgrid[0:s.H, 0:s.W]                 # next to a hardware pixel (a checkerboard)
+        s.model_rover = (yy + xx) % 2 == 0
     monkeypatch.setattr(SM, "ROVER_UNMASKED_PASS", False)
     r0 = SM.rover_part(sc, src, st, size=256)["record"]
     monkeypatch.setattr(SM, "ROVER_UNMASKED_PASS", True)
     r1 = SM.rover_part(sc, src, st, size=256)["record"]
-    assert r0["texels_colored_without_rover_mask"] == 0 and r0["texels_colored"] < 0.5 * base["texels_colored"]
-    assert r1["texels_colored_without_rover_mask"] > 0 and r1["texels_colored"] > r0["texels_colored"] + 0.1
+    assert r0["texels_colored_without_rover_mask"] == 0
+    assert r1["texels_colored_without_rover_mask"] > 0 and r1["texels_colored"] > r0["texels_colored"]
+    # 1.1.3 (Christian, 9 Dec 2026, the arm fix): the second pass asks the mask too - a pixel within ROVER_NEAR_PX of
+    # hardware - so masks that see no rover at all color nothing more (before: the masks were not asked)
+    for s in src:
+        s.model_rover = np.zeros((s.H, s.W), bool)
+    r2 = SM.rover_part(sc, src, st, size=256)["record"]
+    assert r2["texels_colored_without_rover_mask"] == 0
     assert O.SURFACE_CHECK is True                     # (the second pass leaves the panoramas' check as it was)
     for s in src:
         s.model_rover = None
