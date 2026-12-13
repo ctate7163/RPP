@@ -9,6 +9,12 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev15 (13 Dec 2026, 11:15) - no product change
+
+- `rpp.example`: the example download and its checksum have timeouts (120 s, 60 s); a stalled connection no longer
+  hangs the example forever (code reviews of 13 Dec). The rest of both reviews is parked
+  (`claude/parked-2026-12-13-...` in the project notes).
+
 ## 1.1.4.dev14 (13 Dec 2026, 11:30) - code audit, phase 1; Bell Island's let-back
 
 - A station taken down "until it is rebuilt" comes back when it is rebuilt by any run (Christian: "Why isn't Bell
