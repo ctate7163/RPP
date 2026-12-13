@@ -76,7 +76,9 @@ Changelog = "https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-filterwarnings = ["ignore::DeprecationWarning"]
+# 1.1.4.dev14 (code audit, 13 Dec 2026): other packages' deprecation warnings stay quiet, RPP's own show (a numpy or
+# open3d call RPP makes that is going away is reported; "rpp" also matches rpp_studies)
+filterwarnings = ["ignore::DeprecationWarning", "default::DeprecationWarning:rpp"]
 markers = ["slow: tests that take more than a few seconds (error-model physics, mask training)",
            "studies: tests of the research studies (src/rpp_studies; a source checkout)"]
 tmp_path_retention_policy = "failed"     # a full run left ~5.5 GB of temporary folders

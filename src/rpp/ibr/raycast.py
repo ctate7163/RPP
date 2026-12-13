@@ -60,7 +60,7 @@ class Scene:
 
     def __init__(self, mesh: Tuple[np.ndarray, np.ndarray], sphere: Optional[Tuple[np.ndarray, np.ndarray]] = None,
                  plane: Optional[Dict[str, Any]] = None, sky: bool = False):
-        import open3d as o3d
+        import open3d as o3d  # noqa: F401 (fails early, with Open3D's own message, when it is missing)
         self.plane = None
         if plane is not None:
             n = np.asarray(plane["normal"], float)

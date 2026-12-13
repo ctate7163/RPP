@@ -177,7 +177,7 @@ def check_folder(folder, prefix: str, block_mesh=None, write: bool = True) -> Di
     z = np.load(d / f"{p}station_scape_terrain.npz")
     V, F = z["V"].astype(np.float64), z["F"].astype(np.int64)
     try:
-        from .shell import terrain_faces
+        from .station_mesh import terrain_faces          # 1.1.4: its home (shell.py only re-exports it)
         F = np.asarray(terrain_faces(d, p, z["V"], z["F"])[0]).astype(np.int64)
     except Exception:                                            # noqa: BLE001 - every face then
         pass

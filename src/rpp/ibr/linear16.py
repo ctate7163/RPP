@@ -618,7 +618,6 @@ def auto_levels(x: np.ndarray, seen: Optional[np.ndarray] = None, low_pct: float
     not on the brightest things (10 Nov, Van Zyl: with the white point on the 99.7 % of the panorama the sunlit
     white deck took the range and the terrain came out at a fifth of it)."""
     x = np.asarray(x)
-    H = x.shape[0]
     step = max(1, int(np.sqrt(x.shape[0] * x.shape[1] / 2e6)))
     sub = x[::step, ::step]
     ok = sub.max(axis=2) > 0 if seen is None else np.asarray(seen)[::step, ::step]
@@ -1097,7 +1096,7 @@ def write_enhanced(out_dir: PathLike, prefix: str, top: str = "left", jpeg_quali
         a = paint_eye(out, np.ascontiguousarray(a[..., :3])).astype(np.float32) / k16   # 8-bit linear units, BGR
         if lv is None:
             from .sky import display_gain                            # 1.1.0: ... and the brightness curve (enhanced_levels4)
-            lv, _ = shared_value(levels_file, ENH3_KEY, lambda: enhanced_levels4(a, gain=display_gain(out)))
+            lv, _ = shared_value(levels_file, ENH3_KEY, lambda: enhanced_levels4(a, gain=display_gain(out)))   # noqa: F821 (a: set above; pyflakes misreads the lambda)
         if sky_w is not None:                                        # 0.97.13: the sky smoothed, in linear units
             a, weights[eye] = smooth_sky(a, sky_w)
         t = tone_enhanced3(a, *lv)

@@ -1202,7 +1202,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     rover_ods = r0["commands"][2]["argv"]
     assert "--mask-rover" in r0["commands"][-1]["argv"]
     assert "--rover" in rover_ods and rover_ods[rover_ods.index("--out") + 1].endswith(str(Path("Sol0052") / "with_rover"))
-    assert rover_ods[-4:] == ["--bits", "16", "--fill-cameras", "F"]   # 0.97.7: the front Hazcams fill in
+    assert rover_ods[-4:] == ["--bits", "16", "--fill-cameras", "FR"]   # 0.97.7: the front Hazcams fill in (1.1.3: + rear, for context)
     assert rover_ods[rover_ods.index("--prefix") + 1] == "Sol0052_rover"           # 0.97.14: the files' names
     assert rover_ods[rover_ods.index("--site-name") + 1] == "Van Zyl Overlook"              # 0.97.7: for the nadir mark
     from rpp.ibr.nadir import block_name                                                    # 0.97.17: the block's name
@@ -1225,7 +1225,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
                                                       "NRF_0461_0707875039_745RAD_N0260630NCAM13461_0A0195J01",
                                                       "--tone-levels", str(root / "single_sites" / "Sol0461" / "tone_levels.json"),
                                                       "--prefix", "Sol0461",
-                                                      "--site-name", "Rockytop", "--bits", "16", "--fill-cameras", "F"]}]
+                                                      "--site-name", "Rockytop", "--bits", "16", "--fill-cameras", "FR"]}]
     with pytest.raises(KeyError):
         SS.plan(cfg, root, labels=["S999D9999"])
     # the run: the steps stood in for; Rockytop's dense step fails, so nothing else of it runs
@@ -3311,7 +3311,9 @@ def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
     # 0.99.39 (Christian: "remove the code: ... text from the welcome screen")
     assert "CODE_URL" not in page and "'Code: '" not in page and ". Code: " not in page
     # installed into another folder (the RPV checkout), the page is the same file - the redirect only fires on /RPP/ods/
-    assert web.install_viewer(tmp_path / "RPV") and (tmp_path / "RPV" / "index.html").read_text(encoding="utf-8") == page
+    import re as _re                                            # 1.1.4.dev13: the installed page carries the bundle's number
+    _norm = lambda t: _re.sub(r"const RPV_VERSION = '[^']*';", "", t)   # noqa: E731
+    assert web.install_viewer(tmp_path / "RPV") and _norm((tmp_path / "RPV" / "index.html").read_text(encoding="utf-8")) == _norm(page)
 
 
 def test_info_map_is_the_blank_panel_d_and_the_menu_says_sol_then_name(tmp_path, monkeypatch):

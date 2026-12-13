@@ -9,6 +9,20 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev14 (13 Dec 2026, 11:30) - code audit, phase 1; Bell Island's let-back
+
+- A station taken down "until it is rebuilt" comes back when it is rebuilt by any run (Christian: "Why isn't Bell
+  island live on RPV?"): `single_sites._remade_at` takes the newest of `remade.json` and the panorama steps' own
+  times, and the hidden list is read with or without `--publish-passed`. Sol1454 was remade 13 Dec by the RPV runner
+  (no `--remake`, so no `remade.json`) and stayed hidden.
+- From an outside code audit of 1.1.4.dev0: the version test checks the form and the tag, not a number; internal
+  imports of `_left_eye` (sky) and `terrain_faces` (station_mesh) from their homes, not through `shell.py`; the
+  `.flake8` per-file exceptions of rpp.ibr gone (unused names removed, two lambdas marked); `docs/pipeline.md` and
+  `rpp.mask.hub` name the mask model the configuration uses (`rpp_mask_v6`), not v3 / v5; pytest shows RPP's own
+  deprecation warnings (other packages' stay quiet).
+- Tests that dev13 missed: two more `--fill-cameras` lines (F -> FR) and the viewer-install comparison with the
+  stamped version.
+
 ## 1.1.4.dev13 (13 Dec 2026, 08:30) - tests and CI only; no station product changes
 
 From an outside review of the GitHub test runs (Christian: "Do 1-3").

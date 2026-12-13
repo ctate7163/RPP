@@ -3689,7 +3689,7 @@ def horizon_shell(scene, C, pivot, up, north, east, from_m: float = SHELL_FROM_M
     nothing there, and the place was black.  With ``near`` a ray is followed to what IS drawn: where it meets the
     scene before the drawn terrain (by more than ``SHELL_NEAR_TOL_M``) the vertex is on the drawn terrain; where it
     meets the scene inside the radius and never the drawn terrain, it is cast again from where it leaves the radius."""
-    from .raycast import LABEL_FAR, LABEL_MESH, LABEL_NONE, SKY_RANGE_M
+    from .raycast import LABEL_FAR, LABEL_MESH, LABEL_NONE
     C, up, north, east = np.asarray(C, float), _unit(up), _unit(north), _unit(east)
 
     def cast(th, ph):

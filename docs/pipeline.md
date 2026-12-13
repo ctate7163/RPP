@@ -40,8 +40,9 @@ out any Hazcam images in `processed/`, and its run key leaves out the Hazcam set
   frames whose center is bluer than the edge by more than a B/R ratio of 1.2 are not processed.
 - **Radiometry**: radiance from the label scaling, normalized to an overhead Sun at a reference optical depth;
   written as 16-bit linear PNG (and 8-bit previews). The PDS file name is kept.
-- **Masks**: the terrain mask from the released ConvNeXt-tiny model (`rpp_mask_v3`), stored in the PNG alpha
-  channel. The model masks rover hardware and rover shadows; the sky is not masked.
+- **Masks**: the terrain mask from the released ConvNeXt mask model named by `config["masking"]["checkpoint"]`
+  (`rpp_mask_v6` since 1.1.3; see [Masks](masks.md) for the models and which runs used which), stored in the PNG
+  alpha channel. The model masks rover hardware and rover shadows; the sky is not masked.
 - **Cameras**: the promoted models of `rpp.calib` (Navcam, Mastcam-Z 34 mm) or the label CAHVOR start models;
   every image is padded to the full detector frame so that one camera serves all sub-frames of an eye.
 - **Pose priors**: the label pose (CAHV) placed in East-North-Up meters of the landing-site frame through the

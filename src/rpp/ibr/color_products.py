@@ -366,7 +366,7 @@ def write_color_products(out_dir: PathLike, prefix: str, top: str = "left", jpeg
         info: Dict[str, Any] = {}
         m = masks(small, layers, None if sky_w is None else sky_w.astype(np.float32) / 255.0, info)
         if params is None:
-            params, src = shared_value(levels_file, "color_products_parameters_v2", lambda: _parameters(small, m, mrow4))
+            params, src = shared_value(levels_file, "color_products_parameters_v2", lambda: _parameters(small, m, mrow4))   # noqa: F821 (small: set above; pyflakes misreads the lambda)
             rec["parameters"], rec["parameters_from"] = params, src
         ref = float(params["white_linear_8bit_units"])
         tp = params["tone"]
@@ -444,7 +444,7 @@ def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file:
     the panoramas' angles.  White texels (65535: the sky, unused) stay white; a view whose parameters the file does not
     hold (no color products made yet) is left out."""
     import cv2
-    from .linear16 import (ENH3_KEY, ENH_LOCAL_SIGMA_FRAC, desaturate, local_contrast, shared_value, tone_enhanced3, tone_pipeline)
+    from .linear16 import (ENH3_KEY, ENH_LOCAL_SIGMA_FRAC, local_contrast, tone_enhanced3, tone_pipeline)
     white = (a16 == 65535).all(axis=-1)
     empty = (a16 == 0).all(axis=-1)
     H, W = a16.shape[:2]

@@ -1485,6 +1485,18 @@ def _version_tuple(v: Any) -> Tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r"\d+", str(v or "0").split("rc")[0].split("dev")[0])[:3]) or (0,)
 
 
+def _remade_at(run: Dict[str, Any]) -> Optional[str]:
+    """1.1.4.dev14: when the station was last made (ISO time): the newest of its remade.json "finished" and its panorama
+    steps' "finished" (every variant ended well); None when neither is there."""
+    times = [str(_read(Path(run["out"]) / REMADE_FILE).get("finished") or "")]
+    if _ods_stamps(run) is not None:                             # every variant's panorama step ended well
+        for v in run.get("variants") or []:
+            vout = Path(run["out"]) / ("with_rover" if v == "rover" else "")
+            times.append(str(_read(step_record(vout, "ods")).get("finished") or ""))
+    times = [t for t in times if t and t != "None"]
+    return max(times) if times else None
+
+
 def _ods_stamps(run: Dict[str, Any]) -> Optional[List[str]]:
     """The "finished" times of the station's panorama steps (one a variant), or None when one did not end well."""
     out = []
@@ -3010,14 +3022,18 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
             labels = ok_labels
             if not labels:
                 return "not published: no station passed its model check"
-            try:                                                 # z91: a hidden station remade since is let back in
-                from .web import unhide_remade
-                rem = {r["label"]: _read(Path(r["out"]) / REMADE_FILE).get("finished") for r in runs if r["label"] in labels}
-                back = unhide_remade(Path(a.publish), {k: v for k, v in rem.items() if v})
-                for lab in back:
-                    print(f"######## {lab}: remade since it was taken down - listed in the viewer again", flush=True)
-            except Exception as e:                               # noqa: BLE001
-                print(f"######## the hidden list was not looked at ({type(e).__name__}: {e})", flush=True)
+        try:                                                     # z91: a hidden station remade since is let back in
+            # 1.1.4.dev14 (Christian, 13 Dec 2026: "Why isn't Bell island live on RPV?"): with or without --publish-passed,
+            # and "remade" is the newest of remade.json's time and the panorama steps' own times - a station made again
+            # by a plain or forced run (the RPV runners) never wrote remade.json, so Sol1454, taken down "until it is
+            # rebuilt" (9 Dec), stayed down after its rebuild of 13 Dec
+            from .web import unhide_remade
+            rem = {r["label"]: _remade_at(r) for r in runs if r["label"] in labels}
+            back = unhide_remade(Path(a.publish), {k: v for k, v in rem.items() if v})
+            for lab in back:
+                print(f"######## {lab}: remade since it was taken down - listed in the viewer again", flush=True)
+        except Exception as e:                                   # noqa: BLE001
+            print(f"######## the hidden list was not looked at ({type(e).__name__}: {e})", flush=True)
         _console_log()
         titles = {k: {"title": v.get("title") or viewer_name(v, k),   # 0.98.19: the page puts "Sol 0xxx" before it
                       "site_name": viewer_name(v, k),     # 0.99.36: before the mark's name (made with the panorama)

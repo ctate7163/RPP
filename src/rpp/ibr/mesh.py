@@ -1300,7 +1300,6 @@ def mesh_checks(V: np.ndarray, F: np.ndarray, n_measured: int, n_terrain: int, p
     az = np.degrees(np.arctan2(x, y)) % 360.0
     rr = np.hypot(x, y)
     el = np.degrees(np.arctan2(z, rr))
-    area = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
     isf = np.arange(len(T)) >= n_measured
     out: Dict[str, Any] = {"warnings": []}
     ns = int(round(360.0 / CHECK_SECTOR_DEG))
@@ -1467,7 +1466,6 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
     edges = np.array(edges)
     na, nr = int(round(360.0 / FILL_AZ_STEP_DEG)), len(edges) - 1
     hits = np.zeros((nr, na), int)
-    hsum: Dict[Tuple[int, int], list] = {}
     if len(F):
         cen, _, _ = triangle_geometry(V, F)
         d = cen - P
@@ -1548,7 +1546,6 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
         if apron_m > radius_m:                                   # the apron's height: the rim's, falling to the plane
             t = np.clip((rn - radius_m) / (apron_m - radius_m), 0.0, 1.0)
             hn = hn * (0.5 + 0.5 * np.cos(np.pi * t))
-    nu = np.asarray(plane["normal"], float)
     Xn = P[None, None, :] + nx[..., None] * e + ny[..., None] * n
     # the node on the vertical through (x, y) at height hn above the plane
     h0 = height_above_plane(Xn.reshape(-1, 3), plane, up).reshape(nx.shape)
@@ -1760,8 +1757,6 @@ def tidy_sheets(V: np.ndarray, F: np.ndarray, n_measured: int, pivot: Sequence[f
     v /= np.maximum(np.linalg.norm(v, axis=1), 1e-9)[:, None]
     graze = np.abs((nrm * v).sum(1))
     T = V[F]
-    e = np.stack([np.linalg.norm(T[:, 1] - T[:, 0], axis=1), np.linalg.norm(T[:, 2] - T[:, 1], axis=1),
-                  np.linalg.norm(T[:, 0] - T[:, 2], axis=1)], 1)
     area = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
     aspect = longest ** 2 / np.maximum(2.0 * area, 1e-12)
     near = (rh < TIDY_SLIVER_TO_M) & ~is_fill
