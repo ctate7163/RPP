@@ -539,7 +539,7 @@ ARM_JOINT_PRIOR_PX2_FILL = 0.02  # 1.1.4.dev19: the prior with ARM_FILL - the da
 ARM_FILL = False
 ARM_FILL_BAND_PX = 24.0
 ARM_FILL_WEIGHT = 1.0
-ARM_FILL_WORK_PX = 1280
+ARM_FILL_WORK_PX = 640
 
 
 def frame_masks(block: PathLike, frames: Sequence[Frame]) -> Dict[str, np.ndarray]:
@@ -582,13 +582,62 @@ def _arm_samples(n: int, seed: int = 0) -> Tuple[np.ndarray, np.ndarray]:
     return X, rover_model.arm_vertex_links(X)
 
 
+ARM_FILL_MAX_FRAMES = 8         # the frames with the most arm hardware near the arm's outline
+
+
+def _B(pose: Dict[str, Any]) -> np.ndarray:
+    """4 x 4: RMECH to the block (rover_deck.mech_to_block)."""
+    from .rover_deck import MECH_IN_RNAV_M
+    R, t = pose_matrix(pose)
+    B = np.eye(4)
+    B[:3, :3] = R
+    B[:3, 3] = R @ np.asarray(MECH_IN_RNAV_M, float) + t
+    return B
+
+
+def cast_silhouette(f: "Frame", scenes, k: float, shape, box=None, motions=None) -> np.ndarray:
+    """1.1.4.dev19: a bool picture (at ``k`` of the frame's size, in ``box`` (y0, y1, x0, x1) if given) of where the
+    triangles of ``scenes`` (Open3D raycasting scenes) are hit by the frame's rays - a solid silhouette (filling the
+    triangles in one OpenCV call cancels where they overlap).  ``motions``: one 4 x 4 block motion per scene, applied to
+    its triangles (the rays are moved by its inverse)."""
+    import open3d as o3d
+    h, w = shape
+    y0, y1, x0, x1 = box if box is not None else (0, h, 0, w)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    uv = np.stack([(xx.ravel() + 0.5) / k - 0.5, (yy.ravel() + 0.5) / k - 0.5], axis=1)
+    d = f.ray(uv)
+    hit = np.zeros(len(d), bool)
+    for i, sc in enumerate(scenes):
+        o, dd = np.broadcast_to(f.C, d.shape), d
+        if motions is not None:
+            Gi = np.linalg.inv(motions[i])
+            o = o @ Gi[:3, :3].T + Gi[:3, 3]
+            dd = d @ Gi[:3, :3].T
+        r = sc.cast_rays(o3d.core.Tensor(np.hstack([o, dd]).astype(np.float32)))
+        hit |= np.isfinite(r["t_hit"].numpy())
+    return hit.reshape(y1 - y0, x1 - x0)
+
+
+def pose_silhouette(f: "Frame", pose: Dict[str, Any], k: float = 1.0, shape=None) -> np.ndarray:
+    """1.1.4.dev19: the whole rover model at ``pose`` (its moves - wheels, arm joints - included) through frame ``f``: a
+    solid bool silhouette at ``k`` of the frame's size (for the fit's checks and the before / after overlays)."""
+    from . import rover_model
+    _, _, _, meta = rover_model.load_with_parts(None)
+    V, F, _ = model_block(pose, list(meta["parts"]))
+    if shape is None:
+        H, W = f.image.shape[:2]
+        shape = (max(1, int(round(H * k))), max(1, int(round(W * k))))
+    return cast_silhouette(f, [_scene(V, F)], k, shape)
+
+
 class _ArmFill:
     """1.1.4.dev19: the second side of the arm's joint fit - the mask's arm hardware the posed arm does not cover (see
     ARM_FILL).  Per frame (at ARM_FILL_WORK_PX): the hardware pixels within ARM_FILL_BAND_PX of the stow-pose arm's
     outline that the rest of the rover model does not cover; :meth:`dists` gives their distances (full-size px) to the
-    arm's outline at joint corrections ``d``."""
+    arm's outline at joint corrections ``d``.  The arm is ray cast link by link (each link rigid: the rays are moved,
+    not the triangles)."""
 
-    def __init__(self, frames: Sequence[Frame], masks: Dict[str, np.ndarray], pose: Dict[str, Any], stow: np.ndarray):
+    def __init__(self, frames: Sequence["Frame"], masks: Dict[str, np.ndarray], pose: Dict[str, Any], stow: np.ndarray):
         import cv2
         from . import rover_model
         from .rover_deck import mech_to_block
@@ -598,71 +647,53 @@ class _ArmFill:
         Fa = F0[rover_model.arm_group(F0, P0, meta)]
         if not len(Fa):
             return
-        vid, inv = np.unique(Fa, return_inverse=True)
-        self.Va, self.Fa = V0[vid], inv.reshape(-1, 3).astype(np.int32)
-        self.links = rover_model.arm_vertex_links(self.Va)
+        Vb = mech_to_block(V0, pose)
+        flink = rover_model.arm_vertex_links(V0[Fa[:, 0]])
+        self.scenes = [_scene(Vb, Fa[flink == i]) for i in range(5) if (flink == i).any()]
+        self.links = [i for i in range(5) if (flink == i).any()]
+        self.B = _B(pose)
         others = [p for p in meta["parts"] if p != "arm"]
         Vo, Fo, _ = model_block(pose, others)
-        self.views = []
+        other_scene = [_scene(Vo, Fo)]
+        cand = []
         for f in frames:
             m = masks.get(f.name)
             if m is None:
                 continue
             H, W = m.shape
-            k = min(1.0, ARM_FILL_WORK_PX / float(max(H, W)))
-            h, w = max(1, int(round(H * k))), max(1, int(round(W * k)))
-            hw = cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
-            other = self._draw(f, Vo, Fo.astype(np.int32), k, (h, w))
-            sil0 = self._draw(f, mech_to_block(self._posed_mech(np.zeros(5)), pose), self.Fa, k, (h, w))
+            kk = min(1.0, ARM_FILL_WORK_PX / float(max(H, W)))
+            h, w = max(1, int(round(H * kk))), max(1, int(round(W * kk)))
+            sil0 = cast_silhouette(f, self.scenes, kk, (h, w))
             if not sil0.any():
                 continue
-            r = max(1, int(round(ARM_FILL_BAND_PX * k)))
+            r = max(1, int(round(ARM_FILL_BAND_PX * kk)))
             band = cv2.dilate(sil0.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
-            roi = band & hw & (~other | sil0)
-            if roi.sum() < 50:
-                continue
             ys, xs = np.nonzero(band)
             y0, y1 = max(0, ys.min() - r), min(h, ys.max() + r + 1)
             x0, x1 = max(0, xs.min() - r), min(w, xs.max() + r + 1)
-            self.views.append({"f": f, "k": k, "shape": (h, w), "box": (y0, y1, x0, x1), "roi": roi[y0:y1, x0:x1]})
+            box = (y0, y1, x0, x1)
+            hw = cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)[y0:y1, x0:x1] > 0
+            other = cast_silhouette(f, other_scene, kk, (h, w), box)
+            roi = band[y0:y1, x0:x1] & hw & (~other | sil0[y0:y1, x0:x1])
+            if roi.sum() < 50:
+                continue
+            cand.append({"f": f, "k": kk, "shape": (h, w), "box": box, "roi": roi})
+        cand.sort(key=lambda v: -int(v["roi"].sum()))
+        self.views = cand[:ARM_FILL_MAX_FRAMES]
         self.ok = bool(self.views)
 
-    def _posed_mech(self, d):
+    def motions(self, d) -> List[np.ndarray]:
         from . import rover_model
         T = rover_model.arm_link_transforms(rover_model.arm_model_angles_deg(self.stow + np.asarray(d, float)))
-        X = np.array(self.Va, copy=True)
-        for i, Tk in enumerate(T):
-            s_ = self.links == i
-            X[s_] = self.Va[s_] @ Tk[:3, :3].T + Tk[:3, 3]
-        return X
-
-    @staticmethod
-    def _draw(f: Frame, Vb: np.ndarray, F: np.ndarray, k: float, shape, box=None) -> np.ndarray:
-        """The triangles (block) through frame ``f`` at ``k`` of its size: a bool silhouette (in ``box`` if given)."""
-        import cv2
-        uv, ok = f.project(Vb)
-        uv = (uv + 0.5) * k - 0.5
-        h, w = shape
-        if box is not None:
-            y0, y1, x0, x1 = box
-            uv = uv - [x0, y0]
-            h, w = y1 - y0, x1 - x0
-        good = ok[F].all(1) & np.isfinite(uv[F]).all((1, 2))
-        img = np.zeros((h, w), np.uint8)
-        if good.any():
-            tri = np.rint(uv[F[good]] * 4).astype(np.int32)          # 2 bits of sub-pixel precision
-            inb = (tri[..., 0].max(1) >= 0) & (tri[..., 0].min(1) < 4 * w) & (tri[..., 1].max(1) >= 0) & (tri[..., 1].min(1) < 4 * h)
-            if inb.any():
-                cv2.fillPoly(img, list(tri[inb]), 1, lineType=cv2.LINE_8, shift=2)
-        return img > 0
+        Bi = np.linalg.inv(self.B)
+        return [self.B @ T[i] @ Bi for i in self.links]
 
     def dists(self, d) -> np.ndarray:
         import cv2
-        from .rover_deck import mech_to_block
-        Xb = mech_to_block(self._posed_mech(d), self.pose)
+        G = self.motions(d)
         out = []
         for v in self.views:
-            sil = self._draw(v["f"], Xb, self.Fa, v["k"], v["shape"], v["box"])
+            sil = cast_silhouette(v["f"], self.scenes, v["k"], v["shape"], v["box"], G)
             dt = cv2.distanceTransform((~sil).astype(np.uint8), cv2.DIST_L2, 3)
             out.append(np.minimum(dt[v["roi"]] / v["k"], ARM_JOINT_CAP_PX))
         return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)

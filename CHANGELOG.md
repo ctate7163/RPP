@@ -9,6 +9,17 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev21
+
+- The two-sided arm fit's outline is ray cast (`rover_fit.cast_silhouette`, link by link: the rays are moved by each
+  link's motion, the triangles are not rebuilt), and `rover_fit.pose_silhouette` draws the whole posed model. dev19-20
+  filled all the triangles in one OpenCV call, which cancels where triangles overlap: the arm came out as a net with
+  holes, 12-21 % of the hardware near it looked uncovered at Sol0502, Sol0052 and Sol0474 whatever the joints did, and
+  no fit was taken (the synthetic test passed only because its masks were drawn the same way). On solid ray-cast masks
+  with known joint errors the fit now cuts the arm's outside share 0.66 to 0.21 % and 0.48 to 0.07 %, the uncovered
+  0.58 to 0.28 % and 0.81 to 0.25 % (three frames, 35 s). Work at 640 px, at most 8 frames (`ARM_FILL_MAX_FRAMES`).
+  Still OFF by default (`ARM_FILL`) until the stations' overlays are checked.
+
 ## 1.1.4.dev20
 
 - `maps/<image>.npz` range is float16 again (dev18 made it float32): float32 nearly doubled every per-frame maps file

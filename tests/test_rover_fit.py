@@ -367,17 +367,9 @@ def test_arm_joints_fit_both_sides_of_the_mask(monkeypatch):
     R = np.stack([x, np.cross(z, x), z])
     cam = pycolmap.Camera(model="PINHOLE", width=640, height=480, params=[550, 550, 320, 240])
     f = RF.Frame("f0", R, -R @ C, cam, np.zeros((480, 640), np.float32))
-    stow = np.asarray(RM.ARM_LABEL_STOW_DEG, float)
-    fill = RF._ArmFill.__new__(RF._ArmFill)
-    V0, F0, P0, meta = RM.load_with_parts(None)
-    Fa = F0[RM.arm_group(F0, P0, meta)]
-    vid, inv = np.unique(Fa, return_inverse=True)
-    fill.pose, fill.stow, fill.Va, fill.Fa = pose, stow, V0[vid], inv.reshape(-1, 3).astype(np.int32)
-    fill.links = RM.arm_vertex_links(fill.Va)
-    Vo, Fo, _ = RF.model_block(pose, [p for p in meta["parts"] if p != "arm"])
-    true = np.array([0.0, 1.5, -1.0, 0.0, 0.0])
-    mask = RF._ArmFill._draw(f, Vo, Fo.astype(np.int32), 1.0, (480, 640)) | \
-        RF._ArmFill._draw(f, mech_to_block(fill._posed_mech(true), pose), fill.Fa, 1.0, (480, 640))
+    true = [0.0, 1.5, -1.0, 0.0, 0.0]
+    mask = RF.pose_silhouette(f, dict(pose, moves={RM.ARM_JOINTS_GROUP: true}))
+    assert mask.mean() > 0.05 and mask[240, 320] in (True, False)
     assert RF.ARM_FILL is False                    # off by default until the stations' overlays are checked
     monkeypatch.setattr(RF, "ARM_FILL", True)
     rec = RF.fit_arm_joints([f], {"f0": mask}, pose)
