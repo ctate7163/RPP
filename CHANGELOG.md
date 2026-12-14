@@ -9,6 +9,23 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev19
+
+- **Rover fit: the arm's joints are fitted to both sides of the mask** (Christian, 14 Dec 2026, NLF_0502's rover mask:
+  "two parts on the drill need to come out a little to match the images ... an offset that is probably in the arm
+  placement"). The joint fit only costed arm points standing out against terrain, so nothing pulled the model out
+  where the frame shows arm hardware it does not cover (Sol0502's fit: 0.04 % of the arm's points outside, "not enough
+  better", while the mask showed uncovered drill hardware). `rover_fit.fit_arm_joints` now also costs the mask's
+  hardware within `ARM_FILL_BAND_PX` (24) of the arm's outline that the rest of the model does not cover, by its
+  distance to the posed arm's outline (`_ArmFill`, the arm's triangles drawn; `ARM_FILL`). The prior's weight
+  `ARM_JOINT_PRIOR_PX2` is 0.02 (was 0.5): the data term is a mean over every arm point, and 0.5 held a 1.5 degree joint
+  error in place. On masks drawn from the model with known joint errors (three Navcam-like views) the arm's outline
+  mismatch falls by about two thirds (outside 0.83 to 0.33 %, uncovered 1.44 to 0.46 %); the old fit moved nothing.
+  Not yet checked on real stations: `arm_fit_test_v1.py` (before / after on Sol0502, Sol0052, Sol0474, in
+  `D:\rover_stations_test`). The three-station check comes before the runners take it.
+- Left-right sway: each eye's range from its own per-frame map (`maps/<frame>.npz`, cast from the station's
+  full-resolution `mesh.ply`) where the map has a surface, the viewer's decimated model elsewhere (`MAPS_RANGE`).
+
 ## 1.1.4.dev18
 
 - **Left-right sway: the "wrinkle" is gone** (Christian, 14 Dec 2026, the Mastcam-Z sway of Sol0518_Z34). Each eye's

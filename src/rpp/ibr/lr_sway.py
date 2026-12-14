@@ -80,6 +80,10 @@ PAIR_DEPTH = False   # tested on the Sol0518_Z34 Mastcam-Z pair: the pair agreed
 # 1.1.4.dev18: the eyes' colors fetched by bilinear sampling at the splatted range, not thrown pixel by pixel (the
 # wrinkle).  Off: --splat-colors.
 SAMPLE_COLORS = True
+# 1.1.4.dev19 (Christian, 14 Dec 2026: "can the zcam use a higher res mesh, maybe the block mesh before decimation"):
+# each eye's range from its own per-frame map (maps/<frame>.npz, cast from the station's full-resolution mesh.ply)
+# where the map has a surface; the viewer's decimated model only where it has none (the rover, which the maps mask).
+MAPS_RANGE = True
 CRF = 23                        # H.264 quality (ffmpeg's libx264); 1.1.4.dev17 (Christian, 14 Dec 2026): 23, was 18 - 2.5 MB instead of 6.1 for a 1280x960 sway
 
 
@@ -571,6 +575,17 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
         built[e] = Eye(model, q["camera"], q["R"], q["C"], q["image"], scale, q.get("no_data"))
     if built["L"].shape != built["R"].shape:
         raise ValueError(f"the eyes differ in size: {built['L'].shape} and {built['R'].shape}")
+    for e in ("L", "R"):                           # 1.1.4.dev19: the frame's own range map where it has one
+        rf = eyes[e].get("range_full")
+        if rf is not None:
+            import cv2
+            b = built[e]
+            H, W = b.shape
+            r = cv2.resize(np.where(rf > 0, rf, np.nan).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
+            have = np.isfinite(r)
+            b.range_model = np.where(have & b.ok, r, b.range_model).astype(np.float32)
+            b.set_range(np.where(np.isfinite(b.range_model), b.range_model, 0.0))
+            b.range_source_share = float((have & b.ok).sum() / max(int(b.ok.sum()), 1))
     depth_rec = None
     if PAIR_DEPTH:                                  # 1.1.4.dev18: each eye's range from the pair itself
         from .pair_depth import refine_pair
@@ -596,7 +611,8 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
                 "cast_seconds": round(cast_s, 1), "seconds": round(time.time() - t0, 1),
                 "baseline_m": round(float(np.linalg.norm(built["L"].C - built["R"].C)), 4),
                 "depth": {"from": "the pair (rpp.ibr.pair_depth)", **depth_rec} if depth_rec else {"from": "the model"},
-                "colors": "sampled" if SAMPLE_COLORS else "splatted"})
+                "colors": "sampled" if SAMPLE_COLORS else "splatted",
+                "range_from_frame_maps_share": {e: round(getattr(built[e], "range_source_share", 0.0), 3) for e in ("L", "R")}})
     return rec
 
 
@@ -635,6 +651,12 @@ def station_sways(folder: PathLike, prefix: str, n: int = FRAMES, fps: int = FPS
                 break
             eyes[e] = {"camera": camera_of(meta["camera"]), "R": np.asarray(meta["R_cam_from_block"], float),
                        "C": np.asarray(meta["C_block"], float), "image": img, "no_data": no_data_mask(img_f)}
+            mf = d / "maps" / f"{pair[e].stem}.npz"
+            if MAPS_RANGE and mf.is_file():               # 1.1.4.dev19: the frame's own map (the full-resolution mesh)
+                from .raycast import LABEL_MESH, LABEL_PLANE, load_maps
+                mp = load_maps(mf)
+                surf = (mp["label"] == LABEL_MESH) | (mp["label"] == LABEL_PLANE)
+                eyes[e]["range_full"] = np.where(surf, mp["range"], 0.0).astype(np.float32)
         if why:
             rows.append({"left": pair["L"].stem, "right": pair["R"].stem, "skipped": why})
             continue
