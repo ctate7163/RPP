@@ -523,9 +523,9 @@ ARM_JOINT_MAX_DEG = 3.0
 ARM_JOINT_HUBER_PX = 3.0
 ARM_JOINT_CAP_PX = 40.0
 ARM_JOINT_MIN_GAIN = 0.2
-ARM_JOINT_PRIOR_PX2 = 0.02      # the prior's weight: a joint 1 sigma off costs as much as this mean squared px (1.1.4.dev19: 0.02,
-#                                 was 0.5 - the data term is a mean over every arm point, most of them on the hardware, so 0.5
-#                                 held a 1.5 deg joint error in place: rendered test masks, 14 Dec 2026)
+ARM_JOINT_PRIOR_PX2 = 0.5       # the prior's weight: a joint 1 sigma off costs as much as this mean squared px
+ARM_JOINT_PRIOR_PX2_FILL = 0.02  # 1.1.4.dev19: the prior with ARM_FILL - the data term is a mean over every arm point, most
+#                                  of them on the hardware, so 0.5 held a 1.5 deg joint error in place (rendered test masks)
 # 1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502's rover mask: "two parts on the drill need to come out a little to match
 # the images ... an offset that is probably in the arm placement"): the cost above only sees the arm standing OUT
 # against terrain, so nothing pulled the model out where the frame shows arm hardware the model does not cover - a
@@ -534,7 +534,9 @@ ARM_JOINT_PRIOR_PX2 = 0.02      # the prior's weight: a joint 1 sigma off costs 
 # takes its distance (px) to the posed arm's outline (the arm's triangles drawn), Huber as above, ARM_FILL_WEIGHT of
 # the first term.  Taken when the two shares together (outside by more than 2 px; uncovered by more than 2 px) fall by
 # ARM_JOINT_MIN_GAIN.  The frames are worked at ARM_FILL_WORK_PX on their long side (distances in full-size px).
-ARM_FILL = True
+# OFF until Christian has looked at the before / after overlays (arm_fit_test_v1, 14 Dec 2026): dev20 goes to the RPV
+# runners without it, so their stations' 3D products are unchanged.
+ARM_FILL = False
 ARM_FILL_BAND_PX = 24.0
 ARM_FILL_WEIGHT = 1.0
 ARM_FILL_WORK_PX = 1280
@@ -726,7 +728,8 @@ def fit_arm_joints(frames: Sequence[Frame], masks: Dict[str, np.ndarray], pose: 
             g = fill.dists(d)
             if len(g):
                 c += ARM_FILL_WEIGHT * float(huber(g).mean())
-        return c + ARM_JOINT_PRIOR_PX2 * float(np.sum((np.asarray(d) / ARM_JOINT_PRIOR_DEG) ** 2))
+        w = ARM_JOINT_PRIOR_PX2_FILL if fill is not None else ARM_JOINT_PRIOR_PX2
+        return c + w * float(np.sum((np.asarray(d) / ARM_JOINT_PRIOR_DEG) ** 2))
 
     e0 = dists(np.zeros(5))
     if len(e0) < 200:

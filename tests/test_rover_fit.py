@@ -350,7 +350,7 @@ def test_the_station_s_front_hazcam_frames_come_from_the_block(tmp_path):
                    "FRF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png"]
 
 
-def test_arm_joints_fit_both_sides_of_the_mask():
+def test_arm_joints_fit_both_sides_of_the_mask(monkeypatch):
     """1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502): the arm's joint fit also pulls the model out where the mask
     shows arm hardware the model does not cover; on a mask drawn with a known joint error the uncovered share falls."""
     import pycolmap
@@ -378,6 +378,8 @@ def test_arm_joints_fit_both_sides_of_the_mask():
     true = np.array([0.0, 1.5, -1.0, 0.0, 0.0])
     mask = RF._ArmFill._draw(f, Vo, Fo.astype(np.int32), 1.0, (480, 640)) | \
         RF._ArmFill._draw(f, mech_to_block(fill._posed_mech(true), pose), fill.Fa, 1.0, (480, 640))
+    assert RF.ARM_FILL is False                    # off by default until the stations' overlays are checked
+    monkeypatch.setattr(RF, "ARM_FILL", True)
     rec = RF.fit_arm_joints([f], {"f0": mask}, pose)
     assert rec["two_sided"] and rec["uncovered_share_before"] > 0
     assert rec["uncovered_share_after"] < 0.7 * rec["uncovered_share_before"] and rec["taken"]

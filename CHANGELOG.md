@@ -9,6 +9,16 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev20
+
+- `maps/<image>.npz` range is float16 again (dev18 made it float32): float32 nearly doubled every per-frame maps file
+  (6.8 to 12.4 MB on a 1648 x 1200 Mastcam-Z frame). The depth plane is float32 and gives the exact range; the depth
+  pictures (and `_depth_16.png`) are made from the cast's float32 values, so they keep their precision. The file's
+  `units` say so.
+- The two-sided arm fit of dev19 is OFF by default (`rover_fit.ARM_FILL = False`, with dev18's prior 0.5; its own prior
+  `ARM_JOINT_PRIOR_PX2_FILL` 0.02) until Christian has seen the before / after overlays: this bundle can go to the RPV
+  runners without changing their stations' 3D products.
+
 ## 1.1.4.dev19
 
 - **Rover fit: the arm's joints are fitted to both sides of the mask** (Christian, 14 Dec 2026, NLF_0502's rover mask:
@@ -48,7 +58,7 @@ The development history before 1.0 is in
   pictures keep their fixed scales.
 - **Units in the npz files** (Christian: "every back plain in consistent units specified somewhere in its metadata"):
   `maps/<image>.npz` and `photometry/<image>.npz` carry `units` in their `meta` (angles in degrees, distances in
-  meters, the class codes); `maps/<image>.npz` range is float32 (was float16: 4 mm steps at 4-8 m, 3 cm at 32-64 m).
+  meters, the class codes).
 
 ## 1.1.4.dev17
 

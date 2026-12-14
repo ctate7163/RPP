@@ -300,22 +300,24 @@ def cast_image(scene: Scene, camera, R: np.ndarray, C: np.ndarray, scale: float 
 
 
 # 1.1.4.dev18 (Christian, 14 Dec 2026: "every back plane in consistent units specified somewhere in its metadata"): the
-# planes of maps/<image>.npz, written into each file's meta as "units".  Range is float32 (float16 before: 4 mm steps at
-# 4-8 m, 3 cm at 32-64 m).
+# planes of maps/<image>.npz, written into each file's meta as "units".  Range stays float16 (1.1.4.dev20: float32 in
+# dev18-19 nearly doubled the file, 6.8 to 12.4 MB on a 1648 x 1200 Mastcam-Z frame; depth is float32 and gives the exact
+# range; the pictures are made from the cast's float32 values before the file is written).
 MAPS_UNITS = {"depth": "m, float32: z along the camera's optical axis (COLMAP's depth); 0 = none",
-              "range": "m, float32: along the pixel's ray from the camera center (float16 before 1.1.4.dev18); 0 = none",
+              "range": "m, float16 (4 mm steps at 4-8 m, 3 cm at 32-64 m): along the pixel's ray from the camera center; "
+                       "the exact range is depth / the ray's z in the camera frame; 0 = none",
               "normal": "unit surface normal in the camera frame (x right, y down, z forward), int8: n = value / 127",
               "label": "class, uint8: 0 none, 1 mesh, 2 far (sky), 3 masked (rover mask), 4 ground plane",
               "tri": "triangle id of the cast surface, int32; -1 = none"}
 
 
 def save_maps(path: PathLike, maps: Dict[str, np.ndarray], **meta) -> Path:
-    """``<image>.npz``: depth float32, range float32, normal int8 (x 127), label uint8, tri int32, and ``meta`` as JSON
+    """``<image>.npz``: depth float32, range float16, normal int8 (x 127), label uint8, tri int32, and ``meta`` as JSON
     (with ``units``: :data:`MAPS_UNITS`)."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     meta = {**meta, "units": MAPS_UNITS}
-    np.savez_compressed(p, depth=maps["depth"].astype(np.float32), range=maps["range"].astype(np.float32),
+    np.savez_compressed(p, depth=maps["depth"].astype(np.float32), range=maps["range"].astype(np.float16),
                         normal=np.clip(np.round(maps["normal"] * 127), -127, 127).astype(np.int8),
                         label=maps["label"].astype(np.uint8), tri=maps["tri"].astype(np.int32),
                         meta=np.array(json.dumps(meta, default=float)))

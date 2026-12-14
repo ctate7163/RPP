@@ -182,14 +182,14 @@ def test_the_padding_is_drawn_from_the_model_by_default():
 
 
 def test_units_in_both_npz_files(tmp_path):
-    """1.1.4.dev18: maps/ and photometry/ npz carry every plane's units; range is float32."""
+    """1.1.4.dev18: maps/ and photometry/ npz carry every plane's units (range float16 again in dev20)."""
     import json
     from rpp.ibr import photometry as PH, raycast as RC
     H, W = 4, 6
     maps = {"depth": np.full((H, W), 5.0, np.float32), "range": np.full((H, W), 5.1234, np.float32),
             "normal": np.zeros((H, W, 3), np.float32), "label": np.ones((H, W), np.uint8), "tri": np.zeros((H, W), np.int32)}
     m = RC.load_maps(RC.save_maps(tmp_path / "a.npz", maps, image="x"))
-    assert m["meta"]["units"]["range"].startswith("m") and abs(m["range"][0, 0] - 5.1234) < 1e-6
+    assert m["meta"]["units"]["range"].startswith("m") and abs(m["range"][0, 0] - 5.1234) < 3e-3
     pm = {k: np.full((H, W), 30.0, np.float32) for k in ("incidence", "emission", "phase")}
     z = np.load(PH.save_photometry(tmp_path / "b.npz", pm, image="x"))
     u = json.loads(str(z["meta"]))["units"]

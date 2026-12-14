@@ -25,8 +25,7 @@ all of them.  :func:`decode` turns a picture back into floats with units.
 then loses some to compression: read back on a smooth surface, an angle is good to about 0.2 deg (0 .. 90) or 0.4 deg
 (phase), the linear range to 0.15 m, the log range to 1 %, a normal to 0.5 deg (medians; 2-5 times that at the 99.9 %
 point, and worse at edges).  ``maps/<image>.npz``
-(:func:`rpp.ibr.raycast.load_maps`: depth float32 m, range float32 m (float16 before 1.1.4.dev18), normal int8 / 127,
-label) and
+(:func:`rpp.ibr.raycast.load_maps`: depth float32 m, range float16 m, normal int8 / 127, label) and
 ``photometry/<image>.npz`` (:func:`rpp.ibr.photometry.load_photometry`: incidence, emission, phase float16 deg,
 shadow 0 / 1 / 2) are the record.
 """
