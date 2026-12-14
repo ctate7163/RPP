@@ -74,7 +74,7 @@ FILL_PADDING = True
 END_RING_LIKE_THE_REST = True   # 3 Dec 2026: ... at the two end frames either (their rim as the next frame has it)
 CRACK_MIN_NEIGHBORS = 4         # an empty pixel with at least this many of its 8 neighbors filled takes their mean
 LEVEL_RANGE = (12, 243)         # pixels used for the eyes' level ratio: neither dark nor near white in any channel
-CRF = 18                        # H.264 quality (ffmpeg's libx264)
+CRF = 23                        # H.264 quality (ffmpeg's libx264); 1.1.4.dev17 (Christian, 14 Dec 2026): 23, was 18 - 2.5 MB instead of 6.1 for a 1280x960 sway
 
 
 # ------------------------------------------------------------------------------------------- the camera

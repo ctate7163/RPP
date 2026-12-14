@@ -9,6 +9,10 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev17
+
+- `rpp.ibr.lr_sway.CRF` is 23 (was 18): the left-right sway videos are H.264 at CRF 23 when ffmpeg is found (about 2.5 MB instead of 6.1 MB for a 1280x960, 4 s sway). Without ffmpeg (no `ffmpeg` on the PATH and no `imageio-ffmpeg`) the videos are still OpenCV MPEG-4, unchanged.
+
 ## 1.1.4.dev16
 
 - `rpp.ibr.sky.SKYLINE_STEP_DEG` is 1.0: the skyline table in `panos.json` has 360 values per station instead of 720 (the viewer samples it by azimuth fraction, so it needs no change). The cached `*_station_scape_skyline.json` files are made again at the next publish.
