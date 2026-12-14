@@ -74,6 +74,12 @@ FILL_PADDING = True
 END_RING_LIKE_THE_REST = True   # 3 Dec 2026: ... at the two end frames either (their rim as the next frame has it)
 CRACK_MIN_NEIGHBORS = 4         # an empty pixel with at least this many of its 8 neighbors filled takes their mean
 LEVEL_RANGE = (12, 243)         # pixels used for the eyes' level ratio: neither dark nor near white in any channel
+# 1.1.4.dev18 (Christian, 14 Dec 2026, the Mastcam-Z sway's "wrinkle motion"): each eye's range refined by matching
+# the two frames (rpp.ibr.pair_depth) - the model's facets no longer move the picture.  Off: --model-depth.
+PAIR_DEPTH = False   # tested on the Sol0518_Z34 Mastcam-Z pair: the pair agreed with the model within 0.5 %; not the wrinkle
+# 1.1.4.dev18: the eyes' colors fetched by bilinear sampling at the splatted range, not thrown pixel by pixel (the
+# wrinkle).  Off: --splat-colors.
+SAMPLE_COLORS = True
 CRF = 23                        # H.264 quality (ffmpeg's libx264); 1.1.4.dev17 (Christian, 14 Dec 2026): 23, was 18 - 2.5 MB instead of 6.1 for a 1280x960 sway
 
 
@@ -125,6 +131,8 @@ class Eye:
         H, W = valid.shape
         self.shape = (H, W)
         self.image = cv2.resize(image, (W, H), interpolation=cv2.INTER_AREA) if image.shape[:2] != (H, W) else image.copy()
+        self.full = image.astype(np.float32)            # 1.1.4.dev18: sample() reads the frame at its own size ...
+        self.full_per_px = image.shape[1] / float(W)    # ... this many of its pixels to one of the video's
         ok = valid.copy()
         nd = np.zeros((H, W), bool)
         if no_data is not None:
@@ -140,11 +148,22 @@ class Eye:
         # padding is drawn from the two polygons, its edges moving as straight lines (Christian, 2 Dec 21:37)
         self.data_polygon = data_polygon(~nd) if nd.any() else None
         dw = d_world.reshape(-1, 3)
+        self.rays = d_world                             # 1.1.4.dev18: kept for the pair's own depth (rpp.ibr.pair_depth)
         rng = np.zeros(len(dw), np.float32)
         for a in range(0, len(dw), chunk):
             _, rng[a:a + chunk] = model.draw_rays(self.C, dw[a:a + chunk], with_range=True)
-        self.X = (self.C[None] + dw * rng[:, None].astype(float))[ok.reshape(-1)]
+        self.range_model = np.where(ok, rng.reshape(H, W), np.nan).astype(np.float32)
         self.colors = self.image.reshape(-1, 3)[ok.reshape(-1)].astype(np.float32)
+        self.set_range(rng.reshape(H, W))
+
+    def set_range(self, rng: np.ndarray) -> None:
+        """The eye's points and edge weights from a range per pixel (H, W): the model's, or the pair's own
+        (1.1.4.dev18, :mod:`rpp.ibr.pair_depth`)."""
+        import cv2
+        ok = self.ok
+        H, W = self.shape
+        rng = np.where(np.isfinite(rng), rng, 0.0).astype(np.float32).reshape(-1)
+        self.X = (self.C[None] + self.rays.reshape(-1, 3) * rng[:, None].astype(float))[ok.reshape(-1)]
         dist = cv2.distanceTransform(np.pad(ok, 1).astype(np.uint8), cv2.DIST_L2, 3)[1:-1, 1:-1]
         weight = np.clip(dist / max(FEATHER * W, 1.0), 0.0, 1.0)
         # Pixels by a depth edge (the rover's outline against the ground, a rock's top against what is behind it) mix
@@ -159,6 +178,8 @@ class Eye:
         weight[edge] *= EDGE_WEIGHT
         self.edge_share = float(edge.mean())
         self.weight = weight.reshape(-1)[ok.reshape(-1)].astype(np.float32)
+        self.weight_map = np.where(ok, weight, 0.0).astype(np.float32)          # 1.1.4.dev18: for sample()
+        self.range_map = np.where(ok, rng.reshape(H, W), np.nan).astype(np.float32)
 
 
 def splat(eye: Eye, cam, R: np.ndarray, C: np.ndarray, scale: float, shape: Tuple[int, int]):
@@ -190,6 +211,49 @@ def splat(eye: Eye, cam, R: np.ndarray, C: np.ndarray, scale: float, shape: Tupl
     wm[have] = np.bincount(p, weights=w, minlength=H * W)[have] / n[have]
     zmin[~have] = np.inf
     return _close_gaps(out, wm, zmin, have, H, W)
+
+
+def sample(eye: Eye, z: np.ndarray, rays: np.ndarray, C: np.ndarray):
+    """1.1.4.dev18 (the Mastcam-Z sway's "wrinkle motion", Christian, 14 Dec 2026): the eye's colors fetched, not thrown.
+    :func:`splat` drops each of the eye's pixels on the video pixel it lands in.  Where the ground's foreshortening
+    changes, that rounding beats against the pixel grid: rows of pixels get two of the eye's pixels or none, the rows
+    move a little every frame, and the picture ripples.  Here only the range comes from the splat (smooth, so its
+    gaps do not matter once closed); each video pixel's point at that range is projected into the eye and its color
+    read there by bilinear interpolation.  A point the eye sees behind something else (its own range there shorter)
+    takes nothing from it.  Returns (colors (n, 3), weights (n,), range (n,) - inf where the eye gives nothing), as
+    :func:`splat` does."""
+    import cv2
+    H, W = eye.shape
+    n = H * W
+    have = np.isfinite(z)
+    idx = np.flatnonzero(have)
+    X = C[None] + rays.reshape(-1, 3)[idx] * z[idx, None]
+    uv, rng, ok = _project(eye.camera, eye.R, eye.C, X, eye.scale)
+    mx = np.full(n, -10.0, np.float32)
+    my = np.full(n, -10.0, np.float32)
+    mx[idx[ok]] = uv[ok, 0] - 0.5
+    my[idx[ok]] = uv[ok, 1] - 0.5
+    mx, my = mx.reshape(H, W), my.reshape(H, W)
+    # the color from the frame at its own size, averaged over the video pixel's footprint (as the end frames are made,
+    # INTER_AREA): bicubic samples at the footprint's quarter points.  Bilinear reads of the shrunk frame blurred the
+    # frames between the ends to a third of their sharpness, so the video breathed in and out of focus.
+    f = eye.full_per_px
+    fx, fy = (mx + 0.5) * f - 0.5, (my + 0.5) * f - 0.5
+    col = np.zeros((H, W, 3), np.float32)
+    for ox in (-0.25, 0.25):
+        for oy in (-0.25, 0.25):
+            col += cv2.remap(eye.full, (fx + ox * f).astype(np.float32), (fy + oy * f).astype(np.float32), cv2.INTER_CUBIC,
+                             borderMode=cv2.BORDER_REPLICATE)
+    col = np.clip(col / 4.0, 0, 255).reshape(-1, 3)
+    w = cv2.remap(eye.weight_map, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT).reshape(-1)
+    own = cv2.remap(np.where(np.isfinite(eye.range_map), eye.range_map, 0.0).astype(np.float32), mx, my,
+                    cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT).reshape(-1)
+    seen = cv2.remap(eye.ok.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT).reshape(-1) > 0.99
+    r = np.full(n, np.inf)
+    r[idx] = rng
+    visible = seen & (own > 0) & (r <= own * (1.0 + SAME_SURFACE[0]) * OCCLUDE_RATIO + SAME_SURFACE[1])
+    zout = np.where(visible, z, np.inf)
+    return np.where(visible[:, None], col, 0.0).astype(np.float32), np.where(visible, w, 0.0).astype(np.float32), zout
 
 
 def _close_gaps(col: np.ndarray, wm: np.ndarray, z: np.ndarray, have: np.ndarray, H: int, W: int):
@@ -281,6 +345,15 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
     cam, R, C = virtual_camera(left.camera, left.R, left.C, right.camera, right.R, right.C, s)
     cl, wl, zl = splat(left, cam, R, C, left.scale, (H, W))
     cr, wr, zr = splat(right, cam, R, C, right.scale, (H, W))
+    if SAMPLE_COLORS:                                  # 1.1.4.dev18: colors fetched by bilinear sampling (see sample)
+        from .raycast import pixel_rays
+        _, rays, _ = pixel_rays(cam, R, left.scale)
+        if rays.shape[:2] != (H, W):
+            rays = rays[:H, :W]
+        zs = np.minimum(zl, zr)
+        zs = np.where(np.isfinite(zs), zs, np.nan)
+        cl, wl, zl = sample(left, zs, rays, np.asarray(C, float))
+        cr, wr, zr = sample(right, zs, rays, np.asarray(C, float))
     near = np.minimum(zl, zr)
     use_l = np.isfinite(zl) & (zl <= near * (1.0 + SAME_SURFACE[0]) + SAME_SURFACE[1])
     use_r = np.isfinite(zr) & (zr <= near * (1.0 + SAME_SURFACE[0]) + SAME_SURFACE[1])
@@ -498,6 +571,15 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
         built[e] = Eye(model, q["camera"], q["R"], q["C"], q["image"], scale, q.get("no_data"))
     if built["L"].shape != built["R"].shape:
         raise ValueError(f"the eyes differ in size: {built['L'].shape} and {built['R'].shape}")
+    depth_rec = None
+    if PAIR_DEPTH:                                  # 1.1.4.dev18: each eye's range from the pair itself
+        from .pair_depth import refine_pair
+        q = {e: {"camera": b.camera, "R": b.R, "C": b.C, "image": b.image, "rays": b.rays, "range0": b.range_model}
+             for e, b in built.items()}
+        ref = refine_pair(q["L"], q["R"], built["L"].scale)
+        for e in ("L", "R"):
+            built[e].set_range(ref[e])
+        depth_rec = ref["record"]
     cast_s = time.time() - t0
     w = Mp4Writer(out, built["L"].shape[1], built["L"].shape[0], fps)
     if w.p is None:                                 # OpenCV cannot copy a period: keep the frames to write it again
@@ -512,7 +594,9 @@ def pair_sway(model, eyes: Dict[str, Dict[str, Any]], out: PathLike, n: int = FR
     rec.update({"video": Path(out).name, "size": [built["L"].shape[1], built["L"].shape[0]], "fps": fps, "loops": loops,
                 "period_s": round(n / float(fps), 3),
                 "cast_seconds": round(cast_s, 1), "seconds": round(time.time() - t0, 1),
-                "baseline_m": round(float(np.linalg.norm(built["L"].C - built["R"].C)), 4)})
+                "baseline_m": round(float(np.linalg.norm(built["L"].C - built["R"].C)), 4),
+                "depth": {"from": "the pair (rpp.ibr.pair_depth)", **depth_rec} if depth_rec else {"from": "the model"},
+                "colors": "sampled" if SAMPLE_COLORS else "splatted"})
     return rec
 
 
@@ -582,7 +666,15 @@ def main(argv=None) -> int:
     ap.add_argument("--only", nargs="*", default=None, help="only the pairs with these frames (stems)")
     ap.add_argument("--keep-padding", action="store_true", help="leave the frames' padding black (default: drawn from "
                     "the station's full 3D model, FILL_PADDING)")
+    ap.add_argument("--pair-depth", action="store_true", help="refine each eye's range by matching the pair "
+                    "(rpp.ibr.pair_depth; off by default)")
+    ap.add_argument("--splat-colors", action="store_true", help="throw the eyes' pixels as before 1.1.4.dev18 "
+                    "(default: fetch them by bilinear sampling, SAMPLE_COLORS)")
     a = ap.parse_args(argv)
+    global PAIR_DEPTH, SAMPLE_COLORS
+    PAIR_DEPTH = PAIR_DEPTH or a.pair_depth
+    if a.splat_colors:
+        SAMPLE_COLORS = False
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if a.keep_padding:
         global FILL_PADDING

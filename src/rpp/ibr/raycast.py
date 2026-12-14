@@ -299,11 +299,23 @@ def cast_image(scene: Scene, camera, R: np.ndarray, C: np.ndarray, scale: float 
             "tri": hit["tri"].reshape(H, W).astype(np.int32), "dirs_cam": d_cam.astype(np.float32)}
 
 
+# 1.1.4.dev18 (Christian, 14 Dec 2026: "every back plane in consistent units specified somewhere in its metadata"): the
+# planes of maps/<image>.npz, written into each file's meta as "units".  Range is float32 (float16 before: 4 mm steps at
+# 4-8 m, 3 cm at 32-64 m).
+MAPS_UNITS = {"depth": "m, float32: z along the camera's optical axis (COLMAP's depth); 0 = none",
+              "range": "m, float32: along the pixel's ray from the camera center (float16 before 1.1.4.dev18); 0 = none",
+              "normal": "unit surface normal in the camera frame (x right, y down, z forward), int8: n = value / 127",
+              "label": "class, uint8: 0 none, 1 mesh, 2 far (sky), 3 masked (rover mask), 4 ground plane",
+              "tri": "triangle id of the cast surface, int32; -1 = none"}
+
+
 def save_maps(path: PathLike, maps: Dict[str, np.ndarray], **meta) -> Path:
-    """``<image>.npz``: depth float32, range float16, normal int8 (x 127), label uint8, tri int32, and ``meta`` as JSON."""
+    """``<image>.npz``: depth float32, range float32, normal int8 (x 127), label uint8, tri int32, and ``meta`` as JSON
+    (with ``units``: :data:`MAPS_UNITS`)."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(p, depth=maps["depth"].astype(np.float32), range=maps["range"].astype(np.float16),
+    meta = {**meta, "units": MAPS_UNITS}
+    np.savez_compressed(p, depth=maps["depth"].astype(np.float32), range=maps["range"].astype(np.float32),
                         normal=np.clip(np.round(maps["normal"] * 127), -127, 127).astype(np.int8),
                         label=maps["label"].astype(np.uint8), tri=maps["tri"].astype(np.int32),
                         meta=np.array(json.dumps(meta, default=float)))
@@ -324,19 +336,35 @@ DEPTH_LOG_RANGE_M = (0.5, 200.0)  # the log one
 JPEG_QUALITY = 92
 
 
-def depth_rgb(rng: np.ndarray, lab: np.ndarray, mode: str = "log") -> np.ndarray:
+def range_limits(rng: np.ndarray, lab: np.ndarray) -> Optional[Tuple[float, float]]:
+    """1.1.4.dev18: the (min, max) range (m) of a map's surface pixels (mesh and ground plane); None when it has none."""
+    rng = np.asarray(rng, np.float32)
+    ok = ((lab == LABEL_MESH) | (lab == LABEL_PLANE)) & np.isfinite(rng) & (rng > 0)
+    if not ok.any():
+        return None
+    lo, hi = float(rng[ok].min()), float(rng[ok].max())
+    if hi <= lo * (1.0 + 1e-6):
+        hi = lo * 1.001 + 1e-3
+    return lo, hi
+
+
+def depth_rgb(rng: np.ndarray, lab: np.ndarray, mode: str = "log", limits: Optional[Tuple[float, float]] = None) -> np.ndarray:
     """A range map as a BGR picture: turbo over ``mode`` "log" (DEPTH_LOG_RANGE_M) or "linear" (0 to
     DEPTH_LINEAR_MAX_M); the ground plane the same colors darker, the sky white, masked and none black (0.97.20,
-    Christian, 13 Nov 2026: "the depth maps should have black for the masked out regions"; dark red before)."""
+    Christian, 13 Nov 2026: "the depth maps should have black for the masked out regions"; dark red before).
+    ``limits`` (min, max) m: the colors over that range instead (1.1.4.dev18: each frame's own, :func:`preview_jpg`)."""
     import cv2
     rng = np.asarray(rng, np.float32)
     v = np.zeros_like(rng)
     ok = (lab == LABEL_MESH) | (lab == LABEL_PLANE)
     if mode == "linear":
-        v[ok] = np.clip(rng[ok] / DEPTH_LINEAR_MAX_M, 0, 1)
+        lo, hi = limits if limits is not None else (0.0, DEPTH_LINEAR_MAX_M)
+        v[ok] = np.clip((rng[ok] - lo) / (hi - lo), 0, 1)
     else:
-        a, b = np.log10(DEPTH_LOG_RANGE_M[0]), np.log10(DEPTH_LOG_RANGE_M[1])
-        v[ok] = np.clip((np.log10(np.clip(rng[ok], *DEPTH_LOG_RANGE_M)) - a) / (b - a), 0, 1)
+        lo, hi = limits if limits is not None else DEPTH_LOG_RANGE_M
+        lo = max(float(lo), 1e-3)
+        a, b = np.log10(lo), np.log10(hi)
+        v[ok] = np.clip((np.log10(np.clip(rng[ok], lo, hi)) - a) / (b - a), 0, 1)
     img = cv2.applyColorMap((v * 255).astype(np.uint8), cv2.COLORMAP_TURBO)
     pl = lab == LABEL_PLANE
     img[pl] = (img[pl] * 0.55).astype(np.uint8)
@@ -394,22 +422,60 @@ def no_data_mask(image_file: PathLike, shape: Optional[Tuple[int, int]] = None) 
     return pad
 
 
+DEPTH16_SUFFIX = "_depth_16.png"
+
+
+def depth16(rng: np.ndarray, lab: np.ndarray, limits: Tuple[float, float]) -> np.ndarray:
+    """1.1.4.dev18: range as 16-bit gray, linear over the frame's own ``limits``: 1 .. 65534 = min .. max, 0 = none
+    (masked, no surface, no data), 65535 = the sky (far)."""
+    lo, hi = limits
+    rng = np.asarray(rng, np.float32)
+    ok = ((lab == LABEL_MESH) | (lab == LABEL_PLANE)) & np.isfinite(rng)
+    out = np.zeros(rng.shape, np.uint16)
+    out[ok] = np.clip(np.rint(1 + (rng[ok] - lo) / (hi - lo) * 65533), 1, 65534).astype(np.uint16)
+    out[lab == LABEL_FAR] = 65535
+    return out
+
+
 def preview_jpg(maps: Dict[str, np.ndarray], out_prefix: PathLike, no_data: Optional[np.ndarray] = None) -> List[Path]:
     """0.97.0 (Christian, 12 Nov 2026: "Put the depth maps and surfaces normal map in the photometry_jpg folder ...
     Depth maps should be in two versions: linear and log"): ``<prefix>_depth_linear.jpg``, ``_depth_log.jpg``,
-    ``_normal.jpg``."""
+    ``_normal.jpg``.
+
+    1.1.4.dev18 (Christian, 14 Dec 2026: "the rendered depth maps should be scaled between the min and max distances so
+    that we don't have such bad quantization's on zcam images. save the min and max in the image metadata"): the depth
+    pictures span the frame's own nearest and farthest surface (:func:`range_limits`; a Mastcam-Z frame at 4-15 m
+    stepped 29 cm a color on the fixed 0-75 m scale, now 4 cm), and ``_depth_16.png`` holds the same range in 16 bits
+    (:func:`depth16`).  Each picture carries its min and max (XMP rpp:Scale; :func:`rpp.ibr.scales.decode` reads it)."""
     import cv2
+    from .scales import scales as _scales, tag as _tag
     q = [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
     lab = maps["label"]
     Path(str(out_prefix)).parent.mkdir(parents=True, exist_ok=True)
     outs = []
+    lim = range_limits(maps["range"], lab)
     for mode in ("linear", "log"):
         f = Path(str(out_prefix) + f"_depth_{mode}.jpg")
-        dimg = depth_rgb(maps["range"], lab, mode)
+        dimg = depth_rgb(maps["range"], lab, mode, lim)
         if no_data is not None:                              # 0.97.13 (Christian, 13 Nov 2026: "the black areas in the
             dimg[no_data] = 0                                # original images should also be black ... the no data flag")
         cv2.imwrite(str(f), dimg, q)
-        outs.append(f)
+        sc = dict(_scales()[f"depth_{mode}"])
+        if lim is not None:
+            sc.update(min=round(lim[0], 6), max=round(lim[1], 6))
+        _tag(f, scale=sc)
+    if lim is not None:
+        d16 = depth16(maps["range"], lab, lim)
+        if no_data is not None:
+            d16[no_data] = 0
+        f16 = Path(str(out_prefix) + DEPTH16_SUFFIX)
+        cv2.imwrite(str(f16), d16)
+        sc = dict(_scales()["depth_16"])
+        sc.update(min=round(lim[0], 6), max=round(lim[1], 6))
+        _tag(f16, scale=sc)
+        outs_16 = [f16]
+    else:
+        outs_16 = []
     n = maps["normal"]
     nimg = ((n * 0.5 + 0.5) * 255).astype(np.uint8)[..., ::-1].copy()
     nimg[(lab != LABEL_MESH) & (lab != LABEL_PLANE)] = 0
@@ -418,10 +484,10 @@ def preview_jpg(maps: Dict[str, np.ndarray], out_prefix: PathLike, no_data: Opti
         nimg[no_data] = 0
     f = Path(str(out_prefix) + "_normal.jpg")
     cv2.imwrite(str(f), nimg, q)
-    from .scales import tag                         # 0.97.7: each picture carries its value scale (XMP rpp:Scale)
-    for g in outs + [f]:
-        tag(g)
-    return outs + [f]
+    _tag(f)                                         # 0.97.7: each picture carries its value scale (XMP rpp:Scale)
+    for mode in ("linear", "log"):
+        outs.append(Path(str(out_prefix) + f"_depth_{mode}.jpg"))
+    return outs + [f] + outs_16
 
 
 IMAGE_SUFFIX = "_image.jpg"

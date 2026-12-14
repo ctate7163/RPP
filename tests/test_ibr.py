@@ -1713,7 +1713,7 @@ def test_pivot_at_mastcamz_height_and_shared_tone_levels(tmp_path):
     assert lin.shape == (8, 16, 3) and not np.array_equal(lin[3], lg[3])
     maps = {"range": rng, "label": lab, "normal": np.zeros((8, 16, 3), np.float32)}
     names = sorted(p.name for p in RC.preview_jpg(maps, tmp_path / "photometry_jpg" / "IMG"))
-    assert names == ["IMG_depth_linear.jpg", "IMG_depth_log.jpg", "IMG_normal.jpg"]
+    assert names == ["IMG_depth_16.png", "IMG_depth_linear.jpg", "IMG_depth_log.jpg", "IMG_normal.jpg"]
 
 
 def test_floating_rule_keeps_far_terrain_above_the_plane():
@@ -2352,7 +2352,7 @@ def test_picture_scales_are_attached_and_read_back(tmp_path):
           "phase": (170.0 * xx / W).astype(np.float32), "shadow": np.where(xx < W // 2, 1, 2).astype(np.uint8)}
     pm["incidence"][:10] = np.nan
     files += PH.preview_jpg(pm, tmp_path / "photometry_jpg" / "NLF_x")
-    assert len(files) == 7
+    assert len(files) == 8
     surf = (lab == RC.LABEL_MESH) | (lab == RC.LABEL_PLANE)
     inner = np.zeros((H, W), bool)
     inner[30:-30, 10:-10] = True                                                     # off the class borders (JPEG blocks)
@@ -2362,9 +2362,14 @@ def test_picture_scales_are_attached_and_read_back(tmp_path):
         fields = read_fields(f)
         assert fields["Product"] == SC.kind_of(f) and "npz" in fields["ExactValues"]
         d = SC.decode(f)
-        assert d["scale"] == SC.scales()[d["kind"]]
+        if d["kind"].startswith("depth"):       # 1.1.4.dev18: the frame's own min .. max, in the picture
+            assert (d["scale"]["min"], d["scale"]["max"]) == pytest.approx((float(rng.min()), float(rng.max())), rel=1e-5)
+        else:
+            assert d["scale"] == SC.scales()[d["kind"]]
+        if d["kind"] == "depth_16":
+            assert np.nanmax(np.abs(d["value"] - rng)[surf]) < 0.002 and d["sky"][5, 5] and np.isnan(d["value"][-5, 5])
         if d["kind"] == "depth_linear":
-            assert d["units"] == "m" and np.nanmedian(np.abs(d["value"] - rng)[inner & surf]) < 1.0
+            assert d["units"] == "m" and np.nanmedian(np.abs(d["value"] - rng)[inner & surf]) < 0.5
             assert np.isnan(d["value"][5, 5]) and np.isnan(d["value"][-5, 5])        # sky, nothing
             assert d["ground_plane"][H // 2, W - 30] and not d["ground_plane"][H // 2, 30]
         elif d["kind"] == "depth_log":
@@ -2690,12 +2695,17 @@ def test_frame_black_padding_is_the_no_data_flag_in_the_pictures(tmp_path):
     assert RC.no_data_mask(tmp_path / "missing.png") is None
     lab = np.full((H, W), RC.LABEL_MESH, np.uint8); lab[:30] = RC.LABEL_FAR
     n = np.zeros((H, W, 3), np.float32); n[..., 2] = -1
-    files = RC.preview_jpg({"range": np.full((H, W), 5.0, np.float32), "label": lab, "normal": n}, tmp_path / "photometry_jpg" / "NLF_x", no_data=nd)
+    rng = (4.0 + 2.0 * np.arange(W)[None] / W + np.zeros((H, 1))).astype(np.float32)   # 1.1.4.dev18: each picture
+    files = RC.preview_jpg({"range": rng, "label": lab, "normal": n}, tmp_path / "photometry_jpg" / "NLF_x", no_data=nd)  # spans its own
     pm = {k: np.full((H, W), 40.0, np.float32) for k in ("incidence", "emission", "phase")}
     pm["shadow"] = np.full((H, W), PH.SHADOW_LIT, np.uint8)
     files += PH.preview_jpg(pm, tmp_path / "photometry_jpg" / "NLF_x", rad_image=f, label=lab)
-    assert len(files) == 8
+    assert len(files) == 9                                                     # 1.1.4.dev18: with _depth_16.png
+    d16 = cv2.imread(str([g for g in files if str(g).endswith("_depth_16.png")][0]), cv2.IMREAD_UNCHANGED)
+    assert d16.dtype == np.uint16 and d16[5:, :36].max() == 0 and d16[40:, 44:].min() >= 1 and (d16[5:25, 60:] == 65535).all()
     for g in files:
+        if str(g).endswith(".png"):
+            continue
         im = cv2.imread(str(g))
         assert im[5:, :36].max() < 12, g                                       # black in the padding, sky rows included
         if not str(g).endswith("_rad.jpg"):

@@ -9,6 +9,30 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev18
+
+- **Left-right sway: the "wrinkle" is gone** (Christian, 14 Dec 2026, the Mastcam-Z sway of Sol0518_Z34). Each eye's
+  pixels were thrown onto the video frame and rounded to the nearest pixel. Where the ground's foreshortening changes,
+  that rounding beat against the pixel grid: rows of pixels got two of the eye's pixels or none, and the rows moved a
+  little every frame, so the ground rippled. Now only the range is thrown (`splat`); each video pixel's point at that
+  range is projected into each eye and its color read from the frame at its own size, averaged over the video pixel's
+  footprint (`rpp.ibr.lr_sway.sample`, `SAMPLE_COLORS`; `--splat-colors` for the old way). On the Sol0518_Z34 pair the
+  frame-to-frame motion anomaly halves (0.29 to 0.15 px a frame on the same crop) and the frames between the ends keep
+  the ends' sharpness. About twice the drawing time (0.6 s a frame at 824x600 on two cores).
+- `rpp.ibr.pair_depth` (new, off by default; `lr_sway --pair-depth`): each eye's range refined by matching the pair
+  along each pixel's ray within 10 % of the model's range. On the Sol0518_Z34 pair it agreed with the station mesh
+  within 0.5 % (the mesh is not what rippled), so it is not used by default.
+- **Per-frame depth pictures span the frame's own range** (Christian: "scaled between the min and max distances so that
+  we don't have such bad quantization's on zcam images. save the min and max in the image metadata"):
+  `photometry_jpg/<image>_depth_linear.jpg` and `_depth_log.jpg` map the frame's nearest to farthest surface (2.4 to
+  3.5 m on the Sol0518_Z34 Mastcam-Z frame: 4 colors on the old 0-75 m scale, 256 now), and the new
+  `_depth_16.png` holds the same range in 16 bits (0 = none, 65535 = sky; 0.02 mm a step on that frame). Each picture
+  carries its min and max in its XMP `rpp:Scale`; `rpp.ibr.scales.decode` reads them back. The panoramas' depth
+  pictures keep their fixed scales.
+- **Units in the npz files** (Christian: "every back plain in consistent units specified somewhere in its metadata"):
+  `maps/<image>.npz` and `photometry/<image>.npz` carry `units` in their `meta` (angles in degrees, distances in
+  meters, the class codes); `maps/<image>.npz` range is float32 (was float16: 4 mm steps at 4-8 m, 3 cm at 32-64 m).
+
 ## 1.1.4.dev17
 
 - `rpp.ibr.lr_sway.CRF` is 23 (was 18): the left-right sway videos are H.264 at CRF 23 when ffmpeg is found (about 2.5 MB instead of 6.1 MB for a 1280x960, 4 s sway). Without ffmpeg (no `ffmpeg` on the PATH and no `imageio-ffmpeg`) the videos are still OpenCV MPEG-4, unchanged.

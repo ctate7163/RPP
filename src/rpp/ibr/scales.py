@@ -6,8 +6,10 @@ Please make sure those mapping parameters are attached to the images and easy to
 
 The scales are constants - the same for every image, station and run:
 
-    <image>_depth_linear.jpg   range from the camera center (m), 0 .. 75 linear, OpenCV color map TURBO
-    <image>_depth_log.jpg      the same range, 0.5 .. 200 m, log10, TURBO
+    <image>_depth_linear.jpg   range from the camera center (m), linear, OpenCV color map TURBO: 1.1.4.dev18 on over the
+                               frame's own min .. max (in the picture's XMP); 0 .. 75 m before
+    <image>_depth_log.jpg      the same range, log10, TURBO: the frame's own min .. max; 0.5 .. 200 m before
+    <image>_depth_16.png       1.1.4.dev18: the same range, 16-bit gray, linear over the frame's own min .. max
     <image>_normal.jpg         the surface normal in the camera frame (x right, y down, z forward): n = 2 RGB / 255 - 1
     <image>_incidence.jpg      angle between the normal and the Sun (deg), 0 .. 90 linear, VIRIDIS
     <image>_emission.jpg       angle between the normal and the camera (deg), 0 .. 90 linear, VIRIDIS
@@ -23,7 +25,8 @@ all of them.  :func:`decode` turns a picture back into floats with units.
 then loses some to compression: read back on a smooth surface, an angle is good to about 0.2 deg (0 .. 90) or 0.4 deg
 (phase), the linear range to 0.15 m, the log range to 1 %, a normal to 0.5 deg (medians; 2-5 times that at the 99.9 %
 point, and worse at edges).  ``maps/<image>.npz``
-(:func:`rpp.ibr.raycast.load_maps`: depth float32 m, range float16 m, normal int8 / 127, label) and
+(:func:`rpp.ibr.raycast.load_maps`: depth float32 m, range float32 m (float16 before 1.1.4.dev18), normal int8 / 127,
+label) and
 ``photometry/<image>.npz`` (:func:`rpp.ibr.photometry.load_photometry`: incidence, emission, phase float16 deg,
 shadow 0 / 1 / 2) are the record.
 """
@@ -45,13 +48,19 @@ def scales() -> Dict[str, Dict[str, Any]]:
     """The scale of each picture, by its file-name suffix."""
     from .raycast import DEPTH_LINEAR_MAX_M, DEPTH_LOG_RANGE_M
     special = {"ground_plane": "the same colors x 0.55", "sky": [255, 255, 255], "masked_rgb": [0, 0, 0], "none": [0, 0, 0]}
+    # 1.1.4.dev18: the per-image depth pictures span the frame's own min and max (in each picture's XMP); the values
+    # here are the fixed scales of the pictures made before (and of the panoramas' depth pictures)
+    per = "1.1.4.dev18 on: min and max are the frame's own nearest and farthest surface, in this picture's XMP rpp:Scale"
     return {
         "depth_linear": {"quantity": "range from the camera center", "units": "m", "map": "linear", "min": 0.0,
                          "max": float(DEPTH_LINEAR_MAX_M), "colormap": "TURBO", "value": "min + (max - min) * index / 255",
-                         "special": special},
+                         "special": special, "per_image": per},
         "depth_log": {"quantity": "range from the camera center", "units": "m", "map": "log10", "min": float(DEPTH_LOG_RANGE_M[0]),
                       "max": float(DEPTH_LOG_RANGE_M[1]), "colormap": "TURBO",
-                      "value": "10 ** (log10(min) + (log10(max) - log10(min)) * index / 255)", "special": special},
+                      "value": "10 ** (log10(min) + (log10(max) - log10(min)) * index / 255)", "special": special, "per_image": per},
+        "depth_16": {"quantity": "range from the camera center", "units": "m", "map": "linear16", "min": None, "max": None,
+                     "value": "min + (max - min) * (v - 1) / 65533 for v in 1 .. 65534", "special": {"none": 0, "sky": 65535},
+                     "per_image": per},
         "normal": {"quantity": "unit surface normal in the camera frame (x right, y down, z forward)", "units": "1",
                    "map": "rgb", "value": "n = 2 * [R, G, B] / 255 - 1", "special": {"sky": [255, 255, 255], "no surface": [0, 0, 0]}},
         "incidence": {"quantity": "angle between the surface normal and the Sun", "units": "deg", "map": "linear",
@@ -76,12 +85,13 @@ def kind_of(path: PathLike) -> Optional[str]:
     return None
 
 
-def tag(path: PathLike, kind: Optional[str] = None) -> bool:
-    """Attach the scale of a picture to it (XMP ``rpp:Scale``, JSON); False for a file that is none of them."""
+def tag(path: PathLike, kind: Optional[str] = None, scale: Optional[Dict[str, Any]] = None) -> bool:
+    """Attach the scale of a picture to it (XMP ``rpp:Scale``, JSON); False for a file that is none of them.
+    ``scale``: this picture's own (1.1.4.dev18: the depth pictures' per-frame min and max)."""
     from .. import __version__
     from .xmp import tag_fields
     kind = kind or kind_of(path)
-    sc = scales().get(kind or "")
+    sc = scale if scale is not None else scales().get(kind or "")
     if sc is None:
         return False
     try:
@@ -123,6 +133,14 @@ def decode(path: PathLike, scale: Optional[Dict[str, Any]] = None) -> Dict[str, 
     sc = scale or (json.loads(f["Scale"]) if f.get("Scale") else scales().get(kind or ""))
     if sc is None:
         raise ValueError(f"{path}: no scale in the file and none known for its name")
+    if sc["map"] == "linear16":                                       # 1.1.4.dev18: _depth_16.png
+        g = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+        if g is None:
+            raise FileNotFoundError(str(path))
+        lo, hi = float(sc["min"]), float(sc["max"])
+        v = lo + (hi - lo) * (g.astype(np.float64) - 1.0) / 65533.0
+        v[(g == 0) | (g == 65535)] = np.nan
+        return {"kind": kind, "units": sc.get("units"), "scale": sc, "value": v.astype(np.float32), "sky": g == 65535}
     img = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if img is None:
         raise FileNotFoundError(str(path))
