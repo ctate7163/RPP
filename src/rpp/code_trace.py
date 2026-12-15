@@ -53,7 +53,8 @@ def _rel(filename: str) -> Optional[str]:
 
 def start() -> bool:
     """Record the package's code objects as they first run, when ``RPP_CODE_TRACE_DIR`` is set; True if recording."""
-    d = os.environ.get(ENV)
+    from . import env
+    d = env.get(ENV)
     mon = getattr(sys, "monitoring", None)
     if not d or mon is None or _STATE.get("on"):
         return bool(_STATE.get("on"))

@@ -3,7 +3,7 @@ rpp.ibr.pair_depth - a stereo pair's own per-pixel range, refined from the stati
 
 Christian, 14 Dec 2026 (the Mastcam-Z sway of Sol0518_Z34 had "a distracting wrinkle motion"; "can we set this up to use
 the frame's depth map?"): the sway warped each eye's pixels by the range of the station's model, a mesh whose facets are
-coarser than a 34 mm Mastcam-Z pixel.  Every patch moved with the facet under it, so neighbouring patches slid by
+coarser than a 34 mm Mastcam-Z pixel.  Every patch moved with the facet under it, so neighboring patches slid by
 different amounts and the ground rippled.  The per-frame depth maps (``rpp depthmaps``) are cast from the same mesh, so
 they would ripple too.
 
@@ -74,7 +74,7 @@ def sweep(a: Dict[str, Any], b: Dict[str, Any], scale: float) -> Tuple[np.ndarra
         uv, _, ok = _project(b["camera"], b["R"], b["C"], X, scale)
         mx = np.full(H * W, -1.0, np.float32)
         my = np.full(H * W, -1.0, np.float32)
-        mx[idx[ok]] = uv[ok, 0] - 0.5            # pixel centres: uv counts from the pixel's corner (as splat floors it)
+        mx[idx[ok]] = uv[ok, 0] - 0.5            # pixel centers: uv counts from the pixel's corner (as splat floors it)
         my[idx[ok]] = uv[ok, 1] - 0.5
         Bw = cv2.remap(Bg, mx.reshape(H, W), my.reshape(H, W), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=np.nan)
         inb = np.isfinite(Bw)
@@ -87,7 +87,7 @@ def sweep(a: Dict[str, Any], b: Dict[str, Any], scale: float) -> Tuple[np.ndarra
         cost[k] = c.reshape(-1)
     best = np.argmax(cost, axis=0)
     score = cost[best, np.arange(H * W)]
-    # the fraction of a step by a parabola through the best and its neighbours
+    # the fraction of a step by a parabola through the best and its neighbors
     k0 = np.clip(best, 1, STEPS - 2)
     cm, c0, cp = cost[k0 - 1, np.arange(H * W)], cost[k0, np.arange(H * W)], cost[k0 + 1, np.arange(H * W)]
     den = cm - 2 * c0 + cp

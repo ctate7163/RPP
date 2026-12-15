@@ -9,6 +9,11 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev23 - no product change
+
+- CI: `rpp.code_trace` and `rpp/__init__.py` read `RPP_CODE_TRACE_DIR` through `rpp.env` (test_rename); American
+  spelling in `rpp.ibr.pair_depth` (test_spelling). Both came in today (dev18, dev22).
+
 ## 1.1.4.dev22
 
 - **A station step is made again only when the code it ran changed** (Christian, 14 Dec 2026: speed up RPV "without
