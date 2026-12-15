@@ -275,6 +275,49 @@ def off_pivot(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = VIEW_
     return rec
 
 
+# 1.1.4 (Christian, 12 Dec 2026: "A new layers check in the model check: from the mast and a few off-mast points, measure
+# the share of pixels with a second surface within 3 cm.  More than 0.5 % is a flag"): the zones' overlapping sheets
+# (42-60 % of the pixels on the zone circles of Sol0052) and the shell over the terrain's rim passed every other check
+LAYER_GAP_M = 0.03
+LAYER_LIMIT = 0.005
+LAYER_EYES = ((0.0, 0.0, 0.0), (2.0, 0.1, 0.0), (-1.41, 0.1, -1.41), (0.0, -1.0, 0.0))
+LAYER_EL_RANGE = (-60.0, 5.0)
+LAYER_RINGS_M = (0.0, 4.0, 12.0, 20.0, 30.0, 40.0, 100.0)
+
+
+def layers(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = LAYER_EYES, width: int = 2048,
+           el_range: Tuple[float, float] = LAYER_EL_RANGE, gap_m: float = LAYER_GAP_M) -> Dict[str, Any]:
+    """The share of the drawn pixels behind whose surface a second one lies within ``gap_m`` along the ray (any part:
+    a second terrain sheet, or the shell under the terrain), per eye and - from the mast - per ring of distance."""
+    import open3d as o3d
+    sc = o3d.t.geometry.RaycastingScene()
+    for c in casters:
+        sc.add_triangles(o3d.core.Tensor(np.ascontiguousarray(c.part["V"], np.float32)),
+                         o3d.core.Tensor(np.ascontiguousarray(c.part["F"], np.uint32)))
+    d, _, _ = directions(width, el_range)
+    rec: Dict[str, Any] = {}
+    worst = 0.0
+    for k, e in enumerate(eyes):
+        o = np.broadcast_to(np.asarray(e, np.float32), d.shape)
+        t = sc.cast_rays(o3d.core.Tensor(np.concatenate([o, d], axis=1).astype(np.float32)))["t_hit"].numpy()
+        hit = np.isfinite(t)
+        if not hit.any():
+            continue
+        X = o[hit] + d[hit] * (t[hit] + 2e-3)[:, None]
+        t2 = sc.cast_rays(o3d.core.Tensor(np.concatenate([X, d[hit]], axis=1).astype(np.float32)))["t_hit"].numpy()
+        two = np.isfinite(t2) & (t2 <= gap_m)
+        share = float(two.mean())
+        worst = max(worst, share)
+        rec["%+.1f,%+.1f,%+.1f" % tuple(e)] = round(share, 5)
+        if k == 0:
+            hd = np.hypot(X[:, 0], X[:, 2])
+            rec["mast_by_ring_m"] = {f"{lo:g}-{hi:g}": round(float(two[(hd >= lo) & (hd < hi)].mean()), 5)
+                                     for lo, hi in zip(LAYER_RINGS_M[:-1], LAYER_RINGS_M[1:]) if ((hd >= lo) & (hd < hi)).any()}
+    rec["worst"] = round(worst, 5)
+    rec["gap_m"], rec["limit"] = gap_m, LAYER_LIMIT
+    return rec
+
+
 def drive_eyes(casters: Sequence[Caster], spots=DRIVE_SPOTS) -> List[Tuple[float, float, float]]:
     """1.0.9: the mast's place on the drive at each (x, z): as high over the ground there as the pivot is over the
     ground beside the rover."""
@@ -596,6 +639,13 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
         flags.append(f"holes on the drive (6 m out): {100 * dv['worst_holes']:.2f} % of the view")
     if dv and dv["worst_curtains"] > DRIVE_LIMITS["curtains"]:
         flags.append(f"curtains on the drive (6 m out): {100 * dv['worst_curtains']:.2f} % of the view")
+    try:                                                         # 1.1.4: one surface, not layers
+        rec["layers"] = layers(casters)
+        if rec["layers"]["worst"] > LAYER_LIMIT:
+            flags.append(f"layers: a second surface within {100 * LAYER_GAP_M:g} cm behind {100 * rec['layers']['worst']:.1f} % of the "
+                         f"view (limit {100 * LAYER_LIMIT:g} %)")
+    except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
+        rec["layers"] = {"failed": f"{type(e).__name__}: {e}"}
     rov = rover_offset_m(d)                                      # 1.0.9 (Christian, 28 Nov: Sol1635 "the rover itself is away
     if rov is not None:                                          # from the station"): the rover model about the pivot
         rec["rover_from_pivot_m"] = round(rov, 2)

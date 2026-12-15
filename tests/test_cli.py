@@ -142,7 +142,12 @@ def test_cli_doctor_and_maps_help(capsys):
     rc = main(["doctor"])
     out = capsys.readouterr().out
     assert rc in (0, 1) and "camera models" in out and "pycolmap" in out
+    from rpp_studies.sites.cli import STUDY_DIR
+    wp = STUDY_DIR / "M20_waypoints.json"
+    before = wp.stat().st_mtime_ns if wp.is_file() else None
     assert main(["maps", "nonsense"]) == 2
+    # 1.1.4.dev13: a wrong step leaves the tracked study copy of the waypoints alone (CI dirtied the checkout)
+    assert (wp.stat().st_mtime_ns if wp.is_file() else None) == before
     with pytest.raises(SystemExit):
         main(["calib", "navcam", "--blocks", "oops"])
 

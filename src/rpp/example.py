@@ -181,7 +181,7 @@ def fetch_example(dest: Optional[PathLike] = None, url: str = EXAMPLE_URL, sha25
     zp = dest / url.rsplit("/", 1)[-1]
     if force or not zp.is_file():
         tmp = zp.with_suffix(".part")
-        with urllib.request.urlopen(url) as r, open(tmp, "wb") as f:          # noqa: S310 (a fixed https URL)
+        with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:   # noqa: S310 (a fixed https URL; 1.1.4.dev15: a timeout)
             while True:
                 b = r.read(1 << 20)
                 if not b:
@@ -190,7 +190,7 @@ def fetch_example(dest: Optional[PathLike] = None, url: str = EXAMPLE_URL, sha25
         tmp.replace(zp)
     if sha256 is None:
         try:
-            with urllib.request.urlopen(url.rsplit(".", 1)[0] + ".sha256") as r:   # noqa: S310
+            with urllib.request.urlopen(url.rsplit(".", 1)[0] + ".sha256", timeout=60) as r:   # noqa: S310
                 sha256 = r.read().decode().split()[0]
         except Exception:                                                      # noqa: BLE001
             sha256 = None

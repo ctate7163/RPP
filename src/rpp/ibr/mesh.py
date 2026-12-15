@@ -683,6 +683,155 @@ def height_field_arrays(points: np.ndarray, pivot: Sequence[float], up: Sequence
                   "step_blobs_too_small_for_a_face": small_faces, "triangles": int(len(F))}
 
 
+# 1.1.4 (Christian, 12 Dec 2026, 13:18: "The full-3d terrain should be one surface made from the poisson mesh ... Mesh
+# once, not per zone.  Do a single Poisson pass in range-warped space ... Trim the Poisson underside in the same step, so
+# each vertical line through the ground crosses the surface once"): the zones of MESH_ZONES were meshed apart and kept
+# 0.3 m past their edges, so every zone circle held two to four overlapping sheets (the black rings, and the stitch of
+# 1.1.4.dev3 that cut them open).  Now the cloud is meshed once, in a space where the range from the pivot is
+# compressed (:func:`range_warp`, the warp the direct surface simplifies in): one octree whose cells are ONE_CELL_M
+# near the rover and grow with the range (about 5 cm across at 30 m, 10 cm at 100 m), then the vertices are mapped back.
+ONE_SURFACE = True                # False: the zones of MESH_ZONES as until 1.1.4.dev4
+ONE_NEAR_M = 2.0                  # the warp: the space is unscaled within this range of the pivot (3-D) ...
+ONE_RANGE_POWER = 0.6             # ... and scaled by (range / ONE_NEAR_M) ** -power beyond it (station_mesh.TOP_*)
+ONE_CELL_M = 0.01                 # the octree's cell in the warped space (= its size near the rover)
+ONE_MAX_DEPTH = 12                # the octree is never deeper than this
+UNDERSIDE_COS = -0.2              # a triangle facing down more than this (its normal on the up axis) ...
+UNDERSIDE_ABOVE_M = 1.0           # ... with the surface above it within this is Poisson's underside: dropped
+UNDERSIDE_PASSES = 3
+# 1.1.4.dev6 (12 Dec 2026, Sol0477's cloud): the rule above also took measured overhang faces - a real overhang always
+# has its rock above it (measured down-tilted points left without surface: 10-20 %, the zones 5-13 %).  A down-facing
+# triangle stays when measured points that themselves face down lie on it.
+OVERHANG_POINT_COS = -0.1         # a measured point "faces down": its normal on the up axis under this
+OVERHANG_CELLS = 2.0              # ... and lies within this many cells (at the triangle's range) of the triangle's center
+OVERHANG_MIN_M = 0.03
+OVERHANG_POINTS = 4               # ... at least this many of them
+ONE_RUBBER_CELLS = 6.0            # a triangle this many cells long at its range, seen at a grazing angle, is a rubber sheet
+
+
+def range_warp(X: np.ndarray, P: Sequence[float], back: bool = False, near_m: float = ONE_NEAR_M,
+               power: float = ONE_RANGE_POWER) -> np.ndarray:
+    """The points about ``P`` scaled by (range / near_m) ** -power beyond ``near_m`` (3-D range), or back."""
+    P = np.asarray(P, float)
+    v = np.asarray(X, float) - P
+    r = np.linalg.norm(v, axis=1)
+    if back:
+        r0 = np.where(r > near_m, near_m * (np.maximum(r, 1e-12) / near_m) ** (1.0 / (1.0 - power)), r)
+        return P + v * (r0 / np.maximum(r, 1e-12))[:, None]
+    return P + v * np.where(r > near_m, (np.maximum(r, 1e-12) / near_m) ** -power, 1.0)[:, None]
+
+
+def range_warp_normals(N: np.ndarray, X: np.ndarray, P: Sequence[float], near_m: float = ONE_NEAR_M,
+                       power: float = ONE_RANGE_POWER) -> np.ndarray:
+    """The normals ``N`` at the points ``X`` carried into the warped space: by the inverse transpose of the warp's
+    Jacobian, s (I - power r r^T) beyond ``near_m``, i.e. n + power / (1 - power) (r . n) r, normalized."""
+    N = np.asarray(N, float)
+    v = np.asarray(X, float) - np.asarray(P, float)
+    r = np.linalg.norm(v, axis=1)
+    rh = v / np.maximum(r, 1e-12)[:, None]
+    k = np.where(r > near_m, power / (1.0 - power), 0.0)
+    out = N + (k * (rh * N).sum(axis=1))[:, None] * rh
+    return out / np.maximum(np.linalg.norm(out, axis=1), 1e-12)[:, None]
+
+
+def trim_underside(V: np.ndarray, F: np.ndarray, up: Sequence[float], cos_down: float = UNDERSIDE_COS,
+                   above_m: float = UNDERSIDE_ABOVE_M, passes: int = UNDERSIDE_PASSES,
+                   down_points: Optional[np.ndarray] = None, reach_m=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Poisson's underside left out: the triangles that face down (normal . up < ``cos_down``) with the surface
+    above them within ``above_m`` (a ray up from the triangle's center).  An overhang facing down with nothing over
+    it stays, and so does a measured one: a triangle with one of ``down_points`` (the cloud's points whose own
+    normals face down) within ``reach_m(centers)`` of its center.  Then the small pieces left hanging are dropped
+    (see :func:`clean_arrays`' components)."""
+    o3d = _o3d()
+    u = np.asarray(up, float) / np.linalg.norm(up)
+    rep: Dict[str, Any] = {"passes": [], "measured_overhang_kept": 0}
+    tree = None
+    if down_points is not None and len(down_points) and reach_m is not None:
+        from scipy.spatial import cKDTree
+        tree = cKDTree(np.asarray(down_points, float))
+    for _ in range(int(passes)):
+        if not len(F):
+            break
+        cen, n, _ = triangle_geometry(V, F)
+        cand = np.flatnonzero((n @ u) < cos_down)
+        if tree is not None and len(cand):                       # measured overhangs stay
+            kk = min(OVERHANG_POINTS, tree.n)                    # not one stray point: the k-th nearest
+            dd, _ = tree.query(cen[cand], k=kk)
+            dd = dd if dd.ndim == 1 else dd[:, -1]
+            held = dd <= np.asarray(reach_m(cen[cand]), float)
+            rep["measured_overhang_kept"] = max(rep["measured_overhang_kept"], int(held.sum()))
+            cand = cand[~held]
+        if not len(cand):
+            rep["passes"].append(0)
+            break
+        sc = o3d.t.geometry.RaycastingScene()
+        sc.add_triangles(o3d.core.Tensor(np.asarray(V, np.float32)), o3d.core.Tensor(np.asarray(F, np.uint32)))
+        o = cen[cand] + u * 1e-3
+        rays = np.concatenate([o, np.broadcast_to(u, o.shape)], axis=1).astype(np.float32)
+        t = sc.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
+        drop = np.zeros(len(F), bool)
+        drop[cand[np.isfinite(t) & (t <= above_m)]] = True
+        rep["passes"].append(int(drop.sum()))
+        if not drop.any():
+            break
+        V, F = keep_triangles(V, F, ~drop)
+    rep["dropped"] = int(sum(rep["passes"]))
+    if len(F):                                                   # what the underside held up alone
+        lab = connected_components(F, len(V))
+        cnt = np.bincount(lab)
+        keep = cnt[lab] >= COMPONENT_FRACTION * len(F)
+        rep["pieces_dropped"] = int((~keep).sum())
+        V, F = keep_triangles(V, F, keep)
+    return V, F, rep
+
+
+def one_surface_poisson(points: np.ndarray, normals: Optional[np.ndarray], pivot: Sequence[float], up: Sequence[float],
+                        radius_m: float, clean: Optional[Dict[str, Any]] = None, cell_m: float = ONE_CELL_M,
+                        max_depth: int = ONE_MAX_DEPTH) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any], Dict[str, Any]]:
+    """One Poisson over the whole cloud in the range-warped space (:func:`range_warp`), mapped back, cleaned like a
+    zone (``clean`` = clean_arrays' keywords) and without its underside (:func:`trim_underside`): one connected sheet,
+    nothing to cut or stitch.  Returns (V, F, surface report, cleanup report) like :func:`zoned_poisson`."""
+    P = np.asarray(pivot, float)
+    X = np.asarray(points, float)
+    Xw = range_warp(X, P)
+    Nw = None
+    if normals is not None and len(normals) == len(X):
+        Nw = range_warp_normals(normals, X, P)
+    ext = float((Xw.max(axis=0) - Xw.min(axis=0)).max()) if len(Xw) else 1.0
+    depth = int(np.clip(np.ceil(np.log2(max(ext * 1.1, 1e-3) / float(cell_m))), 6, int(max_depth)))
+    # no density trim: in the warped space the far ground is the densest and the ground by the rover the thinnest, so
+    # a quantile of the density opened holes at 0-2 m (22 % on the test terrain); the support step bounds the sheet
+    Vw, F, how = poisson_arrays(Xw, Nw, depth=depth, viewpoint=P, density_quantile=0.0)
+    V = range_warp(Vw, P, back=True)
+    # the rubber-sheet rule by the cell's own size at its range (the zones' rule - a long edge seen at a grazing angle
+    # - took the far flat ground, whose cells are long along the line of sight by construction: 7-50 % holes at 10-29 m)
+    kw = dict(clean or {})
+    graze = float(kw.pop("grazing", GRAZING))
+    V, F, crep = clean_arrays(V, F, P, points=X, up=up, radius_m=radius_m, grazing=0.0, **kw)
+    if len(F):
+        cen, n, longest = triangle_geometry(V, F)
+        v = cen - P
+        r = np.linalg.norm(v, axis=1)
+        cell = (ext * 1.1 / 2 ** depth) * np.maximum(r / ONE_NEAR_M, 1.0) ** ONE_RANGE_POWER / (1.0 - ONE_RANGE_POWER)
+        bad = (longest > ONE_RUBBER_CELLS * cell) & (np.abs((n * v).sum(axis=1)) < graze * np.maximum(r, 1e-9))
+        crep["steps"].append({"step": "rubber_sheets (by cell size, 1.1.4)", "removed": int(bad.sum())})
+        V, F = keep_triangles(V, F, ~bad)
+    u_ = np.asarray(up, float) / np.linalg.norm(up)
+    cell0 = ext * 1.1 / 2 ** depth
+
+    def reach(c):                                                # OVERHANG_CELLS cells at the triangle's range
+        rr = np.linalg.norm(np.asarray(c, float) - P, axis=1)
+        return np.maximum(OVERHANG_MIN_M, OVERHANG_CELLS * cell0 * np.maximum(rr / ONE_NEAR_M, 1.0) ** ONE_RANGE_POWER)
+    down = None
+    if normals is not None and len(normals) == len(X):
+        down = X[(np.asarray(normals, float) @ u_) < OVERHANG_POINT_COS]
+    V, F, under = trim_underside(V, F, up, down_points=down, reach_m=reach)
+    crep["steps"].append({"step": "underside (1.1.4)", "removed": under["dropped"] + under.get("pieces_dropped", 0), **under})
+    crep["triangles_out"], crep["vertices_out"] = int(len(F)), int(len(V))
+    how = dict(how, method="one poisson in range-warped space (1.1.4)", warped_extent_m=round(ext, 2), depth=depth,
+               cell_near_m=round(ext * 1.1 / 2 ** depth, 4), near_m=ONE_NEAR_M, range_power=ONE_RANGE_POWER)
+    return V, F, how, crep
+
+
 def zoned_poisson(points: np.ndarray, normals: Optional[np.ndarray], pivot: Sequence[float], up: Sequence[float],
                   radius_m: float, zones=MESH_ZONES, overlap_m: float = ZONE_OVERLAP_M,
                   clean: Optional[Dict[str, Any]] = None, height_field: bool = True) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any], Dict[str, Any]]:
@@ -1151,7 +1300,6 @@ def mesh_checks(V: np.ndarray, F: np.ndarray, n_measured: int, n_terrain: int, p
     az = np.degrees(np.arctan2(x, y)) % 360.0
     rr = np.hypot(x, y)
     el = np.degrees(np.arctan2(z, rr))
-    area = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
     isf = np.arange(len(T)) >= n_measured
     out: Dict[str, Any] = {"warnings": []}
     ns = int(round(360.0 / CHECK_SECTOR_DEG))
@@ -1318,7 +1466,6 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
     edges = np.array(edges)
     na, nr = int(round(360.0 / FILL_AZ_STEP_DEG)), len(edges) - 1
     hits = np.zeros((nr, na), int)
-    hsum: Dict[Tuple[int, int], list] = {}
     if len(F):
         cen, _, _ = triangle_geometry(V, F)
         d = cen - P
@@ -1399,7 +1546,6 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
         if apron_m > radius_m:                                   # the apron's height: the rim's, falling to the plane
             t = np.clip((rn - radius_m) / (apron_m - radius_m), 0.0, 1.0)
             hn = hn * (0.5 + 0.5 * np.cos(np.pi * t))
-    nu = np.asarray(plane["normal"], float)
     Xn = P[None, None, :] + nx[..., None] * e + ny[..., None] * n
     # the node on the vertical through (x, y) at height hn above the plane
     h0 = height_above_plane(Xn.reshape(-1, 3), plane, up).reshape(nx.shape)
@@ -1611,8 +1757,6 @@ def tidy_sheets(V: np.ndarray, F: np.ndarray, n_measured: int, pivot: Sequence[f
     v /= np.maximum(np.linalg.norm(v, axis=1), 1e-9)[:, None]
     graze = np.abs((nrm * v).sum(1))
     T = V[F]
-    e = np.stack([np.linalg.norm(T[:, 1] - T[:, 0], axis=1), np.linalg.norm(T[:, 2] - T[:, 1], axis=1),
-                  np.linalg.norm(T[:, 0] - T[:, 2], axis=1)], 1)
     area = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
     aspect = longest ** 2 / np.maximum(2.0 * area, 1e-12)
     near = (rh < TIDY_SLIVER_TO_M) & ~is_fill
@@ -1771,8 +1915,11 @@ def build_station_mesh(points: np.ndarray, pivot: Sequence[float], out_dir: Path
         zones = tuple((lo, hi, int(poisson_depth)) for lo, hi, _ in MESH_ZONES)
         # 0.99.32: the height field near the mast when the cloud is the terrain alone (a rover in the cloud - the deck
         # over the ground - is no height field)
-        V, F, how, clean = zoned_poisson(points, normals, pivot, up, radius_m, zones=zones,
-                                         height_field=bool(terrain_only))
+        if ONE_SURFACE:                                         # 1.1.4: one sheet, not zones (see ONE_SURFACE)
+            V, F, how, clean = one_surface_poisson(points, normals, pivot, up, radius_m)
+        else:
+            V, F, how, clean = zoned_poisson(points, normals, pivot, up, radius_m, zones=zones,
+                                             height_field=bool(terrain_only))
     V, F, dec = decimate_and_smooth(V, F, target_triangles=target_triangles)
     if remove_floating and len(F):
         bad = unsupported(V, pivot, up, plane, grid)            # a surface the mesher drew away from the kept points

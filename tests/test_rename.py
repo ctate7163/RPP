@@ -106,6 +106,7 @@ def test_the_mppp_aliases_are_gone():
         assert spec is None or not str(spec.origin or "").startswith(str(ROOT)), name
     assert not (ROOT / "scripts" / "windows" / "mppp_env.bat").exists()
     import rpp
+    import rpp.image                                   # (alone, nothing else has imported it yet)
     assert not hasattr(rpp, "MPPPImage") and not hasattr(rpp.image, "MPPPImage")
     assert "mppp" not in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 

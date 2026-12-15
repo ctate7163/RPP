@@ -48,3 +48,17 @@ def test_saturation_zones():
     a[150:160, :50] = 65535                                     # clipped ground
     r = ic.saturation(a, sky, 1.0)
     assert r["ground"] > 0 and r["sky"] == 0 and r["flags"]
+
+
+def test_a_white_sky_is_flagged():
+    """1.1.4.dev4 (Sol0369_Z34): the sky over display white, which the 16-bit check does not see."""
+    from rpp.ibr import image_checks as ic
+    h, w = 180, 360
+    img = np.full((h, w, 3), 0.6, np.float32)
+    sky = np.zeros((h, w), bool)
+    sky[:88] = True
+    r = ic.sky_white(img, sky, 1.0)
+    assert r["share"] == 0.0 and not r["flags"] and not r["warnings"]
+    img[20:80, 90:270] = 1.0                                     # a third of the sky's columns white from 10 to 70 deg
+    r = ic.sky_white(img, sky, 1.0)
+    assert r["flags"] and 0.3 < r["share"] < 0.4 and r["by_30deg_of_columns"][0] == 0.0 and r["by_30deg_of_columns"][4] > 0.6

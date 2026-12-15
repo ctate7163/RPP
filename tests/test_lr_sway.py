@@ -179,3 +179,25 @@ def test_the_padding_is_drawn_from_the_model_by_default():
     assert (mid.max(axis=2) > 0).mean() > 0.97 and sh["padding"] == 0.0     # between: no black
     frames, rec = LS.sway(m, left, right, n=4, keep=True)
     assert rec["padding_filled_from_the_model"] is True
+
+
+def test_units_in_both_npz_files(tmp_path):
+    """1.1.4.dev18: maps/ and photometry/ npz carry every plane's units (range float16 again in dev20)."""
+    import json
+    from rpp.ibr import photometry as PH, raycast as RC
+    H, W = 4, 6
+    maps = {"depth": np.full((H, W), 5.0, np.float32), "range": np.full((H, W), 5.1234, np.float32),
+            "normal": np.zeros((H, W, 3), np.float32), "label": np.ones((H, W), np.uint8), "tri": np.zeros((H, W), np.int32)}
+    m = RC.load_maps(RC.save_maps(tmp_path / "a.npz", maps, image="x"))
+    assert m["meta"]["units"]["range"].startswith("m") and abs(m["range"][0, 0] - 5.1234) < 3e-3
+    pm = {k: np.full((H, W), 30.0, np.float32) for k in ("incidence", "emission", "phase")}
+    z = np.load(PH.save_photometry(tmp_path / "b.npz", pm, image="x"))
+    u = json.loads(str(z["meta"]))["units"]
+    assert all(u[k].startswith("deg") for k in ("incidence", "emission", "phase"))
+
+
+def test_sampled_colors_keep_a_moving_texture_free_of_beat_lines():
+    """1.1.4.dev18: the eyes' colors are read by sampling, not thrown pixel by pixel: no rows of doubled or missing
+    pixels sweep through a sway frame (the Mastcam-Z "wrinkle")."""
+    from rpp.ibr import lr_sway as L
+    assert L.SAMPLE_COLORS is True and L.PAIR_DEPTH is False

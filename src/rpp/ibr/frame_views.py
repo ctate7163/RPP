@@ -105,7 +105,7 @@ class Model:
                 log.warning("frame views: the wind-sensor booms not drawn (%s: %s)", type(e).__name__, e)
         self.pano, self.az0 = None, 0.0
         try:
-            from .shell import _left_eye
+            from .sky import _left_eye                       # 1.1.4: its home (shell.py only re-exports it)
             ef = _left_eye(d, prefix)
             if ef is not None:
                 self.pano = cv2.imread(str(ef), cv2.IMREAD_COLOR)

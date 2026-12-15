@@ -89,6 +89,17 @@ HGA_FIXED_BELOW_Z_M = -0.13              # RMECH z (down): components centered b
 HGA_BRACKET_TILTS = True
 HGA_BRACKET_ALONG_M = (0.035, 0.10)
 HGA_BRACKET_RADIUS_M = 0.06
+# 1.1.4 (Christian, 12 Dec 2026, on the model's outline over six stations' frames: "There is an extra piece that should
+# rotate with the large flat disk"): the housing between the gimbal and the dish - a box of 10 x 17 x 13 cm about the
+# elevation shaft (18 pieces of NASA's file, 338 vertices) - turned in azimuth but stayed level; in the frames
+# (NLF_1411_0792200254, NLF_0461_0707874458) its face slants with the dish.  It tilts with the dish now: a piece
+# whose center (NASA's pose, RMECH m) is one of these.  HGA_HOUSING_TILTS = False: as before.
+HGA_HOUSING_TILTS = True
+HGA_HOUSING_CENTERS_M = ((-0.4143, -0.4066, -0.1881), (-0.4117, -0.4595, -0.2376), (-0.4352, -0.4637, -0.2539), (-0.3802, -0.4694, -0.1999),
+                         (-0.3453, -0.4694, -0.181), (-0.3895, -0.4425, -0.2379), (-0.3364, -0.4652, -0.178), (-0.3412, -0.4675, -0.1792),
+                         (-0.3816, -0.3914, -0.1809), (-0.3727, -0.3873, -0.1779), (-0.3775, -0.3895, -0.1791), (-0.4795, -0.4843, -0.2585),
+                         (-0.5015, -0.4946, -0.282), (-0.507, -0.4972, -0.2492), (-0.407, -0.4087, -0.1932), (-0.4487, -0.47, -0.3004),
+                         (-0.4017, -0.4481, -0.2908), (-0.4902, -0.4893, -0.2907))
 # 0.97.0 (Christian, 12 Nov 2026, in VR: "the gray cylinder above the caltargets ... looks a little out of place"):
 # the UHF antenna's can is too small in NASA's model.  Through the label camera of NRF_0052_0671564560 its stand
 # falls on the stand, but the can is 0.81 of the real one across and its top 27 px (1 deg) low.  The can (the
@@ -186,27 +197,23 @@ def turn_components(v: np.ndarray, f: np.ndarray, turns=None) -> np.ndarray:
     return v
 
 
-def pose_hga(X: np.ndarray, F: np.ndarray, az_deg: float = HGA_AZ_DEG, tilt_deg: float = HGA_TILT_DEG):
-    """The high-gain antenna of NASA's model (vertices ``X`` in RMECH) in a pose: every connected component above the
-    base turned about the gimbal's vertical axis so that the dish's arm points to ``az_deg`` (from +x toward +y),
-    then the dish (the largest component, and what sits on it) turned by ``tilt_deg`` about that arm."""
+def hga_groups(X: np.ndarray, F: np.ndarray):
+    """The high-gain antenna of NASA's model (vertices ``X`` in RMECH, NASA's pose) by connected component, in the
+    order :func:`pose_hga` writes them: (vertices, faces, group per vertex) - group 0 the base (does not move), 1 what
+    turns in azimuth with the gimbal, 2 what also tilts with the dish (the dish, what sits on it, the bracket)."""
     import trimesh
-    from scipy.spatial.transform import Rotation as R
     ax = np.array([HGA_AXIS_XY_M[0], HGA_AXIS_XY_M[1], 0.0])
     g0 = np.asarray(HGA_GIMBAL_M, float)
     comps = trimesh.Trimesh(X, F, process=False).split(only_watertight=False)
     dish = max(comps, key=lambda c: c.area)
-    Rz = R.from_euler("z", np.radians(az_deg - HGA_MODEL_AZ_DEG)).as_matrix()
-    a = np.array([np.cos(np.radians(az_deg)), np.sin(np.radians(az_deg)), 0.0])
-    g = (g0 - ax) @ Rz.T + ax
-    Rt = R.from_rotvec(a * np.radians(tilt_deg)).as_matrix()
     a0 = np.array([np.cos(np.radians(HGA_MODEL_AZ_DEG)), np.sin(np.radians(HGA_MODEL_AZ_DEG)), 0.0])   # the arm in NASA's pose
-    Vs, Fs, off, tilted = [], [], 0, 0
+    Vs, Fs, Gs, off = [], [], [], 0
     for c in comps:
         v = np.asarray(c.vertices, float).copy()
         cz = float(c.centroid[2])
+        grp = 0
         if cz < HGA_FIXED_BELOW_Z_M:
-            v = (v - ax) @ Rz.T + ax
+            grp = 1
             on_dish = c is dish or (np.linalg.norm(c.centroid[:2] - dish.centroid[:2]) < 0.12 and cz < -0.2
                                     and np.linalg.norm(c.centroid[:2] - ax[:2]) > 0.1)
             if HGA_BRACKET_TILTS and not on_dish and cz < -0.2:           # 1.0.9: the bracket on the dish's arm
@@ -214,14 +221,26 @@ def pose_hga(X: np.ndarray, F: np.ndarray, az_deg: float = HGA_AZ_DEG, tilt_deg:
                 along = float(rel @ a0)
                 on_dish = (HGA_BRACKET_ALONG_M[0] <= along <= HGA_BRACKET_ALONG_M[1]
                            and float(np.linalg.norm(rel - along * a0)) < HGA_BRACKET_RADIUS_M)
-            tilted += int(on_dish and c is not dish)
+            if HGA_HOUSING_TILTS and not on_dish:                         # 1.1.4: the housing about the elevation shaft
+                on_dish = bool(np.linalg.norm(np.asarray(HGA_HOUSING_CENTERS_M) - np.asarray(c.centroid, float), axis=1).min() < 1e-3)
             if on_dish:
-                v = (v - g) @ Rt.T + g
+                grp = 2
         Vs.append(v)
         Fs.append(np.asarray(c.faces) + off)
+        Gs.append(np.full(len(v), grp, np.int8))
         off += len(v)
-    print(f"high-gain antenna: {tilted} piece(s) tilt with the dish" + ("" if HGA_BRACKET_TILTS else " (the bracket does not)"))
-    return np.vstack(Vs), np.vstack(Fs)
+    return np.vstack(Vs), np.vstack(Fs), np.concatenate(Gs)
+
+
+def pose_hga(X: np.ndarray, F: np.ndarray, az_deg: float = HGA_AZ_DEG, tilt_deg: float = HGA_TILT_DEG):
+    """The high-gain antenna of NASA's model (vertices ``X`` in RMECH) in a pose: every connected component above the
+    base turned about the gimbal's vertical axis so that the dish's arm points to ``az_deg`` (from +x toward +y),
+    then the dish (the largest component, and what sits on it) turned by ``tilt_deg`` about that arm.  The groups:
+    :func:`hga_groups`; the same turn at run time: rpp.ibr.rover_model.hga_pose_points (1.1.4)."""
+    from rpp.ibr.rover_model import hga_pose_points
+    V0, Fo, G = hga_groups(X, F)
+    print(f"high-gain antenna: {int((G == 2).sum())} vertices tilt with the dish" + ("" if HGA_BRACKET_TILTS else " (the bracket does not)"))
+    return hga_pose_points(V0, G, az_deg, tilt_deg), Fo
 
 
 # 0.97.8 (Christian, 13 Nov 2026, looking at the model's outline on NLF_0052_0671564132: "I also noticed this dark

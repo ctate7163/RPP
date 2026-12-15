@@ -463,7 +463,7 @@ def run(pf3: Path, root: Path, chain_arg: Optional[str], out: Path, cmods: Optio
 def _reading(res, best) -> str:
     px = res["px_median"]
     lab = res["options"]["label"]["models"]
-    s = [f"Targets through the label camera: {px['label_as_is']:.2f} px as labelled; {px['label_rotation_fitted']:.2f} px with each "
+    s = [f"Targets through the label camera: {px['label_as_is']:.2f} px as labeled; {px['label_rotation_fitted']:.2f} px with each "
          f"image's own rotation fitted (pointing removed, the label's intrinsics kept); floor {px['resection_floor']:.2f} px "
          "(law camera, each image's own resection)."]
     pt = np.sqrt(max(px["label_as_is"] ** 2 - px["label_rotation_fitted"] ** 2, 0.0))

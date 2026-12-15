@@ -199,7 +199,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });   // 0.98.14: the
 // in a headset the 3D files' pictures are taken from their ETC1S copies by default - an 8192 px terrain texture is
 // about 45 MB on the GPU instead of 358 MB as RGBA (Sol0248) - and from the JPEGs where a station has none yet.
 // ?ktx2=uastc or ?ktx2=etc1s chooses a mode on any device; ?ktx2=off (or jpg) uses the JPEGs.
-const KTX2_HEADSET_DEFAULT = 'etc1s';
+// 12 Dec 2026 (Christian: "use the high quality compressed texture form"): UASTC in the headset (close to the JPEG;
+// an 8192 px texture is about 90 MB on the GPU as ASTC 4x4, against 45 MB as ETC1S), the ETC1S copy where a station has
+// no UASTC one, then the JPEG.  ?ktx2=etc1s goes back.
+const KTX2_HEADSET_DEFAULT = 'uastc';
 const KTX2_MODE = (() => {
   let m = null;
   try { m = new URLSearchParams(location.search).get('ktx2'); } catch (e) { m = null; }
@@ -216,15 +219,19 @@ async function ktx2Load(url) {
   return ktx2Loader.loadAsync(url);
 }
 async function glbTexture(rs, src, decode) {                     // a .glb picture's texture: its KTX2 copy, else the picture
-  const u = KTX2_MODE && rs && rs.ktx2 && rs.ktx2[KTX2_MODE] && rs.ktx2[KTX2_MODE]['img' + src];
-  if (u) {
-    try { const t = await ktx2Load(new URL(u, base).href); t.userData.ktx2 = KTX2_MODE; return t; }
-    catch (e) { console.warn('ktx2: the picture of the file instead', u, e); }
+  for (const mode of (KTX2_MODE === 'uastc' ? ['uastc', 'etc1s'] : KTX2_MODE ? [KTX2_MODE] : [])) {
+    const u = rs && rs.ktx2 && rs.ktx2[mode] && rs.ktx2[mode]['img' + src];
+    if (!u) continue;
+    try { const t = await ktx2Load(new URL(u, base).href); t.userData.ktx2 = mode; return t; }
+    catch (e) { console.warn('ktx2: the next form instead', u, e); }
   }
   return new THREE.Texture(await decode());
 }
 function fixCompressed(t) { if (t.isCompressedTexture) { t.generateMipmaps = false; t.flipY = false; } return t; }   // its own mipmaps
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// 12 Dec 2026 (Christian: the rover "looks shimmering" in VR): ?xrscale=1.3 renders the headset's picture larger and
+// scales it down (supersampling; 1 = as before, the default; more costs frame rate).  A try-out switch, set before a session.
+try { const xs = parseFloat(new URLSearchParams(location.search).get('xrscale')); if (xs >= 0.5 && xs <= 2) renderer.xr.setFramebufferScaleFactor(xs); } catch (e) { /* as before */ }
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');
@@ -936,7 +943,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
       // whole view so that the viewer does not need to hold another large res image as the sky sphere"; the shell's sky
       // is made right in the processing instead, 1.0.7)
       g.setIndex(new THREE.BufferAttribute(arr(prim.indices, Uint32Array, 1), 1));
-      let mat, textures, baseTex = null;
+      let mat, textures, baseTex = null, upgrade = null;
       if (pr) {                                                  // 0.98.14: the model, colored from the pivot
         const col = await glbTexture(rs, 0, () => image(0));      // 1.0.9: its KTX2 copy with ?ktx2=
         col.flipY = false; col.colorSpace = THREE.NoColorSpace; col.wrapS = THREE.RepeatWrapping; col.generateMipmaps = true;
@@ -964,17 +971,15 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         const useSkin = !!skinUrl_ && (me.name === 'terrain' || me.name === 'horizon');
         // 1.0.9 (Christian, 28 Nov 2026: "The rover is blurry in every station"): the rover's 8192 px picture in place
         // of the file's 4096 one (the same texture coordinates) where the device takes it - see roverFullOk
+        upgrade = null;
         const fullUrl = (me.name || 'rover') === 'rover' && rs.rover_full && roverFullOk() ? rs.rover_full : null;
-        const key = useSkin ? 'skin:' + skinUrl_ : fullUrl ? 'full:' + fullUrl : src;
+        // 1.1.4 (Christian, 12 Dec 2026: "only load the 8k after the 4k is loaded and there is enough memory for
+        // it"): the file's own 4096 px picture first, always; the 8192 one comes after it (roverUpgrade, below)
+        const key = useSkin ? 'skin:' + skinUrl_ : src;
         let t = shared.get(key);
         textures = [];
-        let pre = null;
-        if (!t && fullUrl) {
-          try { pre = new THREE.Texture(await createImageBitmap(await fetchBlob(fullUrl))); }
-          catch (e) { console.warn('the rover\'s 8192 px picture did not load - the file\'s own', e); pre = null; }
-        }
         if (!t) {
-          t = pre || (useSkin ? new THREE.Texture(await createImageBitmap(await fetchBlob(skinUrl_))) : await glbTexture(rs, src, () => image(src)));   // 1.0.9
+          t = (useSkin ? new THREE.Texture(await createImageBitmap(await fetchBlob(skinUrl_))) : await glbTexture(rs, src, () => image(src)));   // 1.0.9
           t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true;
           t.colorSpace = rs.triangles != null ? THREE.NoColorSpace : THREE.SRGBColorSpace;
           t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -983,12 +988,21 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
           // neighboring triangles take their colors from far-apart pieces the GPU picks a coarse mipmap level - an
           // average of unrelated pieces - and the rover shows a speckle along every triangle edge (worst on a phone).
           // Its texture is now read at full resolution only: no mipmaps.
-          if (rs.triangles != null && me.name === 'rover') {
+          // 1.1.4 (Christian, 12 Dec 2026: "reduce rover texture aliesing in the deck"): since 1.1.3 the rover's
+          // texture is laid out by xatlas - large charts with a gutter of bled color (4 texels at 8192, 2 at 4096) -
+          // so it can be read through mipmaps (clean down to a quarter of its size; below that only at a distance
+          // where a deck texel is far under a pixel) with anisotropic filtering for the deck seen at a slant.  Read
+          // without them, the 8192 px picture shimmered wherever the screen or headset showed it smaller than its
+          // texels.  A station's entry says so ("rover_layout": "xatlas"); ?rovermip=1 / 0 forces it on / off.
+          if (rs.triangles != null && me.name === 'rover' && !roverMipOk(rs)) {
             t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;
+          } else if (rs.triangles != null && me.name === 'rover') {
+            t.anisotropy = renderer.capabilities.getMaxAnisotropy();
           }
           fixCompressed(t); t.needsUpdate = true;
           shared.set(key, t); textures = [t];
         }
+        if (fullUrl && !useSkin) upgrade = { url: fullUrl, mip: roverMipOk(rs), plain: rs.triangles == null };
         baseTex = useSkin ? null : t;                            // 0.99.41: the file's own texture, for a skin change
         if (rs.triangles != null) {                              // a station mesh file (0.99.26) or the fifth mode's (0.99.32)
           const terrain = me.name === 'terrain', horizon = me.name === 'horizon';
@@ -1002,6 +1016,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
       const m = new THREE.Mesh(g, mat);
       m.userData.textures = textures;
       m.userData.kind = pr ? 'rover' : (me.name || 'rover');
+      if (upgrade) roverUpgrade(m, upgrade);
       if (!pr && baseTex && (m.userData.kind === 'terrain' || m.userData.kind === 'horizon')) m.userData.baseTex = baseTex;
       m.renderOrder = m.userData.kind === 'horizon' ? 0.5 : 1; m.frustumCulled = false;
       m.visible = roverOn || m.userData.kind !== 'rover';
@@ -1075,7 +1090,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 // 0.99.36 (Christian, 19 Nov 2026: "please put the rpp-rpv viewer version number on the lower left above the site name,
 // images size, and version on which the site was rendered"): the page's own version (the RPP release that wrote it;
 // tests/test_station_mesh.py keeps it equal to rpp.__version__), above the station's line
-const RPV_VERSION = '1.1.2';
+const RPV_VERSION = '1.1.4';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
 const RPV_PAGE = '7 Dec 14:40';
@@ -1477,6 +1492,39 @@ let centerTex = null, centerUrl = null, centerId = 0, centerSize = '', fullFaile
 // headset, where it is what the eye resolves at the deck (about 1 mm a texel at 1.5 m, the 4096 one 2.4 mm) - but
 // not on a phone (?rover=8k there to try it); ?rover=4k keeps the files' own picture everywhere
 const ROVER_Q = new URLSearchParams(location.search).get('rover');
+const ROVER_MIP_Q = new URLSearchParams(location.search).get('rovermip');
+const roverMipOk = (rs) => ROVER_MIP_Q === '1' || (ROVER_MIP_Q !== '0' && rs && rs.rover_layout === 'xatlas');
+// 1.1.4: the rover's 8192 px picture comes second.  The file's own 4096 one (1.7 mm a texel at the deck; a Quest 3
+// resolves about 1 mm at 1.5 m) is on the rover first; ROVER_FULL_WAIT_MS later, where roverFullOk says the device
+// takes it AND there is memory for it (roverFullMemOk: 8 GB or more reported, or nothing reported on a desktop; about
+// 0.36 GB on the GPU with its mipmaps), the 8192 one is fetched and put in its place.  A failure leaves the 4096 one.
+const ROVER_FULL_WAIT_MS = 1500;
+const roverFullMemOk = () => maxTex >= 8192 && (ROVER_Q === '8k' || (navigator.deviceMemory || (/Mobi|Android|Quest|OculusBrowser|Pico/i.test(navigator.userAgent) ? 0 : 8)) >= 8);
+function roverUpgrade(mesh, up, tries = 0) {
+  setTimeout(async () => {
+    if (!roverFullOk() || !roverFullMemOk()) return;                          // no room: the 4096 one stays
+    if (!mesh.parent) {                                                       // not in the scene yet (or taken out again)
+      if (tries < 20 && mesh.geometry.attributes.position) roverUpgrade(mesh, up, tries + 1);
+      return;
+    }
+    let t = null;
+    try {
+      t = new THREE.Texture(await createImageBitmap(await fetchBlob(up.url)));
+      t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = up.plain ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      if (up.mip) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
+      else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; }
+      t.needsUpdate = true;
+      if (!mesh.parent) { t.dispose(); if (t.image && t.image.close) t.image.close(); return; }
+      const mat = mesh.material;
+      if (mat.uniforms && mat.uniforms.map) mat.uniforms.map.value = t; else { mat.map = t; mat.needsUpdate = true; }
+      mesh.userData.textures = (mesh.userData.textures || []).concat([t]);    // disposed with the mesh
+      mesh.userData.roverFull = true;
+    } catch (e) {
+      console.warn('the rover\'s 8192 px picture did not load - the 4096 one stays', e);
+      if (t) t.dispose();
+    }
+  }, ROVER_FULL_WAIT_MS);
+}
 const roverFullOk = () => ROVER_Q !== '4k' && maxTex >= 8192 &&
   (ROVER_Q === '8k' || /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent) || !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
 const fullOk = () => !fullFailed && maxTex >= 16384 && (navigator.deviceMemory || 8) >= 8 &&

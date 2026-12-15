@@ -77,6 +77,7 @@ def test_camera_groups_and_their_flip():
     for k, v in names.items():
         assert G.CAMERA_GROUPS[G.camera_group(v)] == k
     assert G.camera_group("something_else") == 0
+    assert G.CAMERA_GROUPS[G.camera_group("NLMV0413_0703611573_929RAD_N0220712VCE_15901_0A02LLJ01")] == "NL"
     flips = {"NL": "NR", "ZR": "ZL", "RL": "RR", "WATSON": "WATSON", "MSL_NL": "MSL_NR", "OTHER": "OTHER"}
     for a, b in flips.items():
         assert G.CAMERA_GROUPS[G.flip_group(G.CAMERA_GROUPS.index(a))] == b
@@ -247,3 +248,142 @@ def test_the_pipelines_call_carries_the_geometry_without_a_change_to_rpp_image()
     v = vector_for_card({"geometry_maps": G.names_for(["rays"]), "camera_groups": list(G.CAMERA_GROUPS)}, label, stem=NAV)
     assert isinstance(v, FrameGeometry) and list(v) == [] and v.geo["valid_share"] == 1.0 and v.geo["group"] == 1
     assert v.geo["maps"].shape[1:] == G.grid_size(240, 320)
+
+
+def test_no_data_has_no_geometry():
+    """Christian, 11 Dec 2026, 16:35: the geometry must leave out the no-data pixels (the padding to the detector frame)."""
+    m = np.ones((4, 8, 10), np.float32)
+    nd = np.zeros((32, 40), bool)
+    nd[:, 20:] = True                                            # the right half is padding
+    out = G.blank_nodata(m, nd)
+    assert out[:, :, :5].min() == 1 and out[:, :, 5:].max() == 0
+    assert G.blank_nodata(m, None) is m
+
+
+def test_the_trainer_and_inference_blank_the_padding(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.infer import geometry_inputs
+    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES),
+                input_size=160, canvas=[160, 128], quad_split_above=None)
+    model, card = mc.add_geometry(ConvNeXtSeg(stride4=True, num_outputs=5), card, ["rays"])
+    cm, (h, w) = _camera(w=320, h=240)
+    geo = G.camera_geometry(cm, h, w, stem=NAV)
+    nd = np.zeros((128, 160), np.uint8)
+    nd[:, 60:] = 1
+    g, _ = geometry_inputs(model, card, dict(geo, nodata_view=nd), (h, w), (120, 160), (128, 160), "cpu")
+    assert card["geometry_nodata_blank"]
+    g0, _ = geometry_inputs(model, dict(card, geometry_nodata_blank=False), dict(geo, nodata_view=nd), (h, w), (120, 160), (128, 160), "cpu")
+    assert g0[0, 0, :30, :].min() == 1                           # a model trained without the rule is fed as it was trained
+    assert g[0, 0, :30, :15].min() == 1 and g[0, :, :, 15:].abs().max() == 0 and g[0, :, 30:].abs().max() == 0   # 120 of 128 rows hold the image
+
+
+def test_a_rear_hazcam_cahvore_with_pupil_terms_keeps_its_rays():
+    """dev2: the check projects 10 m out; the non-central rear Hazcam model of sol 461 (tests/test_hazcam.py) passes."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_hazcam import FLF_0461, RLF_0461
+    for gcm, (w, h), least in ((RLF_0461, (1280, 960), 0.95), (FLF_0461, (5120, 3840), 0.95)):
+        g = G.camera_geometry(CameraModel.from_label(gcm), h, w)
+        assert g["valid_share"] >= least, g["valid_share"]
+
+
+def test_mask_v6p5_starts_out_as_the_lookup_prior(tmp_path):
+    """Christian, 11 Dec 2026, 19:19: v6.5 on a fresh ConvNeXt, "start knowing the ... rover pointing info": the lookup
+    prior added as a log-odds, the head at zero - at step 0 the side is the prior's, keep where there is no geometry."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.model import DEFAULT_CARD, PRIOR_CLIP
+    template = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False,
+                    classes=list(mc.CLASSES), input_size=160, canvas=[160, 128], quad_split_above=None,
+                    init_from="v5.2", side_iou_at_init={"60": 0.97})
+    torch.manual_seed(2)
+    model, card = mc.fresh(template, ["rays", "prior", "sun", "ground"], pretrained=False)
+    model.eval()
+    names = card["geometry_maps"]
+    assert card["prior_start"] and "side_iou_at_init" not in card and card["init_from"].startswith("imagenet")
+    ip, iv = names.index("prior_masked"), names.index("geometry_valid")
+    g = torch.zeros(2, len(names), 32, 40)
+    p = torch.rand(2, 32, 40) * 0.98 + 0.01
+    g[:, ip], g[:, iv] = p, 1.0
+    g[1, iv, :, :20] = 0.0                                       # no geometry on the left half of frame 2
+    x = torch.randn(2, 3, 128, 160)
+    cam = (torch.tensor([1, 3]), torch.tensor([0.5, -1.9]))
+    with torch.no_grad():
+        side = mc.side_logit_torch(model(x, None, g, cam))[:, 0]
+        want = torch.nn.functional.interpolate(-torch.logit(g[:, [ip]].clamp(PRIOR_CLIP, 1 - PRIOR_CLIP)),     # at stride 4,
+                                               size=(128, 160), mode="bilinear", align_corners=False)[:, 0]  # then up
+        assert (side[0] - want[0]).abs().max() < 1e-4
+        assert side[1, :, :70].abs().max() < 1e-4                # no geometry: even odds (the threshold keeps it)
+        assert (side[1, :, 90:] - want[1, :, 90:]).abs().max() < 1e-4
+        assert mc.side_logit_torch(model(x))[:, 0].abs().max() < 1e-4      # no maps at all: no prior
+        model.prior_scale.fill_(0.5)
+        assert (mc.side_logit_torch(model(x, None, g, cam))[0, 0] - 0.5 * want[0]).abs().max() < 1e-4
+    mc.save(model, card, tmp_path / "v65.pt")
+    m2, c2 = mc.load(tmp_path / "v65.pt")
+    assert m2.prior_start == (ip, iv) and abs(float(m2.prior_scale) - 0.5) < 1e-6
+    with pytest.raises(ValueError):
+        mc.fresh(template, ["rays"], pretrained=False)            # the prior start needs the prior channel
+
+
+def test_stride2_and_two_spare_outputs_start_as_the_prior_too(tmp_path):
+    """Christian, 11 Dec 2026, 19:48: the stride-2 refinement for the multi-class head, and a seventh and an eighth class
+    to be defined later - both inert at the start: the side is still the prior's, the spares nearly impossible."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    from rpp.mask import multiclass as mc
+    from rpp.mask.model import DEFAULT_CARD, PRIOR_CLIP, ConvNeXtSeg
+    template = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False,
+                    classes=list(mc.CLASSES), codes={str(k): v for k, v in mc.CODES.items()}, input_size=160,
+                    canvas=[160, 128], quad_split_above=None)
+    torch.manual_seed(3)
+    model, card = mc.fresh(template, ["rays", "prior"], pretrained=False, stride2=True, spare=2)
+    model.eval()
+    assert card["stride2"] and card["classes"][5:] == list(mc.SPARE_NAMES) and card["codes"]["7"] == "unassigned_7"
+    names = card["geometry_maps"]
+    ip, iv = names.index("prior_masked"), names.index("geometry_valid")
+    g = torch.zeros(1, len(names), 32, 40)
+    g[:, ip], g[:, iv] = torch.rand(1, 32, 40) * 0.9 + 0.05, 1.0
+    x = torch.randn(1, 3, 128, 160)
+    with torch.no_grad():
+        z = model(x, None, g, (torch.tensor([2]), torch.tensor([0.1])))
+        assert z.shape[1] == 7
+        # the stride-2 path: the stride-4 logit (with the prior) upsampled twice, bilinear - the correction is zero
+        lo = torch.nn.functional.interpolate(-torch.logit(g[:, [ip]].clamp(PRIOR_CLIP, 1 - PRIOR_CLIP)), size=(64, 80),
+                                             mode="bilinear", align_corners=False)
+        want = torch.nn.functional.interpolate(lo, size=(128, 160), mode="bilinear", align_corners=False)[:, 0]
+        assert (mc.side_logit_torch(z)[:, 0] - want).abs().max() < 1e-4
+        p = torch.softmax(z, 1)
+        assert p[:, 5:].max() < 1e-3                           # the spares: nearly impossible until labels train them
+        model.refine2[-1].weight.normal_(0, 0.05)
+        assert (model(x, None, g, (torch.tensor([2]), torch.tensor([0.1]))) - z).abs().max() > 1e-4
+    mc.save(model, card, tmp_path / "s2.pt")
+    m2, c2 = mc.load(tmp_path / "s2.pt")
+    assert m2.num_outputs == 7 and m2.stride2
+    lab = mc.labels_from_logits(np.random.default_rng(0).normal(size=(8, 8, 7)).astype(np.float32), 0.4)
+    assert lab.min() >= 1 and lab.max() <= 5                    # labels never take a spare code
+    binary = ConvNeXtSeg(stride4=True, stride2=True)            # a binary stride-2 checkpoint keeps its shapes
+    from rpp.mask.model import S2_CHANNELS, S2_WIDTH
+    assert binary.refine2[0].in_channels == S2_WIDTH + S2_CHANNELS + 1 and binary.refine2[-1].out_channels == 1
+
+
+def test_the_imagenet_weights_are_found_without_the_hub(tmp_path, monkeypatch):
+    """12 Dec 2026: mask v6.5's first start failed - the hub download failed and the cache was never tried."""
+    pytest.importorskip("torch")
+    from rpp.mask.model import find_pretrained_file
+    monkeypatch.delenv("RPP_IMAGENET_WEIGHTS", raising=False)
+    monkeypatch.delenv("RPP_CHECKPOINTS", raising=False)
+    snap = tmp_path / "hub" / "models--timm--convnext_tiny.fb_in22k" / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "model.safetensors").write_bytes(b"x")
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    p, tried = find_pretrained_file("convnext_tiny")
+    assert p == str(snap / "model.safetensors") and tried
+    own = tmp_path / "mine.safetensors"
+    own.write_bytes(b"y")
+    monkeypatch.setenv("RPP_IMAGENET_WEIGHTS", str(own))
+    assert find_pretrained_file("convnext_tiny")[0] == str(own)

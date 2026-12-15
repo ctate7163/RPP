@@ -56,11 +56,17 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
 }
 BASE_NAMES = GROUPS["valid"] + GROUPS["rays"] + GROUPS["moment"] + GROUPS["sun"] + GROUPS["ground"]   # what a frame's file holds
 ALL_NAMES = BASE_NAMES + GROUPS["prior"]
-GEOMETRY_MAPS_VERSION = 2
+GEOMETRY_MAPS_VERSION = 2       # of the files; the no-data rule below is applied when the maps are used, not stored
 MOMENT_SCALE_M = 2.0            # the mast head is about 2 m from the rover frame's origin
 GROUND_CLIP_M = 15.0
 GRID_STEP_PX = 16
 REPROJECTION_TOL_PX = 0.5
+# 1.1.4.dev2: the check projects the point REPROJECTION_RANGE_M along the ray, not 1 m: a CAHVORE with entrance-pupil
+# terms (the rear Hazcams) is not central, so a point 1 m out projects off by up to several pixels at quarter
+# resolution although the ray is right (6 Dec labels: 68 % of the nodes passed at 1 m, the rest within 7 px); at 10 m
+# the error is under 1 px.  REPROJECTION_TOL_DEG keeps the test in angle for coarse images.
+REPROJECTION_RANGE_M = 10.0
+REPROJECTION_TOL_DEG = 0.25        # a quarter-resolution rear Hazcam: 1 to 2 px (0.2 deg) at 10 m; far below what a mask needs
 # a left-right flip of the image is the mirror of the scene in the rover's x-z plane: y changes sign; of the moment (a
 # pseudo-vector) x and z do; the shadow's across axis turns over with it
 FLIP_NEGATE = ("ray_y", "mom_x", "mom_z", "shadow_across")
@@ -69,6 +75,7 @@ FLIP_NEGATE = ("ray_y", "mom_x", "mom_z", "shadow_across")
 CAMERA_GROUPS = ("OTHER", "NL", "NR", "ZL", "ZR", "FL", "FR", "RL", "RR", "WATSON",
                  "MSL_NL", "MSL_NR", "MSL_FL", "MSL_FR", "MSL_RL", "MSL_RR")
 _MSL_RE = re.compile(r"^([NFR])([LR])[AB]_\d{9}[A-Z0-9]{3}_")
+_VCE_RE = re.compile(r"^N([LR])M[A-Z]\d{4}_")          # Navcam frames of the vision compute element (NLMV0413_...)
 _M2020_RE = re.compile(r"^([A-Z])([A-Z0-9])([A-Z0-9])_(\d{4})_(\d{10})_(\d{3})")
 
 
@@ -94,6 +101,9 @@ def camera_group(stem: Any) -> int:
     m = _MSL_RE.match(name)
     if m:
         return CAMERA_GROUPS.index(f"MSL_{m.group(1)}{m.group(2)}")
+    m = _VCE_RE.match(name)
+    if m:
+        return CAMERA_GROUPS.index("N" + m.group(1))
     return 0
 
 
@@ -171,8 +181,13 @@ def camera_geometry(cm, height: int, width: int, sun: Optional[Sequence[float]] 
     uv = node_pixels(height, width, size) - np.array([float(pad_left), float(pad_top)])
     with np.errstate(all="ignore"):
         d = _rays_of(cm, uv)
-        back = cm.project(cm.C + d)
-        ok = np.isfinite(d).all(axis=1) & (np.linalg.norm(back - uv, axis=1) < REPROJECTION_TOL_PX)
+        back = cm.project(cm.C + REPROJECTION_RANGE_M * d)
+        miss = np.linalg.norm(back - uv, axis=1)
+        two = _rays_of(cm, np.array([[0.5 * (width - 1) - pad_left, 0.5 * (height - 1) - pad_top],
+                                     [0.5 * (width - 1) - pad_left + 1.0, 0.5 * (height - 1) - pad_top]]))
+        px_deg = math.degrees(float(np.arccos(np.clip(two[0] @ two[1], -1.0, 1.0)))) if np.isfinite(two).all() else 0.0
+        tol = max(REPROJECTION_TOL_PX, REPROJECTION_TOL_DEG / px_deg) if px_deg > 0 else REPROJECTION_TOL_PX
+        ok = np.isfinite(d).all(axis=1) & (miss < tol)
         mid = 0.5 * (height - 1) - pad_top
         ends = _rays_of(cm, np.array([[-pad_left, mid], [width - 1 - pad_left, mid], [0.5 * (width - 1) - pad_left, mid]]))
     if not ok.any():
@@ -276,6 +291,22 @@ def view(maps: np.ndarray, image_hw: Tuple[int, int], out_hw: Tuple[int, int],
     full = np.zeros((maps.shape[0], int(math.ceil(ch / stride)), int(math.ceil(cw / stride))), np.float32)
     full[:, :th, :tw] = out[:, :full.shape[1], :full.shape[2]]
     return full
+
+
+def blank_nodata(maps: np.ndarray, nodata: Optional[np.ndarray]) -> np.ndarray:
+    """1.1.4 (Christian, 11 Dec 2026, 16:35: "Does the geometry prior map filter for the no_data ... class? If not, then
+    add that"): every channel 0 (not valid) where the image has no data - the exact-zero pixels joined to the frame's
+    edge (:func:`rpp.mask.multiclass.nodata_mask`: the padding to the full detector frame, a sub-frame's black border).
+    A camera model still gives those pixels a ray, but there is nothing in them to classify, and the lookup prior
+    would put a P(masked) there.  ``maps``: (C, h, w) as the network sees them; ``nodata``: the image's (H, W) bool
+    mask, already brought onto the same view as the maps (any size; a cell is blanked when most of it is no-data)."""
+    if nodata is None:
+        return maps
+    import cv2
+    nd = np.asarray(nodata, np.float32)
+    if nd.shape != maps.shape[1:]:
+        nd = cv2.resize(nd, (maps.shape[2], maps.shape[1]), interpolation=cv2.INTER_AREA)
+    return (maps * (nd < 0.5)[None]).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

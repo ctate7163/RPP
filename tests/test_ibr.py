@@ -1152,7 +1152,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     z = SS.plan(cfg, tmp_path, labels=["Sol0690_Z34"])[0]["commands"]
     zm = [c for c in z if c["variant"] == "masked"]                              # 0.98.22: + the rover variant
     assert len(zm) == 4 and {c["variant"] for c in z} == {"masked", "rover"}
-    assert "--context-images" in zm[-1]["argv"] and zm[-1]["argv"][-11:] == ["--cameras", "Z", "--sols", "690", "692", "--zcam-scale", "0.5", "--fill-cameras", "NF", "--no-gains", "--rover-zcam"]   # 0.98.30: + the sol 692 deck pan; 0.99.13: no gains; 0.99.46: its deck pan colors the rover
+    assert "--context-images" in zm[-1]["argv"] and zm[-1]["argv"][-11:] == ["--cameras", "Z", "--sols", "690", "692", "--zcam-scale", "0.5", "--fill-cameras", "NFR", "--no-gains", "--rover-zcam"]   # 1.1.3: + R (Christian: "Include rear hazcams only for context"); 0.98.30: + the sol 692 deck pan; 0.99.13: no gains; 0.99.46: its deck pan colors the rover
     rs = [c for c in SS.plan(cfg, tmp_path, labels=["Sol0052"], rover_surface=True)[0]["commands"] if c["step"] == "ods"]
     assert [c["argv"][-4:] == ["--eyes", "left", "right", "center"] for c in rs] == [c["variant"] == "rover" for c in rs]
     new98p6 = {"Sol0009", "Sol0180", "Sol0204", "Sol0248", "Sol0361", "Sol0565", "Sol1955", "Sol1965", "Sol1189"}      # 0.98.6, 0.98.7: eight more stations (Christian, 14 Nov 2026)
@@ -1202,7 +1202,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     rover_ods = r0["commands"][2]["argv"]
     assert "--mask-rover" in r0["commands"][-1]["argv"]
     assert "--rover" in rover_ods and rover_ods[rover_ods.index("--out") + 1].endswith(str(Path("Sol0052") / "with_rover"))
-    assert rover_ods[-4:] == ["--bits", "16", "--fill-cameras", "F"]   # 0.97.7: the front Hazcams fill in
+    assert rover_ods[-4:] == ["--bits", "16", "--fill-cameras", "FR"]   # 0.97.7: the front Hazcams fill in (1.1.3: + rear, for context)
     assert rover_ods[rover_ods.index("--prefix") + 1] == "Sol0052_rover"           # 0.97.14: the files' names
     assert rover_ods[rover_ods.index("--site-name") + 1] == "Van Zyl Overlook"              # 0.97.7: for the nadir mark
     from rpp.ibr.nadir import block_name                                                    # 0.97.17: the block's name
@@ -1225,7 +1225,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
                                                       "NRF_0461_0707875039_745RAD_N0260630NCAM13461_0A0195J01",
                                                       "--tone-levels", str(root / "single_sites" / "Sol0461" / "tone_levels.json"),
                                                       "--prefix", "Sol0461",
-                                                      "--site-name", "Rockytop", "--bits", "16", "--fill-cameras", "F"]}]
+                                                      "--site-name", "Rockytop", "--bits", "16", "--fill-cameras", "FR"]}]
     with pytest.raises(KeyError):
         SS.plan(cfg, root, labels=["S999D9999"])
     # the run: the steps stood in for; Rockytop's dense step fails, so nothing else of it runs
@@ -1713,7 +1713,7 @@ def test_pivot_at_mastcamz_height_and_shared_tone_levels(tmp_path):
     assert lin.shape == (8, 16, 3) and not np.array_equal(lin[3], lg[3])
     maps = {"range": rng, "label": lab, "normal": np.zeros((8, 16, 3), np.float32)}
     names = sorted(p.name for p in RC.preview_jpg(maps, tmp_path / "photometry_jpg" / "IMG"))
-    assert names == ["IMG_depth_linear.jpg", "IMG_depth_log.jpg", "IMG_normal.jpg"]
+    assert names == ["IMG_depth_16.png", "IMG_depth_linear.jpg", "IMG_depth_log.jpg", "IMG_normal.jpg"]
 
 
 def test_floating_rule_keeps_far_terrain_above_the_plane():
@@ -2130,7 +2130,11 @@ def test_web_publish_lists_the_stereo_jpegs_and_reduces_them(tmp_path):
     assert cv2.imread(str(tmp_path / "web5" / "panos" / "S1_rover_360_center_16k.jpg")).shape == (128, 256, 3)
     assert web.CENTER_FULL_WIDTH == 16384 and "center_full" in page and "maxTex >= 16384" in page
     from rpp import __version__
-    assert cen["rpp"] == __version__ and f"const RPV_VERSION = '{__version__}';" in page   # the page's own version
+    # the page's own version: the package's page carries the release, the installed page every bundle's own number
+    # (1.1.4.dev13, CI on 13 Dec 2026: a dev bump no longer has to edit index.html)
+    assert cen["rpp"] == __version__ and f"const RPV_VERSION = '{__version__.split('.dev')[0]}';" in page
+    assert web.install_viewer(tmp_path / "web_page")
+    assert f"const RPV_VERSION = '{__version__}';" in (tmp_path / "web_page" / "index.html").read_text(encoding="utf-8")
     for t in ("centerFileOf", "EYE_LAYER", "['center', 3]", 'id="ver"', "rendered with RPP"):
         assert t in page, t
     im = cv2.imread(str(web.label_pano(tmp_path / "t.jpg", width=512)))
@@ -2348,7 +2352,7 @@ def test_picture_scales_are_attached_and_read_back(tmp_path):
           "phase": (170.0 * xx / W).astype(np.float32), "shadow": np.where(xx < W // 2, 1, 2).astype(np.uint8)}
     pm["incidence"][:10] = np.nan
     files += PH.preview_jpg(pm, tmp_path / "photometry_jpg" / "NLF_x")
-    assert len(files) == 7
+    assert len(files) == 8
     surf = (lab == RC.LABEL_MESH) | (lab == RC.LABEL_PLANE)
     inner = np.zeros((H, W), bool)
     inner[30:-30, 10:-10] = True                                                     # off the class borders (JPEG blocks)
@@ -2358,9 +2362,14 @@ def test_picture_scales_are_attached_and_read_back(tmp_path):
         fields = read_fields(f)
         assert fields["Product"] == SC.kind_of(f) and "npz" in fields["ExactValues"]
         d = SC.decode(f)
-        assert d["scale"] == SC.scales()[d["kind"]]
+        if d["kind"].startswith("depth"):       # 1.1.4.dev18: the frame's own min .. max, in the picture
+            assert (d["scale"]["min"], d["scale"]["max"]) == pytest.approx((float(rng.min()), float(rng.max())), rel=1e-5)
+        else:
+            assert d["scale"] == SC.scales()[d["kind"]]
+        if d["kind"] == "depth_16":
+            assert np.nanmax(np.abs(d["value"] - rng)[surf]) < 0.002 and d["sky"][5, 5] and np.isnan(d["value"][-5, 5])
         if d["kind"] == "depth_linear":
-            assert d["units"] == "m" and np.nanmedian(np.abs(d["value"] - rng)[inner & surf]) < 1.0
+            assert d["units"] == "m" and np.nanmedian(np.abs(d["value"] - rng)[inner & surf]) < 0.5
             assert np.isnan(d["value"][5, 5]) and np.isnan(d["value"][-5, 5])        # sky, nothing
             assert d["ground_plane"][H // 2, W - 30] and not d["ground_plane"][H // 2, 30]
         elif d["kind"] == "depth_log":
@@ -2686,12 +2695,17 @@ def test_frame_black_padding_is_the_no_data_flag_in_the_pictures(tmp_path):
     assert RC.no_data_mask(tmp_path / "missing.png") is None
     lab = np.full((H, W), RC.LABEL_MESH, np.uint8); lab[:30] = RC.LABEL_FAR
     n = np.zeros((H, W, 3), np.float32); n[..., 2] = -1
-    files = RC.preview_jpg({"range": np.full((H, W), 5.0, np.float32), "label": lab, "normal": n}, tmp_path / "photometry_jpg" / "NLF_x", no_data=nd)
+    rng = (4.0 + 2.0 * np.arange(W)[None] / W + np.zeros((H, 1))).astype(np.float32)   # 1.1.4.dev18: each picture
+    files = RC.preview_jpg({"range": rng, "label": lab, "normal": n}, tmp_path / "photometry_jpg" / "NLF_x", no_data=nd)  # spans its own
     pm = {k: np.full((H, W), 40.0, np.float32) for k in ("incidence", "emission", "phase")}
     pm["shadow"] = np.full((H, W), PH.SHADOW_LIT, np.uint8)
     files += PH.preview_jpg(pm, tmp_path / "photometry_jpg" / "NLF_x", rad_image=f, label=lab)
-    assert len(files) == 8
+    assert len(files) == 9                                                     # 1.1.4.dev18: with _depth_16.png
+    d16 = cv2.imread(str([g for g in files if str(g).endswith("_depth_16.png")][0]), cv2.IMREAD_UNCHANGED)
+    assert d16.dtype == np.uint16 and d16[5:, :36].max() == 0 and d16[40:, 44:].min() >= 1 and (d16[5:25, 60:] == 65535).all()
     for g in files:
+        if str(g).endswith(".png"):
+            continue
         im = cv2.imread(str(g))
         assert im[5:, :36].max() < 12, g                                       # black in the padding, sky rows included
         if not str(g).endswith("_rad.jpg"):
@@ -3307,7 +3321,9 @@ def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
     # 0.99.39 (Christian: "remove the code: ... text from the welcome screen")
     assert "CODE_URL" not in page and "'Code: '" not in page and ". Code: " not in page
     # installed into another folder (the RPV checkout), the page is the same file - the redirect only fires on /RPP/ods/
-    assert web.install_viewer(tmp_path / "RPV") and (tmp_path / "RPV" / "index.html").read_text(encoding="utf-8") == page
+    import re as _re                                            # 1.1.4.dev13: the installed page carries the bundle's number
+    _norm = lambda t: _re.sub(r"const RPV_VERSION = '[^']*';", "", t)   # noqa: E731
+    assert web.install_viewer(tmp_path / "RPV") and _norm((tmp_path / "RPV" / "index.html").read_text(encoding="utf-8")) == _norm(page)
 
 
 def test_info_map_is_the_blank_panel_d_and_the_menu_says_sol_then_name(tmp_path, monkeypatch):

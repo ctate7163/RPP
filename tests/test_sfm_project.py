@@ -572,9 +572,11 @@ def test_zcam_focus_models_per_zoom(tmp_path):
     c = next(iter(out.values()))
     assert abs(c["params"][0] - (6600.0 + 0.1 * 200)) < 1e-6 and {"fx", "fy"} <= set(c["fixed_params"])
     assert abs(c["params"][2] - (820.0 + 0.01 * 200)) < 1e-9                # pp linear in focus about pp0's focus
-    # a zoom without a model keeps the label focal length (0.98.26: 79 mm has had a model since 0.98.21 - the test
-    # takes the first zoom that has none)
-    free = next(z for z in (26, 100, 79, 63) if z not in m["zooms"])
+    # a zoom without a model keeps the label focal length (0.98.26: 79 mm has had a model since 0.98.21; 1.1.4.dev13:
+    # every shipped zoom has one now, so the test takes 63 mm out of a copy of the model instead of looking for a gap)
+    free = 63
+    m = dict(m, zooms={k: v for k, v in m["zooms"].items() if k != free},
+             cameras={k: v for k, v in m["cameras"].items() if not k.endswith(f"{free:03d}")})
     g = f"ZL{free:03d}"
     rows63 = [{"camera_group": g, "focus_count": 700, "label_f_px": 6500.0} for _ in range(4)]
     lab = _split_by_focus(rows63, {g: dict(base)}, {g: "Z"}, 30.0, "focal", model=m)

@@ -38,3 +38,24 @@ def test_rear_hazcams_fill_only():
     vals = re.findall(r'"--fill-cameras",\s*"([A-Z]+)"', t)
     assert vals and all(v.endswith("R") for v in vals)
     assert '"block_cameras"' not in t or "R" not in json.loads(t).get("block_cameras", "")
+
+
+def test_a_station_remade_by_a_plain_run_counts_as_remade(tmp_path):
+    """1.1.4.dev14 (Christian, 13 Dec 2026: "Why isn't Bell island live on RPV?"): Sol1454 was taken down 9 Dec "until it
+    is rebuilt"; the RPV runner remade it 13 Dec without --remake, so no remade.json was written and it stayed down.
+    Its panorama steps' own times count now."""
+    import json
+    from rpp.ibr import single_sites as SS
+    out = tmp_path / "Sol1454"
+    (out / "with_rover").mkdir(parents=True)
+    for d in (out, out / "with_rover"):
+        (d / SS.STEP_OUTPUT["ods"]).write_text("x")
+        SS.step_record(d, "ods").write_text(json.dumps({"exit": 0, "finished": "2026-12-13T02:11:54", "rpp": "1.1.4.dev11"}))
+    run = {"label": "Sol1454", "out": str(out), "variants": ["masked", "rover"]}
+    assert SS._remade_at(run) == "2026-12-13T02:11:54"
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "panos_hidden.json").write_text(json.dumps({"hidden": ["Sol1454"], "hidden_at": {"Sol1454": "2026-12-09T08:50:00"}}))
+    assert unhide_remade(web, {"Sol1454": SS._remade_at(run)}) == ["Sol1454"] and hidden_labels(web) == []
+    SS.step_record(out, "ods").write_text(json.dumps({"exit": 1, "finished": "2026-12-14T00:00:00"}))
+    assert SS._remade_at(run) is None                       # a panorama step that failed is not a remake

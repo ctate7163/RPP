@@ -64,6 +64,13 @@ def cmd_maps(a: argparse.Namespace) -> int:
     if not (study / "rpp_map.py").is_file():
         print(f"ERROR: the site-map study scripts are not at {study}", file=sys.stderr)
         return 2
+    what = list(a.what) or ["all"]
+    cmd, rest = what[0], what[1:]
+    # 1.1.4.dev13 (CI review, 13 Dec 2026): the step is checked first - "maps nonsense" (test_cli) used to download the
+    # waypoint table into the tracked study copy and make an output folder before it said no
+    if cmd not in ("all", "zooms", "figures", "sites"):
+        print(f"ERROR: maps {cmd}: use all, zooms, figures [2 3 4 5 6] or sites", file=sys.stderr)
+        return 2
     if getattr(a, "waypoints", "auto") != "study":          # 0.96: the figures draw the current waypoint table
         print(f"maps: waypoints {sync_study_waypoints(study, refresh=True if a.waypoints == 'refresh' else 'auto')}")
     env = dict(os.environ)
@@ -77,11 +84,6 @@ def cmd_maps(a: argparse.Namespace) -> int:
         env["M20_TAG"] = a.background
     out = Path(a.out) if a.out else (root or Path.cwd()) / "Claude outputs" / f"maps_{datetime.date.today():%Y%m%d}"
     out.mkdir(parents=True, exist_ok=True)
-    what = list(a.what) or ["all"]
-    cmd, rest = what[0], what[1:]
-    if cmd not in ("all", "zooms", "figures", "sites"):
-        print(f"ERROR: maps {cmd}: use all, zooms, figures [2 3 4 5 6] or sites", file=sys.stderr)
-        return 2
     if cmd in ("zooms", "figures"):                       # the block list first (from sites.json)
         subprocess.run([sys.executable, "rpp_map.py", "sites"], cwd=str(study), env=env, check=True)
     args = [sys.executable, "rpp_map.py", cmd] + ([str(out)] if cmd != "sites" else []) + rest

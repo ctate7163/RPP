@@ -44,6 +44,12 @@ CODES = {0: "no_data", 1: "hardware", 2: "boom", 3: "rover_shadow", 4: "terrain"
 KEEP = (3, 4)          # channels: terrain, sky
 MASK = (0, 1, 2)       # channels: hardware, boom, rover_shadow
 UNK = 255
+# 1.1.4 (Christian, 11 Dec 2026, 19:48: "Add seventh and eighth unspecified classes that we will define in the future"):
+# a model may carry spare outputs after the five - codes 6 and 7, named SPARE_NAMES until they are defined.  They are in
+# neither side (the side logit, the prior and the labels use KEEP and MASK only), start at SPARE_BIAS (a probability
+# of about 1e-4 of the five's) and no label trains them up until a label set has those codes; the card lists them.
+SPARE_NAMES = ("unassigned_6", "unassigned_7")
+SPARE_BIAS = -9.0
 COLORS = {0: (0, 0, 0), 1: (230, 60, 60), 2: (240, 160, 30), 3: (150, 60, 200), 4: (90, 170, 90), 5: (80, 150, 230),
           255: (128, 128, 128)}
 
@@ -221,12 +227,65 @@ def add_geometry(model, card: Dict[str, Any], groups: Sequence[str] = ("rays",),
                       num_outputs=len(card.get("classes") or []) or 1, geo_channels=len(names),
                       camera_groups=len(CAMERA_GROUPS) if camera else 0)
     new.load_without_geometry(model.state_dict())
-    extra: Dict[str, Any] = {"geometry_maps_version": GEOMETRY_MAPS_VERSION}
+    extra: Dict[str, Any] = {"geometry_maps_version": GEOMETRY_MAPS_VERSION, "geometry_nodata_blank": True}
     if names:
         extra["geometry_maps"] = names
     if camera:
         extra["camera_groups"] = list(CAMERA_GROUPS)
     return new.to(device), dict(card, **extra)
+
+
+def fresh(template: Dict[str, Any], groups: Sequence[str] = ("rays", "prior"), camera: bool = True,
+          prior_start: bool = True, pretrained_file: Optional[str] = None, device: str = "cpu",
+          pretrained: bool = True, stride2: bool = False, spare: int = 0):
+    """1.1.4 mask v6.5 (Christian, 11 Dec 2026, 19:19: "run this on a fresh install of convnext"): a new five-class
+    model on the ImageNet-22k ConvNeXt (rpp.mask.model.create_backbone: ``pretrained_file``, the hub or its cache),
+    a new decoder, the geometry maps of ``groups``, the camera embedding and - with ``prior_start`` - the lookup prior
+    added to the output (rpp.mask.model.ConvNeXtSeg ``prior_start``).  The head's last layer starts at zero, with
+    biases that make the masked and kept classes equally likely: the model starts out as the prior (side log-odds
+    -logit(prior)) and as "keep" where there is no prior.  ``template``: a card whose preprocessing (input size,
+    canvas, normalization, threshold) the model uses - a multi-class card such as the v5.2-started init's.
+    ``stride2``: the stride-2 refinement (its correction starts at zero); ``spare``: 0-2 spare outputs (SPARE_NAMES)."""
+    import math
+    import torch
+    from .geometry_maps import CAMERA_GROUPS, GEOMETRY_MAPS_VERSION, names_for
+    from .model import ConvNeXtSeg, prior_start_of
+    names = names_for(groups) if groups else []
+    if prior_start and "prior_masked" not in names:
+        raise ValueError("prior_start needs the prior group")
+    card = card_for({k: v for k, v in template.items() if k not in (
+        "init_from", "trained_epochs", "history", "held_out_frames", "fit_frames", "side_iou_at_init", "geometry_maps",
+        "camera_groups", "prior_start", "classes", "codes", "architecture", "output")})
+    card.update({"geometry_maps_version": GEOMETRY_MAPS_VERSION, "geometry_nodata_blank": True,
+                 "init_from": f"imagenet-22k ({card['backbone']}), new decoder", "trained_epochs": 0,
+                 "sun_input": False})
+    card.pop("geometry_names", None)
+    if names:
+        card["geometry_maps"] = names
+    if camera:
+        card["camera_groups"] = list(CAMERA_GROUPS)
+    if prior_start:
+        card["prior_start"] = True
+    if not 0 <= int(spare) <= len(SPARE_NAMES):
+        raise ValueError(f"spare outputs: 0 to {len(SPARE_NAMES)}")
+    classes = list(CLASSES) + list(SPARE_NAMES[:int(spare)])
+    card["classes"] = classes
+    if spare:
+        card["spare_classes"] = list(SPARE_NAMES[:int(spare)])
+        card["codes"] = dict(card["codes"], **{str(6 + i): n for i, n in enumerate(SPARE_NAMES[:int(spare)])})
+    model = ConvNeXtSeg(backbone=card["backbone"], pretrained=pretrained, pretrained_file=pretrained_file,
+                        fpn_width=int(card["fpn_width"]), stride4=True, stride2=bool(stride2), sun_input=False,
+                        num_outputs=len(classes), geo_channels=len(names),
+                        camera_groups=len(CAMERA_GROUPS) if camera else 0, prior_start=prior_start_of(card))
+    card["stride4"], card["stride2"] = True, bool(stride2)
+    last = model.head[-1]
+    with torch.no_grad():
+        last.weight.zero_()
+        b = torch.zeros(len(classes))
+        b[3:5] = math.log(3 / 2)                 # terrain, sky: log-sum-exp equal to hardware + boom + shadow's
+        b[5:] = SPARE_BIAS
+        last.bias.copy_(b)
+    return model.to(device), card
 
 
 def save(model, card: Dict[str, Any], path: PathLike) -> None:
@@ -253,7 +312,7 @@ def threshold_of(card: Dict[str, Any]) -> float:
 
 def prep(img: np.ndarray, card: Dict[str, Any]) -> Tuple[np.ndarray, Tuple[int, int]]:
     """RPP's preprocessing (rpp.mask.infer): long side to input_size inside the canvas, pad bottom/right, 0-1,
-    normalisation.  -> (3 x CH x CW float32, (nh, nw))."""
+    normalization.  -> (3 x CH x CW float32, (nh, nw))."""
     import cv2
     from .model import canvas_of, fit_to_canvas
     cw, ch = canvas_of(card)
@@ -288,6 +347,8 @@ def logits(model, card: Dict[str, Any], img: np.ndarray, device: Optional[str] =
     x, (nh, nw) = prep(img, card)
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda")):
         from .infer import geometry_inputs
+        if geo is not None and getattr(model, "geo_channels", 0):            # 1.1.4: no geometry where there is no data
+            geo = dict(geo, nodata_view=prep_label(nodata_mask(img).astype(np.uint8), card, (nh, nw), fill=1))
         g, c = geometry_inputs(model, card, geo, img.shape[:2], (nh, nw), x.shape[1:], device)
         z = model(torch.from_numpy(x)[None].to(device), None, g, c)
     z = z[:, :, :nh, :nw].float()

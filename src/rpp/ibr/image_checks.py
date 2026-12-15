@@ -23,7 +23,7 @@ import numpy as np
 
 PathLike = Union[str, Path]
 
-CHECKS_VERSION = 1
+CHECKS_VERSION = 2              # 2 (1.1.4.dev4): sky_white
 WIDTH = 4096                    # the checks run at this panorama width (8192 products are halved)
 SKY_ERODE_DEG = 0.4             # sky pixels this close to a surface are left out (the skyline's own edge)
 SKY_FIT_SIGMA_DEG = 2.0         # the smooth sky: a normalized Gaussian of the sky's own pixels
@@ -203,6 +203,36 @@ def saturation(img16: np.ndarray, sky: Optional[np.ndarray], deg_per_px: float, 
     return rec
 
 
+# 1.1.4.dev4 (Sol0369_Z34, 11 Dec 2026): a sky painted brighter than display white is clipped in every product even
+# when the 16-bit panorama is not (the saturation check) - the sky model's fill over a thin band of imaged sky
+# (rpp.ibr.sky.SKY_THIN_TOP_DEG) made a white dome over a third of the sky.  The 8-bit left eye's sky at or over
+# SKY_WHITE_LEVEL in every channel, higher than 3 deg above the horizon.
+SKY_WHITE_LEVEL = 0.97
+SKY_WHITE_FLAG = 0.05           # 5 % of the sky white is a flag; 1 % a warning
+SKY_WHITE_WARN = 0.01
+
+
+def sky_white(img: np.ndarray, sky: np.ndarray, deg_per_px: float) -> Dict[str, Any]:
+    """Share of the sky (over 3 deg of elevation) that is display white, and its share by 30 deg of azimuth."""
+    h = img.shape[0]
+    el = 90.0 - (np.arange(h) + 0.5) * deg_per_px
+    zone = sky & (el > 3.0)[:, None]
+    white = (img >= SKY_WHITE_LEVEL).all(axis=2) & zone
+    n = int(zone.sum())
+    rec: Dict[str, Any] = {"share": round(float(white.sum()) / n, 4) if n else None}
+    if n:
+        w = img.shape[1]
+        rec["by_30deg_of_columns"] = [round(float(white[:, i * w // 12:(i + 1) * w // 12].sum()) /
+                                            max(1, int(zone[:, i * w // 12:(i + 1) * w // 12].sum())), 3) for i in range(12)]
+    flags, warns = [], []
+    if (rec["share"] or 0) > SKY_WHITE_FLAG:
+        flags.append(f"{100 * rec['share']:.0f} % of the sky is display white")
+    elif (rec["share"] or 0) > SKY_WHITE_WARN:
+        warns.append(f"{100 * rec['share']:.1f} % of the sky is display white")
+    rec["flags"], rec["warnings"] = flags, warns
+    return rec
+
+
 def check_folder(folder: PathLike, prefix: str) -> Dict[str, Any]:
     """Every image check of a station folder.  -> {"version", "sky_blobs", "saturation", "flags", "warnings"}."""
     import cv2
@@ -217,11 +247,12 @@ def check_folder(folder: PathLike, prefix: str) -> Dict[str, Any]:
     flags: List[str] = []
     warns: List[str] = []
     if isinstance(got, str):
-        out["sky_blobs"] = {"skipped": got}
+        out["sky_blobs"] = out["sky_white"] = {"skipped": got}
         sky, deg = None, None
     else:
         img, sky, deg, painted = got
         out["sky_blobs"] = sky_blobs(img, sky, deg, az0, painted)
+        out["sky_white"] = sky_white(img, sky, deg)
     p = f"{prefix}_" if prefix else ""
     f16 = d / f"{p}360_3DTD_16.png"
     if f16.is_file():
@@ -237,7 +268,7 @@ def check_folder(folder: PathLike, prefix: str) -> Dict[str, Any]:
             out["saturation"] = {"skipped": f"{f16.name} is not 16-bit"}
     else:
         out["saturation"] = {"skipped": "no 16-bit panorama"}
-    for k in ("sky_blobs", "saturation"):
+    for k in ("sky_blobs", "sky_white", "saturation"):
         flags += (out[k] or {}).get("flags") or []
         warns += (out[k] or {}).get("warnings") or []
     out["flags"], out["warnings"] = flags, warns

@@ -254,9 +254,28 @@ def write_colmap_array(path: PathLike, a: np.ndarray) -> Path:
     return p
 
 
+# 1.1.4.dev18 (Christian, 14 Dec 2026: "The photometry npz files should have every back plain in consistent units
+# specified somewhere in its metadata"): written into each cube's meta as "units".
+PHOTOMETRY_UNITS = {
+    "incidence": "deg, float16: angle between the surface normal and the direction to the Sun; -1 = none",
+    "emission": "deg, float16: angle between the surface normal and the direction to the camera; -1 = none",
+    "phase": "deg, float16: angle Sun - surface - camera; -1 = none",
+    "shadow": "class, uint8: 0 unknown, 1 lit, 2 cast shadow (the rover-masked frame)",
+    "shadow_all": "class, uint8: 0 no surface, 1 lit, 2 cast shadow (the rays without the rover mask)",
+    "surface": "class, uint8: 0 none, 1 terrain, 2 ground plane, 3 rover",
+    "incidence_all": "deg, float16: as incidence, without the rover mask; -1 = none",
+    "emission_all": "deg, float16: as emission, without the rover mask; -1 = none",
+    "phase_all": "deg, float16: as phase, without the rover mask; -1 = none",
+    "range_all": "m, float32: along the pixel's ray from the camera center, without the rover mask; -1 = none",
+    "angles": "every angle plane in degrees, every distance in meters (the block's frame is in meters)",
+}
+
+
 def save_photometry(path: PathLike, pm: Dict[str, np.ndarray], **meta) -> Path:
+    """``photometry/<image>.npz``; ``meta`` as JSON with ``units`` (:data:`PHOTOMETRY_UNITS`, 1.1.4.dev18)."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    meta = {**meta, "units": PHOTOMETRY_UNITS}
     np.savez_compressed(p, incidence=np.nan_to_num(pm["incidence"], nan=-1).astype(np.float16),
                         emission=np.nan_to_num(pm["emission"], nan=-1).astype(np.float16),
                         phase=np.nan_to_num(pm["phase"], nan=-1).astype(np.float16),

@@ -348,3 +348,30 @@ def test_the_station_s_front_hazcam_frames_come_from_the_block(tmp_path):
     got = station_hazcam_frames(tmp_path, st)
     assert got == ["FLF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png",
                    "FRF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png"]
+
+
+def test_arm_joints_fit_both_sides_of_the_mask(monkeypatch):
+    """1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502): the arm's joint fit also pulls the model out where the mask
+    shows arm hardware the model does not cover; on a mask drawn with a known joint error the uncovered share falls."""
+    import pycolmap
+    from rpp.ibr import rover_fit as RF, rover_model as RM
+    from rpp.ibr.rover_deck import mech_to_block
+    if not (RM.available() and RM.arm_chain_available()):
+        pytest.skip("no rover model")
+    pose = {"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [0.0, 0.0, 0.0]}
+    X0, _ = RF._arm_samples(2000)
+    T = mech_to_block(X0, pose).mean(0)
+    C = mech_to_block(np.array([[0.7, 0.45, -1.95]]), pose)[0]
+    z = (T - C) / np.linalg.norm(T - C)
+    x = np.cross(z, [0, 0, -1.0]); x /= np.linalg.norm(x)
+    R = np.stack([x, np.cross(z, x), z])
+    cam = pycolmap.Camera(model="PINHOLE", width=640, height=480, params=[550, 550, 320, 240])
+    f = RF.Frame("f0", R, -R @ C, cam, np.zeros((480, 640), np.float32))
+    true = [0.0, 1.5, -1.0, 0.0, 0.0]
+    mask = RF.pose_silhouette(f, dict(pose, moves={RM.ARM_JOINTS_GROUP: true}))
+    assert mask.mean() > 0.05 and mask[240, 320] in (True, False)
+    assert RF.ARM_FILL is False                    # off by default until the stations' overlays are checked
+    monkeypatch.setattr(RF, "ARM_FILL", True)
+    rec = RF.fit_arm_joints([f], {"f0": mask}, pose)
+    assert rec["two_sided"] and rec["uncovered_share_before"] > 0
+    assert rec["uncovered_share_after"] < 0.7 * rec["uncovered_share_before"] and rec["taken"]

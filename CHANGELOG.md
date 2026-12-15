@@ -9,6 +9,316 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev23 - no product change
+
+- CI: `rpp.code_trace` and `rpp/__init__.py` read `RPP_CODE_TRACE_DIR` through `rpp.env` (test_rename); American
+  spelling in `rpp.ibr.pair_depth` (test_spelling). Both came in today (dev18, dev22).
+
+## 1.1.4.dev22
+
+- **A station step is made again only when the code it ran changed** (Christian, 14 Dec 2026: speed up RPV "without
+  making anything worse"). The mesh, depthmaps and ods steps were keyed on one hash of every `rpp.ibr` source
+  (`single_sites.code_hash`): any change - a comment, the sway videos, a check of finished pictures - made every mesh
+  and panorama again. Now each step's process (and its worker processes) records the package code it runs
+  (`rpp.code_trace`, `sys.monitoring`: one call per code object; `RPP_CODE_TRACE_DIR`), the record goes into
+  `step_<name>.json` ("traced"), and the step's key is made from that code in the current sources: the functions that
+  ran (their syntax trees - comments, docstrings, blank lines do not count), every import of the modules that ran, the
+  module- and class-level assignments those functions read (through other constants too), every other module-level
+  statement, and the data files `code_hash` covers. The files with their own stamps stay out (`NOT_IN_CODE_KEY`).
+  Records made before dev22 have no trace and are keyed as before, so each station is made once more and keeps its
+  trace from then on. On a traced real mesh / depthmaps / ods run (the saved-block test): changing the sway's CRF, the
+  arm-fit switch, a comment or whitespace leaves the key; changing `ods.GAIN_RANGE`, `raycast.DEPTH_LINEAR_MAX_M` or
+  the units text written into the maps changes it. Off: `single_sites.TRACE_KEYS = False`.
+- The station's terrain part copies the full 3D (scape) part's `.jpg` and `_16.png` (the same texture) instead of
+  encoding them again (`station_mesh.write_part(texture_of=...)`; byte-identical, about half a minute a station). The
+  file is still written, so the disk use is the same.
+
+## 1.1.4.dev21
+
+- The two-sided arm fit's outline is ray cast (`rover_fit.cast_silhouette`, link by link: the rays are moved by each
+  link's motion, the triangles are not rebuilt), and `rover_fit.pose_silhouette` draws the whole posed model. dev19-20
+  filled all the triangles in one OpenCV call, which cancels where triangles overlap: the arm came out as a net with
+  holes, 12-21 % of the hardware near it looked uncovered at Sol0502, Sol0052 and Sol0474 whatever the joints did, and
+  no fit was taken (the synthetic test passed only because its masks were drawn the same way). On solid ray-cast masks
+  with known joint errors the fit now cuts the arm's outside share 0.66 to 0.21 % and 0.48 to 0.07 %, the uncovered
+  0.58 to 0.28 % and 0.81 to 0.25 % (three frames, 35 s). Work at 640 px, at most 8 frames (`ARM_FILL_MAX_FRAMES`).
+  Still OFF by default (`ARM_FILL`) until the stations' overlays are checked.
+
+## 1.1.4.dev20
+
+- `maps/<image>.npz` range is float16 again (dev18 made it float32): float32 nearly doubled every per-frame maps file
+  (6.8 to 12.4 MB on a 1648 x 1200 Mastcam-Z frame). The depth plane is float32 and gives the exact range; the depth
+  pictures (and `_depth_16.png`) are made from the cast's float32 values, so they keep their precision. The file's
+  `units` say so.
+- The two-sided arm fit of dev19 is OFF by default (`rover_fit.ARM_FILL = False`, with dev18's prior 0.5; its own prior
+  `ARM_JOINT_PRIOR_PX2_FILL` 0.02) until Christian has seen the before / after overlays: this bundle can go to the RPV
+  runners without changing their stations' 3D products.
+
+## 1.1.4.dev19
+
+- **Rover fit: the arm's joints are fitted to both sides of the mask** (Christian, 14 Dec 2026, NLF_0502's rover mask:
+  "two parts on the drill need to come out a little to match the images ... an offset that is probably in the arm
+  placement"). The joint fit only costed arm points standing out against terrain, so nothing pulled the model out
+  where the frame shows arm hardware it does not cover (Sol0502's fit: 0.04 % of the arm's points outside, "not enough
+  better", while the mask showed uncovered drill hardware). `rover_fit.fit_arm_joints` now also costs the mask's
+  hardware within `ARM_FILL_BAND_PX` (24) of the arm's outline that the rest of the model does not cover, by its
+  distance to the posed arm's outline (`_ArmFill`, the arm's triangles drawn; `ARM_FILL`). The prior's weight
+  `ARM_JOINT_PRIOR_PX2` is 0.02 (was 0.5): the data term is a mean over every arm point, and 0.5 held a 1.5 degree joint
+  error in place. On masks drawn from the model with known joint errors (three Navcam-like views) the arm's outline
+  mismatch falls by about two thirds (outside 0.83 to 0.33 %, uncovered 1.44 to 0.46 %); the old fit moved nothing.
+  Not yet checked on real stations: `arm_fit_test_v1.py` (before / after on Sol0502, Sol0052, Sol0474, in
+  `D:\rover_stations_test`). The three-station check comes before the runners take it.
+- Left-right sway: each eye's range from its own per-frame map (`maps/<frame>.npz`, cast from the station's
+  full-resolution `mesh.ply`) where the map has a surface, the viewer's decimated model elsewhere (`MAPS_RANGE`).
+
+## 1.1.4.dev18
+
+- **Left-right sway: the "wrinkle" is gone** (Christian, 14 Dec 2026, the Mastcam-Z sway of Sol0518_Z34). Each eye's
+  pixels were thrown onto the video frame and rounded to the nearest pixel. Where the ground's foreshortening changes,
+  that rounding beat against the pixel grid: rows of pixels got two of the eye's pixels or none, and the rows moved a
+  little every frame, so the ground rippled. Now only the range is thrown (`splat`); each video pixel's point at that
+  range is projected into each eye and its color read from the frame at its own size, averaged over the video pixel's
+  footprint (`rpp.ibr.lr_sway.sample`, `SAMPLE_COLORS`; `--splat-colors` for the old way). On the Sol0518_Z34 pair the
+  frame-to-frame motion anomaly halves (0.29 to 0.15 px a frame on the same crop) and the frames between the ends keep
+  the ends' sharpness. About twice the drawing time (0.6 s a frame at 824x600 on two cores).
+- `rpp.ibr.pair_depth` (new, off by default; `lr_sway --pair-depth`): each eye's range refined by matching the pair
+  along each pixel's ray within 10 % of the model's range. On the Sol0518_Z34 pair it agreed with the station mesh
+  within 0.5 % (the mesh is not what rippled), so it is not used by default.
+- **Per-frame depth pictures span the frame's own range** (Christian: "scaled between the min and max distances so that
+  we don't have such bad quantization's on zcam images. save the min and max in the image metadata"):
+  `photometry_jpg/<image>_depth_linear.jpg` and `_depth_log.jpg` map the frame's nearest to farthest surface (2.4 to
+  3.5 m on the Sol0518_Z34 Mastcam-Z frame: 4 colors on the old 0-75 m scale, 256 now), and the new
+  `_depth_16.png` holds the same range in 16 bits (0 = none, 65535 = sky; 0.02 mm a step on that frame). Each picture
+  carries its min and max in its XMP `rpp:Scale`; `rpp.ibr.scales.decode` reads them back. The panoramas' depth
+  pictures keep their fixed scales.
+- **Units in the npz files** (Christian: "every back plain in consistent units specified somewhere in its metadata"):
+  `maps/<image>.npz` and `photometry/<image>.npz` carry `units` in their `meta` (angles in degrees, distances in
+  meters, the class codes).
+
+## 1.1.4.dev17
+
+- `rpp.ibr.lr_sway.CRF` is 23 (was 18): the left-right sway videos are H.264 at CRF 23 when ffmpeg is found (about 2.5 MB instead of 6.1 MB for a 1280x960, 4 s sway). Without ffmpeg (no `ffmpeg` on the PATH and no `imageio-ffmpeg`) the videos are still OpenCV MPEG-4, unchanged.
+
+## 1.1.4.dev16
+
+- `rpp.ibr.sky.SKYLINE_STEP_DEG` is 1.0: the skyline table in `panos.json` has 360 values per station instead of 720 (the viewer samples it by azimuth fraction, so it needs no change). The cached `*_station_scape_skyline.json` files are made again at the next publish.
+
+## 1.1.4.dev15 (13 Dec 2026, 11:15) - no product change
+
+- `rpp.example`: the example download and its checksum have timeouts (120 s, 60 s); a stalled connection no longer
+  hangs the example forever (code reviews of 13 Dec). The rest of both reviews is parked
+  (`claude/parked-2026-12-13-...` in the project notes).
+
+## 1.1.4.dev14 (13 Dec 2026, 11:30) - code audit, phase 1; Bell Island's let-back
+
+- A station taken down "until it is rebuilt" comes back when it is rebuilt by any run (Christian: "Why isn't Bell
+  island live on RPV?"): `single_sites._remade_at` takes the newest of `remade.json` and the panorama steps' own
+  times, and the hidden list is read with or without `--publish-passed`. Sol1454 was remade 13 Dec by the RPV runner
+  (no `--remake`, so no `remade.json`) and stayed hidden.
+- From an outside code audit of 1.1.4.dev0: the version test checks the form and the tag, not a number; internal
+  imports of `_left_eye` (sky) and `terrain_faces` (station_mesh) from their homes, not through `shell.py`; the
+  `.flake8` per-file exceptions of rpp.ibr gone (unused names removed, two lambdas marked); `docs/pipeline.md` and
+  `rpp.mask.hub` name the mask model the configuration uses (`rpp_mask_v6`), not v3 / v5; pytest shows RPP's own
+  deprecation warnings (other packages' stay quiet).
+- Tests that dev13 missed: two more `--fill-cameras` lines (F -> FR) and the viewer-install comparison with the
+  stamped version.
+
+## 1.1.4.dev13 (13 Dec 2026, 08:30) - tests and CI only; no station product changes
+
+From an outside review of the GitHub test runs (Christian: "Do 1-3").
+- Deterministic failures fixed: the viewer page carries the release (1.1.4) and `web.install_viewer` stamps each
+  bundle's own number into the installed page (`stamp_viewer_version`), so a version bump no longer touches
+  `index.html`; `RPP_STATION_SURFACE`, `RPP_IMAGENET_WEIGHTS` and `RPP_CHECKPOINTS` read through `rpp.env`; American
+  spelling in 29 places (comments, docs, one test name, `zcam_pointing.analyze`); the Mastcam-Z focus test takes a
+  zoom out of a copy of the model (every shipped zoom has one now); the single-sites tests follow `--fill-cameras NFR`
+  (rear Hazcams for context, 1.1.3) and OEB's every-Mastcam-Z-frame arguments (dev12); the rover's second coloring
+  pass is tested under the 1.1.3 rule (the mask is asked within `ROVER_NEAR_PX`).
+- `xatlas` declared in the `stations` extra and `envs/rpp.yml` (with `open3d`, `huggingface_hub`, `kornia`): the
+  rover layout's default since 1.1.3; without it the planar charts are used, with a printed warning.
+- `rpp maps` checks its step before anything else: `maps nonsense` (test_cli) had downloaded the waypoint table into
+  the tracked `src/rpp_studies/sites/m20_sites/M20_waypoints.json` and made an output folder.
+- `MANIFEST.in`: the code of conduct from `docs/`.
+- CI: a quick job (about a minute; version, manifest, extras, spelling, renames) before the full suite; JUnit XML of
+  every leg kept as an artifact, skip reasons in the log (`-rfEs`); the paper check shows as a failed step instead of
+  being hidden by `|| true`.
+- New `tests/test_meta.py`.
+
+## 1.1.4.dev11 (12 Dec 2026, 16:50) - on trial: `direct_test` only, not in the runners
+
+- `scripts/dev/one_surface/render_classes.py` (Christian: "Use the multi class mask model to understand the graphical
+  output better"): the multi-class mask model labels each frame and the model's render from the same camera; the share
+  of the frame's terrain the render lacks, the share of its sky the render covers, and the rover's overlap are logged
+  per frame and station, with pictures of the worst frames. A log, not a gate.
+- `one_surface_check.py`: stations by name, named before / after records, the render classes beside the verdict.
+- The trial and the short-list launchers: 16 workers; their check records are copied to `D:\rover_stations\_checks`
+  (where rpi reads).
+
+## 1.1.4.dev10 (12 Dec 2026, 16:00) - on trial: `direct_test` only, not in the runners
+
+- Viewer (Christian: "only load the 8k after the 4k is loaded and there is enough memory for it"): the rover wears the
+  file's own 4096 px picture first, always (with mipmaps where its layout allows, dev9). The 8192 px one is fetched
+  1.5 s after the rover is in the scene and put in its place only where the device takes it and reports 8 GB or more
+  (a desktop that reports nothing counts; a headset or phone that reports nothing does not). `?rover=4k` never, `?rover=8k`
+  always. Before, the 8192 one was loaded first and alone.
+
+## 1.1.4.dev9 (12 Dec 2026, 15:40) - on trial: `direct_test` only, not in the runners
+
+- **Rover texture read through mipmaps** (Christian: "reduce rover texture aliesing in the deck"): the page read the
+  rover's texture at full resolution only (22 Nov, for the old layout of one piece a triangle), so the 8192 px
+  picture shimmered wherever it was shown smaller than its texels. A rover laid out by xatlas (since 1.1.3.dev8:
+  charts with a 4-texel gutter of bled color) is now read with mipmaps and the device's full anisotropic filtering.
+  The station's entry says so (`rover_layout`, `rpp.ibr.web.rover_layout`); `?rovermip=1` / `0` forces it. No station
+  is made again for this: the page and the list change at the next publish.
+- AFT1's disc 5 mm more forward, by eye on the frames (`FIDUCIAL_BY_EYE_M`; Christian: "Move 1 another 5mm forward"):
+  9.9 mm in all, the outline then takes in the target's white rim.
+- Test fixed for the dev5 change of the headset's default to UASTC.
+
+## 1.1.4.dev8 (12 Dec 2026, 15:20) - on trial: `direct_test` only, not in the runners
+
+- **Antenna housing tilts with the dish** (Christian: "an extra piece that should rotate with the large flat disk"): the
+  box about the elevation shaft, between the gimbal and the dish (18 pieces of NASA's file, 338 vertices), stayed
+  level; it is in the tilting group now (`HGA_HOUSING_TILTS`, `scripts/build_rover_model.py`). `perseverance_rmech.npz`
+  rebuilt: 286 triangles of the part "antenna" moved (up to 68 mm), every other part identical.
+- **Deck target discs as the mast sees them** (Christian: AFT1 "needs to come ~4 mm toward the front"): a disc is
+  moved in its own plane to where the mast head sees the surveyed point (`FIDUCIAL_EYE_M`), not to the point's foot on
+  the plane. AFT1's plate is 2.5 mm high in the model, so its disc moves 5.1 mm forward (dev7: 0.3 mm).
+
+## 1.1.4.dev7 (12 Dec 2026, 15:00) - on trial: `direct_test` only, not in the runners
+
+- **Deck target discs on the survey** (`rover_model.FIDUCIAL_DISCS`): the model's discs of the body are moved in their
+  planes onto the surveyed positions (RPFA2 by 18 mm, RPFA1 by 8 mm, AFT1 and TDF1-4 by 1 mm or less). Through the
+  label cameras of Sol0461, Sol1965 and Sol2022 the moved discs lie on the targets in the frames.
+- **High-gain antenna from the labels.** `frame_state` reads `HGA_ARTICULATION_STATE` (`hga_deg`, state version 2). The
+  model's neutral pose is the labels' parked pose: azimuth 65.0, elevation -45.0 deg on sols 52, 461, 477, 1411, 1454,
+  1965 and 2022 (model azimuth = label + 25 deg, tilt = label elevation); the dish's outline falls on the dish in the
+  frames of six stations, so nothing moves there. A station whose label reads another pose gets the antenna turned to
+  it (`rover_model.hga_posed`, pose move `HGA`, `data/rover/perseverance_hga.npz`); the sense of the angles away from
+  the parked pose is not checked on images yet.
+- `scripts/build_rover_model.py`: `hga_groups`; the rebuilt model file is identical to the shipped one.
+
+## 1.1.4.dev6 (12 Dec 2026, 14:30) - on trial: `direct_test` only, not in the runners
+
+- `trim_underside` keeps measured overhangs: a down-facing triangle with at least 4 measured down-facing points within
+  2 cells of its center stays. On Sol0477's cloud (thinned, estimated normals, depth 10) the dev5 rule left 20 % of the
+  measured down-tilted points at 0-4 m without surface (the zones 5 %); now 6 %.
+- The trial's check (`one_surface_check.py`) also counts the vertical lines that cross the terrain twice or more, and
+  that find none, by ring; both are judged in the verdict. The layers check sees only a second surface within 3 cm.
+
+## 1.1.4.dev5 (12 Dec 2026, afternoon) - on trial: `direct_test` only, not in the runners
+
+- **One surface.** `rpp.ibr.mesh.one_surface_poisson`: the station cloud meshed once, in a space where the range from
+  the pivot is compressed (`range_warp`; cells about 1 cm near the rover, 5 cm across at 30 m), mapped back, without
+  Poisson's underside (`trim_underside`). No zones, no overlap, nothing to cut or stitch (`ONE_SURFACE`; off: the
+  zones as before). No density trim (it opened holes by the rover in the warped space) and the rubber-sheet rule by
+  the cell's size at its range. This changes the code key: every station is made again from its mesh.
+- **Layers check** in the model check (`layers`): the share of the view with a second surface within 3 cm behind the
+  first, from the mast and three other eyes, and by ring of distance. Over 0.5 % is a flag.
+- Tests: `tests/test_one_surface.py` (rough synthetic ground: no vertical line crosses the terrain twice, one
+  connected sheet, no holes; the zones do cross twice; the layers check sees a second sheet).
+- `scripts/dev/one_surface`: the three-station trial (`one_surface_test_v1p14.cmd`, before and after, a VERDICT line).
+- Viewer: UASTC textures by default in the headset (ETC1S, then JPEG, where a station has none); `?xrscale=1.3`
+  to try supersampling against the rover's shimmer.
+
+## 1.1.4.dev4 (11 Dec 2026, evening; 12 Dec, 06:00)
+
+- 12 Dec, 06:00: `STITCH_ZONE_SEAMS` is OFF. On rough ground the zip refused many sectors (Sol0477: 17.5 of 25.1 m
+  joined at 4 m, 66 of 75 m at 12 m) while the 0.9 m band was cut away all round, so the seams opened into black
+  rings: Sol0477 and Sol0484_Z34 have 309 and 319 deg2 not drawn and 3.5 % holes (Sol0477 had no flag on 9 Dec).
+  Stations made with it on (bundles 585e18f1 to 731d42bb): Sol0181_Z34, Sol0204, Sol0210, Sol0477, Sol0502,
+  Sol0484_Z34, Sol0209_Z34, and Sol0213_Z34 and Sol0518_Z34 (running at 06:00). It comes back only with the cut
+  limited to the sectors the zip joins.
+
+
+Sky (Christian, 19:21, after Sol0369_Z34's white dome):
+- `rpp.ibr.sky.sky_model_sym`: when the frames saw the sky only in a thin band over the land (its top under
+  `SKY_THIN_TOP_DEG` = 15 deg, median over the azimuth), the fill above the band fades toward the band's darkest
+  part (its 20th percentile of brightness, in its own color) with a 12 deg e-folding, instead of carrying each
+  column's band to the pole. Sol0369_Z34 (band top 7.5 deg, 603 one-degree cells of imaged sky): the fill had made
+  the sky from az 65 to 295 deg as bright as the horizon toward the Sun (2 to 2.5 times its dark part, over display
+  white, 22 % of the sky rows white), with steps where the widening fill doubled its reach. The model at 45 deg of
+  elevation is now 19-20k (was 26-39k), and the band itself is unchanged. A sky imaged higher up keeps the fill as it
+  was. The thin band's sky is also capped at `SKY_THIN_MAX_RATIO` = 1.5 times that dark part (each cell's color
+  kept): Sol0369_Z34's band rose to 54k toward az 100 against 18k at az 0 (display white near the horizon); over the
+  cap the frames' sky is "bright" and painted with the capped sky. Checked with RPP's own tone (`tone_pipeline` of
+  the cleaned 16-bit eye, which reproduces the published panorama): display-white sky rows 22.5 % -> 0 %.
+  `SKY_VERSION` 6: every station's clean sky is made again at its next run; only thin-band stations (Mastcam-Z pans)
+  change.
+  Not fixed: frame-shaped blocks of the frames' sky behind the far hills (az 140-290 deg, 3-7 deg up), where the
+  render's sky weight is 0 (taken for land) and the frames differ in brightness (the run used `--no-gains`).
+- `rpp.ibr.image_checks.sky_white` (in the model check's `images`): the share of the sky over 3 deg that is display
+  white in the 8-bit left eye, by 30 deg of azimuth; a flag over 5 %, a warning over 1 %. The 16-bit saturation
+  check could not see it (Sol0369_Z34: 0 at the ceiling). `CHECKS_VERSION` 2.
+
+Mask v6.5 and scoring (Christian, 19:19):
+- `rpp.mask.model.ConvNeXtSeg(prior_start=...)`: the lookup prior P(masked | camera group, azimuth, elevation)
+  added to the output as a log-odds times a learned scale (starts at 1): to the masked classes' logits of a
+  five-class head, subtracted from a binary keep logit; nothing where the geometry is not valid. Card key
+  `prior_start`.
+- `rpp.mask.multiclass.fresh`: a new five-class model on the ImageNet-22k ConvNeXt with the geometry maps, the
+  camera embedding and the prior start; its head starts at zero, so at step 0 it is the prior (test to 1e-4).
+- Trainer: `train --init-imagenet --prior-start [--pretrained-file]`; with a fresh model the best epoch is chosen
+  by half mean recall + half side IoU (the init card's side baseline does not apply).
+- `score`: binary and multi-class checkpoints (or registry names such as `rpp_mask_v5`) and the lookup prior alone
+  on the same held-out binary and hand frames; pooled and per camera side IoU, each model against `--reference`
+  with a 95 % interval from resampling whole sequences, frames won and lost, per-frame CSV.
+- Stride 2 and spare classes (Christian, 19:48): the stride-2 refinement now takes a multi-class head (one
+  correction per output, zero at the start; it sees every output's stride-4 logit; a binary stride-2 checkpoint keeps
+  its shapes). `rpp.mask.multiclass.SPARE_NAMES`: up to two spare outputs for codes 6 and 7, classes to be defined -
+  in neither side (the side logit, the prior and the labels use the five), starting at a bias of -9; labels with
+  codes 6 and 7 train them once they exist. Trainer: `--stride2`, `--spare-classes 2` (with `--init-imagenet`);
+  `score --reference` takes several models. Launcher `scripts/dev/mask/mask_v6p5s2_v1p14.cmd`: v6.5 with both, so
+  its score against v6.5 is the stride-2 refinement's.
+- 12 Dec, 00:40: v6.5's first start (11 Dec 21:19) failed at once: no ImageNet weights. The hub answered DNS, its
+  download failed, and `create_backbone` then never looked in the cache. It now does, and its error carries the
+  download's message. `rpp.mask.model.find_pretrained_file` (trainer `--pretrained-file auto`): RPP_IMAGENET_WEIGHTS,
+  the checkpoints folders, any snapshot in the HF cache, then a download - and prints where it looked.
+  `mask_v6p5_v1p14b.cmd` (v6.5 again with `auto`); `mask_v6p5s2_v1p14.cmd` uses `auto` too.
+- Launchers: `scripts/dev/mask/mask_score_v1p14.cmd` (v5.2 against the geometry A/B) and
+  `scripts/dev/mask/mask_v6p5_v1p14.cmd` (v6.5, 40 epochs, then scored). They replace the 8 Dec v6.5 recipe.
+
+## 1.1.4.dev3 (11 Dec 2026, evening)
+
+Shell plan step 1 (holes inside 40 m), first part: the zone seams.
+- The black rings in the direct surface at 4, 12, 20 and 30 m are not holes in the data. The block mesh is meshed
+  per zone (`rpp.ibr.mesh.MESH_ZONES`), each zone kept 0.3 m past its edge and never joined to the next, so every
+  zone circle has two overlapping, open sheets (and each sheet's Poisson underside, 0.1 to 0.3 m below).
+- `rpp.ibr.station_mesh.stitch_zone_seams` (on by default, `STITCH_ZONE_SEAMS`): at each zone circle inside the
+  surface's radius, both sheets are cut 0.45 m either side of the circle and their top edges (one vertex, the
+  highest, per 3 cm of arc) are zipped with a strip. A step is left open across a gap in a rim, a step over 0.30 m,
+  or where a strip triangle would be steeper than 45 deg and taller than 0.15 m: a real hole or a cliff stays open.
+- Sol0052 (40 m direct surface, 550k triangles): open edges seen from the mast on the zone circles 1,398 m -> 109 m;
+  joined length matches the arcs (22.7/25.1, 74/75, 129/126, 188/189 m). The strip (357 m2) is 0.4 % steeper than
+  45 deg (block mesh near the circles: 1.2 %). Surface check: invented steep 0, needles 0, lost share near 0.5 %
+  (limit 3 %), median distance to the block mesh 0.6 mm. Other holes (mostly south, 10 to 40 m) unchanged: next.
+- This changes station products. Stations already made keep theirs; a remake is Christian's call.
+- `tests/test_zone_seams.py`: two overlapping zones with an underside end up covered exactly once; a real hole and
+  a 1 m step are left open; `direct_surface` records the seams. `code_hash()` unchanged (dd72a34dfaa14919).
+- American spelling in `station_mesh.py` (neighbor).
+
+## 1.1.4.dev2 (11 Dec 2026, 18:00 check)
+
+From the first geometry run's `geometry.json` (5,444 frames; every Navcam and Mastcam-Z frame got rays):
+- The ray check projects 10 m along the ray, with a tolerance of 0.5 px or 0.25 deg, whichever is larger. The rear
+  Hazcams' CAHVORE is not central, so at 1 m a right ray missed its pixel by up to 7 px at quarter resolution: 8
+  Hazcam frames had under half their rays. The sol-461 rear Hazcam now keeps 100 % (test).
+- Camera groups: the VCE Navcam frames (`NLMV0413_...`, 16 in the set) are NL / NR, not OTHER. Their products are
+  not found by the training set's product lookup, so they still have no rays.
+- Geometry command: a label without its subframe keywords (`FRF_0802_..._0M0195J02` raised a TypeError) is taken
+  as unpadded when the image is the product's own size, and gets no geometry otherwise.
+- These apply to geometry made from now on (a new `--out` folder); the running A/B keeps its files.
+
+## 1.1.4.dev1 (11 Dec 2026)
+
+- No geometry where there is no data: `rpp.mask.geometry_maps.blank_nodata` sets every geometry channel to 0 on the
+  no-data pixels (exact zeros joined to the frame's edge: the padding to the detector frame). In the trainer and in
+  inference, for models whose card has `geometry_nodata_blank` (every model `add_geometry` makes from now on); the
+  models of the first geometry A/B (dev0) are fed as they were trained. The lookup prior's table already left the
+  no-data pixels out (zero weight), and the hand labels' code 0 is never learned.
+- Launchers: `rpv_process5.py` (after a restart a cut-off station is waited for, not recorded as made: Sol0369_Z34 at
+  15:23), `rpv_process5_v1p14.cmd`, `rpv_process5_reverse_v1p14.cmd` (queue task 0017), `rpv_only_rockytop_belva_v1p14b.cmd`,
+  `update_rpp_v1p14_a.cmd`. The DINOv3 probe (`dinov3_probe.py`, `dinov3_probe_v1p14.cmd`, task 0015b) is in the
+  transfer folder only: DINOv3 is not under Apache-2.0.
+
 ## 1.1.4.dev0 (11 Dec 2026)
 
 1.1.4 is a cleanup release (see the roadmap). Branch `v1p14`; the running 1.1.3 station runs do not take it.
@@ -358,7 +668,7 @@ of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--
   cross-validated over sols, in rotation and in pixels.  Writes pointing_split.md/.json, per-image CSV,
   pointing_corrections.json (proposals; nothing reads it) and two figures.  Special task `pointing_split`
   (`_transfer\pointing_split_v1p12.cmd`) waits for deck_promptda_large_2's exit line, then runs.  First run on the
-  531 images whose RSM angles were cached: label 4.33 px as labelled, 1.89 px with each image's rotation fitted (floor
+  531 images whose RSM angles were cached: label 4.33 px as labeled, 1.89 px with each image's rotation fitted (floor
   0.42 px); RPP model 1.29 px, 0.54 px with each image's rotation fitted.  The first look's "constant -82/+99/-26 mdeg"
   compared the deck resection (law camera axes) with the label's axes and so held a camera-frame difference, not only
   pointing.
@@ -485,7 +795,7 @@ of 5 Dec on top of 1.1.1's last bundle (z78); every station is made again by `--
       field (the snap moves vertices after the support step).
     - `rpp.ibr.station_mesh.relax_unsupported_walls` (`WALL_GUARD`): the sheet's steep, tall triangles that the fused
       points do not carry are let down - their vertices away from every point, and such vertices two rings round them,
-      take their neighbours' mean height (along up only); every vertex near a point stays. Sol0474 near the rock (the
+      take their neighbors' mean height (along up only); every vertex near a point stays. Sol0474 near the rock (the
       station's MVS points standing in for the block cloud): 432 unsupported walls to 48, at most 0.97 m moved; the 48
       left have all their corners on points (a gap between the rock's top and the ground behind it). Recorded as
       `top_sheet.wall_guard`; the model check warns above 150 left.

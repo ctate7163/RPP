@@ -10,7 +10,7 @@ def Ry(a):
     c, s = np.cos(a), np.sin(a); return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 R1 = lambda v: rotv(np.asarray(v)[None])[0]
 def cam_pose(eye, az, el):
-    """R cam-from-rnav, C centre (rnav m) from the PF3 chain, az/el in rad (RSM resolver convention), T = T0."""
+    """R cam-from-rnav, C center (rnav m) from the PF3 chain, az/el in rad (RSM resolver convention), T = T0."""
     if eye in ('NL', 'NR'):
         Q = CH['Q_L_rotvec_rad' if eye == 'NL' else 'Q_R_rotvec_rad']; c = CH['c_L_m' if eye == 'NL' else 'c_R_m']
     else:

@@ -3312,7 +3312,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     rec_out["station_scape"] = _sm.write_part(out, pf, "scape", part, station, to8, to16)   # terrain is its
                     local = dict(part, shell=None, record=dict(part["record"], texture_of="station_scape_terrain",  # mesh
                                                                shell=None))                                       # without
-                    rec_out["station_mesh"] = _sm.write_part(out, pf, "terrain", local, station, to8, to16)      # the shell
+                    rec_out["station_mesh"] = _sm.write_part(out, pf, "terrain", local, station, to8, to16,      # the shell
+                                                             texture_of="scape")    # 1.1.4.dev22: the scape's texture files, copied
                     del part, local
                     scape_done = True
                 except Exception as e:                   # noqa: BLE001

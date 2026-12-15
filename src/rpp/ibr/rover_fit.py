@@ -524,6 +524,22 @@ ARM_JOINT_HUBER_PX = 3.0
 ARM_JOINT_CAP_PX = 40.0
 ARM_JOINT_MIN_GAIN = 0.2
 ARM_JOINT_PRIOR_PX2 = 0.5       # the prior's weight: a joint 1 sigma off costs as much as this mean squared px
+ARM_JOINT_PRIOR_PX2_FILL = 0.02  # 1.1.4.dev19: the prior with ARM_FILL - the data term is a mean over every arm point, most
+#                                  of them on the hardware, so 0.5 held a 1.5 deg joint error in place (rendered test masks)
+# 1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502's rover mask: "two parts on the drill need to come out a little to match
+# the images ... an offset that is probably in the arm placement"): the cost above only sees the arm standing OUT
+# against terrain, so nothing pulled the model out where the frame shows arm hardware the model does not cover - a
+# fit could even shrink the arm's outline into the hardware.  The fit now also costs the other side: the mask's
+# hardware within ARM_FILL_BAND_PX of the arm's outline at the stow pose, not covered by the rest of the rover model,
+# takes its distance (px) to the posed arm's outline (the arm's triangles drawn), Huber as above, ARM_FILL_WEIGHT of
+# the first term.  Taken when the two shares together (outside by more than 2 px; uncovered by more than 2 px) fall by
+# ARM_JOINT_MIN_GAIN.  The frames are worked at ARM_FILL_WORK_PX on their long side (distances in full-size px).
+# OFF until Christian has looked at the before / after overlays (arm_fit_test_v1, 14 Dec 2026): dev20 goes to the RPV
+# runners without it, so their stations' 3D products are unchanged.
+ARM_FILL = False
+ARM_FILL_BAND_PX = 24.0
+ARM_FILL_WEIGHT = 1.0
+ARM_FILL_WORK_PX = 640
 
 
 def frame_masks(block: PathLike, frames: Sequence[Frame]) -> Dict[str, np.ndarray]:
@@ -564,6 +580,123 @@ def _arm_samples(n: int, seed: int = 0) -> Tuple[np.ndarray, np.ndarray]:
     a, b, c = V0[Fa[:, 0]], V0[Fa[:, 1]], V0[Fa[:, 2]]
     X = a[ti] + u[:, None] * (b - a)[ti] + v[:, None] * (c - a)[ti]
     return X, rover_model.arm_vertex_links(X)
+
+
+ARM_FILL_MAX_FRAMES = 8         # the frames with the most arm hardware near the arm's outline
+
+
+def _B(pose: Dict[str, Any]) -> np.ndarray:
+    """4 x 4: RMECH to the block (rover_deck.mech_to_block)."""
+    from .rover_deck import MECH_IN_RNAV_M
+    R, t = pose_matrix(pose)
+    B = np.eye(4)
+    B[:3, :3] = R
+    B[:3, 3] = R @ np.asarray(MECH_IN_RNAV_M, float) + t
+    return B
+
+
+def cast_silhouette(f: "Frame", scenes, k: float, shape, box=None, motions=None) -> np.ndarray:
+    """1.1.4.dev19: a bool picture (at ``k`` of the frame's size, in ``box`` (y0, y1, x0, x1) if given) of where the
+    triangles of ``scenes`` (Open3D raycasting scenes) are hit by the frame's rays - a solid silhouette (filling the
+    triangles in one OpenCV call cancels where they overlap).  ``motions``: one 4 x 4 block motion per scene, applied to
+    its triangles (the rays are moved by its inverse)."""
+    import open3d as o3d
+    h, w = shape
+    y0, y1, x0, x1 = box if box is not None else (0, h, 0, w)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    uv = np.stack([(xx.ravel() + 0.5) / k - 0.5, (yy.ravel() + 0.5) / k - 0.5], axis=1)
+    d = f.ray(uv)
+    hit = np.zeros(len(d), bool)
+    for i, sc in enumerate(scenes):
+        o, dd = np.broadcast_to(f.C, d.shape), d
+        if motions is not None:
+            Gi = np.linalg.inv(motions[i])
+            o = o @ Gi[:3, :3].T + Gi[:3, 3]
+            dd = d @ Gi[:3, :3].T
+        r = sc.cast_rays(o3d.core.Tensor(np.hstack([o, dd]).astype(np.float32)))
+        hit |= np.isfinite(r["t_hit"].numpy())
+    return hit.reshape(y1 - y0, x1 - x0)
+
+
+def pose_silhouette(f: "Frame", pose: Dict[str, Any], k: float = 1.0, shape=None) -> np.ndarray:
+    """1.1.4.dev19: the whole rover model at ``pose`` (its moves - wheels, arm joints - included) through frame ``f``: a
+    solid bool silhouette at ``k`` of the frame's size (for the fit's checks and the before / after overlays)."""
+    from . import rover_model
+    _, _, _, meta = rover_model.load_with_parts(None)
+    V, F, _ = model_block(pose, list(meta["parts"]))
+    if shape is None:
+        H, W = f.image.shape[:2]
+        shape = (max(1, int(round(H * k))), max(1, int(round(W * k))))
+    return cast_silhouette(f, [_scene(V, F)], k, shape)
+
+
+class _ArmFill:
+    """1.1.4.dev19: the second side of the arm's joint fit - the mask's arm hardware the posed arm does not cover (see
+    ARM_FILL).  Per frame (at ARM_FILL_WORK_PX): the hardware pixels within ARM_FILL_BAND_PX of the stow-pose arm's
+    outline that the rest of the rover model does not cover; :meth:`dists` gives their distances (full-size px) to the
+    arm's outline at joint corrections ``d``.  The arm is ray cast link by link (each link rigid: the rays are moved,
+    not the triangles)."""
+
+    def __init__(self, frames: Sequence["Frame"], masks: Dict[str, np.ndarray], pose: Dict[str, Any], stow: np.ndarray):
+        import cv2
+        from . import rover_model
+        from .rover_deck import mech_to_block
+        self.ok = False
+        self.pose, self.stow = pose, stow
+        V0, F0, P0, meta = rover_model.load_with_parts(None)
+        Fa = F0[rover_model.arm_group(F0, P0, meta)]
+        if not len(Fa):
+            return
+        Vb = mech_to_block(V0, pose)
+        flink = rover_model.arm_vertex_links(V0[Fa[:, 0]])
+        self.scenes = [_scene(Vb, Fa[flink == i]) for i in range(5) if (flink == i).any()]
+        self.links = [i for i in range(5) if (flink == i).any()]
+        self.B = _B(pose)
+        others = [p for p in meta["parts"] if p != "arm"]
+        Vo, Fo, _ = model_block(pose, others)
+        other_scene = [_scene(Vo, Fo)]
+        cand = []
+        for f in frames:
+            m = masks.get(f.name)
+            if m is None:
+                continue
+            H, W = m.shape
+            kk = min(1.0, ARM_FILL_WORK_PX / float(max(H, W)))
+            h, w = max(1, int(round(H * kk))), max(1, int(round(W * kk)))
+            sil0 = cast_silhouette(f, self.scenes, kk, (h, w))
+            if not sil0.any():
+                continue
+            r = max(1, int(round(ARM_FILL_BAND_PX * kk)))
+            band = cv2.dilate(sil0.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
+            ys, xs = np.nonzero(band)
+            y0, y1 = max(0, ys.min() - r), min(h, ys.max() + r + 1)
+            x0, x1 = max(0, xs.min() - r), min(w, xs.max() + r + 1)
+            box = (y0, y1, x0, x1)
+            hw = cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)[y0:y1, x0:x1] > 0
+            other = cast_silhouette(f, other_scene, kk, (h, w), box)
+            roi = band[y0:y1, x0:x1] & hw & (~other | sil0[y0:y1, x0:x1])
+            if roi.sum() < 50:
+                continue
+            cand.append({"f": f, "k": kk, "shape": (h, w), "box": box, "roi": roi})
+        cand.sort(key=lambda v: -int(v["roi"].sum()))
+        self.views = cand[:ARM_FILL_MAX_FRAMES]
+        self.ok = bool(self.views)
+
+    def motions(self, d) -> List[np.ndarray]:
+        from . import rover_model
+        T = rover_model.arm_link_transforms(rover_model.arm_model_angles_deg(self.stow + np.asarray(d, float)))
+        Bi = np.linalg.inv(self.B)
+        return [self.B @ T[i] @ Bi for i in self.links]
+
+    def dists(self, d) -> np.ndarray:
+        import cv2
+        G = self.motions(d)
+        out = []
+        for v in self.views:
+            sil = cast_silhouette(v["f"], self.scenes, v["k"], v["shape"], v["box"], G)
+            dt = cv2.distanceTransform((~sil).astype(np.uint8), cv2.DIST_L2, 3)
+            out.append(np.minimum(dt[v["roi"]] / v["k"], ARM_JOINT_CAP_PX))
+        return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
 
 
 def fit_arm_joints(frames: Sequence[Frame], masks: Dict[str, np.ndarray], pose: Dict[str, Any],
@@ -610,18 +743,30 @@ def fit_arm_joints(frames: Sequence[Frame], masks: Dict[str, np.ndarray], pose: 
                 out.append(dt[np.rint(uv[ok, 1]).astype(int), np.rint(uv[ok, 0]).astype(int)])
         return np.concatenate(out) if out else np.zeros(0, np.float32)
 
+    fill = _ArmFill(frames, masks, pose, stow) if ARM_FILL else None
+    if fill is not None and not fill.ok:
+        fill = None
+
+    def huber(e):
+        return np.where(e <= ARM_JOINT_HUBER_PX, 0.5 * e * e, ARM_JOINT_HUBER_PX * (e - 0.5 * ARM_JOINT_HUBER_PX))
+
     def cost(d):
         e = dists(d)
         if not len(e):
             return 1e9
-        h = np.where(e <= ARM_JOINT_HUBER_PX, 0.5 * e * e, ARM_JOINT_HUBER_PX * (e - 0.5 * ARM_JOINT_HUBER_PX))
-        return float(h.mean()) + ARM_JOINT_PRIOR_PX2 * float(np.sum((np.asarray(d) / ARM_JOINT_PRIOR_DEG) ** 2))
+        c = float(huber(e).mean())
+        if fill is not None:
+            g = fill.dists(d)
+            if len(g):
+                c += ARM_FILL_WEIGHT * float(huber(g).mean())
+        w = ARM_JOINT_PRIOR_PX2_FILL if fill is not None else ARM_JOINT_PRIOR_PX2
+        return c + w * float(np.sum((np.asarray(d) / ARM_JOINT_PRIOR_DEG) ** 2))
 
     e0 = dists(np.zeros(5))
     if len(e0) < 200:
         return {"taken": False, "why": f"{len(e0)} arm points in view"}
     best = minimize(cost, np.zeros(5), method="Nelder-Mead",
-                    options={"initial_simplex": np.vstack([np.zeros(5), 0.7 * np.eye(5)]), "xatol": 0.02, "fatol": 1e-4,
+                    options={"initial_simplex": np.vstack([np.zeros(5), 0.7 * np.eye(5)]), "xatol": 0.02, "fatol": 1e-6,
                              "maxiter": 600})
     d = np.clip(best.x, -ARM_JOINT_MAX_DEG, ARM_JOINT_MAX_DEG)
     e1 = dists(d)
@@ -630,7 +775,15 @@ def fit_arm_joints(frames: Sequence[Frame], masks: Dict[str, np.ndarray], pose: 
            "outside_share_before": round(out0, 4), "outside_share_after": round(out1, 4),
            "outside_median_px_before": round(float(np.median(e0[e0 > 0])) if (e0 > 0).any() else 0.0, 2),
            "outside_median_px_after": round(float(np.median(e1[e1 > 0])) if (e1 > 0).any() else 0.0, 2)}
-    rec["taken"] = bool(out0 > 0 and out1 <= (1.0 - ARM_JOINT_MIN_GAIN) * out0 and np.all(np.abs(best.x) <= ARM_JOINT_MAX_DEG + 1e-9))
+    bad0, bad1 = out0, out1
+    if fill is not None:
+        g0, g1 = fill.dists(np.zeros(5)), fill.dists(d)
+        un0 = float(np.mean(g0 > 2.0)) if len(g0) else 0.0
+        un1 = float(np.mean(g1 > 2.0)) if len(g1) else 0.0
+        rec.update({"uncovered_share_before": round(un0, 4), "uncovered_share_after": round(un1, 4),
+                    "uncovered_pixels": int(len(g0)), "two_sided": True})
+        bad0, bad1 = out0 + un0, out1 + un1
+    rec["taken"] = bool(bad0 > 0 and bad1 <= (1.0 - ARM_JOINT_MIN_GAIN) * bad0 and np.all(np.abs(best.x) <= ARM_JOINT_MAX_DEG + 1e-9))
     if not rec["taken"]:
         rec["why"] = "not enough better" if np.all(np.abs(best.x) <= ARM_JOINT_MAX_DEG + 1e-9) else "beyond the limit"
     return rec
@@ -991,7 +1144,7 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     rec["arm"] = arm
     # 6. (1.1.3) the arm's joints on the masks - in place of the rigid move (kinematics only, Christian 7 Dec)
     try:
-        label_arm = None
+        label_arm = label_hga = None
         for fs_ in (out / "frame_states.json", out.parent / "frame_states.json"):
             if fs_.is_file() and frames:                          # the label's arm angles (rpp.ibr.frame_state)
                 try:
@@ -999,6 +1152,8 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
                     sts = sts.get("frames", sts) if isinstance(sts, dict) else {}
                     label_arm = next((sts[Path(f.name).stem].get("arm_deg") for f in frames
                                       if isinstance(sts.get(Path(f.name).stem), dict) and sts[Path(f.name).stem].get("arm_deg")), None)
+                    label_hga = next((sts[Path(f.name).stem].get("hga_deg") for f in frames
+                                      if isinstance(sts.get(Path(f.name).stem), dict) and sts[Path(f.name).stem].get("hga_deg")), None)
                 except Exception:                                 # noqa: BLE001 - no label state: taken as stowed
                     label_arm = None
                 break
@@ -1006,6 +1161,18 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     except Exception as e:                                        # noqa: BLE001 - the arm as the model has it
         aj = {"taken": False, "error": f"{type(e).__name__}: {e}"}
     rec["arm_joints"] = aj
+    # 7. (1.1.4) the high-gain antenna at its label's pose, when that is not the pose the model is built in
+    try:
+        from .rover_model import HGA_GROUP, HGA_PARKED_LABEL_DEG, hga_label_differs
+        rec["hga"] = {"label_deg": None if label_hga is None else [round(float(x), 2) for x in label_hga],
+                      "parked_deg": list(HGA_PARKED_LABEL_DEG), "posed": bool(hga_label_differs(label_hga))}
+        if rec["hga"]["posed"]:
+            pose["moves"] = dict(pose.get("moves") or {}, **{HGA_GROUP: [float(label_hga[0]), float(label_hga[1])]})
+            log.warning("rover fit: the high-gain antenna's label reads %s deg, not the parked %s - the antenna is turned to it "
+                        "(the sense of the angles away from the parked pose is not checked on images)", rec["hga"]["label_deg"],
+                        list(HGA_PARKED_LABEL_DEG))
+    except Exception as e:                                        # noqa: BLE001 - the antenna as the model has it
+        rec["hga"] = {"error": f"{type(e).__name__}: {e}"}
     if aj.get("taken"):
         from .rover_model import ARM_JOINTS_GROUP
         pose["moves"] = dict(pose.get("moves") or {}, **{ARM_JOINTS_GROUP: aj["deg"]})

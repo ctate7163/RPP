@@ -45,7 +45,7 @@ ps = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ps)
 
 F_PX = 2952.0                     # Navcam focal length, full-resolution px (the law)
-URAD_PER_PX = 1e6 / F_PX          # 338.8 µrad at the image centre
+URAD_PER_PX = 1e6 / F_PX          # 338.8 µrad at the image center
 URAD_PER_MDEG = 17.4533
 
 

@@ -109,9 +109,13 @@ def test_ktx2_on_in_the_station_runs_etc1s_only_and_stale_copies_redone(tmp_path
     assert ktx2.modes() == ["uastc", "etc1s"]
 
 
-def test_viewer_takes_etc1s_by_default_in_a_headset_only():
+def test_viewer_takes_compressed_textures_by_default_in_a_headset_only():
     from pathlib import Path
     h = (Path(S.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
-    assert "const KTX2_HEADSET_DEFAULT = 'etc1s';" in h
+    assert "const KTX2_HEADSET_DEFAULT = 'uastc';" in h          # 1.1.4.dev5 (12 Dec 2026): UASTC, then ETC1S, then the JPEG
+    assert "KTX2_MODE === 'uastc' ? ['uastc', 'etc1s']" in h
+    assert "rs.rover_layout === 'xatlas'" in h and "ROVER_MIP_Q" in h        # 1.1.4.dev9: mipmaps on a rover laid out in charts
+    # 1.1.4.dev10: the file's own 4096 px rover picture first; the 8192 one after it, where there is memory
+    assert "function roverUpgrade(" in h and "roverFullMemOk" in h and "'full:' + fullUrl" not in h
     assert "return DEVICE === 'headset' ? KTX2_HEADSET_DEFAULT : null;" in h
     assert h.index("const DEVICE = ") < h.index("const KTX2_MODE = ")

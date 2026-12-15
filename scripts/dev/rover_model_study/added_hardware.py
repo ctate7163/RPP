@@ -569,7 +569,7 @@ def promptda_depth(L, Zs, ok, Zm, fid=()):
     Zm_full = cv2.resize(np.nan_to_num(Zm, nan=0.0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST)
     P = np.where(ok, Zs, Zm_full).astype(np.float32)
     have = (P > 0.05) & np.isfinite(P)
-    # a median of the valid values per prompt cell (holes from the cells' neighbours)
+    # a median of the valid values per prompt cell (holes from the cells' neighbors)
     cy, cx = H // ph, W // pw
     Pc = np.where(have, P, np.nan)[:ph * cy, :pw * cx].reshape(ph, cy, pw, cx)
     with np.errstate(all="ignore"), __import__("warnings").catch_warnings():

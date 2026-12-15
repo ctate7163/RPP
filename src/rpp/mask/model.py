@@ -20,7 +20,7 @@ import json
 import math
 import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
 import torch.nn as nn
@@ -62,6 +62,7 @@ DEFAULT_CARD: Dict[str, Any] = {
 S4_CHANNELS = 48
 S2_CHANNELS = 24                 # the stride-2 image skip
 S2_WIDTH = 48                    # the stride-2 refinement's width
+PRIOR_CLIP = 0.02                # 1.1.4: the lookup prior is used between 2 % and 98 % (a log-odds of at most 3.9)
 CAMERA_EMBED = 16                # 1.1.4: the width of the camera group's embedding (rpp.mask.geometry_maps.CAMERA_GROUPS)
 
 
@@ -219,6 +220,42 @@ def load_backbone_weights(bb: nn.Module, backbone: str, path: PathLike) -> Dict[
             f"from {Path(path).name}"}
 
 
+def find_pretrained_file(backbone: str, extra: Sequence[PathLike] = ()) -> Tuple[Optional[str], List[str]]:
+    """1.1.4: a local file of ImageNet weights for ``backbone``, and what was tried.  In order: RPP_IMAGENET_WEIGHTS,
+    ``extra``, ``<backbone>.fb_in22k.safetensors`` (then ``.fb_in1k``) in RPP_CHECKPOINTS, the checkpoints folders of
+    D:\\code\\RPP_mask and D:\\code\\RPP, the Hugging Face cache (HF_HOME or ~/.cache/huggingface, any snapshot),
+    then a download from the hub into that cache."""
+    import glob
+    import os
+    tried: List[str] = []
+    names = [f"{backbone}.fb_in22k", f"{backbone}.fb_in22k_ft_in1k", f"{backbone}.fb_in1k"]
+    cands: List[str] = []
+    from .. import env as rpp_env
+    if rpp_env.get("RPP_IMAGENET_WEIGHTS"):
+        cands.append(rpp_env.get("RPP_IMAGENET_WEIGHTS"))
+    cands += [str(p) for p in extra]
+    dirs = [rpp_env.get("RPP_CHECKPOINTS") or "", r"D:\code\RPP_mask\checkpoints", r"D:\code\RPP\checkpoints"]
+    for d in dirs:
+        if d:
+            cands += [str(Path(d) / f"{n}.safetensors") for n in names]
+    hf = Path(os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface")) / "hub"
+    for n in names:
+        cands += sorted(glob.glob(str(hf / f"models--timm--{n}" / "snapshots" / "*" / "model.safetensors")))
+    for c in cands:
+        tried.append(c)
+        if c and Path(c).is_file():
+            return c, tried
+    for n in names[:1] + names[2:]:
+        try:
+            from huggingface_hub import hf_hub_download
+            p = hf_hub_download(f"timm/{n}", "model.safetensors")
+            tried.append(f"hub timm/{n}: {p}")
+            return p, tried
+        except Exception as e:                                # noqa: BLE001
+            tried.append(f"hub timm/{n}: {type(e).__name__}: {str(e)[:200]}")
+    return None, tried
+
+
 def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None):
     """
     timm ConvNeXt (features_only).  ImageNet weights, in order: ``pretrained_file``
@@ -246,7 +283,13 @@ def create_backbone(backbone: str, pretrained: bool, pretrained_file: str = None
         try:
             return timm.create_model(name, features_only=True, pretrained=True)
         except Exception as e:                                # noqa: BLE001
-            errors.append(f"{name}: {type(e).__name__}")
+            # 1.1.4 (12 Dec 2026, mask v6.5's first start): the hub answered DNS but the download failed, and the
+            # cache was never looked at - now it is, and the error says why the download failed
+            cached = _cached_weights(name)
+            if cached:
+                return timm.create_model(backbone, features_only=True, pretrained=True,
+                                         pretrained_cfg_overlay=dict(file=cached))
+            errors.append(f"{name}: {type(e).__name__}: {str(e)[:200]}")
     raise RuntimeError(
         f"No ImageNet weights for {backbone}: huggingface.co is {'unreachable' if offline else 'reachable'} "
         f"and the local cache has none ({'; '.join(errors)}).  Options: "
@@ -260,7 +303,7 @@ class ConvNeXtSeg(nn.Module):
     def __init__(self, backbone: str = "convnext_tiny", pretrained: bool = False, fpn_width: int = 256,
                  pretrained_file: str = None, stride4: bool = False, stride2: bool = False,
                  sun_input: bool = False, sun_dim: int = None, num_outputs: int = 1, geo_channels: int = 0,
-                 camera_groups: int = 0):
+                 camera_groups: int = 0, prior_start: Optional[Tuple[int, int]] = None):
         super().__init__()
         if backbone not in SUPPORTED_BACKBONES:
             raise ValueError(f"backbone must be one of {SUPPORTED_BACKBONES}; got {backbone!r}")
@@ -282,8 +325,8 @@ class ConvNeXtSeg(nn.Module):
         # ``classes`` sets it.  The decoder is the same, so a multi-class model starts from a binary checkpoint by
         # splitting its last layer (rpp.mask.multiclass.from_binary).
         self.num_outputs = int(num_outputs)
-        if self.num_outputs > 1 and stride2:
-            raise ValueError("a multi-class head with the stride-2 refinement is not supported (v5.2 and v6.4 are stride 4)")
+        # 1.1.4 (Christian, 11 Dec 2026, 19:48): the stride-2 refinement takes a multi-class head too - its last layer
+        # gives one correction per output (zero at the start), and it sees every output's stride-4 logit
         self.head = nn.Sequential(
             nn.Conv2d(fpn_width, fpn_width // 2, 3, padding=1, bias=False),
             nn.BatchNorm2d(fpn_width // 2), nn.ReLU(inplace=True),
@@ -345,6 +388,19 @@ class ConvNeXtSeg(nn.Module):
             with torch.no_grad():
                 self.cam_film[-1].weight.zero_()
                 self.cam_film[-1].bias.zero_()
+        # 1.1.4 mask v6.5 (Christian, 11 Dec 2026, 19:19: "start knowing the ... rover pointing info"): the lookup
+        # prior P(masked | camera group, azimuth, elevation) (rpp.mask.geometry_maps.PriorTable; alone a mask IoU of
+        # about 0.53 on held-out sequences) is ADDED to the output as a log-odds - to the masked classes' logits of a
+        # multi-class head (hardware, boom, rover_shadow: the side's log-odds moves by exactly that much), subtracted
+        # from a binary keep logit - times a learned scale that starts at 1.  ``prior_start`` = (the prior channel, the
+        # validity channel) of the geometry maps; where the geometry is not valid (or no data) nothing is added.  A
+        # model whose head starts with zero weights (rpp.mask.multiclass.fresh) therefore starts out as the prior and
+        # learns what to change about it.
+        self.prior_start = tuple(int(v) for v in prior_start) if prior_start else None
+        if self.prior_start:
+            if not self.geo_channels:
+                raise ValueError("prior_start needs the geometry maps")
+            self.prior_scale = nn.Parameter(torch.ones(1))
         self.stride2 = bool(stride2)
         if self.stride2:
             self.skip2 = nn.Sequential(nn.Conv2d(3, S2_CHANNELS, 3, stride=2, padding=1, bias=False),
@@ -353,11 +409,11 @@ class ConvNeXtSeg(nn.Module):
                                        nn.BatchNorm2d(S2_CHANNELS), nn.ReLU(inplace=True))
             self.reduce2 = nn.Sequential(nn.Conv2d(fpn_width, S2_WIDTH, 1, bias=False),
                                          nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True))
-            self.refine2 = nn.Sequential(nn.Conv2d(S2_WIDTH + S2_CHANNELS + 1, S2_WIDTH, 3, padding=1, bias=False),
+            self.refine2 = nn.Sequential(nn.Conv2d(S2_WIDTH + S2_CHANNELS + self.num_outputs, S2_WIDTH, 3, padding=1, bias=False),
                                          nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True),
                                          nn.Conv2d(S2_WIDTH, S2_WIDTH, 3, padding=1, bias=False),
                                          nn.BatchNorm2d(S2_WIDTH), nn.ReLU(inplace=True),
-                                         nn.Conv2d(S2_WIDTH, 1, 1))
+                                         nn.Conv2d(S2_WIDTH, self.num_outputs, 1))
             with torch.no_grad():
                 self.refine2[-1].weight.zero_()
                 self.refine2[-1].bias.zero_()
@@ -408,12 +464,26 @@ class ConvNeXtSeg(nn.Module):
             w = z.shape[1]
             z = z * (1.0 + f[:, :w, None, None]) + f[:, w:, None, None]
         logit = self.head(z)
+        if self.prior_start and geo is not None:
+            logit = logit + self.prior_logit(geo, logit)
         if self.stride2 and x is not None:
             s2 = self.skip2(x.float())
             up = lambda t: F.interpolate(t, size=s2.shape[-2:], mode="bilinear", align_corners=False)   # noqa: E731
             l2 = up(logit)
             logit = l2 + self.refine2(torch.cat([up(self.reduce2(z)), s2, l2], dim=1))
         return F.interpolate(logit, size=size, mode="bilinear", align_corners=False)
+
+    def prior_logit(self, geo, logit):
+        """1.1.4: the lookup prior as a log-odds at the logit's size, on the masked classes (see ``prior_start``)."""
+        ip, iv = self.prior_start
+        g = F.interpolate(geo[:, [ip, iv]].float(), size=logit.shape[-2:], mode="bilinear", align_corners=False)
+        p = g[:, :1].clamp(PRIOR_CLIP, 1.0 - PRIOR_CLIP)
+        lo = (torch.log(p) - torch.log1p(-p)) * (g[:, 1:2] > 0.5).float() * self.prior_scale
+        if logit.shape[1] == 1:                                  # a binary keep logit
+            return -lo.to(logit.dtype)
+        add = torch.zeros_like(logit)
+        add[:, :3] = lo.to(logit.dtype)                          # hardware, boom, rover_shadow
+        return add
 
     def forward(self, x, sun=None, geo=None, cam=None):
         return self.decode(self.features(x, geo), x.shape[-2:], x, sun, geo, cam)
@@ -430,7 +500,7 @@ class ConvNeXtSeg(nn.Module):
             w[:, :3] = state[k]
             state[k] = w
         r = self.load_state_dict(state, strict=False)
-        other = [n for n in r.missing_keys if not n.startswith(("geo4.", "cam_embed.", "cam_film."))]
+        other = [n for n in r.missing_keys if not n.startswith(("geo4.", "cam_embed.", "cam_film.", "prior_scale"))]
         if other or r.unexpected_keys:
             raise RuntimeError(f"checkpoint does not fit: missing {other[:5]}, unexpected {list(r.unexpected_keys)[:5]}")
         return list(r.missing_keys)
@@ -502,6 +572,14 @@ def _geometry_dim(card: Dict[str, Any]):
     return len(names) if names else None
 
 
+def prior_start_of(card: Dict[str, Any]) -> Optional[Tuple[int, int]]:
+    """1.1.4: (prior channel, validity channel) of a card with ``prior_start``, else None."""
+    if not card.get("prior_start"):
+        return None
+    names = list(card.get("geometry_maps") or [])
+    return names.index("prior_masked"), names.index("geometry_valid")
+
+
 def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, Dict[str, Any]]:
     checkpoint = Path(checkpoint)
     if not checkpoint.is_file():
@@ -511,6 +589,7 @@ def load_model(checkpoint: PathLike, device: str = "cpu") -> Tuple[ConvNeXtSeg, 
                         stride4=bool(card.get("stride4", False)), stride2=bool(card.get("stride2", False)),
                         sun_input=bool(card.get("sun_input", False)), sun_dim=_geometry_dim(card),
                         num_outputs=len(card.get("classes") or []) or 1,
-                        geo_channels=len(card.get("geometry_maps") or []), camera_groups=len(card.get("camera_groups") or []))
+                        geo_channels=len(card.get("geometry_maps") or []), camera_groups=len(card.get("camera_groups") or []),
+                        prior_start=prior_start_of(card))
     model.load_state_dict(read_state_dict_checkpoint(checkpoint, card), strict=True)
     return model.to(device).eval(), card

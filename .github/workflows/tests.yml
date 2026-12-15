@@ -6,6 +6,33 @@ on:
   pull_request:
 
 jobs:
+  # 1.1.4.dev13 (CI review, 13 Dec 2026): the checks a version bump, a rename or a British word breaks, in about a
+  # minute on the base install, so they do not wait 30-40 minutes for the full suite.
+  quick:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (base only)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pytest
+      - name: Version, manifest, extras, spelling, renames, sources
+        run: >
+          pytest -q --junitxml=junit-quick.xml
+          tests/test_meta.py tests/test_spelling.py tests/test_rename.py
+          tests/test_package.py::test_version tests/test_package.py::test_single_version_source
+          tests/test_package.py::test_sources_parse_on_this_python tests/test_package.py::test_no_logger_call_with_flush
+      - name: Test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-quick
+          path: junit-quick.xml
+
   tests:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -36,10 +63,19 @@ jobs:
         env:
           RPP_CACHE: ${{ runner.temp }}/rpp_cache
           RPP_TEST_FETCH: "1"
-        run: pytest -q -m "not slow" --deselect tests/test_mask_train.py
+        run: pytest -q -m "not slow" --deselect tests/test_mask_train.py -rfEs --junitxml=junit-${{ matrix.os }}-${{ matrix.python-version }}.xml
       - name: Slow tests (error-model physics)
         if: github.event_name == 'push' && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
-        run: pytest -q -m slow
+        run: pytest -q -m slow -rfEs --junitxml=junit-slow.xml
+      # 1.1.4.dev13: which tests failed (and which were skipped, e.g. for a PDS download that did not come) is readable
+      # without signing in to the log: the JUnit XML of every leg, kept 14 days
+      - name: Test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.os }}-${{ matrix.python-version }}
+          path: junit-*.xml
+          retention-days: 14
 
   # What a user gets from PyPI: the wheel alone (no studies, no tests), installed into a clean environment.
   wheel:
@@ -75,7 +111,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Check the paper (citations, figures)
-        run: python -m rpp_studies.paper.build_paper --check-only || true
+        # 1.1.4.dev13: a failed check shows as a failed step (it was hidden by "|| true"); it does not stop the draft
+        continue-on-error: true
+        run: python -m rpp_studies.paper.build_paper --check-only
       - name: Build the JOSS draft
         uses: openjournals/openjournals-draft-action@master
         with:
