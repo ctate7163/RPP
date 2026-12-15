@@ -47,6 +47,7 @@ import logging
 import struct
 import time
 from pathlib import Path
+import shutil
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -4521,7 +4522,8 @@ def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER
     return tone
 
 
-def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], station, to8, to16=None) -> Dict[str, Any]:
+def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], station, to8, to16=None,
+               texture_of: Optional[str] = None) -> Dict[str, Any]:
     """``<prefix>_<PART[kind]>.npz`` (V in the viewer's frame, F, uv), ``.jpg`` (the texture, 8-bit by ``to8``), ``.json``.
 
     0.99.40 (Christian, 19 Nov 2026: "the ...mesh_terrain.jpg and full 3D texture should be made projected as 16-bit
@@ -4533,6 +4535,18 @@ def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], 
     out = Path(out_dir)
     stem = f"{prefix + '_' if prefix else ''}{PART[kind]}"
     white = part.get("white")                                    # 0.99.41: the fifth mode's sky and unused texels
+    # 1.1.4.dev22 (Christian, 14 Dec 2026, "do 1 and 3"): ``texture_of`` - the kind of a part written just before with
+    # the SAME texture, white and 8-bit conversion (the scape's for the terrain): its .jpg and _16.png are copied, not
+    # encoded again (the same bytes; a 16384 px 16-bit PNG and JPEG encoded once instead of twice).
+    src = f"{prefix + '_' if prefix else ''}{PART[texture_of]}" if texture_of else None
+    if src and kind != "rover" and texture_of != "rover" and (out / (src + ".jpg")).is_file() and \
+            ((out / (src + TEXTURE16_SUFFIX)).is_file() or to16 is None):
+        files16 = []
+        if to16 is not None:
+            shutil.copyfile(out / (src + TEXTURE16_SUFFIX), out / (stem + TEXTURE16_SUFFIX))
+            files16 = [stem + TEXTURE16_SUFFIX]
+        shutil.copyfile(out / (src + ".jpg"), out / (stem + ".jpg"))
+        return _write_part_rest(out, stem, kind, part, station, files16)
     t16 = to16(part["texture"]) if to16 is not None else None
     files16 = []
     if t16 is not None:
@@ -4548,6 +4562,11 @@ def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], 
     if not ok:
         raise RuntimeError("station mesh: the texture could not be encoded")
     (out / (stem + ".jpg")).write_bytes(enc.tobytes())
+    return _write_part_rest(out, stem, kind, part, station, files16)
+
+
+def _write_part_rest(out: Path, stem: str, kind: str, part: Dict[str, Any], station, files16) -> Dict[str, Any]:
+    """The part's geometry (.npz) and record (.json), after its texture files."""
     Vp = page_frame(part["V"], station.pivot, station.east, station.up, station.north)
     extra = {}
     sh = part.get("shell")

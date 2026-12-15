@@ -9,6 +9,25 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.4.dev22
+
+- **A station step is made again only when the code it ran changed** (Christian, 14 Dec 2026: speed up RPV "without
+  making anything worse"). The mesh, depthmaps and ods steps were keyed on one hash of every `rpp.ibr` source
+  (`single_sites.code_hash`): any change - a comment, the sway videos, a check of finished pictures - made every mesh
+  and panorama again. Now each step's process (and its worker processes) records the package code it runs
+  (`rpp.code_trace`, `sys.monitoring`: one call per code object; `RPP_CODE_TRACE_DIR`), the record goes into
+  `step_<name>.json` ("traced"), and the step's key is made from that code in the current sources: the functions that
+  ran (their syntax trees - comments, docstrings, blank lines do not count), every import of the modules that ran, the
+  module- and class-level assignments those functions read (through other constants too), every other module-level
+  statement, and the data files `code_hash` covers. The files with their own stamps stay out (`NOT_IN_CODE_KEY`).
+  Records made before dev22 have no trace and are keyed as before, so each station is made once more and keeps its
+  trace from then on. On a traced real mesh / depthmaps / ods run (the saved-block test): changing the sway's CRF, the
+  arm-fit switch, a comment or whitespace leaves the key; changing `ods.GAIN_RANGE`, `raycast.DEPTH_LINEAR_MAX_M` or
+  the units text written into the maps changes it. Off: `single_sites.TRACE_KEYS = False`.
+- The station's terrain part copies the full 3D (scape) part's `.jpg` and `_16.png` (the same texture) instead of
+  encoding them again (`station_mesh.write_part(texture_of=...)`; byte-identical, about half a minute a station). The
+  file is still written, so the disk use is the same.
+
 ## 1.1.4.dev21
 
 - The two-sided arm fit's outline is ray cast (`rover_fit.cast_silhouette`, link by link: the rays are moved by each

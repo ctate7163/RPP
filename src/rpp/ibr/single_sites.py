@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -850,6 +851,40 @@ def code_hash() -> str:
     return h.hexdigest()[:16]
 
 
+# 1.1.4.dev22 (Christian, 14 Dec 2026: speed up RPV "without making anything worse"): a step records the code it ran
+# (rpp.code_trace) and is keyed on that code alone; a change elsewhere - a comment, a function the step never ran, an
+# unused constant - no longer makes it again.  A record without its trace (made before dev22) is keyed on code_key()
+# as before, so each station is made once more and then keeps its trace.  Off: TRACE_KEYS = False.
+TRACE_KEYS = True
+
+
+def _key_files():
+    """(the package paths left out of a traced key, the data files in it) - the same as :func:`code_hash`'s."""
+    here = Path(__file__).resolve().parent
+    data = sorted((here.parent / "data").glob("*taus*.csv")) + [here.parent / "data" / "terrain_sky_model.npz"]
+    return [f"ibr/{n}" for n in NOT_IN_CODE_KEY], data
+
+
+def traced_code(rec: Dict[str, Any]) -> Optional[str]:
+    """The code key of a step record made with a trace (``"t:"`` + :func:`rpp.code_trace.trace_key` of the code it
+    ran, from the current sources), or None for a record without one."""
+    tr = rec.get("traced") if isinstance(rec, dict) else None
+    if not (TRACE_KEYS and tr and tr.get("files")):
+        return None
+    from ..code_trace import trace_key
+    ex, data = _key_files()
+    return "t:" + trace_key(tr, exclude=ex, data_files=data)
+
+
+def step_code(vout: PathLike, step: str, code: str) -> str:
+    """The code part of a step's key: from its record's trace when it has one, else ``code`` (:func:`code_key`); a
+    trace that cannot be keyed makes the step again (the key of nothing)."""
+    try:
+        return traced_code(_read(step_record(vout, step))) or code
+    except Exception:                                            # noqa: BLE001 - made again
+        return "t:unreadable"
+
+
 def block_stamp(work: PathLike) -> str:
     """1.0.1: what a station's products take from its block beside the cloud - the aligned model
     (:func:`rpp.sfm.dense.model_stamp`) and the radiometric settings (:func:`rpp.ibr.linear16.radiometry_key`).  In
@@ -919,7 +954,11 @@ def station_done(run: Dict[str, Any]) -> bool:
             return False
         if rec.get("exit") != 0 or not (vout / STEP_OUTPUT["ods"]).is_file():
             return False
-        if rec.get("code") != _CODE_NOW():                 # 0.99.51 (Christian, 20 Nov 2026: "every site gets remade
+        try:
+            now_ = traced_code(rec) or _CODE_NOW()
+        except Exception:                                  # noqa: BLE001 - not done
+            return False
+        if rec.get("code") != now_:                        # 0.99.51 (Christian, 20 Nov 2026: "every site gets remade
             return False                                   # from the fusion up if it wasn't generated on the same code")
         if rec.get("block") and run.get("work"):           # 1.0.1: nor on another alignment or other brightness (a
             try:                                           # record of 1.0.1 has the block's stamp; one of before has
@@ -956,7 +995,7 @@ def steps_made(run: Dict[str, Any]) -> bool:
         before = keys.get(v, "") + (json.dumps(_read(step_record(tf, "mesh")).get("key")) if tf else "")
         if step == "ods":
             before += "".join(ods_keys) + ODS_STAMP
-        key = step_key(c["argv"], before, code, clouds, block=stamp)
+        key = step_key(c["argv"], before, step_code(vout, step, code), clouds, block=stamp)
         keys[v] = key
         if step == "ods":
             ods_keys.append(key)
@@ -1200,13 +1239,22 @@ def _step_env() -> Optional[Dict[str, str]]:
     return dict(os.environ, RPP_IBR_WORKERS=str(int(RPV_WORKERS)))
 
 
+_TRACE_DIR: List[Path] = []           # 1.1.4.dev22: while a step runs, the folder its processes record their code in
+
+
 def _run(argv: List[str], log_fh) -> int:
-    """``python -m rpp <argv>`` with its output to the console and the log."""
+    """``python -m rpp <argv>`` with its output to the console and the log (the step records the code it runs in
+    ``_TRACE_DIR`` when one is set: 1.1.4.dev22, :mod:`rpp.code_trace`)."""
+    trace_dir = _TRACE_DIR[0] if _TRACE_DIR else None
     cmd = [sys.executable, "-m", "rpp", *argv]
     log_fh.write(f"\n===== {time.strftime('%Y-%m-%dT%H:%M:%S')}  {' '.join(cmd)}\n")
     log_fh.flush()
+    env = _step_env()
+    if trace_dir is not None:
+        from ..code_trace import ENV
+        env = dict(env or os.environ, **{ENV: str(trace_dir)})
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1,
-                         env=_step_env())
+                         env=env)
     for line in p.stdout:
         sys.stdout.write(line)
         log_fh.write(line)
@@ -1393,7 +1441,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
                             before += "".join(ods_keys) + ODS_STAMP
                         if "stamp" not in run:                # 1.0.1: the block's model and radiometry
                             run["stamp"] = block_stamp(work_)
-                        key = step_key(c["argv"], before, code, clouds, block=run["stamp"])
+                        key = step_key(c["argv"], before, step_code(vout, step, code), clouds, block=run["stamp"])
                         keys[v] = key
                         if step == "ods":
                             ods_keys.append(key)
@@ -1425,15 +1473,46 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
                         if step == "ods" and len(ods_keys) == 1 and (base / TONE_FILE).is_file():
                             (base / TONE_FILE).unlink()    # the levels are found again by the station's first panorama
                         fit = place_rover(c, vout, fh) if _rover_places(c, v) else None      # 1.0.9: before the rover's model
-                        rc = _run(c["argv"], fh)
+                        trace_dir = Path(tempfile.mkdtemp(prefix="rpp_trace_")) if TRACE_KEYS else None
+                        if trace_dir is not None:
+                            _TRACE_DIR[:] = [trace_dir]
+                        try:
+                            rc = _run(c["argv"], fh)
+                            traced = None
+                            if rc == 0 and trace_dir is not None:       # 1.1.4.dev22: the code it ran
+                                try:
+                                    from ..code_trace import collect
+                                    traced = collect(trace_dir)
+                                    if not traced.get("files"):
+                                        traced = None       # no trace (Python before 3.12): keyed as before
+                                except Exception as e:      # noqa: BLE001 - keyed as before
+                                    print(f"######## {run['label']} {v}: no code trace ({type(e).__name__}: {e})", flush=True)
+                                    traced = None
+                        finally:
+                            _TRACE_DIR.clear()
+                            if trace_dir is not None:
+                                shutil.rmtree(trace_dir, ignore_errors=True)
+                        code_rec = code
+                        if traced is not None:
+                            try:
+                                code_rec = traced_code({"traced": traced}) or code
+                            except Exception as e:          # noqa: BLE001 - keyed as before
+                                print(f"######## {run['label']} {v}: no traced key ({type(e).__name__}: {e})", flush=True)
+                                traced, code_rec = None, code
+                            key = step_key(c["argv"], before, code_rec, clouds, block=run["stamp"])
+                            keys[v] = key
+                            if step == "ods":
+                                ods_keys[-1] = key
                         if rc == 0 and _rover_places(c, v):
                             stamp_rover(vout, fit)
                         if rc == 0:
                             vout.mkdir(parents=True, exist_ok=True)
-                            step_record(vout, step).write_text(json.dumps(
-                                {"key": key, "exit": 0, "argv": c["argv"], "code": code, "block": run.get("stamp"), "rpp": _rpp_version(),
-                                 "minutes": round((time.time() - t0) / 60, 2),
-                                 "finished": time.strftime("%Y-%m-%dT%H:%M:%S")}, indent=1), encoding="utf-8")
+                            rec_ = {"key": key, "exit": 0, "argv": c["argv"], "code": code_rec, "block": run.get("stamp"), "rpp": _rpp_version(),
+                                    "minutes": round((time.time() - t0) / 60, 2),
+                                    "finished": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                            if traced is not None:
+                                rec_["traced"] = traced
+                            step_record(vout, step).write_text(json.dumps(rec_, indent=1), encoding="utf-8")
                     mins.setdefault(v, {})[step] = (time.time() - t0) / 60
                     codes[v][step] = rc
                     done.append(f"{run['label']} {v} {step}: exit {rc}, {(time.time() - t0) / 60:.1f} min")
