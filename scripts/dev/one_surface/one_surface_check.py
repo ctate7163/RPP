@@ -51,7 +51,9 @@ def vertical_lines(V, F, step=0.05, radius=40.0):
 def check(root: Path, tag: str, stations=()) -> int:
     from rpp.ibr import model_check as mc
     out = {}
+    found = set()
     for d, prefix in folders(root):
+        found.add(d.name)
         if stations and d.name not in stations:
             continue
         t0 = time.time()
@@ -83,9 +85,20 @@ def check(root: Path, tag: str, stations=()) -> int:
         rec["seconds"] = round(time.time() - t0, 1)
         out[d.name] = rec
         print(d.name, json.dumps({k: v for k, v in rec.items() if k != "layers"}), flush=True)
+    for st in stations:                                      # 1.1.5.dev24: a station named but not there says so
+        if st not in found:
+            out[st] = {"not_found": f"no {root / st / '*station_scape_terrain.npz'}"}
+            print(st, "not found", flush=True)
     (root / "_checks").mkdir(exist_ok=True)
     (root / "_checks" / f"{tag}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     return 0
+
+
+FAILED_KEYS = ("not_found", "view_failed", "surface_failed")
+
+
+def _failed(rec: dict) -> str:
+    return "; ".join(f"{k}: {rec[k]}" for k in FAILED_KEYS if rec.get(k))
 
 
 RENDER = ("terrain_lost_median", "terrain_lost_worst", "sky_covered_median", "sky_covered_worst", "hardware_iou_median")
@@ -102,10 +115,19 @@ def summary(root: Path, before: str = "before", after: str = "after", name: str 
     c = root / "_checks"
     b, a = (json.loads((c / f"{t}.json").read_text(encoding="utf-8")) for t in (before, after))
     rb_, ra_ = _render(c, before), _render(c, after)
-    lines, worse = [], []
+    lines, worse, failed, no_before = [], [], [], []
     for st in sorted(set(b) | set(a)):
         rb, ra = b.get(st, {}), a.get(st, {})
         lines.append(st)
+        # 1.1.5.dev24 (15 Dec 2026: Taylorfjellet's five stations had no before-records - the check ran before they
+        # existed - and the verdict said "nothing worse"): a station with nothing to compare, or whose after-record
+        # failed, is named and the verdict says so; "nothing worse" only when every station was compared
+        if not ra or _failed(ra):
+            failed.append(st)
+            lines.append(f"   AFTER FAILED: {_failed(ra) or 'no after-record'}")
+        if not rb or _failed(rb):
+            no_before.append(st)
+            lines.append(f"   NO BEFORE-RECORD: {_failed(rb) or 'not in ' + before}")
         for k in ("vertical_twice", "vertical_none", "layers_worst", "holes", "curtains") + SURF:
             vb, va = rb.get(k), ra.get(k)
             mark = ""
@@ -122,10 +144,19 @@ def summary(root: Path, before: str = "before", after: str = "after", name: str 
         else:
             lines.append("   render classes: not run")
     lines.append("")
-    lines.append("VERDICT: " + ("WORSE in: " + "; ".join(worse) if worse else "nothing worse than before"))
+    parts = []
+    if failed:
+        parts.append("FAILED in: " + ", ".join(failed))
+    if worse:
+        parts.append("WORSE in: " + "; ".join(worse))
+    if no_before:
+        parts.append("NO BEFORE-RECORDS for: " + ", ".join(no_before) + " (not compared)")
+    if not (set(b) | set(a)):
+        parts.append("NO RECORDS at all (nothing compared)")
+    lines.append("VERDICT: " + (" | ".join(parts) if parts else "nothing worse than before"))
     (c / f"{name}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
-    return 1 if worse else 0
+    return 2 if failed else 1 if worse else 3 if (no_before or not (set(b) | set(a))) else 0
 
 
 if __name__ == "__main__":

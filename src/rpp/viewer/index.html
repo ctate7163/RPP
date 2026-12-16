@@ -2367,10 +2367,19 @@ diagnostics();
 // ---------------------------------------------------------------- start
 let buildNote = '';                                  // 1.1.3: ?build= (the stations of one build)
 (async () => {
-  const index = new URL(new URLSearchParams(location.search).get('index') || 'panos.json', location.href);
+  // 1.1.5.dev24: the station list is mars2020_stations.json (each station's waypoint, block and product versions);
+  // panos.json, the same list, is read when that file is not there (a host published before 1.1.5)
+  const asked = new URLSearchParams(location.search).get('index');
+  let index = new URL(asked || 'mars2020_stations.json', location.href);
   base = index.href;
   try {
-    const j = await (await fetch(index, { cache: 'no-cache' })).json();
+    let r = await fetch(index, { cache: 'no-cache' });
+    if (!r.ok && !asked) {
+      index = new URL('panos.json', location.href);
+      base = index.href;
+      r = await fetch(index, { cache: 'no-cache' });
+    }
+    const j = await r.json();
     panos = j.panos || j;
     // 1.0.5 (Christian, 22 Nov 2026: "From the viewer, let's remove or hide all sites that don't have full-3d models"):
     // a station without the full 3D model is left out of the page; the list keeps it, and it shows again once its

@@ -778,7 +778,8 @@ NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the
                    "station_mesh.py",                         # 1.0.5: the full 3D model has its own stamp (model_code)
                    "shell.py", "model_check.py", "sky.py", "wall_sources.py",    # 1.0.7: made from finished products, with their own stamps
                    "rover_fit.py", "station_table.py",                            # 1.0.9: the rover's placement, stamped with the rover part (rover_current)
-                   "image_checks.py")                                             # 1.1.3: checks of finished products (the model check's)
+                   "image_checks.py",                                             # 1.1.3: checks of finished products (the model check's)
+                   "stations_file.py")                                            # 1.1.5.dev24: the viewer's mars2020_stations.json
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
@@ -2588,7 +2589,8 @@ def unpublish(web_dir: PathLike, labels: Sequence[str]) -> Dict[str, Any]:
     keep = [p for p in doc.get("panos", []) if not hit(p)]
     removed = [p.get("id") for p in doc.get("panos", []) if hit(p)]
     doc["panos"] = keep
-    f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    from .stations_file import write_index
+    write_index(f.parent, doc)                           # 1.1.5.dev24: panos.json and mars2020_stations.json
     return {"removed": removed, "left": len(keep)}
 
 
@@ -2613,7 +2615,8 @@ def viewer_only(web_dir: PathLike, labels: Sequence[str], keep_zcam: bool = Fals
     if removed and not back.is_file():
         back.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
     doc["panos"] = keep
-    f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    from .stations_file import write_index
+    write_index(f.parent, doc)                           # 1.1.5.dev24: panos.json and mars2020_stations.json
     return {"kept": [p.get("id") for p in keep], "removed": removed,
             "missing": [str(x) for x in labels if short_label(str(x)).upper() not in have]}
 
@@ -2666,7 +2669,8 @@ def zcam_rovers(web_dir: PathLike, out_root: PathLike, files_dir: Optional[PathL
                 v["rover_surface"] = dict(rs)
         p["rover_from"], p["rover_texture_from"] = dn, dn
         changed.append(lab)
-    f.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    from .stations_file import write_index
+    write_index(f.parent, doc)                           # 1.1.5.dev24: panos.json and mars2020_stations.json
     return {"changed": changed, "donors": donors, "skipped": skipped}
 
 

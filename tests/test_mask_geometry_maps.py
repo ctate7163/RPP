@@ -381,6 +381,12 @@ def test_the_imagenet_weights_are_found_without_the_hub(tmp_path, monkeypatch):
     snap.mkdir(parents=True)
     (snap / "model.safetensors").write_bytes(b"x")
     monkeypatch.setenv("HF_HOME", str(tmp_path))
+    # 1.1.5.dev24 (14 Dec: on the PC it found D:\code\RPP\checkpoints' own copy first): the PC's checkpoint folders,
+    # which find_pretrained_file tries before the cache, are taken as empty here
+    import pathlib
+    real = pathlib.Path.is_file
+    monkeypatch.setattr(pathlib.Path, "is_file",
+                        lambda self: False if str(self).lower().startswith("d:\\code\\") else real(self))
     p, tried = find_pretrained_file("convnext_tiny")
     assert p == str(snap / "model.safetensors") and tried
     own = tmp_path / "mine.safetensors"

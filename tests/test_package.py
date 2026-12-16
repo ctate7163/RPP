@@ -261,3 +261,12 @@ def test_sources_parse_on_this_python():
         except SyntaxError as e:
             bad.append(f"{f.relative_to(root)}:{e.lineno}: {e.msg}")
     assert not bad, f"does not parse on Python {sys.version_info[:2]}:\n" + "\n".join(bad)
+
+
+def test_the_tests_see_the_package_not_the_machine():
+    """1.1.5.dev24 (14 Dec 2026: 8 tests failed on the PC snapshot because they read D:\\scapes\\cmods and the PC's GPU
+    environment): conftest takes these away before rpp is imported."""
+    from rpp import env as rpp_env
+    from rpp.pipeline import Settings
+    assert not rpp_env.is_set("RPP_CMODS") and not rpp_env.is_set("RPP_GPU_PY")
+    assert Settings().gpu_python is None

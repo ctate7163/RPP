@@ -8,8 +8,34 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from rpp import env as rpp_env  # noqa: E402
+# 1.1.5.dev24 (14 Dec 2026: 8 of 1614 tests failed on the PC snapshot, all from the machine, none from the code): the
+# tests see the package's own models and settings, never the PC's.  rpp_env.bat sets RPP_CMODS (the pf3 models in
+# D:\scapes\cmods) and RPP_GPU_PY; they are taken away here, before any rpp module is imported, because some take a
+# folder when they are first imported (rpp.sfm.project's NAVCAM_PACKAGE_CONSENSUS_DIR).  %LOCALAPPDATA% (its
+# gpu_python.txt) moves to a scratch folder, with RPP_CACHE pinned to the user cache first so the mask models and
+# the PDS test products are still found; the conda envs folder's GPU environment is hidden by _no_gpu_env_of_the_pc.
+# Only the tests change: the code the stations run is the same, so no station step is keyed again.
+from rpp import env as rpp_env  # noqa: E402  (rpp.env imports nothing of rpp's)
+
+for _name in ("RPP_CMODS", "RPP_GPU_PY", "RPP_GPU_PYTHON", "RPP_IMAGENET_WEIGHTS"):
+    for _k in rpp_env.names(_name):                     # the RPP_ and the old spelling
+        os.environ.pop(_k, None)
+
+from rpp import paths as _rpp_paths  # noqa: E402
+
+if not rpp_env.is_set("RPP_CACHE"):
+    os.environ["RPP_CACHE"] = str(_rpp_paths.cache_dir(create=False))
+if os.environ.get("LOCALAPPDATA"):
+    import tempfile as _tempfile
+    os.environ["LOCALAPPDATA"] = _tempfile.mkdtemp(prefix="rpp_tests_localappdata_")
 from rpp.paths import checkpoints_dir  # noqa: E402
+
+_rpp_paths.CMODS_POINTER_FILES = ()
+if not rpp_env.is_set("RPP_CACHE"):
+    os.environ["RPP_CACHE"] = str(_rpp_paths.cache_dir(create=False))
+if os.environ.get("LOCALAPPDATA"):
+    import tempfile as _tempfile
+    os.environ["LOCALAPPDATA"] = _tempfile.mkdtemp(prefix="rpp_tests_localappdata_")
 
 # 0.91: Rockytop, the waypoint of sols 461-464 (site 26 drive 630) - a quarter-resolution frame of the sol-461 Navcam
 # 360 and a full 34 mm Mastcam-Z frame of ZCAM03381 (sol 464).
@@ -147,6 +173,19 @@ def _no_old_rpp_variables(monkeypatch):
     leaves unset (rpp.env falls back to it); the tests that check the fallback set it themselves."""
     for k in [k for k in os.environ if k.startswith("MPPP_")]:
         monkeypatch.delenv(k, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_gpu_env_of_the_pc(request, monkeypatch):
+    """1.1.5.dev24: the conda envs folder's GPU environment beside the running python is the PC's GPU environment, not a default the
+    tests may see (14 Dec: test_settings_defaults).  test_gpu_default checks that lookup itself."""
+    if request.module.__name__.endswith("test_gpu_default"):
+        return
+    try:
+        from rpp.sfm import gpu
+    except Exception:                                            # noqa: BLE001
+        return
+    monkeypatch.setattr(gpu, "conda_env_python", lambda name="rpp_gpu": None)
 
 
 @pytest.fixture(autouse=True)
