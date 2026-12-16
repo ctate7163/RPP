@@ -6,8 +6,7 @@ import numpy as np
 from rpp.ibr import sky
 
 
-def _station(tmp_path):
-    H, W = 1024, 2048
+def _station(tmp_path, H=1024, W=2048):
     el = 90.0 - (np.arange(H) + 0.5) * 180.0 / H
     E = np.repeat(el[:, None], W, 1)
     base = 40000.0 * np.exp(-np.clip(E, 0, 90) / 60.0)
@@ -38,7 +37,7 @@ def test_slab_smoothed_hill_kept_glow_cleaned(tmp_path):
     assert a[(A > 35) & (A < 55) & (E > 8) & (E < 15)].mean() > 0.9         # the slab's upper part: cleaned
     assert a[(A > 103) & (A < 117) & (E > 2.3) & (E < 3.2)].mean() < 0.2    # the hill: kept as rendered
     assert a[(A > 205) & (A < 225) & (E > 5) & (E < 11)].mean() > 0.9       # the glow: cleaned
-    assert r["record"]["version"] == sky.SKY_VERSION == 6
+    assert r["record"]["version"] == sky.SKY_VERSION == 7
 
 
 def test_bright_haze_does_not_eat_the_crest(tmp_path):
@@ -73,3 +72,40 @@ def test_the_renders_fill_sky_is_not_land_painted(tmp_path):
     r = sky.station_sky(tmp_path, "S", force=True)
     assert r["record"]["fill_deg2"] > 1000                          # the fill was found
     assert r["record"]["land_painted_deg2"] < sky.LAND_PAINTED_WARN_DEG2
+
+
+def test_bright_textured_far_land_is_not_sky(tmp_path):
+    """SKY_VERSION 7 (Bell Island, 16 Dec 2026): a sunlit far slope beyond the measured surface, brighter than the
+    smooth sky at its height and under the render's skyline, has detail - the bright-sky rule leaves it as rendered;
+    the smooth glow of the same brightness beside it is still cleaned to its rim."""
+    E, A = _station(tmp_path, 2048, 4096)                            # (the measure needs about 4096 px: see sky.py)
+    eye = cv2.imread(str(tmp_path / "S_ods_left_16.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
+    slope = (A > 250) & (A < 330) & (E >= 1.0) & (E < 14.0)          # far land up to 14 deg, no depth on it
+    rs = np.random.default_rng(0)
+    tex = np.exp(cv2.GaussianBlur(rs.normal(0.0, 0.25, E.shape).astype(np.float32), (0, 0), 0.7))
+    sky_there = 40000.0 * np.exp(-np.clip(E, 0, 90) / 60.0)
+    eye[slope] = (1.25 * sky_there * tex)[slope][:, None]            # brighter than the sky behind it, and textured
+    cv2.imwrite(str(tmp_path / "S_ods_left_16.png"), np.clip(eye, 0, 65535).astype(np.uint16))
+    w = cv2.imread(str(tmp_path / "S_ods_sky_weight.png"), cv2.IMREAD_GRAYSCALE)
+    w[(A > 248) & (A < 332) & (E < 14.3)] = 0                        # the render's skyline is over the slope
+    cv2.imwrite(str(tmp_path / "S_ods_sky_weight.png"), w)
+    r = sky.station_sky(tmp_path, "S", force=True)
+    a = cv2.resize(r["alpha"], (4096, 2048), interpolation=cv2.INTER_NEAREST) / 255.0
+    assert a[(A > 255) & (A < 325) & (E > 1.5) & (E < 13.5)].max() < 0.05   # the slope: not painted, right to its top
+    assert a[(A > 205) & (A < 225) & (E > 5) & (E < 11)].mean() > 0.9       # the smooth glow: cleaned as before
+    assert a[(A > 201) & (A < 229) & (E > 4.3) & (E < 11.7)].mean() > 0.9   # ... to its rim (a step is not texture)
+    assert r["record"]["bright_textured_left_deg2"] > 500
+
+
+def test_textured_share_tells_land_from_sky_and_a_step():
+    H, W = 2048, 4096
+    rs = np.random.default_rng(1)
+    eye = np.full((H, W, 3), 20000.0, np.float32)
+    eye[:, 2048:] *= 1.25                                            # one step: a slab's edge
+    land = np.zeros((H, W), bool)
+    land[1200:] = True
+    eye[land] = (9000.0 * np.exp(cv2.GaussianBlur(rs.normal(0, 0.25, (H, W)).astype(np.float32), (0, 0), 0.7)))[land][:, None]
+    t = sky.textured_share(eye.astype(np.uint16), (H, W))
+    assert t[1240:].min() > 0.6 and t[:1160, :1960].max() == 0.0
+    assert t[:1160, 2000:2096].max() < sky.BRIGHT_TEXTURE_SHARE       # along the step: under the share
+

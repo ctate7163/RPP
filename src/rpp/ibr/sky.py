@@ -501,7 +501,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 6                  # 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 7                  # 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -509,6 +509,48 @@ KEPT_MAX_ABOVE_DEG = 3.0         # 1.1.0: ... and no higher than this above the 
 LAND_PAINTED_WARN_DEG2 = 5.0      # 1.1.0: above this the self-check warns (Rockytop under the 1 Dec rule: 71; fixed: 0.5)
 LAND_DARKER_LOG = 0.15             # 1.1.0: the self-check's "clearly darker than the sky" (log)
 BRIGHT_BELOW_EDGE_DEG = 0.5      # 1.1.0: sky brighter than the smooth sky is cleaned down to this far below the measured land's top
+# 1.1.5.dev24 bundle c (Christian, 16 Dec 2026: "Bell island still has a sky terrain confusion for the East high standing
+# horizon"): the bright-sky rule below rests on "far land under the hazy horizon sky is darker than the sky, never
+# brighter".  At Sol1454 the land east of the mast rises to 15-19 deg, the smooth sky up there is dark, and the sunlit
+# far slope beyond the mesh is brighter than it: 272 deg2 of far land under the sky model's own land top was painted
+# with sky in the display step (the 16-bit eye had it right; the sky model had it right).  Sky is smooth and land has
+# detail: the rule now leaves a pixel alone when its surroundings are textured - at least BRIGHT_TEXTURE_SHARE of the
+# pixels within BRIGHT_TEXTURE_WINDOW_DEG differ from their own neighborhood (a Gaussian of BRIGHT_TEXTURE_FINE_DEG) by
+# BRIGHT_TEXTURE_LOG or more.  A share, not an rms: the edge of a frame's bright slab in the sky is one step, a thin
+# band of such pixels, and stays under the share, so the slab is still cleaned to its rim.  Measured at 8192 px on
+# Sol1454 with these values: the far land the rule painted has a share of 0.47 (1st percentile) to 0.56 (5th) and
+# more; the sky a degree off the land 0.02 (99th); a straight step of 25 % 0.23, its corner 0.40 (a few pixels).
+# On an eye narrower than about 4096 px a step is too wide a part of the window: a slab's rim may stay (previews).
+BRIGHT_TEXTURE_LOG = 0.010
+BRIGHT_TEXTURE_FINE_DEG = 0.10
+BRIGHT_TEXTURE_WINDOW_DEG = 1.5
+BRIGHT_TEXTURE_SHARE = 0.35
+BRIGHT_TEXTURE_WIDTH = 8192      # the measure is made on the eye at this width (or its own, when narrower)
+
+
+def textured_share(eye: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
+    """(shape) float32, 0-1: around each pixel of an equirectangular eye, the share of pixels with fine detail (see
+    BRIGHT_TEXTURE_LOG).  0 in smooth sky, near 1 on land, low along a single step."""
+    import cv2
+    H, W = eye.shape[:2]
+    w = min(W, BRIGHT_TEXTURE_WIDTH)
+    h = max(1, int(round(H * w / W)))
+    ppd = w / 360.0
+    out = np.zeros((h, w), np.float32)
+    pad = int(np.ceil(4 * max(1.0, BRIGHT_TEXTURE_FINE_DEG * ppd))) + 1    # (a narrow eye: a pixel at the least)
+    for r0 in range(0, h, 1024):                               # in strips: a 16k eye as float is too much at once
+        r1 = min(h, r0 + 1024)
+        a0, a1 = max(0, r0 - pad), min(h, r1 + pad)
+        s0, s1 = int(round(a0 * H / h)), int(round(a1 * H / h))
+        blk = eye[s0:s1, :, :3].astype(np.float32).mean(axis=2)
+        if w != W:
+            blk = cv2.resize(blk, (w, a1 - a0), interpolation=cv2.INTER_AREA)
+        L = np.log(np.maximum(blk, 1.0))
+        hp = np.abs(L - cv2.GaussianBlur(L, (0, 0), max(1.0, BRIGHT_TEXTURE_FINE_DEG * ppd), borderType=cv2.BORDER_REFLECT))
+        out[r0:r1] = (hp[r0 - a0:r1 - a0] >= BRIGHT_TEXTURE_LOG) & (blk[r0 - a0:r1 - a0] > 1.0)
+    k = max(3, int(round(BRIGHT_TEXTURE_WINDOW_DEG * ppd)) | 1)
+    out = cv2.blur(np.hstack([out[:, -k:], out, out[:, :k]]), (k, k))[:, k:-k]
+    return cv2.resize(out, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
 
 
 SKY_DARK_OUT = 0.25              # 1.0.8: a sky cell this much (log) darker than its row's median is left out of the model
@@ -866,7 +908,11 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     # the measured surface's top in its column less BRIGHT_BELOW_EDGE_DEG, is sky whatever the weight says
     lr = np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0)).mean(axis=2)
     bright = (lr > SKY_OFF) & ~surface & ~_under_edge(surface, -BRIGHT_BELOW_EDGE_DEG, 0.0)    # above the measured land's top
+    textured = textured_share(eye, (ah, aw)) >= BRIGHT_TEXTURE_SHARE      # SKY_VERSION 7: land has detail, sky has none
+    rec["bright_textured_left_deg2"] = round(float((bright & textured).sum()) / (aw / 360.0) ** 2, 1)
+    bright &= ~textured
     bright = cv2.dilate(bright.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
+    bright &= ~textured                                                    # ... and the widening does not reach into it
     # 1.1.0 (SKY_VERSION 4; Christian, 1 Dec 15:01, Rockytop Sol0461: "blurring on the terrain" along the ridge): the
     # widening above reached 0.6-0.7 deg down into land the depth does not reach (the ridge's crest beyond 300 m, under a
     # horizon haze brighter than the smooth sky) and painted the crest over with sky.  It reaches now only what is not

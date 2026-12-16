@@ -42,6 +42,17 @@ The development history before 1.0 is in
   model takes a geometry input or is experimental (Christian, 16 Dec, on mask v6.6: "make sure it does not ship in
   the next release").
 
+**Bundle c (16 Dec, 13:30; Christian: "Bell island still has a sky terrain confusion for the East high standing
+horizon").** The display step's bright-sky rule (`rpp.ibr.sky.station_sky`, 1 Dec: a pixel brighter than the smooth
+sky, over no measured surface, is sky whatever the weight says) painted sunlit far land with sky where the land stands
+high: at Sol1454 272 deg2 of far land under the sky model's own land top, east of the mast (the land rises to 15-19
+deg there, the smooth sky at that height is darker than the slope).  The 16-bit eye and the sky model were right.  The
+rule now leaves textured pixels alone (`textured_share`: the share of pixels with fine detail around a pixel; sky has
+none, a slab's edge is one step and stays under the limit).  Sol1454 from its own files: 272 -> 0 deg2 of far land
+painted, 92 % of the sky that only this rule cleaned is still cleaned.  `SKY_VERSION` 7: every station's display
+step is made again.  Checked on Sol1454 only; the stations the rule was made for (Sol1968_Z34, Sol0461) are in the
+synthetic tests, not rerun on their files.
+
 ## 1.1.4.dev23 - no product change
 
 - CI: `rpp.code_trace` and `rpp/__init__.py` read `RPP_CODE_TRACE_DIR` through `rpp.env` (test_rename); American
