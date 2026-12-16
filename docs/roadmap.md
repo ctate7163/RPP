@@ -16,7 +16,42 @@ place on Mars, trust it, and show it to others.
 - Station products and RPV as experimental parts.
 - A citable release: a DOI for the software and a software paper.
 
-## Now: 1.1.4, a cleanup release
+## State on 15 Dec 2026, and next: 1.1.5
+
+1.1.4 did not stay a cleanup release. Its builds (to 1.1.4.dev23) added the one-surface terrain, the rover texture
+at 4K then 8K, steps keyed on the code they ran, and the dense step per block. The shell is still built for every
+station. The release gates below are still open, and nothing has been tagged since 1.1.2 (5 Dec).
+
+Decisions of 14 and 15 Dec (Christian):
+
+- **Two passes over every station, not one.** RPV runs now on 1.1.4, with the shell, and again after freeze 4 on
+  1.1.5, without it.
+- **1.1.5 is the fourth freeze and what it needs.** Every block aligned again in one root, starting from the
+  third freeze's models; a model replaces one of them only after it is validated and promoted. In order: the deck
+  stations, the engineering-camera blocks and their joint, the Mastcam-Z deck panoramas, the Mastcam-Z blocks and
+  zoom joints, the deck panoramas again, then leave-one-out and the tests the third freeze did not run. It runs
+  unattended as queue tasks of 1 to 8 hours. The calibration paper's numbers stay on the
+  third freeze until the fourth is shown to be better, term by term.
+- **Moved into 1.1.5 from "1.2: next" and "Later":** sub-pixel fiducial positions; the vicarious fiducials
+  re-measured; the rigs' pitch and roll from stereo correspondences (rear Hazcams too); the mast's thermal pointing
+  term; the zoom models completed on realigned blocks; the list of imaging activities to propose; rover position
+  and attitude kernels per block, with their covariance; a first check against the mission's poses and HiRISE.
+- **New in 1.1.5:** the Mastcam-Z 34 mm form tested with a vertical scale and a principal point that move with
+  focus; the rear Hazcams with a free principal point, tangential terms and their own temperature slopes; a
+  Navcam and 34 mm joint for the vertical-scale tension; the deck's thermal expansion fitted, not assumed; a
+  backlash-state test on tiny blocks; the most valuable Mastcam-Z frames counted and rescued.
+- **Station products in 1.1.5:** the shell removed (from 1.1.4's list); the rover drawn onto the terrain-only
+  panoramas instead of a second full render; one terrain texture file, not two; Mastcam-Z panoramas kept at 16k
+  with 8k copies for viewing; the sky from the mask's sky class; a station in under 1 hour (Navcam) or 2 hours
+  (Mastcam-Z) without the depth maps; each station's longitude, latitude and elevation in `panos.json`; a page on
+  using the 3D assets from Hugging Face.
+- **Parked on 14 Dec:** LoMa features, the GLOMAP global mapper, the 6-point focal-length solver and GPU bundle
+  adjustment (COLMAP 4.2). An environment with COLMAP 4.2.1 exists for a later test.
+- **After the fourth freeze, not in 1.1.5:** the two-sided arm fit, with the wheel fits (see "Rover model" in 1.2).
+- **Not moved:** the scene model, per-surface provenance, the fast first load, measurement and click to source
+  stay in 1.2.
+
+## 1.1.4 as planned on 11 Dec (a cleanup release)
 
 1.1.4 follows 1.1.3 without a break (1.1.3 was not tagged: its last build is 1.1.3.dev18, 11 Dec 2026). It adds no
 new product. Status of 11 Dec 2026 in brackets.
@@ -243,6 +278,11 @@ Planned for the release after 1.1.1, in this order within each part. Each item s
   the parts and cables on the rockers sit where the frames show them.
 - The corrected rover, textured from good Navcam frames, as a download (GLB) for others to use, and as the version
   RPP fetches.
+- **The arm and the wheels fitted to the frames, together, after the fourth freeze** (Christian, 15 Dec 2026). The
+  arm's joints fitted to both sides of the rover mask (built in 1.1.4.dev19 to dev21, off by default:
+  `rover_fit.ARM_FILL`), with the wheel fit: the mask outline, the suspension's kinematics and the hubcap targets.
+  One change of the rover's pose per station, one remake, on the fourth freeze's cameras. Until then the stations,
+  their rover masks and the left-right sways keep the arm as the labels pose it.
 - **The steering angles from the cap targets.** The quadrant target on each corner wheel's steering cap sits on the
   steering axis; its rotation in the frames gives the wheel's steering angle at the station.
 
