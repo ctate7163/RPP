@@ -1036,12 +1036,26 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         for f in (web / "panos").glob(OLD_TEST_ID + "*"):
             f.unlink()
     old.pop(WELCOME_ID, None)
+    # 1.1.5.dev24 (Christian, 15 Dec 2026): each station's waypoint, block and product versions (rpp.ibr.stations_file),
+    # for every listed station whose folder is in out_root - also those not published by this run
+    from . import stations_file
+    if wp is None:
+        try:
+            from ..waypoints.table import load_waypoints
+            wp = load_waypoints()
+        except Exception as e:                                   # noqa: BLE001 - the fields are an extra
+            log.info("publish: no waypoint table for %s (%s)", stations_file.STATIONS_FILE, e)
+    for k, e in old.items():
+        try:
+            stations_file.enrich(e, out_root / k if (out_root / k).is_dir() else None, wp)
+        except Exception as ex:                                  # noqa: BLE001 - one station's record never stops the list
+            log.warning("publish: %s: no station facts (%s: %s)", k, type(ex).__name__, ex)
     first = welcome_pano(web, old.get(WELCOME_STATION) or old.get("Sol0052_S003D2046"), pano_dir if files_dir else None)
     doc = {"title": title, "panos": ([first] if first else []) + [old[k] for k in sorted(old)]}
     if traverse:
         doc["traverse"] = traverse
-    index.write_text(json.dumps(doc, indent=1), encoding="utf-8")
-    log.info("publish: %d stations listed in %s (%d images from this run)", len(doc["panos"]), index, n)
+    sf = stations_file.write_index(web, doc, wp)                 # 1.1.5.dev24: panos.json and the stations file
+    log.info("publish: %d stations listed in %s and %s (%d images from this run)", len(doc["panos"]), sf, index.name, n)
     return doc
 
 
@@ -1225,6 +1239,8 @@ def upload(web_dir: PathLike, stations: Sequence[str] = (), remote: str = "origi
         return done(False, False, False, f"{repo} has an unfinished merge: finish it (git status, git add the listed files, git commit "
                     "--no-edit) or undo it (git merge --abort), then run this again")
     paths = [str(web / "panos"), str(web / "panos.json")]
+    if (web / "mars2020_stations.json").is_file():                 # 1.1.5.dev24: the stations file beside it
+        paths.append(str(web / "mars2020_stations.json"))
     # 0.99.36 (Christian, 19 Nov 2026: 'the rpv still has "Mars rover panorama viewer (RPV)" at the upper left'): the
     # page itself too - since the viewer moved to its own repository (ctate7163/rpv, 0.99.13) publish copied the new
     # index.html into it on every run, but only panos/ and panos.json were committed, so the live page stayed at the

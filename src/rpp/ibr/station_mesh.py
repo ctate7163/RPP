@@ -4907,6 +4907,135 @@ HOLE_MAX_SPAN_M = 1.5           # a rim that is not one simple loop (several loo
 #                                 is closed too when it is this compact: Chal Rocks' largest visible hole is such a rim
 
 
+# 1.1.5.dev24 bundle d (Christian, 16 Dec 2026, Sol0116: "some rpv stations show black surfaces"; "build the fix to
+# the holes ... without adding spikes or other problems"): the fan above leaves a rim open when it is not one simple
+# loop and wider than HOLE_MAX_SPAN_M, or long (Sol0116: 24 of 585, one of them 1.5 x 3.3 m on the wheel tracks 9 m
+# from the mast, a black streak 8 deg wide in the viewer), and a fan from the centroid of a rim that is far from flat,
+# seen at a low angle, does not cover its gap from the mast (33 more gaps at Sol0116).  After the fans, every rim
+# inside the radius is therefore closed AS THE MAST SEES IT, with no walk along the rim (its triangles lie edge-on or
+# turned away from the mast as often as not, so neither the rim's direction nor its inside can be told from them): the
+# rim's vertices are laid on a plane across the mast's line of sight and joined by a Delaunay triangulation, and a
+# triangle is kept only where the mast still sees NOTHING through it (a picture of what the sheet and the fans cover,
+# made once), so what is added tiles the gap the mast looks through; what then still lies open between rims is closed
+# the same way from every rim vertex at its edge.  The new triangles join rim
+# vertices only: no vertex is made, so nothing can stand above or below
+# the rim (no spike).  Left out: a triangle with an edge over HOLE_VIEW_MAX_EDGE_M, or whose corners' ranges differ by
+# more than HOLE_VIEW_MAX_RANGE_RATIO (a sheet along the line of sight).  Not tried: a rim that reaches the outer
+# radius, one wider than HOLE_VIEW_MAX_SPAN_M, one with more than HOLE_VIEW_MAX_VERTICES vertices, one that is not in
+# front of the mast in one view or lies under HOLE_VIEW_MIN_EL_DEG (around the mast's foot: the rover stands there).
+HOLE_VIEW = True
+HOLE_VIEW_MAX_SPAN_M = 12.0
+HOLE_VIEW_MAX_VERTICES = 3000
+HOLE_VIEW_MIN_COS = 0.5         # every rim vertex within acos(this) of the rim's mean direction from the mast (60 deg:
+#                                 a rim that spans more is a large opening near the mast, and stays as it is)
+HOLE_VIEW_MIN_EL_DEG = -50.0    # ... and none below this (within 1.7 m of the mast's foot, under the rover): toward its
+#                                 pole the cover picture draws a triangle wrongly (a fan that reaches the nadir)
+HOLE_VIEW_MAX_EDGE_M = 6.0
+HOLE_VIEW_MAX_RANGE_RATIO = 1.6
+HOLE_VIEW_COVER_WIDTH = 8192    # the picture of what the sheet covers: equirectangular from the mast, this wide
+HOLE_VIEW_OPEN_SHARE = 0.25     # a triangle is kept when the mast sees nothing through this share of it (drawn on the
+HOLE_VIEW_OPEN_PX = 6           # cover picture), or through this many of its pixels: a sliver of the gap counts.  Where
+#                                 it lies over surface the mast sees, it shows the same picture there (the disc's)
+HOLE_VIEW_GAP_MAX_PX = 60000    # the last pass: a gap the mast sees through, up to this many pixels of the cover picture
+#                                 (about 116 deg2; the sky and the ground beyond the radius are one far larger piece)
+
+
+def view_cover(Vw: np.ndarray, Fw: np.ndarray, width: int = HOLE_VIEW_COVER_WIDTH) -> np.ndarray:
+    """(width / 2, width) uint8: 1 where a ray from the origin (the mast) meets a triangle; row 0 straight up, column 0
+    toward +z, turning toward +x."""
+    import cv2
+    W, H = int(width), int(width) // 2
+    cov = np.zeros((H, W), np.uint8)
+    r = np.maximum(np.linalg.norm(Vw, axis=1), 1e-9)
+    x = (np.degrees(np.arctan2(Vw[:, 0], Vw[:, 2])) % 360.0) / 360.0 * W
+    y = (90.0 - np.degrees(np.arcsin(np.clip(Vw[:, 1] / r, -1.0, 1.0)))) / 180.0 * H
+    X, Y = x[Fw], y[Fw]
+    ok = (X.max(axis=1) - X.min(axis=1)) < W / 2
+    cv2.fillPoly(cov, list(np.rint(np.stack([X[ok], Y[ok]], -1) * 16).astype(np.int32)), 1, shift=4)
+    Xw = X[~ok].copy()                                           # across column 0: drawn at both ends
+    Xw[Xw < W / 2] += W
+    for dx in (0, -W):
+        cv2.fillPoly(cov, list(np.rint(np.stack([Xw + dx, Y[~ok]], -1) * 16).astype(np.int32)), 1, shift=4)
+    return cov
+
+
+def _open_px(cov: np.ndarray, A: np.ndarray, B: np.ndarray, C: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """For the triangles (A, B, C: (n, 3) corners) drawn on the cover picture: (pixels, pixels through which the mast
+    sees nothing).  A triangle smaller than a pixel counts as the pixel under its middle."""
+    import cv2
+    H, W = cov.shape
+
+    def px(P):
+        r = np.maximum(np.linalg.norm(P, axis=1), 1e-9)
+        return ((np.degrees(np.arctan2(P[:, 0], P[:, 2])) % 360.0) / 360.0 * W,
+                (90.0 - np.degrees(np.arcsin(np.clip(P[:, 1] / r, -1.0, 1.0)))) / 180.0 * H)
+    xs, ys = zip(px(A), px(B), px(C))
+    X, Y = np.stack(xs, 1), np.stack(ys, 1)
+    wrap = (X.max(axis=1) - X.min(axis=1)) > W / 2               # across column 0: moved to one side, read modulo W
+    X = np.where(wrap[:, None] & (X < W / 2), X + W, X)
+    tot, opn = np.zeros(len(A), int), np.zeros(len(A), int)
+    for i in range(len(A)):
+        x0, x1 = int(np.floor(X[i].min())), int(np.ceil(X[i].max())) + 1
+        y0, y1 = max(0, int(np.floor(Y[i].min()))), min(H, int(np.ceil(Y[i].max())) + 1)
+        if y1 <= y0:
+            continue
+        m = np.zeros((y1 - y0, x1 - x0), np.uint8)
+        cv2.fillConvexPoly(m, np.rint(np.stack([X[i] - x0, Y[i] - y0], 1) * 16).astype(np.int32), 1, shift=4)
+        roi = cov[y0:y1][:, np.arange(x0, x1) % W]
+        tot[i] = int(m.sum())
+        opn[i] = int((m.astype(bool) & (roi == 0)).sum())
+        if tot[i] == 0:
+            tot[i] = 1
+            opn[i] = int(cov[min(H - 1, max(0, int(Y[i].mean()))), int(X[i].mean()) % W] == 0)
+    return tot, opn
+
+
+def close_holes_in_view(Vw: np.ndarray, rim: np.ndarray, cov: np.ndarray) -> Tuple[np.ndarray, Dict[str, int]]:
+    """One rim (the ids ``rim`` of its vertices among ``Vw``) closed as the mast at the origin sees it (see HOLE_VIEW;
+    ``cov``: :func:`view_cover` of the sheet).  -> (triangles (m, 3) of rim vertices, turned to face the mast;
+    {"candidates", "kept", "covered", "long", "along_the_view"}), or no triangles with "not_in_one_view"."""
+    from scipy.spatial import Delaunay
+    rec = {"candidates": 0, "kept": 0, "covered": 0, "long": 0, "along_the_view": 0, "not_in_one_view": 0}
+    none = np.zeros((0, 3), np.int64)
+    P = Vw[rim]
+    rng = np.maximum(np.linalg.norm(P, axis=1), 1e-9)
+    D = P / rng[:, None]
+    n0 = D.mean(axis=0)
+    if len(rim) < 3 or np.linalg.norm(n0) < 1e-6:
+        rec["not_in_one_view"] = 1
+        return none, rec
+    n0 = n0 / np.linalg.norm(n0)
+    cosv = D @ n0
+    if float(cosv.min()) < HOLE_VIEW_MIN_COS:
+        rec["not_in_one_view"] = 1
+        return none, rec
+    e1 = np.cross(n0, [0.0, 1.0, 0.0] if abs(n0[1]) < 0.9 else [1.0, 0.0, 0.0])
+    e1 = e1 / np.linalg.norm(e1)
+    e2 = np.cross(n0, e1)
+    xy = np.stack([D @ e1 / cosv, D @ e2 / cosv], axis=1)
+    try:
+        T = Delaunay(xy, qhull_options="QJ Qbb").simplices.astype(np.int64)
+    except Exception:                                            # noqa: BLE001 - every point on one line: nothing to close
+        return none, rec
+    rec["candidates"] = int(len(T))
+    A, B, C = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    edge = np.maximum(np.maximum(np.linalg.norm(B - A, axis=1), np.linalg.norm(C - B, axis=1)), np.linalg.norm(A - C, axis=1))
+    rr = rng[T]
+    long_ = edge > HOLE_VIEW_MAX_EDGE_M
+    along = (rr.max(axis=1) / rr.min(axis=1)) > HOLE_VIEW_MAX_RANGE_RATIO
+    tot, opn = _open_px(cov, A, B, C)
+    open_ = (opn >= HOLE_VIEW_OPEN_PX) | (opn >= HOLE_VIEW_OPEN_SHARE * tot) & (opn > 0)
+    keep = open_ & ~long_ & ~along
+    rec.update(kept=int(keep.sum()), covered=int((~open_).sum()), long=int((open_ & long_).sum()),
+               along_the_view=int((open_ & ~long_ & along).sum()))
+    T = T[keep]
+    if len(T):                                                   # facing the mast (the viewer draws both sides)
+        nrm = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        flip = np.einsum("ij,ij->i", nrm, P[T[:, 0]]) > 0
+        T[flip] = T[flip][:, [0, 2, 1]]
+    return rim[T], rec
+
+
 def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: float = HOLE_MAX_RIM_M,
                 rim_keep_m: float = HOLE_RIM_KEEP_M, weld_m: float = HOLE_WELD_M) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
     """z110: the terrain sheet's holes closed.  The rims are the edges of one triangle only, found with the vertices
@@ -4940,8 +5069,61 @@ def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: 
     outer = float(np.hypot(Vw[:, 0], Vw[:, 2]).max())
     newV, newUV, newF = [], [], []
     base = len(V)
+    view: Dict[str, Any] = {"rims": 0, "closed": 0, "triangles_added": 0, "m2": 0.0, "longest_edge_m": 0.0,
+                            "triangles_left_out": {"covered": 0, "long": 0, "along_the_view": 0},
+                            "left_open": {"too_wide": 0, "too_many_vertices": 0, "not_in_one_view": 0}}
+    cover: List[np.ndarray] = []
+    pending: List[Tuple[np.ndarray, Optional[str]]] = []          # every rim inside the radius, for the view pass
+
+    def in_view(e_, why: str) -> bool:
+        """bundle d: rim vertices (a rim's edges, or the ids themselves) closed as the mast sees them (see
+        HOLE_VIEW); False: nothing added."""
+        if not HOLE_VIEW:
+            return False
+        vv_ = np.unique(np.asarray(e_).ravel())
+        if len(vv_) < 3:                                         # (a gap with no rim at its edge: surface seen edge-on)
+            view["gaps_without_a_rim"] = view.get("gaps_without_a_rim", 0) + 1
+            return False
+        P_ = Vw[vv_]
+        view["rims"] += 1
+        if float(np.degrees(np.arcsin(np.clip(P_[:, 1] / np.maximum(np.linalg.norm(P_, axis=1), 1e-9), -1.0, 1.0))).min()) < HOLE_VIEW_MIN_EL_DEG:
+            view["left_open"]["under_the_mast"] = view["left_open"].get("under_the_mast", 0) + 1
+            return False
+        if float(np.linalg.norm(P_.max(axis=0) - P_.min(axis=0))) > HOLE_VIEW_MAX_SPAN_M:
+            view["left_open"]["too_wide"] += 1
+            return False
+        if len(vv_) > HOLE_VIEW_MAX_VERTICES:
+            view["left_open"]["too_many_vertices"] += 1
+            return False
+        T, r_ = close_holes_in_view(Vw, vv_, cover[0])
+        for k_ in ("covered", "long", "along_the_view"):
+            view["triangles_left_out"][k_] += r_[k_]
+        if r_["not_in_one_view"]:
+            view["left_open"]["not_in_one_view"] += 1
+            return False
+        if not len(T):
+            view["nothing_to_add"] = view.get("nothing_to_add", 0) + 1
+            return False
+        used_ = np.unique(T)
+        loc_ = {int(v): i for i, v in enumerate(used_)}
+        k0_ = base + sum(len(x) for x in newV)
+        pts_ = Vw[used_]
+        newV.append(pts_)
+        newUV.append(np.asarray(uv_of(pts_), np.float32))
+        for a_, b_, c_ in T:
+            newF.append((k0_ + loc_[int(a_)], k0_ + loc_[int(b_)], k0_ + loc_[int(c_)]))
+        A_, B_, C_ = Vw[T[:, 0]], Vw[T[:, 1]], Vw[T[:, 2]]
+        view["m2"] += float(0.5 * np.linalg.norm(np.cross(B_ - A_, C_ - A_), axis=1).sum())
+        view["longest_edge_m"] = max(view["longest_edge_m"], float(max(np.linalg.norm(B_ - A_, axis=1).max(),
+                                     np.linalg.norm(C_ - B_, axis=1).max(), np.linalg.norm(A_ - C_, axis=1).max())))
+        view["triangles_added"] += len(T)
+        view["closed"] += 1
+        view[why] = view.get(why, 0) + 1
+        return True
+
     for ci in np.unique(comp):
-        e = B[comp == ci]
+        sel = comp == ci
+        e = B[sel]
         rec["loops"] += 1
         vv, deg = np.unique(e.ravel(), return_counts=True)
         P = Vw[vv]
@@ -4949,14 +5131,14 @@ def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: 
             rec["left_open"]["at_the_rim"] += 1
             continue
         if np.any(deg != 2) and float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))) > HOLE_MAX_SPAN_M:
-            rec["left_open"]["not_simple"] += 1
+            pending.append((e, "not_simple"))
             continue
         rec["not_simple_closed"] = rec.get("not_simple_closed", 0) + int(np.any(deg != 2))
         length = float(np.linalg.norm(Vw[e[:, 0]] - Vw[e[:, 1]], axis=1).sum())
         span = float(np.linalg.norm(P.max(axis=0) - P.min(axis=0)))
         if length > max_rim_m and span > HOLE_MAX_SPAN_M:        # a jagged slit (Van Zyl at 1.6 m: 15 m of rim, 0.7 m
             #                                                      across) is a hole by its span
-            rec["left_open"]["long"] += 1
+            pending.append((e, "long"))
             continue
         c = Vw[vv].mean(axis=0)
         loc = {int(v): i for i, v in enumerate(vv)}
@@ -4969,10 +5151,53 @@ def close_holes(V: np.ndarray, F: np.ndarray, uv: np.ndarray, uv_of, max_rim_m: 
             newF.append((k0 + loc[int(b)], k0 + loc[int(a)], ic))
             rec["m2"] += 0.5 * float(np.linalg.norm(np.cross(Vw[a] - c, Vw[b] - c)))
         rec["closed"] += 1
+        pending.append((e, None))
+    # bundle d, the view pass: after the fans, on what the mast still sees nothing through.  The rims the fan left open
+    # and the rims it closed alike: a fan from the centroid of a rim that is far from flat, seen at a low angle, does
+    # not cover the gap from the mast (Sol0116: 33 of the gaps left were beside fanned rims)
+    n_fan = len(newF)
+    if HOLE_VIEW and pending:
+        fanV = np.concatenate(newV) if newV else np.zeros((0, 3))
+        allV = np.vstack([Vw, fanV])
+        fanF = (np.asarray(newF, np.int64) - base + len(Vw)) if newF else np.zeros((0, 3), np.int64)
+        cover.append(view_cover(allV, np.vstack([Fw, fanF])))
+    for e_, why_ in pending:
+        ok_ = in_view(e_, "were_" + why_ if why_ else "topped_up_fans")
+        if why_ and not ok_:
+            rec["left_open"][why_] += 1
+    # ... and what is still open after that lies between rims (a piece of surface standing in a gap has its own rim):
+    # each direction-connected gap the mast still sees through, with every rim vertex at its edge
+    if HOLE_VIEW and pending:
+        import cv2
+        cov2 = cover[0]
+        if len(newF) > n_fan:
+            cov2 = view_cover(np.vstack([Vw, np.concatenate(newV)]), np.vstack([Fw, np.asarray(newF, np.int64) - base + len(Vw)]))
+        Hc, Wc = cov2.shape
+        rim_ids = np.unique(B.ravel())
+        Pr = Vw[rim_ids]
+        rr_ = np.maximum(np.linalg.norm(Pr, axis=1), 1e-9)
+        cx = np.floor((np.degrees(np.arctan2(Pr[:, 0], Pr[:, 2])) % 360.0) / 360.0 * Wc).astype(int) % Wc
+        cy = np.clip(np.floor((90.0 - np.degrees(np.arcsin(np.clip(Pr[:, 1] / rr_, -1.0, 1.0)))) / 180.0 * Hc).astype(int), 0, Hc - 1)
+        inside = np.hypot(Pr[:, 0], Pr[:, 2]) < outer - rim_keep_m
+        nlab, lab_, st_, _c = cv2.connectedComponentsWithStats((cov2 == 0).astype(np.uint8), connectivity=8)
+        small = np.flatnonzero((st_[:, cv2.CC_STAT_AREA] >= HOLE_VIEW_OPEN_PX) & (st_[:, cv2.CC_STAT_AREA] <= HOLE_VIEW_GAP_MAX_PX))
+        small = small[small > 0]
+        if len(small):
+            keep_lab = np.zeros(nlab, np.float32)
+            keep_lab[small] = small
+            near = cv2.dilate(keep_lab[lab_], np.ones((7, 7), np.uint8)).astype(np.int64)
+            at = near[cy, cx]
+            cover[0] = cov2
+            for g_ in np.unique(at[(at > 0) & inside]):
+                view["gaps"] = view.get("gaps", 0) + 1
+                in_view(rim_ids[(at == g_) & inside], "gaps_between_rims")
+    rec["fan_triangles"] = n_fan
     if newF:
         V = np.concatenate([V, np.concatenate(newV).astype(V.dtype)])
         uv = np.concatenate([np.asarray(uv), np.concatenate(newUV).astype(np.asarray(uv).dtype)])
         F = np.concatenate([F, np.asarray(newF, F.dtype)])
         rec["triangles_added"] = len(newF)
     rec["m2"] = round(rec["m2"], 3)
+    view["m2"], view["longest_edge_m"] = round(view["m2"], 3), round(view["longest_edge_m"], 3)
+    rec["closed_in_view"] = view
     return V, F, uv, rec

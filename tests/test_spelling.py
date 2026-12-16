@@ -25,7 +25,8 @@ BRITISH = ("colour colours coloured colouring colourful colourmap colourbar unco
 WORD = re.compile(r"(?i)(?<![A-Za-z0-9_])(" + "|".join(sorted(BRITISH, key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
 SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rpp/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
 TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cfg|in)$")
-KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science")
+# 1.1.5.dev24: "# Acknowledgements" is the JOSS template's heading (paper/paper.md, 15 Dec 2026)
+KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements")
 SPAN = re.compile(r"``[^`\n]+``|`[^`\n]+`|\"[A-Za-z0-9_.\-/:]+\"|'[A-Za-z0-9_.\-/:]+'|\\\"[A-Za-z0-9_.\-/:]+\\\"")
 
 

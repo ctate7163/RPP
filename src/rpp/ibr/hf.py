@@ -29,7 +29,6 @@ that is not there; its pictures stay in the stage folder and go up with the next
 """
 from __future__ import annotations
 
-import json
 import logging
 import time
 from pathlib import Path
@@ -304,7 +303,8 @@ def publish(web_dir, doc: Dict[str, Any], labels: Sequence[str], out_root, previ
     except Exception as e:                                       # noqa: BLE001 - the list still goes out
         log.warning("hf: the welcome entry was not made again (%s)", e)
     out = dict(doc, panos=panos)
-    (web / "panos.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    from .stations_file import write_index
+    write_index(web, out)                                        # 1.1.5.dev24: and mars2020_stations.json
     removed = prune_local(web, out)
     msg = (f"Hugging Face {repo}: {len(done)} station(s) uploaded" + (f", {len(failed)} not: " + "; ".join(
         f"{k} ({v})" for k, v in failed.items()) if failed else "") + (f"; {removed} old picture(s) removed from "

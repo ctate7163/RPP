@@ -1090,10 +1090,10 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 // 0.99.36 (Christian, 19 Nov 2026: "please put the rpp-rpv viewer version number on the lower left above the site name,
 // images size, and version on which the site was rendered"): the page's own version (the RPP release that wrote it;
 // tests/test_station_mesh.py keeps it equal to rpp.__version__), above the station's line
-const RPV_VERSION = '1.1.4';
+const RPV_VERSION = '1.1.5';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '7 Dec 14:40';
+const RPV_PAGE = '16 Dec 09:25';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -2367,10 +2367,19 @@ diagnostics();
 // ---------------------------------------------------------------- start
 let buildNote = '';                                  // 1.1.3: ?build= (the stations of one build)
 (async () => {
-  const index = new URL(new URLSearchParams(location.search).get('index') || 'panos.json', location.href);
+  // 1.1.5.dev24: the station list is mars2020_stations.json (each station's waypoint, block and product versions);
+  // panos.json, the same list, is read when that file is not there (a host published before 1.1.5)
+  const asked = new URLSearchParams(location.search).get('index');
+  let index = new URL(asked || 'mars2020_stations.json', location.href);
   base = index.href;
   try {
-    const j = await (await fetch(index, { cache: 'no-cache' })).json();
+    let r = await fetch(index, { cache: 'no-cache' });
+    if (!r.ok && !asked) {
+      index = new URL('panos.json', location.href);
+      base = index.href;
+      r = await fetch(index, { cache: 'no-cache' });
+    }
+    const j = await r.json();
     panos = j.panos || j;
     // 1.0.5 (Christian, 22 Nov 2026: "From the viewer, let's remove or hide all sites that don't have full-3d models"):
     // a station without the full 3D model is left out of the page; the list keeps it, and it shows again once its

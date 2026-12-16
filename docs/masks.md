@@ -13,8 +13,8 @@ checks its SHA-256 against `src/rpp/data/models.json` and keeps it in the user c
 
 | name | trained on | held-out IoU | status |
 |---|---|---|---|
-| `rpp_mask_v6` | v8 mask set with Curiosity frames (4,948 training frames), December 2026 pipeline images; trained from ImageNet with a stride-2 decoder skip and a geometry input (Sun, rover frame, arm, suspension, rover, camera, zoom) | 0.975 | **the default since 1.1.3** |
-| `rpp_mask_v5` | v8 mask set with Curiosity Navcam and front Hazcam frames (4,965 training frames); a fine-tune of v3 | 0.978 | the default from 1.0 to 1.1.2; the third freeze run and paper 2's blocks use it |
+| `rpp_mask_v6` | v8 mask set with Curiosity frames (4,948 training frames), December 2026 pipeline images; trained from ImageNet with a stride-2 decoder skip and a geometry input (Sun, rover frame, arm, suspension, rover, camera, zoom) | 0.975 | the default in 1.1.3 and 1.1.4; not on Hugging Face yet |
+| `rpp_mask_v5` | v8 mask set with Curiosity Navcam and front Hazcam frames (4,965 training frames); a fine-tune of v3 | 0.978 | **the default** (1.0 to 1.1.2, and again from 1.1.5: no later model beats it on the held-out frames); the third and fourth freeze runs and paper 2's blocks use it |
 | `rpp_mask_v4` | v8 mask set: 4,095 masks, sols 9–2022 (Navcam, Mastcam-Z, Hazcams, WATSON) | 0.978 | prepared 31 Oct 2026 |
 | `rpp_mask_v3` | v7 mask set: 3,931 masks + brightness-varied copies | 0.979 | the default until 0.99 |
 | `rpp_mask_v2`, `rpp_mask_v1` | v7 mask set | 0.977, 0.971 | kept for reproducibility |
@@ -43,10 +43,10 @@ Held-out exclusion IoU of `rpp_mask_v4` on its own split, by camera (valid pixel
 Choose a model in the processing configuration:
 
 ```python
-cfg = rpp.load_config({"masking": {"checkpoint": "rpp_mask_v6"}})
+cfg = rpp.load_config({"masking": {"checkpoint": "rpp_mask_v5"}})
 ```
 
-You can also run one image directly with `rpp.mask.infer_mask(rgb, "rpp_mask_v6")`. `rpp mask list` shows
+You can also run one image directly with `rpp.mask.infer_mask(rgb, "rpp_mask_v5")`. `rpp mask list` shows
 the models and what is cached, and `rpp mask fetch NAME` downloads one.
 
 ## Inference

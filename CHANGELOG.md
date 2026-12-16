@@ -9,6 +9,61 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev24 - the first build of 1.1.5 (plan of 16 Dec 2026, step 1)
+
+- **The default mask is `rpp_mask_v5` (v5.2) again** (plan: "default mask back to v5.2 until a model beats it").
+  `rpp_mask_v6` is not on Hugging Face (a launcher that named no mask stopped on it, 15 Dec), and on 16 Dec neither
+  the lookup prior nor the geometry models beat v5.2 on the 797 held-out frames. The realignment and freeze 4 use
+  v5.2. By design a block or station processed under 1.1.3-1.1.4's default (v6) is keyed again: a station's
+  panorama step (`ods`) is made again once on this code; its mesh and depth maps stand. A block that named
+  `rpp_mask_v5` (freeze 3's) keeps its key.
+- **`mars2020_stations.json`** beside `panos.json` at every publish (`rpp.ibr.stations_file`; Christian, 15 Dec):
+  each station's mission waypoint (site, drive, sol, lon, lat, elevation, rover attitude, odometry; exact or the
+  site's nearest drive), the block its 3D model was made from, and when and with which RPP its products were made,
+  step by step. Indented, short lists on one line, without the pre-1.0 version key. Every writer of the list
+  (publish, Hugging Face, unpublish, viewer-only, the rover-texture swap) writes both files. The page reads
+  `mars2020_stations.json`, and `panos.json` when a host has none (kept for one release). Not in the stations' code
+  key.
+- **Tests see the package, not the PC** (14 Dec: 8 of 1614 failed on the PC snapshot, none from the code): conftest
+  takes away `RPP_CMODS` and `RPP_GPU_PY` before rpp is imported, moves `%LOCALAPPDATA%` (its `gpu_python.txt`) to
+  a scratch folder with `RPP_CACHE` pinned to the user cache, and hides the conda envs folder's GPU environment; the
+  ImageNet-weights test ignores the PC's checkpoint folders. Only tests changed: no station step is keyed again.
+- The before / after station check (`scripts/dev/one_surface/one_surface_check.py`) fails closed: a station named
+  but not found, or whose check failed, is named, and the verdict says FAILED, or NO BEFORE-RECORDS, instead of
+  "nothing worse" (15 Dec: Taylorfjellet's five stations had no before-records and the verdict said nothing worse).
+- From the 15 Dec patch: Butler Landing's first station (S001D0052) is made without the rover mask; the Taylorfjellet
+  ZCAM09700 pairs 0810843657 / 0810843614 are excluded; the roadmap's state of 15 Dec and the arm / wheel fit item.
+- The spelling test keeps the JOSS template's "Acknowledgements" heading (paper/paper.md, 15 Dec); `rpp.ibr.hf`
+  lost an unused import.
+- Bundle b (16 Dec, after the review of the first bundle): the test setup set `RPP_CACHE` and `%LOCALAPPDATA%`
+  twice and left two scratch folders behind - once now, and the folder is removed when the run ends; the viewer
+  page's own date (`RPV_PAGE`) is 16 Dec; `rpp.mask.hub.export_safetensors` refuses a checkpoint whose card says
+  `"experimental": true` (`allow_experimental=True` exports it), and a test holds that no released or default mask
+  model takes a geometry input or is experimental (Christian, 16 Dec, on mask v6.6: "make sure it does not ship in
+  the next release").
+
+**Bundle c (16 Dec, 13:30; Christian: "Bell island still has a sky terrain confusion for the East high standing
+horizon").** The display step's bright-sky rule (`rpp.ibr.sky.station_sky`, 1 Dec: a pixel brighter than the smooth
+sky, over no measured surface, is sky whatever the weight says) painted sunlit far land with sky where the land stands
+high: at Sol1454 272 deg2 of far land under the sky model's own land top, east of the mast (the land rises to 15-19
+deg there, the smooth sky at that height is darker than the slope).  The 16-bit eye and the sky model were right.  The
+rule now leaves textured pixels alone (`textured_share`: the share of pixels with fine detail around a pixel; sky has
+none, a slab's edge is one step and stays under the limit).  Sol1454 from its own files: 272 -> 0 deg2 of far land
+painted, 92 % of the sky that only this rule cleaned is still cleaned.  `SKY_VERSION` 7: every station's display
+step is made again.  Checked on Sol1454 only; the stations the rule was made for (Sol1968_Z34, Sol0461) are in the
+synthetic tests, not rerun on their files.
+
+**Bundle d (16 Dec, 13:30; Christian: "build the fix to the holes and black textures without adding spikes or other
+problems").** Sol0116's black streak is an open hole in the full-3D terrain (1.5 x 3.3 m on the wheel tracks, 9 m
+out): `station_mesh.close_holes` left a rim open when it was not one simple loop, and a fan over a rim far from flat
+does not cover its gap from the mast.  After the fans, every rim inside the radius is now closed as the mast sees it
+(`close_holes_in_view`: the rim's vertices triangulated on a plane across the line of sight, a triangle kept only
+where the mast still sees nothing through it; then the gaps left between rims the same way).  Rim vertices only: no
+vertex is made.  Sol0116's own mesh, from the mast between 3 and 30 deg below the horizon: 61.9 -> 16.5 deg2 open,
+holes over 0.5 deg2 35 -> 9, the streak 89 % closed; 807 triangles, 25.8 m2, longest edge 5.2 m.  Not closed: rims
+under the mast (the rover), openings wider than 12 m or spread over more than 60 deg.  Sol0116 is named "Seitah
+Overlook" (Christian: few Mastcam-Z frames there).  Checked on Sol0116 only.
+
 ## 1.1.4.dev23 - no product change
 
 - CI: `rpp.code_trace` and `rpp/__init__.py` read `RPP_CODE_TRACE_DIR` through `rpp.env` (test_rename); American

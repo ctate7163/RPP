@@ -2140,7 +2140,7 @@
   },
   "Sol0116": {
    "old_label": "Sol0116_S004D1250",
-   "name": "Seitah Overlook (sol 121 zoom ladder site)",
+   "name": "Seitah Overlook",
    "work": "mars2020_sol_0113_seitah_overlook_zcam",
    "station": "4_1250",
    "note": "0.99.30 (Christian, 18 Nov 2026: \"Add the sol 121 location to the ods list. Use the eod images with the one mid drive imaging for context\"): S004D1250, where the sol 121 zoom ladder ZCAM08114 was taken - its end-of-drive Navcam 360 of sol 116 (NCAM03116 x3, NCAM00303, NCAM02116 x2; the left frame of the second NCAM02116 pair is not in the block), and for context the one mid-drive Navcam pair of the drive there, NCAM00310 of sol 116 at S004D1206. The block is the Seitah Overlook Mastcam-Z block (Navcam + Mastcam-Z; there is no Navcam-only Seitah Overlook block).",
