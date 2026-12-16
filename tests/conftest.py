@@ -26,16 +26,13 @@ from rpp import paths as _rpp_paths  # noqa: E402
 if not rpp_env.is_set("RPP_CACHE"):
     os.environ["RPP_CACHE"] = str(_rpp_paths.cache_dir(create=False))
 if os.environ.get("LOCALAPPDATA"):
+    import atexit as _atexit
+    import shutil as _shutil
     import tempfile as _tempfile
-    os.environ["LOCALAPPDATA"] = _tempfile.mkdtemp(prefix="rpp_tests_localappdata_")
+    _scratch = _tempfile.mkdtemp(prefix="rpp_tests_localappdata_")
+    os.environ["LOCALAPPDATA"] = _scratch
+    _atexit.register(_shutil.rmtree, _scratch, True)    # removed when the test run ends
 from rpp.paths import checkpoints_dir  # noqa: E402
-
-_rpp_paths.CMODS_POINTER_FILES = ()
-if not rpp_env.is_set("RPP_CACHE"):
-    os.environ["RPP_CACHE"] = str(_rpp_paths.cache_dir(create=False))
-if os.environ.get("LOCALAPPDATA"):
-    import tempfile as _tempfile
-    os.environ["LOCALAPPDATA"] = _tempfile.mkdtemp(prefix="rpp_tests_localappdata_")
 
 # 0.91: Rockytop, the waypoint of sols 461-464 (site 26 drive 630) - a quarter-resolution frame of the sol-461 Navcam
 # 360 and a full 34 mm Mastcam-Z frame of ZCAM03381 (sol 464).

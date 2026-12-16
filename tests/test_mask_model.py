@@ -415,3 +415,25 @@ def test_registry_default_model_and_release():
     assert default_model_name() == "rpp_mask_v5" and hf_repo() == "ctate7163/rpp-mask"
     e = load_registry()["models"]["rpp_mask_v3"]
     assert e["source_checkpoint"] == "convnext_tiny_s4_seg_20260925b.pt" and e["urls"][0].startswith("https://huggingface.co/ctate7163/")
+
+
+def test_no_geometry_or_experimental_model_ships():
+    """1.1.5.dev24 (Christian, 16 Dec 2026, on mask v6.6: "Include the geometry prior architecture for experimental
+    reasons make sure it does not ship in the next release"): the default is v5.2, no released model takes a geometry
+    input or is marked experimental, and a checkpoint whose card says experimental is not exported."""
+    from rpp.mask.hub import default_model_name, load_registry
+    reg = load_registry()
+    assert default_model_name() == "rpp_mask_v5" and not reg["models"]["rpp_mask_v5"].get("geometry")
+    for name, e in reg["models"].items():
+        assert not (e.get("released") and (e.get("geometry") or e.get("experimental"))), name
+        assert not any(t in name for t in ("v6p6", "v6.6", "v7")), name
+
+
+def test_an_experimental_checkpoint_is_not_exported(tmp_path):
+    from rpp.mask.hub import export_safetensors
+    ck = tmp_path / "v6p6_best.pt"
+    torch.save({"model": {"w": torch.zeros(2)}}, str(ck))
+    ck.with_suffix(".json").write_text(json.dumps({"experimental": True, "experimental_note": "mask v6.6"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="experiment"):
+        export_safetensors(ck, out=tmp_path / "x.safetensors")
+    assert not (tmp_path / "x.safetensors").exists()

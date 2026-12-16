@@ -35,6 +35,12 @@ The development history before 1.0 is in
   ZCAM09700 pairs 0810843657 / 0810843614 are excluded; the roadmap's state of 15 Dec and the arm / wheel fit item.
 - The spelling test keeps the JOSS template's "Acknowledgements" heading (paper/paper.md, 15 Dec); `rpp.ibr.hf`
   lost an unused import.
+- Bundle b (16 Dec, after the review of the first bundle): the test setup set `RPP_CACHE` and `%LOCALAPPDATA%`
+  twice and left two scratch folders behind - once now, and the folder is removed when the run ends; the viewer
+  page's own date (`RPV_PAGE`) is 16 Dec; `rpp.mask.hub.export_safetensors` refuses a checkpoint whose card says
+  `"experimental": true` (`allow_experimental=True` exports it), and a test holds that no released or default mask
+  model takes a geometry input or is experimental (Christian, 16 Dec, on mask v6.6: "make sure it does not ship in
+  the next release").
 
 ## 1.1.4.dev23 - no product change
 

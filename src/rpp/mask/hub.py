@@ -144,7 +144,8 @@ def _local_fallback_enabled() -> bool:
 
 # -------------------------------------------------------------------- export
 def export_safetensors(checkpoint: PathLike, out: Optional[PathLike] = None, name: Optional[str] = None,
-                       update_registry: bool = False, allow_default_card: bool = False) -> Dict[str, Any]:
+                       update_registry: bool = False, allow_default_card: bool = False,
+                       allow_experimental: bool = False) -> Dict[str, Any]:
     """
     ``.pt`` (+ its ``.json`` card) -> one ``.safetensors`` file with the card in
     its metadata.  ``name``: registry name; the output file name then comes
@@ -156,6 +157,8 @@ def export_safetensors(checkpoint: PathLike, out: Optional[PathLike] = None, nam
     A ``.pt`` without its ``.json`` card is refused (0.31.2): the default card
     describes a different architecture (no stride-4 decoder), so the export
     would not load.  ``allow_default_card=True`` exports it anyway.
+    A checkpoint whose card says ``"experimental": true`` is refused (1.1.5.dev24: a training experiment, such as
+    mask v6.6 with its geometry prior, is not released by accident); ``allow_experimental=True`` exports it.
     Returns ``{"path", "sha256", "bytes"}``.
     """
     from safetensors.torch import save_file
@@ -174,6 +177,9 @@ def export_safetensors(checkpoint: PathLike, out: Optional[PathLike] = None, nam
         raise FileNotFoundError(f"no model card {card_path(src).name} next to {src}: copy it there (training writes "
                                 f"it beside the .pt); without it the export gets the default card and will not load")
     card = read_card(src)
+    if card.get("experimental") and not allow_experimental:
+        raise ValueError(f"{src.name} is an experiment ({card.get('experimental_note') or 'its card says experimental'}): "
+                         "not exported for release (allow_experimental=True exports it)")
     sd = read_state_dict_checkpoint(src, card)
     sd = {k: v.detach().cpu().contiguous() for k, v in sd.items()}
     reg = load_registry()
