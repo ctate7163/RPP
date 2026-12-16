@@ -189,7 +189,7 @@ brings `D:\code\RPP_ods` to the newest `ods_rpp_v*.bundle`, checks the Hugging F
 name), uploads each with the card, sets `"released": true` in that checkout's `models.json`, verifies the
 downloads and copies `models.json` back to `_transfer` to be committed. Since 1.0 the default is `rpp_mask_v5`.
 
-`rpp_mask_v6` (1.1.3, 8 Dec 2026: the v6.4 run, `convnext_tiny_s4_seg_20261208_v6p4`) is the default from 1.1.3. Its
+`rpp_mask_v6` (1.1.3, 8 Dec 2026: the v6.4 run, `convnext_tiny_s4_seg_20261208_v6p4`) was the default in 1.1.3 and 1.1.4; 1.1.5 goes back to `rpp_mask_v5` (plan of 16 Dec 2026). Its
 SHA-256 in the registry is of an export made from the checkpoint in the build session; on the PC
 `upload_mask_v6_v1p13.cmd` (`scripts/dev/mask`, copied to `_transfer`) exports the checkpoint again, stops if the
 SHA-256 is not the registry's, uploads the file and the card, verifies the download and copies `models.json`

@@ -29,7 +29,7 @@ from pathlib import Path
 from rpp_studies.paths import outputs_dir
 from rpp import env as rpp_env
 
-DEFAULT_BASELINE = "rpp_mask_v6"                  # the registry default (1.1.3: v6.4; rpp_mask_v5 made the freeze-3 blocks)
+DEFAULT_BASELINE = "rpp_mask_v5"                  # the registry default (1.1.5.dev24: v5.2 again; v6.4 in 1.1.3-1.1.4)
 VERDICT_FILE = "mask_verdict.json"                 # the comparison's outcome, read by the 0.96 freeze (--mask-model auto)
 
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")     # duplicate Intel OpenMP on Windows/conda; before torch

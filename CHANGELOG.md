@@ -9,6 +9,33 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev24 - the first build of 1.1.5 (plan of 16 Dec 2026, step 1)
+
+- **The default mask is `rpp_mask_v5` (v5.2) again** (plan: "default mask back to v5.2 until a model beats it").
+  `rpp_mask_v6` is not on Hugging Face (a launcher that named no mask stopped on it, 15 Dec), and on 16 Dec neither
+  the lookup prior nor the geometry models beat v5.2 on the 797 held-out frames. The realignment and freeze 4 use
+  v5.2. By design a block or station processed under 1.1.3-1.1.4's default (v6) is keyed again: a station's
+  panorama step (`ods`) is made again once on this code; its mesh and depth maps stand. A block that named
+  `rpp_mask_v5` (freeze 3's) keeps its key.
+- **`mars2020_stations.json`** beside `panos.json` at every publish (`rpp.ibr.stations_file`; Christian, 15 Dec):
+  each station's mission waypoint (site, drive, sol, lon, lat, elevation, rover attitude, odometry; exact or the
+  site's nearest drive), the block its 3D model was made from, and when and with which RPP its products were made,
+  step by step. Indented, short lists on one line, without the pre-1.0 version key. Every writer of the list
+  (publish, Hugging Face, unpublish, viewer-only, the rover-texture swap) writes both files. The page reads
+  `mars2020_stations.json`, and `panos.json` when a host has none (kept for one release). Not in the stations' code
+  key.
+- **Tests see the package, not the PC** (14 Dec: 8 of 1614 failed on the PC snapshot, none from the code): conftest
+  takes away `RPP_CMODS` and `RPP_GPU_PY` before rpp is imported, moves `%LOCALAPPDATA%` (its `gpu_python.txt`) to
+  a scratch folder with `RPP_CACHE` pinned to the user cache, and hides the conda envs folder's GPU environment; the
+  ImageNet-weights test ignores the PC's checkpoint folders. Only tests changed: no station step is keyed again.
+- The before / after station check (`scripts/dev/one_surface/one_surface_check.py`) fails closed: a station named
+  but not found, or whose check failed, is named, and the verdict says FAILED, or NO BEFORE-RECORDS, instead of
+  "nothing worse" (15 Dec: Taylorfjellet's five stations had no before-records and the verdict said nothing worse).
+- From the 15 Dec patch: Butler Landing's first station (S001D0052) is made without the rover mask; the Taylorfjellet
+  ZCAM09700 pairs 0810843657 / 0810843614 are excluded; the roadmap's state of 15 Dec and the arm / wheel fit item.
+- The spelling test keeps the JOSS template's "Acknowledgements" heading (paper/paper.md, 15 Dec); `rpp.ibr.hf`
+  lost an unused import.
+
 ## 1.1.4.dev23 - no product change
 
 - CI: `rpp.code_trace` and `rpp/__init__.py` read `RPP_CODE_TRACE_DIR` through `rpp.env` (test_rename); American
