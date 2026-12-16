@@ -53,6 +53,17 @@ painted, 92 % of the sky that only this rule cleaned is still cleaned.  `SKY_VER
 step is made again.  Checked on Sol1454 only; the stations the rule was made for (Sol1968_Z34, Sol0461) are in the
 synthetic tests, not rerun on their files.
 
+**Bundle d (16 Dec, 13:30; Christian: "build the fix to the holes and black textures without adding spikes or other
+problems").** Sol0116's black streak is an open hole in the full-3D terrain (1.5 x 3.3 m on the wheel tracks, 9 m
+out): `station_mesh.close_holes` left a rim open when it was not one simple loop, and a fan over a rim far from flat
+does not cover its gap from the mast.  After the fans, every rim inside the radius is now closed as the mast sees it
+(`close_holes_in_view`: the rim's vertices triangulated on a plane across the line of sight, a triangle kept only
+where the mast still sees nothing through it; then the gaps left between rims the same way).  Rim vertices only: no
+vertex is made.  Sol0116's own mesh, from the mast between 3 and 30 deg below the horizon: 61.9 -> 16.5 deg2 open,
+holes over 0.5 deg2 35 -> 9, the streak 89 % closed; 807 triangles, 25.8 m2, longest edge 5.2 m.  Not closed: rims
+under the mast (the rover), openings wider than 12 m or spread over more than 60 deg.  Sol0116 is named "Seitah
+Overlook" (Christian: few Mastcam-Z frames there).  Checked on Sol0116 only.
+
 ## 1.1.4.dev23 - no product change
 
 - CI: `rpp.code_trace` and `rpp/__init__.py` read `RPP_CODE_TRACE_DIR` through `rpp.env` (test_rename); American
