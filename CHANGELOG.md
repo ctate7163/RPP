@@ -9,6 +9,13 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev26 - sky holes (17 Dec 2026)
+
+- The sky-hole fix of 1.1.5.dev24 bundle e (the RPV line): `rpp.ibr.ods.SKY_FIT_RANGE` (the render's skyline fit
+  stays within the brightness of the sky it was fitted to), `rpp.ibr.sky.clean_sky` fills sky rendered as 0 with the
+  smooth sky, `zero_sky_deg2` in the clean-sky record, `SKY_VERSION` 8. Belva Sol0797's black ellipse, Sol0805_Z34,
+  Sol0181_Z34.
+
 ## 1.1.5.dev25 - mask v6.6b as `rpp_mask_v6`, the SfM keeps rover shadows and leaves out the sky (17 Dec 2026)
 
 - **`rpp_mask_v6` is mask v6.6b, five classes, and the default** (Christian, 17 Dec 2026: "integrate mask_v6.6 into
