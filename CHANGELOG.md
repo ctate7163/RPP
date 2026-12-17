@@ -15,7 +15,7 @@ The development history before 1.0 is in
   RPP and putting it on HG"; "replace the rpp_mask_v6 currently on there"). The model labels hardware, boom, rover
   shadow, terrain and sky; it started from v5.2 and keeps v5.2's keep/mask answer (IoU 0.9794 against 0.9796 on
   797 held-out Navcam and Mastcam-Z frames). It was trained with per-pixel geometry inputs, which did not help, and
-  ships without them. The file replaces the v6.4 file under the same name on Hugging Face (new SHA-256 `74708e39...`;
+  ships without them. The file replaces the v6.4 file under the same name on Hugging Face (new SHA-256 `5c683d03...`;
   the old one is recorded under `replaces` in `models.json`). Its release card is
   `scripts/dev/mask/convnext_tiny_s4_seg_20261216_v6p6b.json`; `docs/hf_model_card.md` is rewritten around the
   classes. `freeze.DEFAULT_MASK` and `train_mask.DEFAULT_BASELINE` follow the default.

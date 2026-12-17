@@ -121,14 +121,14 @@
         "terrain",
         "sky"
       ],
-      "description": "ConvNeXt-tiny + FPN/ASPP with a stride-4 decoder and five outputs: rover hardware, boom (arm and mast), rover shadow, terrain, sky (codes 1-5; 0 no data); mask v6.6b (16 Dec 2026): started from rpp_mask_v5 (v5.2) with its last layer split into five, 8 of 10 epochs on 94 hand-labelled multi-class frames and 4,505 binary frames with distillation to v5.2's keep/mask answer; trained with per-pixel geometry inputs that did not help and were removed (no geometry weights in this file). Keep/mask IoU on 797 held-out Navcam and Mastcam-Z frames 0.9794 against v5.2's 0.9796; held-out hand frames: recall hardware 0.993, boom 0.960, rover shadow 0.956, terrain 0.998, sky 1.000. Which classes a step keeps is masking.keep_classes (RPP 1.1.5: terrain + rover shadow for the SfM)",
+      "description": "ConvNeXt-tiny + FPN/ASPP with a stride-4 decoder and five outputs: rover hardware, boom (arm and mast), rover shadow, terrain, sky (codes 1-5; 0 no data); mask v6.6b (16 Dec 2026): started from rpp_mask_v5 (v5.2) with its last layer split into five, 8 of 10 epochs on 94 hand-labeled multi-class frames and 4,505 binary frames with distillation to v5.2's keep/mask answer; trained with per-pixel geometry inputs that did not help and were removed (no geometry weights in this file). Keep/mask IoU on 797 held-out Navcam and Mastcam-Z frames 0.9794 against v5.2's 0.9796; held-out hand frames: recall hardware 0.993, boom 0.960, rover shadow 0.956, terrain 0.998, sky 1.000. Which classes a step keeps is masking.keep_classes (RPP 1.1.5: terrain + rover shadow for the SfM)",
       "hf_repo": "ctate7163/rpp-mask",
       "urls": [
         "https://huggingface.co/ctate7163/rpp-mask/resolve/main/rpp_mask_convnext_tiny_s4_v6.safetensors"
       ],
       "released": true,
       "same_as_source": true,
-      "sha256": "74708e394b59f2017b9b2d04cdc2d6bdf0546c822abd03a2015b6011c94cf3c0",
+      "sha256": "5c683d0395b7d1e9dc6bd4487a50cf8a92c4480799d0c0f6d99f9db6bb16745b",
       "bytes": 125088716,
       "replaces": {
         "what": "mask v6.4 under the same name and file (8 Dec 2026, never the default after 1.1.4; geometry input)",

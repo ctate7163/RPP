@@ -17510,8 +17510,8 @@
   }
  },
  "limits": [
-  "no Hazcam or Curiosity frame among the hand-labelled frames, and none in the 797 held-out binary frames: on those cameras the keep/mask side follows v5.2 through the binary training set and distillation, unmeasured here",
+  "no Hazcam or Curiosity frame among the hand-labeled frames, and none in the 797 held-out binary frames: on those cameras the keep/mask side follows v5.2 through the binary training set and distillation, unmeasured here",
   "rover_shadow is in 19 of the 26 held-out hand frames, one of them Mastcam-Z; boom in 10",
-  "the five classes come from 120 hand-labelled frames (94 fit)"
+  "the five classes come from 120 hand-labeled frames (94 fit)"
  ]
 }

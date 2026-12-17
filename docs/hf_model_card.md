@@ -53,8 +53,8 @@ RPP's default is `rpp_mask_v6` from 1.1.5; select another with `"checkpoint": "r
 | input | the frame as RPP's color pipeline makes it, without the opposition (phase) correction, whole (no quadrants), long side 1,648 px |
 | output | five logits. The class is the most probable one. The include probability of a step is the summed softmax of the classes it keeps; with terrain + sky it equals the binary models' include probability (sigmoid > 0.5 = include) |
 | start | `rpp_mask_v5`: every weight copied, and its last layer split into five so that, before any training, terrain + sky together gave exactly `rpp_mask_v5`'s include answer |
-| training data | 120 frames labelled by hand in five classes (94 to fit, 26 held out as whole observation sequences), and the 4,505 frames of the binary v8 mask set |
-| training | 10 epochs, the best (8) kept; the backbone frozen in the first epoch; batch 6, bf16. Each batch held about 20 % hand-labelled frames. Losses: class cross-entropy on the hand labels (inverse-frequency class weights), a keep/mask loss on the binary frames, and distillation to `rpp_mask_v5`'s keep/mask probability (weight 0.5), which keeps the binary answer from drifting while the classes are learned |
+| training data | 120 frames labeled by hand in five classes (94 to fit, 26 held out as whole observation sequences), and the 4,505 frames of the binary v8 mask set |
+| training | 10 epochs, the best (8) kept; the backbone frozen in the first epoch; batch 6, bf16. Each batch held about 20 % hand-labeled frames. Losses: class cross-entropy on the hand labels (inverse-frequency class weights), a keep/mask loss on the binary frames, and distillation to `rpp_mask_v5`'s keep/mask probability (weight 0.5), which keeps the binary answer from drifting while the classes are learned |
 
 **Is it as good as `rpp_mask_v5` at the binary job?** Yes, within the measurement. On the same frames, keep/mask
 IoU (pooled over valid pixels):
@@ -66,9 +66,9 @@ IoU (pooled over valid pixels):
 | — right Navcam (229) | 0.9797 | 0.9794 | |
 | — left Mastcam-Z (192) | 0.9579 | 0.9544 | |
 | — right Mastcam-Z (202) | 0.9779 | 0.9793 | |
-| 26 held-out hand-labelled frames | 0.9807 | 0.9801 | -0.0006 (-0.0014 to -0.0000) |
+| 26 held-out hand-labeled frames | 0.9807 | 0.9801 | -0.0006 (-0.0014 to -0.0000) |
 
-**The classes**, on the 26 held-out hand-labelled frames (pixels pooled):
+**The classes**, on the 26 held-out hand-labeled frames (pixels pooled):
 
 | class | frames with the class | recall | precision |
 |---|---:|---:|---:|
@@ -162,7 +162,7 @@ against 0.971, front Hazcam 0.968 against 0.934); on the Mars 2020 front Hazcam 
 
 | name | file | trained | data | held-out score | notes |
 |---|---|---|---|---|---|
-| `rpp_mask_v6` | `rpp_mask_convnext_tiny_s4_v6.safetensors` | 16 Dec 2026, from `rpp_mask_v5`, best of 10 epochs (8) | 120 five-class hand-labelled frames and the 4,505-frame binary v8 set | keep/mask IoU 0.9794 on 797 held-out frames (v5: 0.9796) | five classes; RPP's default from 1.1.5; replaces the v6.4 file of 8 Dec 2026 |
+| `rpp_mask_v6` | `rpp_mask_convnext_tiny_s4_v6.safetensors` | 16 Dec 2026, from `rpp_mask_v5`, best of 10 epochs (8) | 120 five-class hand-labeled frames and the 4,505-frame binary v8 set | keep/mask IoU 0.9794 on 797 held-out frames (v5: 0.9796) | five classes; RPP's default from 1.1.5; replaces the v6.4 file of 8 Dec 2026 |
 | `rpp_mask_v5` | `rpp_mask_convnext_tiny_s4_v5.safetensors` | 18 Nov 2026, fine-tune of v5.1 (from v3), epoch 1 | v8 set with Curiosity frames, 4,965 training frames | 0.978 | RPP's default from 1.0 to 1.1.2 and in 1.1.5.dev24; 0.974 on `validation_set_v1` (v3: 0.973) |
 | `rpp_mask_v4` | `rpp_mask_convnext_tiny_s4_v4.safetensors` | 30 Oct 2026, best of 20 epochs (13) | v8 set, 4,095 masks, pipeline images only, zoom crops | 0.978 | |
 | `rpp_mask_v3` | `rpp_mask_convnext_tiny_s4_v3.safetensors` | 26 Sep 2026, best of 10 epochs (9) | v7 set, 3,931 masks + brightness-varied copies | 0.979 | RPP's default until 0.99 |
@@ -208,10 +208,10 @@ To retrain, use RPP's `rpp_studies.mask_training` (`multiclass` for the five-cla
 
 ## Limitations
 
-- **Few hand-labelled frames.** The five classes come from 120 frames (26 held out). Rover shadow is in 19 of the
+- **Few hand-labeled frames.** The five classes come from 120 frames (26 held out). Rover shadow is in 19 of the
   held-out frames and boom in 10, and only one held-out Mastcam-Z frame holds each: the class scores are good
   indications, not tight measurements.
-- **Hazcams and Curiosity are not measured for `rpp_mask_v6`.** None of the hand-labelled or held-out frames is a
+- **Hazcams and Curiosity are not measured for `rpp_mask_v6`.** None of the hand-labeled or held-out frames is a
   Hazcam or Curiosity frame. Their keep/mask answer follows `rpp_mask_v5` through the binary training set and the
   distillation, but it has not been scored here.
 - **Boom against hardware.** The arm and the mast are the hardest split; when they are confused, both stay masked.
