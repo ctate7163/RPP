@@ -87,3 +87,31 @@ def test_the_sky_fit_stays_within_the_sky_it_was_fitted_to():
         assert res[True] is False
     finally:
         O.SKY_FIT_RANGE = keep
+
+
+def test_dark_slab_on_the_ridge_is_cleaned_far_hills_are_not():
+    """Belva Sol0797 az 280-310: a frame's grey, sky-colored, untextured slab standing 6 deg above the measured
+    ridge is sky; a red far hill beside it, and a grey piece where the measured land does not reach the horizon
+    (the rover hides it), are left alone."""
+    from rpp.ibr import sky as S
+    ah, aw = 360, 720
+    el = 90.0 - (np.arange(ah)[:, None] + 0.5) / ah * 180.0
+    az = (np.arange(aw)[None, :] + 0.5) / aw * 360.0
+    elw, azw = np.broadcast_to(el, (ah, aw)), np.broadcast_to(az, (ah, aw))
+    ms = np.stack([np.full((ah, aw), 18000.0), np.full((ah, aw), 17000.0), np.full((ah, aw), 20000.0)], axis=-1).astype(np.float32)
+    es = ms.copy()
+    surface = elw < 4.0                                          # the ridge measured to 4 deg ...
+    surface[:, (az[0] > 100) & (az[0] < 140)] = elw[:, (az[0] > 100) & (az[0] < 140)] < -20.0   # ... but behind the rover
+    slab = (azw > 280) & (azw < 300) & (elw > 5) & (elw < 11)
+    es[slab] *= 0.6                                              # a grey slab of sky
+    hill = (azw > 320) & (azw < 330) & (elw > 4) & (elw < 9)
+    es[hill] = es[hill] * np.array([0.5, 0.55, 0.85])            # a far hill: darker and redder (BGR)
+    hidden = (azw > 110) & (azw < 130) & (elw > 1) & (elw < 8)
+    es[hidden] *= 0.6                                            # grey, but over land the rover hides
+    lr = np.log(es / ms).mean(axis=2)
+    share = np.zeros((ah, aw), np.float32)
+    out = S._dark_slabs(es, ms, lr, share, surface)
+    assert out[slab].mean() > 0.95
+    assert not out[hill].any()
+    assert not out[hidden].any()
+    assert not out[surface].any()

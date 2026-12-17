@@ -695,7 +695,8 @@ def test_unpublish_and_no_navcam(tmp_path):
     assert r["removed"] == ["Sol0362"] and r["left"] == 2
     assert [p["id"] for p in json.loads((tmp_path / "panos.json").read_text())["panos"]] == ["welcome", "Sol0086"]
     cfg = SS.load_config()
-    assert cfg["stations"]["Sol0362"]["no_navcam"]
+    assert not cfg["stations"]["Sol0362"].get("no_navcam")        # 17 Dec 2026: made again for Sol0369_Z34's rover
+    cfg["stations"]["Sol0362"]["no_navcam"] = True                # the rule itself still holds
     runs = SS.plan(cfg, tmp_path, labels=["Sol0362", "Sol0086"],
                    companions={"Sol0362": "Sol0086"})
     assert [r_["label"] for r_ in runs] == ["Sol0086"]

@@ -501,7 +501,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 8                  # 8 (1.1.5.dev26): the record has zero_sky_deg2 and clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 8                  # 8 (1.1.5.dev24 bundle e / dev26): dark slabs (DARK_SLAB), zero_sky_deg2, clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -909,7 +909,8 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     # the measured surface's top in its column less BRIGHT_BELOW_EDGE_DEG, is sky whatever the weight says
     lr = np.log(np.maximum(es, 1.0) / np.maximum(ms, 1.0)).mean(axis=2)
     bright = (lr > SKY_OFF) & ~surface & ~_under_edge(surface, -BRIGHT_BELOW_EDGE_DEG, 0.0)    # above the measured land's top
-    textured = textured_share(eye, (ah, aw)) >= BRIGHT_TEXTURE_SHARE      # SKY_VERSION 7: land has detail, sky has none
+    share = textured_share(eye, (ah, aw))
+    textured = share >= BRIGHT_TEXTURE_SHARE                              # SKY_VERSION 7: land has detail, sky has none
     rec["bright_textured_left_deg2"] = round(float((bright & textured).sum()) / (aw / 360.0) ** 2, 1)
     bright &= ~textured
     bright = cv2.dilate(bright.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
@@ -920,6 +921,9 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     # darker than the smooth sky - the slab's own edge, never the land under it
     bright &= lr > -SKY_OFF
     alpha = np.where(bright & ~surface & ~(kept & (lr < 0.0)), 1.0, alpha)      # (never into a kept hill darker than the sky)
+    slab = _dark_slabs(es, ms, lr, share, surface) if DARK_SLAB else np.zeros((ah, aw), bool)
+    rec["dark_slab_deg2"] = round(float((slab & (alpha < 0.5)).sum()) / (aw / 360.0) ** 2, 1)
+    alpha = np.where(slab, 1.0, alpha)
     alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
     rec["bright_sky_deg2"] = round(float((bright & (alpha > 0.5)).sum()) / (aw / 360.0) ** 2, 1)
     # 1.1.0 (after Rockytop's ridge crest, 1 Dec): a self-check - what the cleaning paints over that is clearly darker
@@ -931,7 +935,7 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     dark = lr < -LAND_DARKER_LOG
     if imaged is not None and rec.get("fill_deg2"):
         dark &= cv2.resize(imaged.astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA) > 0.5
-    rec["land_painted_deg2"] = round(float(((alpha > 0.5) & dark & _under_edge(edge, 0.0)).sum()) / (aw / 360.0) ** 2, 2)
+    rec["land_painted_deg2"] = round(float(((alpha > 0.5) & dark & ~slab & _under_edge(edge, 0.0)).sum()) / (aw / 360.0) ** 2, 2)   # (dark slabs apart: dark_slab_deg2)
     px_deg2 = (aw / 360.0) ** 2
     cleaned = alpha > 0.5
     rec.update(version=SKY_VERSION, made_from=stamp, kept_deg2=round(float((kept & (w > 0.02)).sum()) / px_deg2, 2),
@@ -963,6 +967,63 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
              d.name, rec["smoothed_deg2"], rec["change_log_median"], rec["kept_deg2"], rec["axis_azimuth_deg"])
     return {"model": model, "alpha": a8, "record": rec, "gain": gain}
 
+
+
+# 1.1.5.dev24 bundle e (Christian, 17 Dec 2026: "fix the belva blemish at the 280 az skyline"): Sol0797 has grey slabs
+# of a frame's own sky standing on the ridge at az 280-310, up to 11 deg (the measured land's top there is 4-5 deg),
+# 40 % darker than the smooth sky.  Their sharp edges are what the render's sky weight takes for the skyline, so the
+# weight is 0 under them and the clean sky never reached them; they are darker than the sky, so the bright rule did
+# not either.  A DARK SLAB: a piece darker than the smooth sky by SKY_OFF, sky-colored (its red/blue no more than
+# DARK_SLAB_RED_LOG redder than the smooth sky's; land is redder: Belva's hills 0.25-0.39), untextured
+# (BRIGHT_TEXTURE_SHARE), on no measured surface, at least 0.5 deg above the measured land's top (the highest within
+# +-1 deg of azimuth), rising DARK_SLAB_RISE_DEG or more above it - and only in columns where the measured land
+# reaches within DARK_SLAB_TOP_MIN_DEG of the horizon (where the rover hides the land, the land's top is unknown:
+# Bell Island's far hill).  From the slabs the clean sky reaches DARK_SLAB_REACH_DEG further through sky-colored
+# pixels at least DARK_SLAB_ZONE_DEG above the measured land (the slab's textured outline).  Measured on the
+# stations' own eyes: Sol0797 1,054 deg2 more sky cleaned (az 275-315 and the floaters), Van Zyl Sol0052 284 deg2
+# (its grey floater at az 43-56, el 2-8; its hills kept), Bell Island Sol1454 0.
+DARK_SLAB = True
+DARK_SLAB_RED_LOG = 0.17
+DARK_SLAB_RISE_DEG = 3.0
+DARK_SLAB_TOP_MIN_DEG = -2.0
+DARK_SLAB_REACH_DEG = 2.0
+DARK_SLAB_ZONE_DEG = 1.0
+
+
+def _dark_slabs(es: np.ndarray, ms: np.ndarray, lr: np.ndarray, share: np.ndarray, surface: np.ndarray) -> np.ndarray:
+    """The pixels of the clean-sky grid that are a frame's dark slab of sky (see DARK_SLAB); ``es`` and ``ms`` BGR."""
+    import cv2
+    ah, aw = lr.shape
+    el = 90.0 - (np.arange(ah) + 0.5) / ah * 180.0
+    red = (np.log(np.maximum(es[..., 2], 1.0) / np.maximum(es[..., 0], 1.0))
+           - np.log(np.maximum(ms[..., 2], 1.0) / np.maximum(ms[..., 0], 1.0)))
+    top = np.where(surface.any(axis=0), np.argmax(surface, axis=0), ah).astype(np.float32)
+    k = max(1, int(round(1.0 * aw / 360.0)))
+    pad = np.concatenate([top[-k:], top, top[:k]])
+    hi = -cv2.dilate(-pad[None], np.ones((1, 2 * k + 1), np.uint8))[0, k:-k]           # the highest top nearby (least row)
+    lo = cv2.dilate(pad[None], np.ones((1, 2 * k + 1), np.uint8))[0, k:-k]             # the lowest
+    known = (90.0 - (lo + 0.5) / ah * 180.0) >= DARK_SLAB_TOP_MIN_DEG
+    hgt = (hi[None] - np.arange(ah, dtype=np.float32)[:, None]) * 180.0 / ah             # deg above the measured land
+    skyc = red < DARK_SLAB_RED_LOG
+    up = (el > 0.0)[:, None] & ~surface & known[None]
+    base = (lr < -SKY_OFF) & skyc & (share < BRIGHT_TEXTURE_SHARE) & up & (hgt > 0.5)
+    n, lab = cv2.connectedComponents(base.astype(np.uint8), connectivity=8)
+    if n <= 1:
+        return np.zeros((ah, aw), bool)
+    rise = np.zeros(n, np.float64)
+    np.maximum.at(rise, lab.ravel(), hgt.ravel())
+    keep = rise >= DARK_SLAB_RISE_DEG
+    keep[0] = False
+    base = keep[lab]
+    g = max(3, int(round(0.7 * aw / 360.0)) | 1)
+    grown = cv2.dilate(base.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1))) > 0
+    slab = (base | (grown & skyc)) & up & (hgt > 0.5)
+    zone = (up & skyc & (hgt > DARK_SLAB_ZONE_DEG)).astype(np.uint8)
+    cur = (slab & (zone > 0)).astype(np.uint8)
+    ker = np.ones((3, 3), np.uint8)
+    for _ in range(int(round(DARK_SLAB_REACH_DEG * aw / 360.0))):
+        cur = cv2.dilate(cur, ker) & zone
+    return slab | (cur > 0)
 
 _SKY: Dict[str, Any] = {}
 
