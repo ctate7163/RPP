@@ -87,7 +87,7 @@ def test_mask_auto_takes_the_verdict_and_the_margin(tmp_path, monkeypatch):
     assert fz.trained_checkpoint(home, "v9B") is None
 
     def verdict(new, base):
-        (out / "mask_verdict.json").write_text(json.dumps({"models": {ck.stem: new, "rpp_mask_v5": base},
+        (out / "mask_verdict.json").write_text(json.dumps({"models": {ck.stem: new, fz.DEFAULT_MASK: base},
                                                            "subset": "all"}), encoding="utf-8")
     # a clear win: the new model is used
     verdict(0.985, 0.970)
@@ -258,7 +258,7 @@ def test_train_mask_verdict_from_the_ab_table(tmp_path):
     (ab / "mask_ab.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     v = read_verdict_from_ab(ab, new=ck, baseline="rpp_mask_v5")
     assert v["subset"] == "not_seen" and v["winner"] == ck.stem and abs(v["margin"] - 0.015) < 1e-9
-    assert v["models"] == {"rpp_mask_v5": 0.96, ck.stem: 0.975} and v["baseline_label"] == DEFAULT_BASELINE
+    assert v["models"] == {"rpp_mask_v5": 0.96, ck.stem: 0.975} and v["baseline_label"] == "rpp_mask_v5" != DEFAULT_BASELINE
     assert read_verdict_from_ab(tmp_path / "none", new=ck, baseline="rpp_mask_v5")["winner"] is None
     a = parser_for_test().parse_args(["--compare", "--smoke"])
     assert a.compare == [] and a.compare_device == "auto"
@@ -362,7 +362,7 @@ def test_pc_like_root_auto_with_a_finished_training_and_a_verdict(tmp_path):
     ck = home / "checkpoints" / "convnext_tiny_s4_seg_20261109_v9_v4.4.pt"
     out = home / "Claude outputs" / f"mask_{ck.stem}"
     out.mkdir(parents=True)
-    (out / "mask_verdict.json").write_text(json.dumps({"models": {ck.stem: 0.9842, "rpp_mask_v5": 0.9712}, "subset": "not_seen"}), encoding="utf-8")
+    (out / "mask_verdict.json").write_text(json.dumps({"models": {ck.stem: 0.9842, "rpp_mask_v6": 0.9712}, "subset": "not_seen"}), encoding="utf-8")
     assert _run(root, "--mask-model", "auto", "--mask-home", str(home), "--cmods", str(root / "cmods_freeze2")) == 0
     st = _status(root)
     assert st["mask"]["set"] == str(ck) and st["mask"]["choice"] == f"new {ck.name}"
@@ -381,8 +381,8 @@ def test_pc_like_root_auto_with_a_finished_training_and_a_verdict(tmp_path):
                 "--cmods", str(root2 / "cmods_freeze2")) == 0
     log2 = (root2 / "mppp_pipeline" / fz.LOG_FILE).read_text(encoding="utf-8")
     assert ("mask_ab (dry run)" in log2 and "-m rpp_studies.mask_training.compare_mask_models" in log2
-            and f"--data {masks / 'masks_training_set_v9'}" in log2 and "--models rpp_mask_v5" in log2
-            and f"--seen {masks / 'masks_training_set_v8'} --seen-split rpp_mask_v5 {masks / 'masks_training_set_v8'}" in log2)
+            and f"--data {masks / 'masks_training_set_v9'}" in log2 and "--models rpp_mask_v6" in log2
+            and f"--seen {masks / 'masks_training_set_v8'} --seen-split rpp_mask_v6 {masks / 'masks_training_set_v8'}" in log2)
 
 
 def test_logon_launcher_carries_the_mask_options(tmp_path, monkeypatch):

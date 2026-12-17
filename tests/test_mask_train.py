@@ -489,7 +489,7 @@ def test_default_checkpoint_name_and_preflight(tmp_path, monkeypatch):
     from rpp.process import check_mask_checkpoint, process_images
     from rpp_studies.mask_training.train import best_checkpoint_name
     cfg = rpp.default_config()
-    assert cfg["masking"]["checkpoint"] == "rpp_mask_v5"                         # 1.1.5.dev24: the released default again (v6 in 1.1.3-1.1.4)
+    assert cfg["masking"]["checkpoint"] == "rpp_mask_v6"                         # 1.1.5.dev25: v6.6b (v5 in dev24, v6.4 in 1.1.3-1.1.4)
     assert best_checkpoint_name({"backbone": "convnext_tiny", "stride4": True}) == "convnext_tiny_s4_seg_best.pt"
     assert best_checkpoint_name({"backbone": "convnext_base"}) == "convnext_base_seg_best.pt"
     cfg["masking"]["checkpoint"] = str(tmp_path / "nope.pt")

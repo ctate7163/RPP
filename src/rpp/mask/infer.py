@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 import cv2
 import numpy as np
@@ -41,7 +41,8 @@ _CARD = object()          # sentinel: "take the value from the model card"
 @torch.no_grad()
 def predict_probability(model, card: Dict[str, Any], image_0_255: np.ndarray,
                         quad_split_above: Any = _CARD, sun: Optional[Any] = None,
-                        geo: Optional[Dict[str, Any]] = None) -> np.ndarray:
+                        geo: Optional[Dict[str, Any]] = None, keep: Optional[Sequence[str]] = None,
+                        classes_out: Optional[list] = None) -> np.ndarray:
     """
     ``image_0_255``: H x W x 3 float/uint8 RGB on a 0-255 scale.
     Returns the H x W float32 probability of 'include' (terrain).
@@ -54,6 +55,12 @@ def predict_probability(model, card: Dict[str, Any], image_0_255: np.ndarray,
 
     ``geo`` (1.1.4): the frame's geometry (rpp.mask.geometry_maps.frame_geometry) for a model whose card has
     ``geometry_maps`` or ``camera_groups``; a quadrant takes its own part of the maps.
+
+    1.1.5.dev25 (Christian, 17 Dec 2026: the SfM keeps the rover shadows and leaves out the sky): for a multi-class
+    model (the card has ``classes``), ``keep`` names the classes whose summed softmax probability is returned
+    (:func:`keep_probability`); None = the card's keep side, terrain + sky, the binary model's rule.  A binary model
+    ignores ``keep``.  ``classes_out``: a list that gets the H x W uint8 class map (codes 1-5, rpp.mask.multiclass;
+    the most probable class) of a multi-class model appended (nothing for a binary one).
     """
     if image_0_255.ndim != 3 or image_0_255.shape[2] != 3:
         raise ValueError("image must be H x W x 3")
@@ -62,16 +69,33 @@ def predict_probability(model, card: Dict[str, Any], image_0_255: np.ndarray,
         sun = list(sun) or None
     thr = card.get("quad_split_above") if quad_split_above is _CARD else quad_split_above
     H0, W0 = image_0_255.shape[:2]
+    multi = classes_out is not None and bool(card.get("classes"))
+    kw = {}                         # only when asked: the call is the same as before for the binary path
+    if keep is not None:
+        kw["keep"] = keep
+    if multi:
+        kw["want_classes"] = True
     if not needs_quad_split(H0, W0, thr):
-        return _predict_frame(model, card, image_0_255, sun, geo) if geo is not None else _predict_frame(model, card, image_0_255, sun)
+        r = (_predict_frame(model, card, image_0_255, sun, geo, **kw) if geo is not None
+             else _predict_frame(model, card, image_0_255, sun, **kw))
+        if multi:
+            r, cl = r
+            classes_out.append(cl)
+        return r
     out = np.zeros((H0, W0), np.float32)
+    cls = np.zeros((H0, W0), np.uint8) if multi else None
     for (y0, y1, x0, x1), (cy0, cy1, cx0, cx1) in quad_boxes(H0, W0, int(card.get("quad_overlap", 64))):
         if not np.any(image_0_255[cy0:cy1, cx0:cx1]):      # quadrant is pure padding
             continue
         crop = image_0_255[y0:y1, x0:x1]
-        p = (_predict_frame(model, card, crop, sun, geo, (y0, y1, x0, x1), (H0, W0)) if geo is not None
-             else _predict_frame(model, card, crop, sun))
+        p = (_predict_frame(model, card, crop, sun, geo, (y0, y1, x0, x1), (H0, W0), **kw)
+             if geo is not None else _predict_frame(model, card, crop, sun, **kw))
+        if multi:
+            p, c = p
+            cls[cy0:cy1, cx0:cx1] = c[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0]
         out[cy0:cy1, cx0:cx1] = p[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0]
+    if multi:
+        classes_out.append(cls)
     return out
 
 
@@ -92,9 +116,35 @@ def geometry_inputs(model, card: Dict[str, Any], geo: Optional[Dict[str, Any]], 
     return g, c
 
 
+def keep_indices(card: Dict[str, Any], keep: Optional[Sequence[str]]) -> Optional[list]:
+    """1.1.5.dev25: the output channels of a multi-class card's ``keep`` classes, or None for the card's own keep
+    side (``keep`` None, or exactly terrain + sky).  An unknown name is an error, and so is a set that keeps
+    hardware or boom: the mask exists to keep the rover out."""
+    if keep is None:
+        return None
+    names = list(card.get("classes") or [])
+    keep = list(dict.fromkeys(keep))
+    bad = [k for k in keep if k not in names]
+    if bad:
+        raise ValueError(f"masking.keep_classes {bad}: not classes of this model ({names})")
+    if any(k in ("hardware", "boom") for k in keep):
+        raise ValueError(f"masking.keep_classes {keep}: the rover hardware and the boom are always masked")
+    if not keep:
+        raise ValueError("masking.keep_classes is empty: nothing would be kept")
+    if sorted(keep) == ["sky", "terrain"]:
+        return None
+    return [names.index(k) for k in keep]
+
+
+def keep_probability(logit, idx):
+    """(N, C, H, W) logits -> (N, 1, H, W) probability of the classes ``idx`` (summed softmax)."""
+    return torch.softmax(logit.float(), 1)[:, idx].sum(1, keepdim=True)
+
+
 def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Optional[Any] = None,
                    geo: Optional[Dict[str, Any]] = None, box: Optional[Tuple[int, int, int, int]] = None,
-                   full_hw: Optional[Tuple[int, int]] = None) -> np.ndarray:
+                   full_hw: Optional[Tuple[int, int]] = None, keep: Optional[Sequence[str]] = None,
+                   want_classes: bool = False):
     device = next(model.parameters()).device
     cw, ch = canvas_of(card)
     H0, W0 = image_0_255.shape[:2]
@@ -115,23 +165,36 @@ def _predict_frame(model, card: Dict[str, Any], image_0_255: np.ndarray, sun: Op
         geo = dict(geo, nodata_view=nd)
     g, c = geometry_inputs(model, card, geo, full_hw or (H0, W0), (nh, nw), (ch, cw), device, box)
     logit = model((x - mean) / std, s, g, c)
+    cl = None
     if logit.shape[1] > 1:          # 1.1.3: a multi-class model (rpp.mask.multiclass): P(terrain + sky) = sigmoid(side logit)
-        from .multiclass import side_logit_torch
-        logit = side_logit_torch(logit)
-    p = torch.sigmoid(logit)[:, :, :nh, :nw]
+        if want_classes:            # 1.1.5.dev25: the class map (codes 1..), from the logits at the frame's size
+            z = F.interpolate(logit[:, :, :nh, :nw].float(), size=(H0, W0), mode="bilinear", align_corners=False)
+            cl = (z.argmax(1)[0] + 1).to(torch.uint8).cpu().numpy()
+        idx = keep_indices(card, keep)
+        if idx is None:
+            from .multiclass import side_logit_torch
+            p = torch.sigmoid(side_logit_torch(logit))
+        else:                       # 1.1.5.dev25: the probability of the classes the steps keep (masking.keep_classes)
+            p = keep_probability(logit, idx)
+    else:
+        p = torch.sigmoid(logit)
+    p = p[:, :, :nh, :nw]
     p = F.interpolate(p, size=(H0, W0), mode="bilinear", align_corners=False)[0, 0]
-    return p.float().cpu().numpy()
+    p = p.float().cpu().numpy()
+    return (p, cl) if want_classes else p
 
 
 def infer_mask(image_0_255: np.ndarray, checkpoint: PathLike, device: str = "auto",
                threshold: Optional[float] = None, dilate_kernel: Optional[int] = None,
                quad_split_above: Any = _CARD, min_island_frac: Optional[float] = None,
-               sun: Optional[Any] = None, geo: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+               sun: Optional[Any] = None, geo: Optional[Dict[str, Any]] = None,
+               keep: Optional[Sequence[str]] = None, classes_out: Optional[list] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """-> (mask uint8 0/255, probability float32, model card).  ``quad_split_above``:
     see :func:`predict_probability` (default from the card; None disables).  ``threshold``, ``dilate_kernel``,
-    ``min_island_frac``: None = the card's (cards before 0.99.9 have no islands: 0)."""
+    ``min_island_frac``: None = the card's (cards before 0.99.9 have no islands: 0).  ``keep``, ``classes_out``
+    (1.1.5.dev25): see :func:`predict_probability`."""
     model, card = get_model(checkpoint, device)
-    prob = predict_probability(model, card, image_0_255, quad_split_above, sun, geo)
+    prob = predict_probability(model, card, image_0_255, quad_split_above, sun, geo, keep=keep, classes_out=classes_out)
     thr = card["threshold"] if threshold is None else threshold
     dk = card["dilate_kernel"] if dilate_kernel is None else dilate_kernel
     mi = card.get("min_island_frac", 0.0) if min_island_frac is None else min_island_frac

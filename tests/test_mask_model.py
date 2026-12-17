@@ -242,7 +242,7 @@ def test_mask_model_v2_is_registered():
     import rpp
     from rpp.mask.hub import load_registry
     reg = load_registry()
-    assert reg["default"] == "rpp_mask_v5" == rpp.default_config()["masking"]["checkpoint"]   # 1.1.5.dev24 (v6 in 1.1.3-1.1.4, v5 from 1.0, v3 from v0p22.4)
+    assert reg["default"] == "rpp_mask_v6" == rpp.default_config()["masking"]["checkpoint"]   # 1.1.5.dev25 (v5 in dev24, v6.4 in 1.1.3-1.1.4, v5 from 1.0, v3 from v0p22.4)
     v2 = reg["models"]["rpp_mask_v2"]
     assert v2["source_checkpoint"] == "convnext_tiny_s4_seg_20260925.pt" and v2["val_iou"] > 0.977
     assert v2["sha256"] == "227e483369e11d6e36ce3517cf9f6d6ac60a9a50c1e301f9e7ae53d0cef569b9"
@@ -253,28 +253,44 @@ def test_mask_model_v2_is_registered():
     assert "rpp_mask_v1" in reg["models"]                                         # the previous model stays
 
 
-def test_default_mask_model_is_v5_again():
-    """1.1.5.dev24 (plan of 16 Dec 2026: "default mask back to v5.2 until a model beats it"; v6 is not released): the
-    default is rpp_mask_v5 again; rpp_mask_v6 (1.1.3, Christian, 8 Dec 2026: "the mask_v6.4 should be the new
-    promoted model") stays in the registry."""
+def test_default_mask_model_is_v6p6b():
+    """1.1.5.dev25 (Christian, 17 Dec 2026: "integrate mask_v6.6 into RPP and putting it on HG"; "replace the
+    rpp_mask_v6 currently on there"): rpp_mask_v6 is mask v6.6b, five classes, no geometry, and the default; the v6.4
+    file it replaces is recorded; its run-key name is rpp_mask_v6p6b, so a block aligned with v6.4 under the name
+    rpp_mask_v6 is not taken for one aligned with v6.6b."""
     from rpp.mask.hub import load_registry, default_model_name, local_candidates
+    from rpp.mask_names import canonical, key_name
     import rpp
     reg = load_registry()
-    assert default_model_name() == "rpp_mask_v5" and rpp.load_config({})["masking"]["checkpoint"] == "rpp_mask_v5"   # 1.1.5.dev24
+    assert default_model_name() == "rpp_mask_v6" and rpp.load_config({})["masking"]["checkpoint"] == "rpp_mask_v6"
     v6 = reg["models"]["rpp_mask_v6"]
-    assert v6["source_checkpoint"] == "convnext_tiny_s4_seg_20261208_v6p4.pt" and v6["file"].endswith("_v6.safetensors")
-    assert v6["hf_repo"] == "ctate7163/rpp-mask" and v6["same_as_source"] is True and v6["stride2"] is True
+    assert v6["source_checkpoint"] == "convnext_tiny_s4_seg_20261216_v6p6b.pt" and v6["file"].endswith("_v6.safetensors")
+    assert v6["classes"] == ["hardware", "boom", "rover_shadow", "terrain", "sky"] and not v6.get("geometry")
+    assert v6["hf_repo"] == "ctate7163/rpp-mask" and v6["same_as_source"] is True and v6["stride2"] is False
     assert len(v6["sha256"]) == 64 and v6["bytes"] > 10 ** 8 and v6["urls"][0].endswith("/" + v6["file"])
+    assert v6["replaces"]["sha256"].startswith("48f6bdac") and v6["sha256"] != v6["replaces"]["sha256"]
+    assert key_name("rpp_mask_v6") == "rpp_mask_v6p6b" and canonical("rpp_mask_v6p6b") == "rpp_mask_v6"
     v5 = reg["models"]["rpp_mask_v5"]
     assert v5["source_checkpoint"] == "convnext_tiny_s4_seg_20261118_v5p2_2.pt" and v5["file"].endswith("_v5.safetensors")
     assert v5["hf_repo"] == "ctate7163/rpp-mask" and v5["same_as_source"] is True
     from rpp_studies.calibration import freeze as fz
     from rpp_studies.mask_training import train_mask as tm
-    assert fz.DEFAULT_MASK == tm.DEFAULT_BASELINE == "rpp_mask_v5"
+    assert fz.DEFAULT_MASK == tm.DEFAULT_BASELINE == "rpp_mask_v6"
     e = reg["models"]["rpp_mask_v3"]                             # the default until 0.99 stays in the registry
     assert e["source_checkpoint"] == "convnext_tiny_s4_seg_20260925b.pt" and e["file"].endswith("_v3.safetensors")
     assert len(e["sha256"]) == 64 and e["bytes"] > 10 ** 8 and e["val_iou"] > 0.979
     assert isinstance(local_candidates("rpp_mask_v3"), list)     # the .pt in checkpoints/ stands in until the release is published
+
+
+def test_v6p6b_release_card_is_clean():
+    """The release card shipped beside the export launcher: no experiment flag, no private path, the five classes."""
+    card = json.loads((Path(__file__).resolve().parents[1] / "scripts" / "dev" / "mask" /
+                       "convnext_tiny_s4_seg_20261216_v6p6b.json").read_text(encoding="utf-8"))
+    assert not card.get("experimental") and "experimental_note" not in card and "init_from" not in card
+    text = json.dumps(card)
+    assert "Users" not in text and ":\\" not in text and "D:" not in text
+    assert card["classes"] == ["hardware", "boom", "rover_shadow", "terrain", "sky"] and card["epoch"] == 8
+    assert card["geometry_removed"]["maps"] and not card.get("geometry_maps") and not card.get("sun_input")
 
 
 def _release():
@@ -412,18 +428,19 @@ def test_verify_reports_each_url(tmp_path, monkeypatch):
 
 def test_registry_default_model_and_release():
     from rpp.mask.hub import default_model_name, hf_repo, load_registry
-    assert default_model_name() == "rpp_mask_v5" and hf_repo() == "ctate7163/rpp-mask"
+    assert default_model_name() == "rpp_mask_v6" and hf_repo() == "ctate7163/rpp-mask"
     e = load_registry()["models"]["rpp_mask_v3"]
     assert e["source_checkpoint"] == "convnext_tiny_s4_seg_20260925b.pt" and e["urls"][0].startswith("https://huggingface.co/ctate7163/")
 
 
 def test_no_geometry_or_experimental_model_ships():
     """1.1.5.dev24 (Christian, 16 Dec 2026, on mask v6.6: "Include the geometry prior architecture for experimental
-    reasons make sure it does not ship in the next release"): the default is v5.2, no released model takes a geometry
-    input or is marked experimental, and a checkpoint whose card says experimental is not exported."""
+    reasons make sure it does not ship in the next release"): no released model takes a geometry input or is marked
+    experimental, and a checkpoint whose card says experimental is not exported.  1.1.5.dev25: the default is
+    rpp_mask_v6, mask v6.6b without its geometry layers."""
     from rpp.mask.hub import default_model_name, load_registry
     reg = load_registry()
-    assert default_model_name() == "rpp_mask_v5" and not reg["models"]["rpp_mask_v5"].get("geometry")
+    assert default_model_name() == "rpp_mask_v6" and not reg["models"]["rpp_mask_v6"].get("geometry")
     for name, e in reg["models"].items():
         assert not (e.get("released") and (e.get("geometry") or e.get("experimental"))), name
         assert not any(t in name for t in ("v6p6", "v6.6", "v7")), name

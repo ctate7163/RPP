@@ -65,6 +65,10 @@ def write_image_products(im: RPPImage, out_dir: PathLike) -> Dict[str, str]:
         # 0.99.9: the probability beside it, so that each step can take its own threshold (rpp.mask_levels)
         if exp.get("write_mask_probability", True) and getattr(im, "mask_prob8", None) is not None:
             written["mask_prob"] = str(writers.save_gray8(im.mask_prob8, out_dir / "masks_prob" / im.fn.stem))
+        # 1.1.5.dev25: a multi-class model's class map (codes 0 no data, 1 hardware, 2 boom, 3 rover_shadow,
+        # 4 terrain, 5 sky; rpp.mask.multiclass.CODES) beside them
+        if exp.get("write_mask_classes", True) and getattr(im, "mask_classes", None) is not None:
+            written["mask_classes"] = str(writers.save_gray8(im.mask_classes, out_dir / "masks_multiclass" / im.fn.stem))
     return written
 
 

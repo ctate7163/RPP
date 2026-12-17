@@ -124,6 +124,7 @@ class RPPImage:
 
         self.mask = self.mask_valid.copy()
         self.mask_prob8: Optional[np.ndarray] = None          # 0.99.9: P(terrain) x 255 beside the binary mask
+        self.mask_classes: Optional[np.ndarray] = None        # 1.1.5.dev25: a multi-class model's class map (codes 0-5)
         self.mask_card: Optional[Dict[str, Any]] = None
         self.mask_inference_skipped = False
         if cfg["masking"]["infer_mask"]:
@@ -389,11 +390,19 @@ class RPPImage:
         from .mask.infer import get_model
         from .mask.sun_input import vector_for_card
         geo = vector_for_card(get_model(m["checkpoint"], m["device"])[1], self.label, stem=self.path.stem)
+        # 1.1.5.dev25 (Christian, 17 Dec 2026): a multi-class model keeps the classes masking.keep_classes names
+        # (default terrain + rover_shadow: the SfM uses the shadowed ground and leaves out the sky); its class map is
+        # kept for masks_multiclass/
+        classes: list = []
         mask, self.mask_probability, self.mask_card = infer_mask(
             img8, m["checkpoint"], m["device"], m["threshold"], m["dilate_kernel"], min_island_frac=m.get("min_island_frac"),
-            sun=geo)
+            sun=geo, keep=m.get("keep_classes"), classes_out=classes)
         mask[self.mask_valid == 0] = 0
         self.mask = mask
+        if classes:
+            cl = classes[0]
+            cl[self.mask_valid == 0] = 0                       # code 0: no data
+            self.mask_classes = cl
         from .mask_levels import prob_to_uint8
         self.mask_prob8 = prob_to_uint8(self.mask_probability, self.mask_valid)
         self._say(f"mask inferred: {100.0 * (mask > 0).mean():.1f}% included")
@@ -465,6 +474,8 @@ class RPPImage:
             self.mask = _pad(self.mask, left, right, top, bottom)
             if self.mask_prob8 is not None:
                 self.mask_prob8 = _pad(self.mask_prob8, left, right, top, bottom)
+            if self.mask_classes is not None:
+                self.mask_classes = _pad(self.mask_classes, left, right, top, bottom)
             self._say(f"padded {w}x{h} -> {W}x{H} (left {left}, right {right}, top {top}, bottom {bottom})")
         self.intrinsics = self.intrinsics.shifted(left, top, W, H)
         return rad
@@ -538,6 +549,8 @@ class RPPImage:
         self.mask = _pad(self.mask, px, px, py, py)
         if self.mask_prob8 is not None:
             self.mask_prob8 = _pad(self.mask_prob8, px, px, py, py)
+        if self.mask_classes is not None:
+            self.mask_classes = _pad(self.mask_classes, px, px, py, py)
         self.intrinsics = self.intrinsics.shifted(px, py, w + 2 * px, h + 2 * py)
         self.padding_extra = {"x": px, "y": py}
         return rad
@@ -555,6 +568,8 @@ class RPPImage:
         self.mask[sm == 0] = 0
         if self.mask_prob8 is not None:
             self.mask_prob8[sm == 0] = 0
+        if self.mask_classes is not None:
+            self.mask_classes[sm == 0] = 0
         self._say(f"static mask {f.name} applied")
 
     def _undistort(self, rad: np.ndarray) -> np.ndarray:
@@ -574,6 +589,9 @@ class RPPImage:
         self.mask = np.where(remap(self.mask, cv2.INTER_LINEAR) == 255, 255, 0).astype(np.uint8)
         if self.mask_prob8 is not None:
             self.mask_prob8 = remap(self.mask_prob8, cv2.INTER_LINEAR).astype(np.uint8)
+        if self.mask_classes is not None:                    # codes: nearest, never blended
+            self.mask_classes = remap(self.mask_classes, cv2.INTER_NEAREST).astype(np.uint8)
+            self.mask_classes[self.mask_valid == 0] = 0
         rad[self.mask_valid == 0] = 0.0
         self.intrinsics = Intrinsics(w, h, K_new, source=intr.source + " -> undistorted")
         return rad

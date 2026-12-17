@@ -135,7 +135,14 @@ _DEFAULTS: Dict[str, Any] = {
         "infer_mask": True,
         # a registry name (the released model, downloaded once into the user cache),
         # a checkpoint path, or a file name in checkpoints_dir() - see rpp.mask.hub
-        "checkpoint": "rpp_mask_v5",                  # 1.1.5.dev24: v5.2 again (v6 not released)
+        # 1.1.5.dev25: rpp_mask_v6 = mask v6.6b, the five-class model (Christian, 17 Dec 2026: "integrate mask_v6.6
+        # into RPP"; its keep/mask side matches v5.2 on 797 held-out frames)
+        "checkpoint": "rpp_mask_v6",
+        # 1.1.5.dev25 (Christian, 17 Dec 2026: "Include rover shadows in the SfM alignments so that it has more terrain
+        # to work with"; 16 Dec: the SfM masking excludes the sky): the classes of a multi-class model whose summed
+        # probability is the "include" probability every step thresholds (masks/, masks_tight/, masks_prob/);
+        # hardware and boom are always masked; null = the model's keep side, terrain + sky.  Binary models ignore it.
+        "keep_classes": ["terrain", "rover_shadow"],
         "device": "auto",                             # auto | cpu | cuda
         # null -> values from the checkpoint's model card
         "threshold": None,
@@ -186,6 +193,7 @@ _DEFAULTS: Dict[str, Any] = {
         "embed_gps": True,
         "store_mask_in_alpha": True,
         "write_mask_files": False,
+        "write_mask_classes": True,       # 1.1.5.dev25: a multi-class model's class map, masks_multiclass/<stem>.png
         "write_mask_probability": True,   # 0.99.9: with write_mask_files, masks_prob/<stem>.png (P(terrain) x 255) too
         "write_references": True,
         "write_manifest": True,
@@ -306,6 +314,14 @@ def validate_config(cfg: Dict[str, Any]) -> None:
     if not 0 < cfg["radiometry"]["zenith_min"] <= 1:
         raise ValueError("radiometry.zenith_min must be in (0, 1]")
     parse_stations(cfg["masking"].get("skip_inference_at"))
+    kc = cfg["masking"].get("keep_classes")
+    if kc is not None:
+        if isinstance(kc, str) or not all(isinstance(k, str) for k in kc):
+            raise ValueError(f"masking.keep_classes = {kc!r}: a list of class names (or null)")
+        from .mask.multiclass import CLASSES
+        bad = [k for k in kc if k not in CLASSES]
+        if bad or not kc or any(k in ("hardware", "boom") for k in kc):
+            raise ValueError(f"masking.keep_classes = {kc!r}: names from {CLASSES[2:]}; hardware and boom are always masked")
 
 
 def load_config(config: Optional[Union[PathLike, Dict[str, Any]]] = None) -> Dict[str, Any]:

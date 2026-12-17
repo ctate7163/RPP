@@ -243,6 +243,9 @@ def place_masks(processed: Path, m: Dict[str, Any], root: Path, name: str, link:
     outs = m.get("outputs") or {}
     steps = (m.get("mask") or {}).get("steps") or {}
     thr = steps.get("thresholds") or {}
+    if "mask_classes" in outs and (Path(processed) / outs["mask_classes"]).is_file():   # 1.1.5.dev25
+        (Path(root) / "masks_multiclass").mkdir(parents=True, exist_ok=True)
+        _link_or_copy(Path(processed) / outs["mask_classes"], Path(root) / "masks_multiclass" / (name + ".png"), link)
     if "mask_prob" in outs and (Path(processed) / outs["mask_prob"]).is_file():
         (Path(root) / PROB_DIR).mkdir(parents=True, exist_ok=True)
         _link_or_copy(Path(processed) / outs["mask_prob"], Path(root) / PROB_DIR / (name + ".png"), link)

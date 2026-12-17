@@ -9,6 +9,32 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev25 - mask v6.6b as `rpp_mask_v6`, the SfM keeps rover shadows and leaves out the sky (17 Dec 2026)
+
+- **`rpp_mask_v6` is mask v6.6b, five classes, and the default** (Christian, 17 Dec 2026: "integrate mask_v6.6 into
+  RPP and putting it on HG"; "replace the rpp_mask_v6 currently on there"). The model labels hardware, boom, rover
+  shadow, terrain and sky; it started from v5.2 and keeps v5.2's keep/mask answer (IoU 0.9794 against 0.9796 on
+  797 held-out Navcam and Mastcam-Z frames). It was trained with per-pixel geometry inputs, which did not help, and
+  ships without them. The file replaces the v6.4 file under the same name on Hugging Face (new SHA-256 `74708e39...`;
+  the old one is recorded under `replaces` in `models.json`). Its release card is
+  `scripts/dev/mask/convnext_tiny_s4_seg_20261216_v6p6b.json`; `docs/hf_model_card.md` is rewritten around the
+  classes. `freeze.DEFAULT_MASK` and `train_mask.DEFAULT_BASELINE` follow the default.
+- **`masking.keep_classes`** (default `["terrain", "rover_shadow"]`; Christian, 17 Dec: "Include rover shadows in the
+  SfM alignments so that it has more terrain to work with"; 16 Dec: the SfM leaves out the sky): for a multi-class
+  model, the include probability every step thresholds (`masks/`, `masks_tight/`, `masks_prob/`) is the summed
+  softmax of these classes. Hardware and boom are always masked; null is the model's keep side (terrain + sky, the
+  binary rule, bit for bit). Binary models ignore it. `rpp.mask.infer.predict_probability(keep=...)`.
+- **Class maps:** each processed image of a multi-class model gets `processed/masks_multiclass/<stem>.png` (codes 0
+  no data, 1 hardware, 2 boom, 3 rover shadow, 4 terrain, 5 sky), carried through padding and undistortion (nearest)
+  and linked into the COLMAP project's `masks_multiclass/` (`export.write_mask_classes`, default on).
+- **Run keys:** `rpp_mask_v6` hashes as its alias `rpp_mask_v6p6b`, so a block aligned with v6.4 under the name
+  `rpp_mask_v6` is not taken for one aligned with v6.6b. Every block processed on this code is processed and
+  aligned again (new model, new mask rule).
+- **Not for RPV yet:** the station code takes a block's `masks_tight/`, which now leaves out the sky; the RPV runs
+  stay on dev24 bundle d until the panorama steps read the class maps (plan of 17 Dec, step 7).
+- Launchers (`D:\rover_blocks\_transfer\dev25`): `upload_mask_v6p6b_v1.cmd [dry]` (export, cache, upload, verify),
+  `mask_v6p6b_install_v1.py`, `block_check_f4_v1.py`; `align_van_zyl_huge_f4_v1.cmd` (freeze 4's first block).
+
 ## 1.1.5.dev24 - the first build of 1.1.5 (plan of 16 Dec 2026, step 1)
 
 - **The default mask is `rpp_mask_v5` (v5.2) again** (plan: "default mask back to v5.2 until a model beats it").
