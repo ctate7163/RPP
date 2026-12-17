@@ -1995,6 +1995,18 @@ SKY_KEEP_MAX_LOG = 0.12
 SKY_HOLD = True
 SKY_HOLD_PCT = 99.0
 SKY_HOLD_FADE_DEG = 15.0
+# 1.1.5.dev26 (Christian, 17 Dec 2026, Belva Sol0797: "a black ellipse high in the sky", Sol0805_Z34, Sol0181_Z34): the
+# hold above does not stop the cubic from leaving the sky the frames saw BELOW its hold elevation: in azimuths where
+# the frames saw only a low band (Sol0797 az 245-336 to about 30 deg, while other azimuths reach 56 deg) the fit fell
+# in log through 0 - the 16-bit eye was exactly 0 over 1,173 deg2 at el 37-54 (Sol0805_Z34: 16,154 deg2, all of the sky
+# above 29 deg; Sol0181_Z34: 875 deg2) and near black above 56 deg everywhere (498 of a 15,000 sky).  The clean-sky
+# step does not paint a 0 pixel (it reads 0 as nothing rendered), so the hole stayed black in the display.  The fit
+# now stays, per channel, within the brightness of the sky it was fitted to: no darker than its SKY_FIT_RANGE_PCT[0]
+# percentile less SKY_FIT_RANGE_LOG, no brighter than its SKY_FIT_RANGE_PCT[1] percentile plus SKY_FIT_RANGE_LOG
+# (log1p units).  Inside that range the fit is as it was.
+SKY_FIT_RANGE = True
+SKY_FIT_RANGE_PCT = (1.0, 99.9)
+SKY_FIT_RANGE_LOG = 0.10
 
 
 def _sky_basis(el: np.ndarray, az: np.ndarray) -> np.ndarray:
@@ -2052,8 +2064,13 @@ def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray]
             ok_ = res_ < 4.0 * (float(np.median(res_[ok_])) + 1e-6)
         if SKY_HOLD:                                             # 1.0.6: where the fit has data (see SKY_HOLD)
             e_top[id(co_)] = float(np.percentile(elr[fr_], SKY_HOLD_PCT))
+        if SKY_FIT_RANGE:                                        # 1.1.5.dev26: within the fitted sky's brightness
+            y_ok = Y_[ok_]
+            y_rng[id(co_)] = (np.percentile(y_ok, SKY_FIT_RANGE_PCT[0], axis=0) - SKY_FIT_RANGE_LOG,
+                              np.percentile(y_ok, SKY_FIT_RANGE_PCT[1], axis=0) + SKY_FIT_RANGE_LOG)
         return co_, float(np.sqrt(np.mean(((Y_ - B_ @ co_)[ok_]) ** 2)))
     e_top: Dict[int, float] = {}
+    y_rng: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}
 
     def fit_row(co_, r_):                                        # the fit's log colors along row r_ (W, 3)
         e_, ce_ = float(elr[r_]), float(np.cos(elr[r_]))
@@ -2064,7 +2081,11 @@ def skyline_sky(rgb: np.ndarray, label: np.ndarray, source: Optional[np.ndarray]
             e_ = top_
         w_ = sum((e_ ** k_) * co_.reshape(SKY_MODEL_EL_DEGREE + 1, nb, -1)[k_] * np.r_[1.0, np.full(nb - 1, ce_)][:, None]
                  for k_ in range(SKY_MODEL_EL_DEGREE + 1))
-        return A @ w_
+        out_ = A @ w_
+        rng_ = y_rng.get(id(co_))
+        if rng_ is not None:                                     # 1.1.5.dev26: see SKY_FIT_RANGE
+            out_ = np.clip(out_, rng_[0][None, :], rng_[1][None, :])
+        return out_
     # 1.0 (the Van Zyl east view: the hazy tops of the far hills, brighter than midway, were cut off): the terrain is
     # told from the sky by the sky itself - a first fit to the bright far pixels SKY_PRELIM_EL_DEG and higher, and a
     # far pixel darker than it by SKY_TERRAIN_DARK (log), or redder (log R/B) by SKY_TERRAIN_RED, is terrain

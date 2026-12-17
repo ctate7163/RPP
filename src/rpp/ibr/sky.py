@@ -501,12 +501,13 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 7                  # 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 8                  # 8 (1.1.5.dev26): the record has zero_sky_deg2 and clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
 KEPT_MAX_ABOVE_DEG = 3.0         # 1.1.0: ... and no higher than this above the land's edge in its column (see station_sky)
 LAND_PAINTED_WARN_DEG2 = 5.0      # 1.1.0: above this the self-check warns (Rockytop under the 1 Dec rule: 71; fixed: 0.5)
+ZERO_SKY_WARN_DEG2 = 1.0         # 1.1.5.dev26: above this the self-check warns of sky rendered as 0 (Sol0797: 1,173)
 LAND_DARKER_LOG = 0.15             # 1.1.0: the self-check's "clearly darker than the sky" (log)
 BRIGHT_BELOW_EDGE_DEG = 0.5      # 1.1.0: sky brighter than the smooth sky is cleaned down to this far below the measured land's top
 # 1.1.5.dev24 bundle c (Christian, 16 Dec 2026: "Bell island still has a sky terrain confusion for the East high standing
@@ -940,6 +941,12 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
                rule=f"alpha = the render's sky weight; 0 on a surface, and 0 where the picture is {SKY_OFF} (log) off the smooth sky "
                     f"and joined to the skyline side (weight under {SKY_EDGE_WEIGHT}) within {KEPT_MAX_ABOVE_DEG} deg above the land's "
                     f"edge in its column: distant hills, mountains and valleys stay as rendered")
+    # 1.1.5.dev26: holes the render left at 0 in the sky zone (Sol0797's black ellipse) - 0 when the render is right;
+    # clean_sky fills them with the smooth sky, and a station with any is to be looked at
+    rec["zero_sky_deg2"] = round(float(((es.max(axis=2) < 1.0) & (w > 0.02) & ~surface).sum()) / px_deg2, 1)
+    if rec["zero_sky_deg2"] > ZERO_SKY_WARN_DEG2:
+        log.warning("sky: %s - %.1f deg2 of the sky rendered as 0 (filled with the smooth sky): check the sky fit",
+                    d.name, rec["zero_sky_deg2"])
     if rec["land_painted_deg2"] > LAND_PAINTED_WARN_DEG2:
         log.warning("sky: %s - the cleaning paints %.1f deg2 of land over (more than %.0f): check its views",
                     d.name, rec["land_painted_deg2"], LAND_PAINTED_WARN_DEG2)
@@ -1012,7 +1019,11 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
         if gain is not None:                                     # 1.1.3: the frames' sky brought to the smooth sky first
             gg = cv2.remap(gain, np.repeat(xs[None], r1 - r0, 0), np.repeat(ys[:, None], W, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
             blk = blk * np.exp(-gg)[..., None]
-        eye[r0:r1, :, :3] = np.clip(np.rint(np.where(seen, blk * (1.0 - a) + m * a, blk)), 0, 65535).astype(np.uint16)
+        # 1.1.5.dev26 (Belva Sol0797's black ellipse): a 0 pixel where the clean sky reaches is a hole the render's sky
+        # fit left (see rpp.ibr.ods.SKY_FIT_RANGE), never land: it takes the smooth sky in full, not a share of it
+        blank = ~seen & (a > 0)
+        out_px = np.where(seen, blk * (1.0 - a) + m * a, np.where(blank, m, blk))
+        eye[r0:r1, :, :3] = np.clip(np.rint(out_px), 0, 65535).astype(np.uint16)
     return eye
 
 
