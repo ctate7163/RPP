@@ -9,6 +9,20 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev24 bundle e - sky holes (17 Dec 2026)
+
+- **No black holes in the sky** (Christian, 17 Dec 2026, Belva Sol0797: a black ellipse high in the sky; Rochette
+  Sol0181_Z34's dark crescent). Where the frames saw only a low band of sky in some azimuths, the render's skyline fit
+  (a cubic in elevation with three azimuth harmonics) fell through 0 below its hold elevation: Sol0797's 16-bit left
+  eye was exactly 0 over 1,173 deg2 at el 37-54, az 245-336; Sol0805_Z34 over 16,154 deg2 (all of the sky above
+  29 deg); Sol0181_Z34 over 875 deg2 at el 30-45. The clean-sky step read 0 as nothing rendered and left it black.
+  - `rpp.ibr.ods.SKY_FIT_RANGE`: the fit stays, per channel, between its samples' 1st percentile less 0.1 and their
+    99.9th percentile plus 0.1 (log1p units); inside that range it is as it was.
+  - `rpp.ibr.sky.clean_sky`: a 0 pixel where the clean sky reaches takes the smooth sky in full. An eye with no 0
+    pixel there is cleaned exactly as before. On the three stations' own eyes: 0 deg2 left at 0.
+  - The clean-sky record has `zero_sky_deg2` (warned above 1 deg2); `SKY_VERSION` 8, so the display step makes a
+    finished station's views again from its 16-bit panoramas (no rendering).
+
 ## 1.1.5.dev24 - the first build of 1.1.5 (plan of 16 Dec 2026, step 1)
 
 - **The default mask is `rpp_mask_v5` (v5.2) again** (plan: "default mask back to v5.2 until a model beats it").
