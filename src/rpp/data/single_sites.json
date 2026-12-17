@@ -63,7 +63,7 @@
   },
   "Sol0362": {
    "old_label": "Sol0362_S011D0108",
-   "no_navcam": true,
+   "navcam_for_rover_note": "1.1.5.dev24 bundle e (Christian, 17 Dec 2026: \"Queue the Sol0363 ncam and Sol0369_Z34 to fix the grey rover\"): made again - with the two Navcam pairs of sol 363 (NCAM02362) - so that Sol0369_Z34 copies its rover part from it (it had none: frames 0, texels colored 0.018); no_navcam (0.99.51) taken off",
    "no_navcam_note": "0.99.51 (Christian, 20 Nov 2026: \"chal rocks Sol0362_S011D0108 model has many spikes and sky floaters\"): the Navcam frames at S011D0108 are no 360 - four pairs on sol 362 (NCAM00708, NCAM03362 x 3), two on 363, two on 367, one on 371, from sols 362-379 there; the 360 is Mastcam-Z's (68 34 mm pairs on sol 369): only Sol0369_S011D0108_Z34 is made",
    "site": "chal_rocks_large",
    "work": "mars2020_sol_0072_chal_rocks_large_zcam",
@@ -75,10 +75,14 @@
      "NLF_0362_0699084316_163RAD_N0110108NCAM03362_0A0195J01.png",
      "NLF_0362_0699084464_976RAD_N0110108NCAM03362_0A0195J01.png",
      "NLF_0362_0699084710_597RAD_N0110108NCAM03362_0A0195J01.png",
+     "NLF_0363_0699148088_507RAD_N0110108NCAM02362_0A0195J01.png",
+     "NLF_0363_0699148255_928RAD_N0110108NCAM02362_0A0195J01.png",
      "NRF_0362_0699083767_899RAD_N0110108NCAM00708_0A00LLJ01.png",
      "NRF_0362_0699084316_163RAD_N0110108NCAM03362_0A0195J01.png",
      "NRF_0362_0699084464_976RAD_N0110108NCAM03362_0A0195J01.png",
-     "NRF_0362_0699084710_597RAD_N0110108NCAM03362_0A0195J01.png"
+     "NRF_0362_0699084710_597RAD_N0110108NCAM03362_0A0195J01.png",
+     "NRF_0363_0699148088_507RAD_N0110108NCAM02362_0A0195J01.png",
+     "NRF_0363_0699148255_928RAD_N0110108NCAM02362_0A0195J01.png"
     ]
    },
    "note": "0.99.46 (Christian, 19 Nov 2026: \"every z34 site should have a navcam site\"): the Navcam end-of-drive frames of sol 362 (8) at the place of the Mastcam-Z 34 mm 360 of sol 369, in the block mars2020_sol_0072_chal_rocks_large_zcam"

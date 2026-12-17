@@ -173,11 +173,15 @@ def test_the_frames_darker_sky_over_the_skyline_is_brought_to_the_smooth_sky(tmp
         r = sky.station_sky(tmp_path, "S", force=True)
         return sky.clean_sky(tmp_path, eye.copy()).astype(np.float32), r["record"]
 
+    # the gain alone: this frame's flat, sky-colored sky would also be a dark slab (sky.DARK_SLAB, bundle e), and the
+    # flat synthetic hill in it too (a real far hill has texture: Bell Island's share 0.47 and more)
+    keep_slab, sky.DARK_SLAB = sky.DARK_SLAB, False
     try:
         off, _ = band(False)
         on, rec = band(True)
     finally:
         sky.SKY_GAIN = True
+        sky.DARK_SLAB = keep_slab
         sky._SKY.clear()
     # the outline: the margin over the skyline (the frame's sky shows) against the cleaned sky right above it
     dark = lambda o: float(np.log(o[240:254, 355:375].mean() / o[208:218, 355:375].mean()))    # noqa: E731

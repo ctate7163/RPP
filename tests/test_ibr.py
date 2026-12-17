@@ -1145,7 +1145,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     cfg = SS.load_config()
     assert cfg["stations"]["Sol0690_Z34"]["experimental"] is True      # 0.98.2: runs only when named
     Z34 = {"Sol0690_Z34", "Sol0670_Z34"}                     # 0.99.16: Three Forks South too
-    assert {r["label"] for r in SS.plan(cfg, tmp_path)} == set(cfg["stations"]) - Z34 - {"Sol0362"}   # 0.99.51: no_navcam
+    assert {r["label"] for r in SS.plan(cfg, tmp_path)} == set(cfg["stations"]) - Z34   # Sol0362 made again (17 Dec 2026)
     zs = cfg["stations"]["Sol0670_Z34"]                                # the Z34 360 of the Navcam 360's own sol
     assert zs["experimental"] is True and zs["ods_args"][2:5] == ["--sols", "670", "670"] and zs["terrain"] == "block"
     assert set(cfg["stations"]["Sol0670"]["frames"]["images"]) <= set(zs["context"])

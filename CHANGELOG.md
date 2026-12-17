@@ -15,6 +15,8 @@ The development history before 1.0 is in
   stays within the brightness of the sky it was fitted to), `rpp.ibr.sky.clean_sky` fills sky rendered as 0 with the
   smooth sky, `zero_sky_deg2` in the clean-sky record, `SKY_VERSION` 8. Belva Sol0797's black ellipse, Sol0805_Z34,
   Sol0181_Z34.
+- The dark-slab rule (`rpp.ibr.sky.DARK_SLAB`, Belva Sol0797 az 280) and Sol0362 made again for Sol0369_Z34's
+  rover, as in 1.1.5.dev24 bundle e.
 
 ## 1.1.5.dev25 - mask v6.6b as `rpp_mask_v6`, the SfM keeps rover shadows and leaves out the sky (17 Dec 2026)
 
