@@ -9,6 +9,21 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev27 - Van Zyl Overlook Huge and Seitah Huge enlarged (18 Dec 2026)
+
+Christian, 18 Dec 2026: "for van zyl huge block, add 355 to 380 and from landing to sol 128. Seitah huge should
+include artuby ridge and everything inbetween."
+
+- `van_zyl_overlook_huge`: sols 0-128 and 355-380 (was 9-12, 15-99, 361-378): 50 waypoints over 731 m (was 26 over
+  108 m), rover sites 3, 4, 9, 10, 11, 12. Seitah Overlook (sols 113-125) is now inside it. The two waypoints left out
+  on 23 Oct (S003D0008, S003D0110) stay out. The work folder keeps its name (`mars2020_sol_0009_...`): the first visit
+  still starts at sol 9.
+- `seitah_huge`: sols 173-349 (was 201-340): Artuby Ridge, Rochette, Citadelle and the Seitah campaign between, 34
+  waypoints over 403 m (was 20 over 193 m), rover sites 6-9. The sol 340 waypoint S009D1064 is no longer left out.
+  The work folder keeps its name (`mars2020_sol_0201_seitah_huge`).
+- Neither block is aligned by this change. Blocks of these sites aligned before (freeze 3's, the 17 Dec freeze 4 test
+  of Van Zyl Overlook Huge) hold the old sol ranges.
+
 ## 1.1.5.dev26 - sky holes (17 Dec 2026)
 
 - The sky-hole fix of 1.1.5.dev24 bundle e (the RPV line): `rpp.ibr.ods.SKY_FIT_RANGE` (the render's skyline fit
