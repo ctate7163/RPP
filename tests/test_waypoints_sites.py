@@ -260,7 +260,7 @@ def test_shipped_sites_v0p75():
     # 18 Dec 2026 (Christian, freeze 4): the huge blocks in place of the large ones, olifants_huge added; pf3's twelve
     # blocks stay as ecam_consensus_pf3 (paper 2 is on pf3)
     assert g["ecam_consensus"] == ["van_zyl_overlook_huge", "seitah_huge", "la_orotava_crater", "delta_front_huge",
-                                   "belva_crater_large", "bell_island_large", "taylorfjellet_large", "origny_large",
+                                   "belva_crater_large", "bright_angle_large", "pico_turquino_large", "bell_island_large", "taylorfjellet_large", "origny_large",
                                    "olifants_huge", "hippo_pools_huge"]
     assert g["ecam_consensus_pf3"] == ["van_zyl_overlook_huge", "seitah_north_large", "issole_seitah_south", "artuby_ridge",
                                        "la_orotava_crater", "threeforks_large", "delta_front_ascent", "belva_crater_large",
@@ -369,7 +369,9 @@ def test_sites_19_oct_afternoon():
     # 18 Dec 2026 (Christian): seitah_huge for Seitah North large, Issole and Artuby Ridge; delta_front_huge for Three
     # Forks large and the delta front ascent; olifants_huge (sols 1815-1889) added
     assert nc == {"van_zyl_overlook_huge", "seitah_huge", "delta_front_huge", "belva_crater_large",
-                  "bell_island_large", "taylorfjellet_large", "origny_large", "olifants_huge", "hippo_pools_huge", "la_orotava_crater"}
+                  "bell_island_large", "taylorfjellet_large", "origny_large", "olifants_huge", "hippo_pools_huge", "la_orotava_crater",
+                  "pico_turquino_large", "bright_angle_large"}
+    assert S["la_orotava_crater"]["sols"] == [[383, 397]]     # 18 Dec 2026
     assert S["hippo_pools_huge"]["sols"] == [[1947, 2022]] and "hippo_pools" in G["ecam_consensus_pf3"]   # 18 Dec: with Marble Mountain
     assert set(G["ecam_consensus_pf3"]) >= {"seitah_north_large", "threeforks_large", "delta_front_ascent", "issole_seitah_south", "artuby_ridge"}
     assert S["olifants_huge"]["sols"] == [[1815, 1889]] and "vingeanne_huge" not in S

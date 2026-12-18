@@ -9,6 +9,17 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev29 - La Orotava 383-397, Pico Turquino Large on the ecam list (18 Dec 2026)
+
+Christian, 18 Dec 2026: "for la_orotava_crater make it 383-397. Put pico_turquino_large on the ecam list." and "add
+bright_angle_large too".
+
+- `la_orotava_crater`: sols 383-397 (was 384-385): 11 waypoints over 1,219 m (was 2 over 14 m), rover sites 13-18 -
+  the drive north from Chal Rocks to the delta. The widest block on the list; matched by prior-overlap pairs, as
+  `delta_front_huge`. The work folder becomes `mars2020_sol_0383_la_orotava_crater` (a new alignment).
+- `ecam_consensus`: `bright_angle_large` (sols 1175-1220) and `pico_turquino_large` (sols 1303-1321) added, in sol
+  order: twelve blocks.
+
 ## 1.1.5.dev28 - the ecam consensus list for freeze 4 (18 Dec 2026)
 
 Christian, 18 Dec 2026: "on the ecam concensus list add Olifants_huge from 1815 to 1889. Repalce seitah_north_large,
