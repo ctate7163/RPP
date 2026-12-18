@@ -203,8 +203,8 @@ def test_groups_and_block_sites():
     assert t["sites"]["cannery_passage"]["zcam"] == [48, 63, 110]
     assert sorted(k for k, v in g.items() if "cannery_passage" in v) == ["zcam48_consensus", "zcam63_consensus", "zcam_consensus"]
     assert t["sites"]["cannery_passage"]["sols"] == [[543, 552], [427, 427], [646, 646]]
-    assert t["sites"]["vingeanne_huge"]["sols"] == [[1815, 1889]] and t["sites"]["vingeanne_huge"]["official_blocks"] == [37, 38]
-    assert not any("vingeanne_huge" in v for v in g.values())
+    assert t["sites"]["olifants_huge"]["sols"] == [[1815, 1889]] and t["sites"]["olifants_huge"]["official_blocks"] == [37, 38]   # 18 Dec 2026: vingeanne_huge renamed
+    assert [k for k, v in g.items() if "olifants_huge" in v] == ["ecam_consensus"]            # 18 Dec 2026: in the ecam consensus
     assert "rockytop" in g["zcam79_consensus"] and {"rockytop", "marble_mountain"} <= set(g["zcam110_consensus"])   # 0.99.28: Rockytop one block;   # 0.97.0: the ridges
     assert g["zcam34_joint"][0] == "taylorfjellet"
     assert "airey_hill" not in g["ecam_consensus"] and "airey_hill" in g["zcam_consensus"]   # 2 Nov: out of the Navcam list

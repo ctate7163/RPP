@@ -257,9 +257,14 @@ def test_shipped_sites_v0p75():
     g = t["groups"]
     # 9 Nov 2026 (Christian): the ecam consensus is the nine large blocks; 0.99.5 (16 Nov, the rig knee): three blocks
     # in sols 174-385 after Seitah North
-    assert g["ecam_consensus"] == ["van_zyl_overlook_huge", "seitah_north_large", "issole_seitah_south", "artuby_ridge",
-                                   "la_orotava_crater", "threeforks_large", "delta_front_ascent", "belva_crater_large",
-                                   "bell_island_large", "taylorfjellet_large", "origny_large", "hippo_pools"]
+    # 18 Dec 2026 (Christian, freeze 4): the huge blocks in place of the large ones, olifants_huge added; pf3's twelve
+    # blocks stay as ecam_consensus_pf3 (paper 2 is on pf3)
+    assert g["ecam_consensus"] == ["van_zyl_overlook_huge", "seitah_huge", "la_orotava_crater", "delta_front_huge",
+                                   "belva_crater_large", "bell_island_large", "taylorfjellet_large", "origny_large",
+                                   "olifants_huge", "hippo_pools_huge"]
+    assert g["ecam_consensus_pf3"] == ["van_zyl_overlook_huge", "seitah_north_large", "issole_seitah_south", "artuby_ridge",
+                                       "la_orotava_crater", "threeforks_large", "delta_front_ascent", "belva_crater_large",
+                                       "bell_island_large", "taylorfjellet_large", "origny_large", "hippo_pools"]
     assert "threeforks_north" not in g["ecam_consensus"] and "zcam34_consensus_v0p82" not in g and "threeforks_large" not in g["zcam34_consensus"]
     assert "navcam_consensus_v0p82" not in g
     assert len(g["zcam34_consensus"]) == 15 and g["zcam34_consensus"][-1] == "artuby_ridge" and "rockytop" in g["zcam34_consensus"] and "wildcat_ridge" not in g["zcam34_consensus"] and "olifants" in g["zcam34_consensus"] and "issole_seitah_south" in g["zcam34_consensus"] and g["zcam34_consensus"][:3] == ["butler_landing", "chal_rocks_large", "rochette"]   # 9 Nov: butler_landing; 22 Oct: chal_rocks_large back; 21 Oct (Christian): Issole back without its video sequence ZCAM05093, olifants back
@@ -361,9 +366,13 @@ def test_sites_19_oct_afternoon():
     nc = set(G["ecam_consensus"])
     # 9 Nov 2026 (Christian): nine large blocks (2 Nov: 21 - the large and huge ones in place of the small ones)
     # 0.99.5 (16 Nov, Christian: "add some deck station and blocks in the 250-400 range"): three more
-    assert nc == {"van_zyl_overlook_huge", "seitah_north_large", "threeforks_large", "delta_front_ascent", "belva_crater_large",
-                  "bell_island_large", "taylorfjellet_large", "origny_large", "hippo_pools",
-                  "issole_seitah_south", "artuby_ridge", "la_orotava_crater"}
+    # 18 Dec 2026 (Christian): seitah_huge for Seitah North large, Issole and Artuby Ridge; delta_front_huge for Three
+    # Forks large and the delta front ascent; olifants_huge (sols 1815-1889) added
+    assert nc == {"van_zyl_overlook_huge", "seitah_huge", "delta_front_huge", "belva_crater_large",
+                  "bell_island_large", "taylorfjellet_large", "origny_large", "olifants_huge", "hippo_pools_huge", "la_orotava_crater"}
+    assert S["hippo_pools_huge"]["sols"] == [[1947, 2022]] and "hippo_pools" in G["ecam_consensus_pf3"]   # 18 Dec: with Marble Mountain
+    assert set(G["ecam_consensus_pf3"]) >= {"seitah_north_large", "threeforks_large", "delta_front_ascent", "issole_seitah_south", "artuby_ridge"}
+    assert S["olifants_huge"]["sols"] == [[1815, 1889]] and "vingeanne_huge" not in S
     assert not nc & {"oeb_landing_site", "chal_rocks", "chal_rocks_large", "cheyava_falls", "taylorfjellet",
                      "enchanted_lake", "pico_turquino", "south_arm", "witch_hazel_hill", "rochette", "groloy", "airey_hill",
                      "hans_amundsen_workspace"}
@@ -396,7 +405,7 @@ def test_ecam_consensus_and_the_old_group_name():
     from rpp.waypoints import sites as S
     t = S.load_site_table()
     assert "ecam_consensus" in t["groups"] and S.GROUP_ALIASES == {"navcam_consensus": "ecam_consensus"}
-    assert S.site_group("navcam_consensus") == S.site_group("ecam_consensus") and "hippo_pools" in S.site_group("ecam_consensus")
+    assert S.site_group("navcam_consensus") == S.site_group("ecam_consensus") and "hippo_pools_huge" in S.site_group("ecam_consensus")   # 18 Dec 2026: the huge block
     raw = json.loads(S.SITES_FILE.read_text(encoding="utf-8"))
     assert "navcam_consensus" not in raw["groups"]                    # only the new name in the file
 

@@ -185,7 +185,8 @@ def main(argv=None) -> int:
     ap.add_argument("--blocks", nargs="*", default=None, help="block folders instead of the group under --root")
     ap.add_argument("--zcam-root", default=None, help="the root of the Mastcam-Z blocks for the pooled LMST figure "
                     "(default RPP_FREEZE_ROOT, else --root)")
-    ap.add_argument("--group", default="ecam_consensus")
+    ap.add_argument("--group", default="ecam_consensus_pf3",
+                    help="the blocks' site group (1.1.5.dev28: pf3's twelve blocks - paper 2 is on pf3; freeze 4's are ecam_consensus)")
     ap.add_argument("--study", default=None, help="a consensus study folder (consensus.json, rig_residuals.json, navcam_joint/)")
     ap.add_argument("--cmods", default=None, help="the camera models the blocks were run with (default: the package's)")
     ap.add_argument("--out", default=str(HERE / "Claude outputs"))

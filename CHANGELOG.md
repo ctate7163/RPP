@@ -9,6 +9,23 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev28 - the ecam consensus list for freeze 4 (18 Dec 2026)
+
+Christian, 18 Dec 2026: "on the ecam concensus list add Olifants_huge from 1815 to 1889. Repalce seitah_north_large,
+issole_seitah_south, artuby_ridge on that list with seitah huge. Replace threeforks_large, delta_front_ascent with
+delta_front_huge." and "add hippo pools huge that include marble mountain plus sol 1947."
+
+- `ecam_consensus` is now ten blocks: `van_zyl_overlook_huge`, `seitah_huge`, `la_orotava_crater`, `delta_front_huge`,
+  `belva_crater_large`, `bell_island_large`, `taylorfjellet_large`, `origny_large`, `olifants_huge`,
+  `hippo_pools_huge`.
+- `olifants_huge` (sols 1815-1889, 27 waypoints over 181 m) is the site that was `vingeanne_huge`; no block of it had
+  been aligned.
+- New site `hippo_pools_huge`: sols 1947-2022 (Hippo Pools, Marble Mountain, the sols between and the drive in on sol
+  1947), 16 waypoints over 336 m. It takes `hippo_pools`' place on the list.
+- pf3's twelve blocks are kept as the group `ecam_consensus_pf3`; `rpp_studies.paper.paper_figures` takes that group
+  by default (paper 2 is on pf3). The pf3 joints name their blocks in a file and are not affected.
+- `navcam_baseline` and `hazcam_consensus` are unchanged.
+
 ## 1.1.5.dev27 - Van Zyl Overlook Huge and Seitah Huge enlarged (18 Dec 2026)
 
 Christian, 18 Dec 2026: "for van zyl huge block, add 355 to 380 and from landing to sol 128. Seitah huge should
