@@ -26,8 +26,8 @@ REM                                              D:\rover_blocks_f3). RPP_FIG_AR
 REM Other joints or a Hazcam fit: set RPP_FIG_ARGS=--zcam-joints FOLDER ... --hazcam FOLDER (or - for none)
 REM
 REM   make_figures.bat [NAVCAM_JOINT_FOLDER] [ZCAM_CALIBRATION_FOLDER] [DPI]
-REM Defaults: the Navcam joint the models in use came from (else the newest navcal_tied_*), the newest
-REM zcam34_calibration_* folder; 200 dpi.
+REM Defaults: the Navcam joint and the 34 mm joint the models in use came from (else the newest navcal_tied_* and
+REM zcam34_calibration_*); 200 dpi.  Blocks: RPP_FIG_ROOT, default the freeze root (D:\rover_blocks_f3).
 REM Pass - to skip one (make_figures.bat - D:\scapes\camera_analysis\zcam34_calibration_20261021).
 REM Set RPP_NOPAUSE=1 to run it from another script.
 REM ======================================================================================================
@@ -37,6 +37,12 @@ set "RPP_WIN=%RPP_HOME%\scripts\windows"
 if exist "%RPP_WIN%\rpp_env.bat" ( call "%RPP_WIN%\rpp_env.bat" || ( pause & exit /b 1 ) )
 if not defined RPP_SCAPES set "RPP_SCAPES=D:\rover_blocks"
 set "CA=%RPP_SCAPES%\camera_analysis"
+REM 1.1.5.dev30 (Christian, 18 Dec 2026: "Does this use the final pf3 values?"): the blocks the figures read are the
+REM freeze's (RPP_FREEZE_ROOT, default D:\rover_blocks_f3), the ones pf3 fitted.  Since 16 Dec D:\rover_blocks holds the
+REM f4 alignments ("1 finished blocks"), and the rig drift refit then failed (KeyError 'Q2').  RPP_FIG_ROOT picks another.
+if not defined RPP_FIG_ROOT (
+  if defined RPP_FREEZE_ROOT ( set "RPP_FIG_ROOT=%RPP_FREEZE_ROOT%" ) else ( set "RPP_FIG_ROOT=D:\rover_blocks_f3" )
+)
 
 REM 1.1.0 (Christian, 30 Nov 2026: "make_figures.bat should use the last valid calibration results, which are not from
 REM f3 final"): the Navcam joint, the Mastcam-Z joints and the Hazcam fit the camera models in use were PROMOTED from
@@ -55,6 +61,9 @@ if not defined RPP_FIG_ARGS (
   if defined HZ set "RPP_FIG_ARGS=!RPP_FIG_ARGS! --hazcam "!HZ!""
 )
 set "ZCAM=%~2"
+REM 1.1.5.dev30: the Mastcam-Z 34 mm rig trends from the promoted 34 mm joint (pf3 Z034_held), not the newest
+REM zcam34_calibration_* (20 Oct, before freeze 3); that folder only where no promotion names one
+if "%ZCAM%"=="" for /f "usebackq delims=" %%D in (`python -m rpp_studies.paper.calib_sources --get zcam34 2^>nul`) do set "ZCAM=%%D"
 if "%ZCAM%"=="" for /f "delims=" %%D in ('dir /b /ad /o:d "%CA%\zcam34_calibration_*" 2^>nul') do set "ZCAM=%CA%\%%D"
 set "DPI=%~3"
 if "%DPI%"=="" set "DPI=200"
@@ -64,7 +73,7 @@ for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd"') do 
 set "OUT=%RPP_HOME%\Claude outputs\figures_%TODAY%"
 if not exist "%OUT%" mkdir "%OUT%"
 
-set "ARGS=--root "%RPP_SCAPES%" --out "%OUT%" --dpi %DPI%"
+set "ARGS=--root "%RPP_FIG_ROOT%" --out "%OUT%" --dpi %DPI%"
 if not "%STUDY%"=="-" if not "%STUDY%"=="" (
   set "ARGS=!ARGS! --study "%STUDY%""
   for %%F in ("%STUDY%") do set "TAG=%%~nxF"
@@ -76,6 +85,7 @@ if not defined TAG if not "%ZCAM%"=="-" if not "%ZCAM%"=="" for %%F in ("%ZCAM%"
 if defined TAG set "ARGS=!ARGS! --tag !TAG!"
 
 python -m rpp_studies.paper.calib_sources
+echo make_figures: blocks       %RPP_FIG_ROOT%  (site group ecam_consensus_pf3)
 echo make_figures: Navcam joint  %STUDY%
 echo make_figures: other args    !RPP_FIG_ARGS!
 echo make_figures: Mastcam-Z     %ZCAM%

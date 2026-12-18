@@ -391,8 +391,14 @@ def main(argv=None) -> int:
         rows = F.navcam_block_table(res, inuse["NL"], inuse["NR"], rig_inuse)
         (out / f"navcam_block_table_{tag}.md").write_text(F.block_table_markdown(rows) + "\n", encoding="utf-8")
         (out / f"navcam_block_table_{tag}.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
-        drift = F.fit_rig_drift(F.rig_rows(res), knot_sol="free")
-        (out / f"rig_drift_refit_{tag}.json").write_text(json.dumps(drift, indent=1, default=float), encoding="utf-8")
+        # 1.1.5.dev30 (18 Dec 2026): the refit needs more rig epochs than regression terms (level, T, sol, hinge);
+        # with the f4 root holding one finished block it failed with KeyError 'Q2' and stopped every later figure
+        rrows = F.rig_rows(res)
+        if len(rrows) >= 8:
+            drift = F.fit_rig_drift(rrows, knot_sol="free")
+            (out / f"rig_drift_refit_{tag}.json").write_text(json.dumps(drift, indent=1, default=float), encoding="utf-8")
+        else:
+            print(f"rig drift refit: skipped ({len(rrows)} rig epochs in {len(res)} blocks; needs 8)")
     # ---- 0.95.5: the Mastcam-Z and Navcam cameras on the mast head, through the deck_joint chain
     if a.mast_chain != "-" and a.root:
         chain = a.mast_chain

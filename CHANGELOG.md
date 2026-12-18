@@ -9,6 +9,19 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev30 - make_figures reads pf3's blocks and 34 mm joint (18 Dec 2026)
+
+Christian, 18 Dec 2026: "Please update the make_figures.bat. Does this use the final pf3 values?"
+
+- `make_figures.bat`: the blocks come from `RPP_FIG_ROOT`, default the freeze root (`RPP_FREEZE_ROOT`, else
+  `D:\rover_blocks_f3`), not `RPP_SCAPES`. Since 16 Dec `D:\rover_blocks` holds the f4 alignments, so the block
+  table, LMST and station maps saw one finished block. The 34 mm rig-trend figure takes the promoted 34 mm joint
+  (`calib_sources --get zcam34`, pf3 `Z034_held`, 20 blocks) instead of the newest `zcam34_calibration_*`
+  (20 Oct, before freeze 3).
+- `fit.wls_tau`: the too-few-rows result has `Q2` and `dof` like a fit; `fit_rig_drift` makes no hinge from such
+  fits. `paper_figures` skips the rig drift refit with fewer than 8 rig epochs instead of stopping
+  (`KeyError: 'Q2'` stopped every later figure). Test `tests/test_rig_drift_few_blocks.py`.
+
 ## 1.1.5.dev29 - La Orotava 383-397, Pico Turquino Large on the ecam list (18 Dec 2026)
 
 Christian, 18 Dec 2026: "for la_orotava_crater make it 383-397. Put pico_turquino_large on the ecam list." and "add

@@ -2003,8 +2003,10 @@ def wls_tau(y: np.ndarray, X: np.ndarray, var: np.ndarray) -> Dict[str, Any]:
     ok = np.isfinite(y) & np.isfinite(var) & np.all(np.isfinite(X), axis=1)
     if ok.sum() <= X.shape[1]:
         nan = [float("nan")] * X.shape[1]
-        return {"coef": nan, "se": nan, "p": nan, "tau": float("nan"), "Q": float("nan"),
-                "cov": np.full((X.shape[1], X.shape[1]), np.nan), "n_used": int(ok.sum())}
+        # 1.1.5.dev30: the same keys as a fit (Q2, dof) - fit_rig_drift read Q2 and failed with KeyError on 1 block
+        return {"coef": nan, "se": nan, "p": nan, "tau": float("nan"), "Q": float("nan"), "Q2": float("nan"),
+                "cov": np.full((X.shape[1], X.shape[1]), np.nan), "n_used": int(ok.sum()),
+                "dof": int(ok.sum()) - int(X.shape[1])}
     y, X, var = y[ok], X[ok], var[ok]
     w = 1.0 / var
     W = np.diag(w)
@@ -2084,7 +2086,8 @@ def fit_rig_drift(rows: Sequence[Dict[str, Any]], knot_sol: Union[float, str, No
             if not (sol.min() + 30 < kk < sol.max() - 30):
                 continue
             q = sum(_fit(a, float(kk))["Q2"] for a in knot_angles if a not in held)
-            prof.append((float(kk), float(q)))
+            if np.isfinite(q):                     # 1.1.5.dev30: too few blocks for a hinge -> no knot
+                prof.append((float(kk), float(q)))
         if prof:
             knot = min(prof, key=lambda t: t[1])[0]
             qs = np.array([q for _, q in prof])
