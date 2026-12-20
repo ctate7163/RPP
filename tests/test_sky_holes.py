@@ -115,3 +115,28 @@ def test_dark_slab_on_the_ridge_is_cleaned_far_hills_are_not():
     assert not out[hill].any()
     assert not out[hidden].any()
     assert not out[surface].any()
+
+
+def test_dark_slab_rule_leaves_hazy_far_hills():
+    """SKY_VERSION 9 (Van Zyl Sol0052 az 150-240, Seitah Overlook Sol0116, 20 Dec 2026): far hills in the haze are
+    sky-colored and smooth like a slab, but as dark as land and low over the measured land - they are not slabs, and a
+    slab beside them does not grow into them; the slab itself is still cleaned."""
+    from rpp.ibr import sky as S
+    ah, aw = 360, 720
+    el = 90.0 - (np.arange(ah)[:, None] + 0.5) / ah * 180.0
+    az = (np.arange(aw)[None, :] + 0.5) / aw * 360.0
+    elw, azw = np.broadcast_to(el, (ah, aw)), np.broadcast_to(az, (ah, aw))
+    ms = np.stack([np.full((ah, aw), 18000.0), np.full((ah, aw), 17000.0), np.full((ah, aw), 20000.0)], axis=-1).astype(np.float32)
+    es = ms.copy()
+    surface = elw < 0.5
+    hill = (azw > 150) & (azw < 240) & (elw >= 0.5) & (elw < 4.5)            # a hazy far ridge, 4 deg over the land
+    es[hill] *= 0.62                                                          # 0.48 log darker, the sky's own color
+    slab = (azw > 200) & (azw < 215) & (elw >= 5.5) & (elw < 14.0)            # a frame's grey slab over it (a degree of sky between: joined to the hill's smooth part they would be one piece)
+    es[slab] *= 0.85
+    lr = np.log(es / ms).mean(axis=2)
+    share = np.zeros((ah, aw), np.float32)
+    share[(azw > 150) & (azw < 240) & (elw >= 0.5) & (elw < 2.5)] = 0.5      # the ridge's lower part has detail
+    out = S._dark_slabs(es, ms, lr, share, surface)
+    assert out[slab].mean() > 0.95
+    assert out[hill].mean() < 0.01
+    assert S.SKY_VERSION == 9

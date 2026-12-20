@@ -9,6 +9,23 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev24 bundle f - the dark-slab rule leaves far hills in the haze (20 Dec 2026)
+
+Christian, 20 Dec: "Fix this sky line effect in van zyl", "seitah overlook has the same issue", "all of the dev24 rpv
+sites have this issue", Sol2022.
+
+- `rpp.ibr.sky._dark_slabs` (bundle e) took hazy far hills for slabs of a frame's sky - they are sky-colored and smooth
+  too - and the display step painted them with sky in ragged blocks: Van Zyl Sol0052 az 150-240, Seitah Overlook
+  Sol0116 az 180-262, a rectangle on Hippo Pools Sol2022's hill at az 290.
+- Now (`SKY_VERSION` 9): a piece as dark as far land (mean 0.26 log under the smooth sky) that rises no more than 6 deg
+  over the measured land is a hill; a piece under 0.5 deg2 is no slab; the slab's growth and reach never enter far
+  land (0.26 log darker than the sky, at least 2.5 deg thick, standing on the measured land).
+- On the stations' own eyes: land 0.26 log darker than the sky painted over - Sol0052 142 -> 0 deg2, Sol2022 34 -> 0,
+  Sol0116's two blocks gone; Belva Sol0797's slabs still cleaned (1,028 of bundle e's 1,054 deg2; about 22 deg2 of
+  slab foot stays); Bell Island Sol1454 unchanged.  New record `dark_slab_as_dark_as_land_deg2`.
+- Only `rpp/ibr/sky.py` changes (not in the stations' code key): meshes, depth maps and panoramas stand; each station's
+  display step is made again (the sky found again, the views toned, the model's textures and the upload).
+
 ## 1.1.5.dev24 bundle e - sky holes, dark slabs, Sol0362 made again (17 Dec 2026)
 
 - **Dark slabs of a frame's sky on the ridge are cleaned** (Christian, 17 Dec 2026: "fix the belva blemish at the 280
