@@ -81,6 +81,12 @@ DECK_FRAME_EARLY = (r"D:\data\m2020\datadrive\00448\ids\rdr\ncam"
 DECK_FRAME_SOL32 = (r"D:\data\m2020\datadrive\00032\ids\rdr\ncam"
                     r"\NRF_0032_0669789369_152RAD_N0031266NCAM02032_0A1195J02.IMG")   # J02: the right eye's version on disk (J04 is the left eye's)
 
+# 1.1.5.dev31 (Christian, 21 Dec 2026: "add NLF_0031_0669701705_000RAD_N0031044NCAM00600_0A00LLJ03 to the examples used
+# in the make_figures.bat script"): a fourth frame, the sol 31 full-resolution left deck frame (the figure's name ends in
+# _sol0031). It is the frame he marked for more VFs (target corners, bolts).
+DECK_FRAME_SOL31 = (r"D:\data\m2020\datadrive\00031\ids\rdr\ncam"
+                    r"\NLF_0031_0669701705_000RAD_N0031044NCAM00600_0A00LLJ03.IMG")
+
 
 def finished_blocks(root: Path, group: str = "ecam_consensus"):
     """The block folders of a site group under ``root`` whose alignment finished (``colmap/run_done.json``)."""
@@ -216,6 +222,8 @@ def main(argv=None) -> int:
                     help="0.97.2: a second deck frame for the same figure (_early; 0.98.21: sol 448, all nine targets); - for none")
     ap.add_argument("--deck-frame-sol32", default=rpp_env.get("RPP_DECK_FRAME_SOL32", DECK_FRAME_SOL32),
                     help="1.1.0: a third deck frame for the same figure (_sol0032); - for none")
+    ap.add_argument("--deck-frame-sol31", default=rpp_env.get("RPP_DECK_FRAME_SOL31", DECK_FRAME_SOL31),
+                    help="1.1.5.dev31: a fourth deck frame for the same figure (_sol0031); - for none")
     ap.add_argument("--deck-joint", default=os.environ.get("EOD_WORK", r"D:\rover_frame_eod"),
                     help="0.97.0: the deck_joint work folder (jr_<run>.json, eod_report.json) for the Navcam baseline "
                          "figure (default EOD_WORK or D:\\rover_frame_eod); without it the shipped DJ32 fit alone")
@@ -428,7 +436,8 @@ def main(argv=None) -> int:
                     print(f"mast head figures: no deck_joint_mast_model.json under {a.root} - the shipped {SHIPPED_MAST_CHAIN}")
         # ---- 0.97.0: the deck fiducials of one frame through the label model and through the law + chain
         from rpp_studies.calibration import fiducials as FD
-        for dframe, dname in ((a.deck_frame, ""), (a.deck_frame_early, "_early"), (a.deck_frame_sol32, "_sol0032")):       # 12 Nov: + a frame of sols 0-100
+        for dframe, dname in ((a.deck_frame, ""), (a.deck_frame_early, "_early"), (a.deck_frame_sol32, "_sol0032"),
+                               (a.deck_frame_sol31, "_sol0031")):       # 12 Nov: + a frame of sols 0-100
             if not (chain and dframe and dframe != "-"):
                 continue
             if not Path(dframe).is_file():
@@ -450,7 +459,7 @@ def main(argv=None) -> int:
                     print(f"deck fiducial figure: {Path(dframe).name} not on disk - its version {same[-1].name} instead")
                     dframe = str(same[-1])
             if not Path(dframe).is_file():
-                print(f"deck fiducial figure: {dframe} not found - skipped (--deck-frame{dname.replace('_', '-').replace('sol0032', 'sol32')})")
+                print(f"deck fiducial figure: {dframe} not found - skipped (--deck-frame{dname.replace('_', '-').replace('sol0032', 'sol32').replace('sol0031', 'sol31')})")
                 continue
             try:
                 dres = FD.deck_frame_models(dframe, chain, a.cmods)

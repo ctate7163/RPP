@@ -11,6 +11,7 @@ REM   station_maps_<tag>\<block>.png              the blocks' station maps
 REM   zcam_rig_trends_<tag>.png                   Mastcam-Z rig rotations and baseline - CAHV against sol and lens T
 REM   zcam_focus_lines_vs_temperature_<tag>.png   the Mastcam-Z blocks' focus lines against lens temperature
 REM   deck_fiducials_label_vs_constrained_<tag>.png  0.97.0: the deck fiducials of the sol 1642 Navcam frame (_early_: sol 448, all nine)
+REM                                                  (_sol0032_: sol 32 NRF; 1.1.5.dev31 _sol0031_: sol 31 NLF_0031_0669701705, full res)
 REM   deck_fiducials_and_vfs_<tag>.png            0.98.10: the same with the vicarious fiducials (_early_: sol 448)
 REM   navcam_baseline_deck_joint_<tag>.png        0.97.0: the deck joint's Navcam baseline against temperature and sol
 REM   navcam_fiducial_coverage_<tag>.png          1.1.2: where the deck fiducials fall in the NL and NR frames (128-px cells)

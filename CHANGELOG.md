@@ -9,6 +9,13 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev31 - a fourth deck fiducial frame in make_figures (21 Dec 2026)
+
+- `paper_figures`: `--deck-frame-sol31` (default `RPP_DECK_FRAME_SOL31` or
+  `NLF_0031_0669701705_000RAD_N0031044NCAM00600_0A00LLJ03`, sol 31, full resolution, left eye): the deck fiducial
+  figures `deck_fiducials_label_vs_constrained_sol0031_<tag>.png` and `deck_fiducials_and_vfs_sol0031_<tag>.png`
+  (Christian, 21 Dec 2026).
+
 ## 1.1.5.dev30 - make_figures reads pf3's blocks and 34 mm joint (18 Dec 2026)
 
 Christian, 18 Dec 2026: "Please update the make_figures.bat. Does this use the final pf3 values?"
