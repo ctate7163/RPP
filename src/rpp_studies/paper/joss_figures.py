@@ -557,7 +557,9 @@ FIGURE3 = {
     "rockytop": dict(block="mars2020_sol_0460_rockytop*", freeze=True, cloud=None, mesh=("single_sites/Sol0461", "single_sites/Sol0461_S026D0630"),
                      clean=True, half=24.0, res=0.06, minc=2, fill=5, spike=0.15, exag=1.5, c0=(0, 2.0), eye=(0.0, -60.0, 22.0),
                      tgt=(0.0, 6.0, 0.8), focal=4000.0, bar=10, what="Tie points", splat=2, exclude=(),
-                     ortho=True, ortho_pitch_up_deg=5.0, ortho_top_m=46.0),     # 1.1.5.dev32: orthographic C and D
+                     ortho=True, ortho_pitch_up_deg=5.0, ortho_top_m=46.0,      # 1.1.5.dev32: orthographic C and D
+                     view_shift_m=(0.0, 5.0), rmax_m=56.0),
+                     # dev34 (Christian 21 Dec 10:59 "move the rockytop fov northward by 5 m"): C and D 5 m north; terrain to 56 m
                      # dev33 (Christian 21 Dec 10:17 "tilt the fov a little more upwards"): pitched up 5 degrees (was 3)
     # 1.1.1 (Christian, 4 Dec 2026, paper 2's hook figure): Bell Island, official block 33 - seven stops within 15 m
     "bell_island": dict(block="mars2020_sol_1451_bell_island*", freeze=True, cloud=None,
@@ -709,7 +711,8 @@ def _rpv_station_mesh(rpv: Optional[Path], labels: Sequence[str], base: Path, c0
         lab = Path(m).name
         f = Path(rpv) / lab / "mesh.ply"
         sj = Path(rpv) / lab / "station.json"
-        fj = next((base / mm / "station.json" for mm in labels if (base / mm / "station.json").is_file()), None)
+        fj = next((base / mm / "station.json" for mm in labels
+                   if Path(mm).name.startswith(lab) and (base / mm / "station.json").is_file()), None)
         if not (f.is_file() and sj.is_file() and fj is not None):
             continue
         try:
@@ -893,6 +896,10 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
     info["pitch_deg"] = round(float(-np.degrees(np.arcsin(V_.fwd[2]))), 1)
     if cfg.get("ortho"):
         V_ = ortho_view(V_, c0, zref, cfg)
+    if cfg.get("view_shift_m"):                   # 1.1.5.dev34: the oblique view moved over the ground (m, east and north)
+        dx, dy = (float(x) for x in cfg["view_shift_m"])
+        V_ = View(V_.eye + np.array([dx, dy, 0.0]), V_.fwd, (0, 0, 1), V_.f, V_.W, V_.H, ortho=V_.ortho)
+        info["view_shift_m"] = [dx, dy]
         info["ortho"] = {"m_per_px": round(float(V_.ortho), 5), "pitch_deg": round(float(-np.degrees(np.arcsin(V_.fwd[2]))), 1),
                          "top_reach_m": cfg.get("ortho_top_m")}
     _say("the rover poses")
@@ -903,7 +910,7 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
         for stop, pose in poses:
             rovers.append((mech_to_block(RV, pose), RF))
     info["rovers"] = [s for s, _ in poses]
-    k3 = (RGB.sum(1) > 0) & (np.hypot(X[:, 0] - c0[0], X[:, 1] - c0[1]) <= RMAX_M)
+    k3 = (RGB.sum(1) > 0) & (np.hypot(X[:, 0] - c0[0], X[:, 1] - c0[1]) <= float(cfg.get("rmax_m", RMAX_M)))
 
     def with_rovers(img, dep):
         if not rovers:
@@ -923,13 +930,13 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
                     base / cfg["mesh"][0] if cfg.get("mesh") else None)
     # 1.1.5.dev32 (Christian, 21 Dec 2026: "The JOSS figures should use the latest rpv products"): the RPV station's mesh
     # (D:\rover_stations\<label>), carried into this block's frame by the two stations' pivots and ENU axes
-    rpv_mesh = _rpv_station_mesh(roots.get("rpv"), cfg.get("mesh") or (), base, c0, RMAX_M)
+    rpv_mesh = _rpv_station_mesh(roots.get("rpv"), cfg.get("mesh") or (), base, c0, float(cfg.get("rmax_m", RMAX_M)))
     if rpv_mesh is not None:
         mesh, info["mesh_rpv"] = rpv_mesh
         _say(f"the terrain mesh of the RPV station {info['mesh_rpv']['folder']}")
     elif mesh_dir is not None:
         _say(f"the terrain mesh {mesh_dir.name}")
-        mesh = _station_mesh(mesh_dir, c0, RMAX_M)
+        mesh = _station_mesh(mesh_dir, c0, float(cfg.get("rmax_m", RMAX_M)))
     if rpv_mesh is not None or mesh_dir is not None:
         if mesh is not None and len(mesh[1]):
             r = raycast(V_, [mesh] + rovers)
@@ -1207,7 +1214,9 @@ def entries(roots: Dict[str, Optional[Path]]) -> List[Tuple[str, str, Callable[[
           ("hook4", "paper2_hook_station_sol1454.png", lambda out: figure4_station("sol1454", roots, out))] if EXTRA_ENTRIES else [])
 
 
-PAPER_FILES = {"figure1": "figure1.png", "figure2b": "figure2.png", "figure3b": "figure3.png", "figure4c": "figure4.png"}
+# 1.1.5.dev34 (Christian, 21 Dec 2026: "make joss figures 3 and 4 for the sol 518 point"): the paper's figure 3 is the
+# Rockytop block (3c), its figure 4 the Sol0518_Z34 station (4b); were Van Zyl Overlook (3b) and Sol0052 (4c)
+PAPER_FILES = {"figure1": "figure1.png", "figure2b": "figure2.png", "figure3c": "figure3.png", "figure4b": "figure4.png"}
 
 
 def make_all(out: PathLike, root: Optional[PathLike] = None, freeze_root: Optional[PathLike] = None,

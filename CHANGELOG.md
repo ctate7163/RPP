@@ -9,6 +9,13 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev34 - the paper's figures 3 and 4 from Rockytop and Sol0518_Z34; Rockytop view 5 m north (21 Dec 2026)
+
+- `paper/figure3.png` is now `joss_figure3c_block_rockytop.png` (was 3b, Van Zyl Overlook) and `paper/figure4.png`
+  `joss_figure4b_station_sol0518_z34.png` (was 4c, Sol0052); the captions in `paper/paper.md` are not changed.
+- Rockytop: panels C and D moved 5 m north (`view_shift_m`), the terrain shown to 56 m (`rmax_m`).
+- `_rpv_station_mesh`: the figure block's station record is the same station's (it could take another label's).
+
 ## 1.1.5.dev33 - Rockytop view pitched up further; figure 4b is Sol0518_Z34; one VF style (21 Dec 2026)
 
 - `joss_figure3c_block_rockytop`: the orthographic view pitched up 5 degrees (was 3).
