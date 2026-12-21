@@ -268,9 +268,11 @@ def fill_holes(img: np.ndarray, mask: np.ndarray, iterations: int = 2) -> Tuple[
 
 
 class View:
-    """A pinhole view: ``eye``, unit forward / right / up, focal length ``f`` (px) on a ``W`` x ``H`` picture."""
+    """A pinhole view: ``eye``, unit forward / right / up, focal length ``f`` (px) on a ``W`` x ``H`` picture.
+    1.1.5.dev32 (Christian, 21 Dec 2026: "make it an orthographic camera with approximately the same fov"): with
+    ``ortho`` (metres per pixel) the view is orthographic - parallel rays along ``fwd``, one scale over the picture."""
 
-    def __init__(self, eye, fwd, world_up, f: float, W: int, H: int):
+    def __init__(self, eye, fwd, world_up, f: float, W: int, H: int, ortho: Optional[float] = None):
         self.eye = np.asarray(eye, float)
         fw = np.asarray(fwd, float)
         self.fwd = fw / np.linalg.norm(fw)
@@ -278,22 +280,33 @@ class View:
         self.right = rt / np.linalg.norm(rt)
         self.up = np.cross(self.right, self.fwd)
         self.f, self.W, self.H = float(f), int(W), int(H)
+        self.ortho = None if ortho is None else float(ortho)
 
     def scaled(self, k: int) -> "View":
         """The same view with ``k`` x the pixels (supersampling)."""
         v = View.__new__(View)
         v.eye, v.fwd, v.right, v.up = self.eye, self.fwd, self.right, self.up
         v.f, v.W, v.H = self.f * k, self.W * k, self.H * k
+        v.ortho = None if getattr(self, "ortho", None) is None else self.ortho / k
         return v
 
     def project(self, P: np.ndarray):
         q = np.asarray(P, float) - self.eye
         zc = q @ self.fwd
+        if getattr(self, "ortho", None):
+            return self.W / 2 + (q @ self.right) / self.ortho, self.H / 2 - (q @ self.up) / self.ortho, zc
         with np.errstate(divide="ignore", invalid="ignore"):
             return self.W / 2 + self.f * (q @ self.right) / zc, self.H / 2 - self.f * (q @ self.up) / zc, zc
 
     def rays(self) -> Tuple[np.ndarray, np.ndarray]:
         """(rays (H, W, 6) for Open3D, the cosine of each ray to the forward axis (H, W))."""
+        if getattr(self, "ortho", None):
+            u = (np.arange(self.W) + 0.5 - self.W / 2) * self.ortho
+            v = (np.arange(self.H) + 0.5 - self.H / 2) * self.ortho
+            O = self.eye[None, None, :] + u[None, :, None] * self.right[None, None, :] - v[:, None, None] * self.up[None, None, :]
+            D = np.broadcast_to(self.fwd, O.shape)
+            R = np.concatenate([O, D], axis=2).astype(np.float32)
+            return R, np.ones(O.shape[:2], np.float32)
         u = (np.arange(self.W) + 0.5 - self.W / 2) / self.f
         v = (np.arange(self.H) + 0.5 - self.H / 2) / self.f
         D = self.fwd[None, None, :] + u[None, :, None] * self.right[None, None, :] - v[:, None, None] * self.up[None, None, :]
@@ -542,7 +555,8 @@ FIGURE3 = {
                              bright=1.25),      # the block's 8-bit images are of the brightness before 1.0.1 (sol 52: x 1.25)
     "rockytop": dict(block="mars2020_sol_0460_rockytop*", freeze=True, cloud=None, mesh=("single_sites/Sol0461", "single_sites/Sol0461_S026D0630"),
                      clean=True, half=24.0, res=0.06, minc=2, fill=5, spike=0.15, exag=1.5, c0=(0, 2.0), eye=(0.0, -60.0, 22.0),
-                     tgt=(0.0, 6.0, 0.8), focal=4000.0, bar=10, what="Tie points", splat=2, exclude=()),
+                     tgt=(0.0, 6.0, 0.8), focal=4000.0, bar=10, what="Tie points", splat=2, exclude=(),
+                     ortho=True, ortho_pitch_up_deg=3.0, ortho_top_m=46.0),     # 1.1.5.dev32: orthographic C and D
     # 1.1.1 (Christian, 4 Dec 2026, paper 2's hook figure): Bell Island, official block 33 - seven stops within 15 m
     "bell_island": dict(block="mars2020_sol_1451_bell_island*", freeze=True, cloud=None,
                         mesh=("single_sites/Sol1454", "single_sites/Sol1454_S071D0056"), clean=True, half=16.0, res=0.04, minc=2,
@@ -550,6 +564,9 @@ FIGURE3 = {
                         bar=5, what="Tie points", splat=2, exclude=()),
 }
 PITCH_UP_DEG = 1.5            # 21 Nov: 3 -> 1.5 (a little more tilt down)
+# 1.1.5.dev32 (Christian, 21 Dec 2026: "for figure3, please make the dots smaller and blur the rendered canvas a little so
+# that it has less aliasing"): camera dots on the maps (A, B) and on the views (C, D), and the Gaussian on the views (px)
+CAM_DOT_MAP, CAM_DOT_VIEW, RENDER_BLUR_PX = 5, 3, 0.8
 RMAX_M = 50.0
 FIG3_W, FIG3_H = 4000, 1430
 ROVER_MIN_NAVCAM = 6           # a stop gets a rover model when it has this many Navcam frames (a panorama, not a pair)
@@ -679,6 +696,81 @@ def _station_mesh(folder: Path, c0: np.ndarray, rmax: float) -> Optional[Tuple[n
     return V, F
 
 
+def _rpv_station_mesh(rpv: Optional[Path], labels: Sequence[str], base: Path, c0: np.ndarray, rmax: float):
+    """1.1.5.dev32: the newest RPV station mesh for a figure-3 block, in the block's frame, or None.  The RPV station
+    (``rpv/<label>/mesh.ply``) may come from another block, so its mesh is moved by the two stations' records
+    (``station.json``: ``pivot_block_m``, ``R_block_from_enu``): X = R_fig R_rpv^T (X_rpv - p_rpv) + p_fig.  The figure
+    block's station record is the one under ``base`` (``single_sites/<label>``); without it the RPV mesh is not used."""
+    if not rpv:
+        return None
+    for m in labels:
+        lab = Path(m).name
+        f = Path(rpv) / lab / "mesh.ply"
+        sj = Path(rpv) / lab / "station.json"
+        fj = next((base / mm / "station.json" for mm in labels if (base / mm / "station.json").is_file()), None)
+        if not (f.is_file() and sj.is_file() and fj is not None):
+            continue
+        try:
+            a_, b_ = json.loads(sj.read_text(encoding="utf-8")), json.loads(fj.read_text(encoding="utf-8"))
+            Ra, pa = np.asarray(a_["R_block_from_enu"], float), np.asarray(a_["pivot_block_m"], float)
+            Rb, pb = np.asarray(b_["R_block_from_enu"], float), np.asarray(b_["pivot_block_m"], float)
+        except (OSError, ValueError, KeyError):
+            continue
+        got = _station_mesh(f.parent, pa, rmax + 40.0)
+        if got is None:
+            continue
+        V, F = got
+        M = Rb @ Ra.T
+        V = (np.asarray(V, float) - pa) @ M.T + pb
+        T = V[F]
+        F = F[(np.hypot(T[..., 0] - c0[0], T[..., 1] - c0[1]) <= rmax).all(1)]
+        if not len(F):
+            continue
+        ang = float(np.degrees(np.arccos(np.clip((np.trace(M) - 1) / 2, -1, 1))))
+        return (V, F), {"folder": str(f.parent), "file": str(f), "frame_from": str(sj), "frame_to": str(fj),
+                        "rotation_between_blocks_deg": round(ang, 3)}
+    return None
+
+
+def ortho_view(V: View, c0: np.ndarray, zref: float, cfg: Dict[str, Any]) -> View:
+    """1.1.5.dev32 (Christian, 21 Dec 2026, joss_figure3c: "tilt the viewpoint up a little, make it an orthographic camera
+    with approximately the same fov with the top of the frame showing a little more of the terrain"): the perspective
+    view ``V`` as an orthographic one - its axes pitched up by ``ortho_pitch_up_deg``; the scale (m per px) that the
+    perspective view has where its middle ray meets the ground (about the same field of view there); the picture moved
+    up or down so the middle of its top edge meets the ground ``ortho_top_m`` from ``c0`` (inside the shown terrain)."""
+    def ground(o, d):
+        return o + d * ((zref - o[2]) / d[2]) if d[2] < -1e-9 else None
+    hit = ground(V.eye, V.fwd)
+    dist = float(np.linalg.norm(hit - V.eye)) if hit is not None else 30.0
+    s = dist / V.f
+    pitch = np.arcsin(-V.fwd[2]) - np.radians(cfg.get("ortho_pitch_up_deg", 3.0))
+    az = np.arctan2(V.fwd[1], V.fwd[0])
+    fwd = np.array([np.cos(pitch) * np.cos(az), np.cos(pitch) * np.sin(az), -np.sin(pitch)])
+    O = View(V.eye, fwd, (0, 0, 1), V.f, V.W, V.H, ortho=s)
+    target = float(cfg.get("ortho_top_m", 0.95 * RMAX_M))
+
+    def reach(e):
+        g = ground(e + O.up * (O.H / 2) * s, O.fwd)
+        return np.inf if g is None else float(np.hypot(g[0] - c0[0], g[1] - c0[1]))
+    lo, hi = -60.0, 60.0                       # move the eye along the view's up axis (the picture up or down)
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if reach(V.eye + O.up * mid) > target:
+            hi = mid
+        else:
+            lo = mid
+    return View(V.eye + O.up * lo - O.fwd * 200.0, fwd, (0, 0, 1), V.f, V.W, V.H, ortho=s)
+
+
+def soften(img: np.ndarray, sigma: float = 0.8) -> np.ndarray:
+    """1.1.5.dev32 (Christian, 21 Dec 2026: "blur the rendered canvas a little so that it has less aliasing"): a Gaussian
+    of ``sigma`` px on each band of a rendered picture."""
+    from scipy import ndimage as ndi
+    a = np.asarray(img, np.float32)
+    out = np.dstack([ndi.gaussian_filter(a[..., j], sigma) for j in range(a.shape[2])]) if a.ndim == 3 else ndi.gaussian_filter(a, sigma)
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
 def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi: int = DPI) -> Dict[str, Any]:
     """The aligned block: A the cloud from above, B shaded relief, C an oblique view looking north with rover models
     (arm stowed) and the camera centers, D the terrain mesh from the same view when the block has one."""
@@ -797,6 +889,10 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
         tz += 0.05
     V_ = view(tz)
     info["pitch_deg"] = round(float(-np.degrees(np.arcsin(V_.fwd[2]))), 1)
+    if cfg.get("ortho"):
+        V_ = ortho_view(V_, c0, zref, cfg)
+        info["ortho"] = {"m_per_px": round(float(V_.ortho), 5), "pitch_deg": round(float(-np.degrees(np.arcsin(V_.fwd[2]))), 1),
+                         "top_reach_m": cfg.get("ortho_top_m")}
     _say("the rover poses")
     poses = rover_poses(block, cams, cfg["exclude"]) if rover_model.available() else []
     rovers = []
@@ -823,9 +919,16 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
     # the station's folder by its 1.0 name (Sol0009), else by its 0.99 name (Sol0009_S003D0000)
     mesh_dir = next((base / m for m in cfg.get("mesh") or () if (base / m / "mesh.ply").is_file()),
                     base / cfg["mesh"][0] if cfg.get("mesh") else None)
-    if mesh_dir is not None:
+    # 1.1.5.dev32 (Christian, 21 Dec 2026: "The JOSS figures should use the latest rpv products"): the RPV station's mesh
+    # (D:\rover_stations\<label>), carried into this block's frame by the two stations' pivots and ENU axes
+    rpv_mesh = _rpv_station_mesh(roots.get("rpv"), cfg.get("mesh") or (), base, c0, RMAX_M)
+    if rpv_mesh is not None:
+        mesh, info["mesh_rpv"] = rpv_mesh
+        _say(f"the terrain mesh of the RPV station {info['mesh_rpv']['folder']}")
+    elif mesh_dir is not None:
         _say(f"the terrain mesh {mesh_dir.name}")
         mesh = _station_mesh(mesh_dir, c0, RMAX_M)
+    if rpv_mesh is not None or mesh_dir is not None:
         if mesh is not None and len(mesh[1]):
             r = raycast(V_, [mesh] + rovers)
             img = np.full((H, W, 3), 255, np.uint8)
@@ -836,7 +939,8 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
             g = np.clip(gray_shade(r["normal"][rov]) * 255, 0, 255)
             img[rov] = np.stack([g, g, np.clip(g * 1.01, 0, 255)], 1).astype(np.uint8)
             panel_d = img
-            info["mesh"] = {"file": str(mesh_dir / "mesh.ply"), "triangles_within_50m": int(len(mesh[1]))}
+            info["mesh"] = {"file": str(info["mesh_rpv"]["file"] if rpv_mesh is not None else mesh_dir / "mesh.ply"),
+                            "triangles_within_50m": int(len(mesh[1]))}
         else:
             info["mesh"] = f"no mesh at {mesh_dir} - panel D left out"
     # ---- the figure
@@ -852,7 +956,7 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
         for kk, (mk, col, lab) in CAMERA_STYLE.items():
             q = fam == kk
             if q.any():
-                ax_.scatter(C[q, 0] - c0[0], C[q, 1] - c0[1], s=12, marker=mk, facecolor=col, edgecolor="white", lw=0.35,
+                ax_.scatter(C[q, 0] - c0[0], C[q, 1] - c0[1], s=CAM_DOT_MAP, marker=mk, facecolor=col, edgecolor="white", lw=0.3,
                             label=lab, zorder=3)
         ax_.set_xlim(-HALF, HALF)
         ax_.set_ylim(-HALF, HALF)
@@ -878,17 +982,28 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
         uc, vc, zc = V_.project(C)
         for kk, (mk, col, _) in CAMERA_STYLE.items():
             q = (fam == kk) & (zc > 0)
-            ax_.scatter(uc[q], vc[q], s=7, marker=mk, facecolor=col, edgecolor="white", lw=0.25, zorder=3)
+            ax_.scatter(uc[q], vc[q], s=CAM_DOT_VIEW, marker=mk, facecolor=col, edgecolor="white", lw=0.2, zorder=3)
         ax_.set_xlim(0, W)
         ax_.set_ylim(H, 0)
         ax_.set_xticks([])
         ax_.set_yticks([])
+        if V_.ortho and cfg.get("bar"):            # 1.1.5.dev32: a scale bar, exact across an orthographic view
+            L = float(cfg["bar"]) / V_.ortho
+            x1, y1 = 0.96 * W, 0.92 * H
+            ax_.plot([x1 - L, x1], [y1, y1], color="k", lw=2.5, solid_capstyle="butt", zorder=4)
+            ax_.plot([x1 - L, x1], [y1, y1], color="white", lw=0.8, solid_capstyle="butt", zorder=5)
+            ax_.text(x1 - L / 2, y1 - 0.025 * H, f"{cfg['bar']} m", ha="center", va="bottom", fontsize=8, zorder=5,
+                     bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75))
+    panel_c = soften(panel_c, RENDER_BLUR_PX)
+    if panel_d is not None:
+        panel_d = soften(panel_d, RENDER_BLUR_PX)
     c = fig.add_axes([pa.x0, pa.y0 - 0.055 - hf, wf, hf])
     c.imshow(panel_c, aspect="auto")
     cam_marks(c)
-    c.set_title("C. Oblique view, looking north, with rover models", fontsize=TITLE_PT, loc="left")
+    c.set_title("C. Oblique view, looking north, with rover models" + (" (orthographic)" if V_.ortho else ""),
+                fontsize=TITLE_PT, loc="left")
     c.legend(handles=[Line2D([], [], ls="", marker=m_, markerfacecolor=c_, markeredgecolor="white", markeredgewidth=0.4,
-                             markersize=5, label=l_) for k_, (m_, c_, l_) in CAMERA_STYLE.items() if (fam == k_).any()],
+                             markersize=4, label=l_) for k_, (m_, c_, l_) in CAMERA_STYLE.items() if (fam == k_).any()],
              loc="upper right", fontsize=7.5, framealpha=0.9, title="camera centers", title_fontsize=7.5)
     if panel_d is not None:
         pc = c.get_position()
@@ -902,10 +1017,11 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
 
 
 # =========================================================================================== figure 4
-FIGURE4 = {"sol0009": (("Sol0009", "Sol0009_S003D0000"), ("freeze:single_sites",)),
-           "sol0461": (("Sol0461", "Sol0461_S026D0630"), ("freeze:single_sites", "root:single_sites_8k")),
-           "sol0052": (("Sol0052", "Sol0052_S003D2046"), ("freeze:single_sites", "root:single_sites")),   # 1.0 name, 0.99 name
-           "sol1454": (("Sol1454", "Sol1454_S071D0056"), ("freeze:single_sites",))}                       # paper 2's hook (Bell Island)
+FIGURE4 = {"sol0009": (("Sol0009", "Sol0009_S003D0000"), ("rpv:.", "freeze:single_sites",)),
+           "sol0461": (("Sol0461", "Sol0461_S026D0630"), ("rpv:.", "freeze:single_sites", "root:single_sites_8k")),
+           "sol0052": (("Sol0052", "Sol0052_S003D2046"), ("rpv:.", "freeze:single_sites", "root:single_sites")),   # 1.0 name, 0.99 name
+           "sol1454": (("Sol1454", "Sol1454_S071D0056"), ("rpv:.", "freeze:single_sites",))}
+# 1.1.5.dev32 (Christian, 21 Dec 2026: "The JOSS figures should use the latest rpv products"): the RPV station first                       # paper 2's hook (Bell Island)
 EXTRA_ENTRIES = False         # paper 2's Bell Island panels (hook3, hook4): only with --only hook3 hook4
 FIG4_PX = 1600
 FIG4_FOV_DEG = 90.0
@@ -1090,11 +1206,13 @@ PAPER_FILES = {"figure1": "figure1.png", "figure2b": "figure2.png", "figure3b": 
 
 
 def make_all(out: PathLike, root: Optional[PathLike] = None, freeze_root: Optional[PathLike] = None,
-             only: Optional[Sequence[str]] = None) -> Dict[str, str]:
+             only: Optional[Sequence[str]] = None, rpv: Optional[PathLike] = None) -> Dict[str, str]:
     """Every figure of :func:`entries` (or ``only`` these ids) into ``out``: id -> "made" or the reason it was skipped."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    roots = {"root": Path(root) if root else None, "freeze": Path(freeze_root) if freeze_root else None}
+    rpv = rpv if rpv is not None else default_rpv_stations()
+    roots = {"root": Path(root) if root else None, "freeze": Path(freeze_root) if freeze_root else None,
+             "rpv": Path(rpv) if rpv else None}
     done = {}
     global EXTRA_ENTRIES
     if only and any(str(f).startswith("hook") for f in only):    # paper 2's Bell Island panels, asked for by id
@@ -1121,6 +1239,15 @@ def make_all(out: PathLike, root: Optional[PathLike] = None, freeze_root: Option
     return done
 
 
+def default_rpv_stations() -> Optional[str]:
+    """1.1.5.dev32: the RPV stations' folder (the latest RPV products): RPP_RPV_STATIONS, else D:\\rover_stations."""
+    from rpp import env as rpp_env
+    for r in (rpp_env.get("RPP_RPV_STATIONS"), r"D:\rover_stations"):
+        if r and Path(r).is_dir():
+            return r
+    return None
+
+
 def default_freeze_root() -> Optional[str]:
     from rpp import env as rpp_env
     for r in (rpp_env.get("RPP_FREEZE_ROOT"), rpp_env.get("RPP_RPV_ROOT"), r"D:\rover_blocks_f3"):
@@ -1137,8 +1264,11 @@ def main(argv=None) -> int:
     ap.add_argument("--freeze-root", default=None, help="the freeze-3 root (default RPP_FREEZE_ROOT, RPP_RPV_ROOT or "
                                                         "D:\\rover_blocks_f3)")
     ap.add_argument("--only", nargs="+", default=None, help="figure ids: " + " ".join(e[0] for e in entries({})))
+    ap.add_argument("--rpv-stations", default=None, help="1.1.5.dev32: the RPV stations' folder for the newest meshes and "
+                                                         "full 3D models (default RPP_RPV_STATIONS or D:\\rover_stations); - for none")
     a = ap.parse_args(argv)
-    res = make_all(a.out, a.root, a.freeze_root or default_freeze_root(), a.only)
+    res = make_all(a.out, a.root, a.freeze_root or default_freeze_root(), a.only,
+                   rpv="" if a.rpv_stations == "-" else a.rpv_stations)
     return 0 if not any(v.startswith("failed") for v in res.values()) else 1
 
 

@@ -9,6 +9,16 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev32 - JOSS figure 3 on the RPV products; orthographic Rockytop view; f4 VFs in the deck figure (21 Dec 2026)
+
+- `joss_figures`: the RPV stations (`--rpv-stations`, `RPP_RPV_STATIONS`, default `D:\rover_stations`) come first for
+  the figure 3 meshes (moved into the figure's block by the two station records) and the figure 4 station models.
+- Figure 3: smaller camera dots (5 and 3), the rendered views softened by a Gaussian of 0.8 px.
+- `joss_figure3c_block_rockytop`: orthographic views C and D (`View(..., ortho=m_per_px)`, `ortho_view`): pitched up
+  3 degrees, about the perspective view's field of view, the top edge meeting the ground 46 m out; a 10 m scale bar.
+- `fiducials.load_vf_points`: `RPP_VF_POINTS` may name an f4 VF selection (`vf_selected_f4.json`); its round-4 points
+  (target corners, marked features) are drawn as new.
+
 ## 1.1.5.dev31 - a fourth deck fiducial frame in make_figures (21 Dec 2026)
 
 - `paper_figures`: `--deck-frame-sol31` (default `RPP_DECK_FRAME_SOL31` or

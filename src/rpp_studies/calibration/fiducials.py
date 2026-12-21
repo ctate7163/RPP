@@ -1643,11 +1643,18 @@ VF_COLORS = {"good": "#3fa9ff", "tag": "#ffffff", "weak": "#ff7a00", "new": "#5c
 def load_vf_points(path: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
     """The vicarious deck fiducials of the latest deck joint (``data/vf_points_20261115.json``: RNAV mm, jackknife
     sd, archive rms, station-frame finds; the five new points of 15 Nov with their archive screening), or None when the file is missing."""
-    f = Path(path) if path else Path(__file__).resolve().parent / "data" / VF_POINTS_FILE
+    import os
+    env = os.environ.get("RPP_VF_POINTS")              # 1.1.5.dev32: the f4 VF selection (vf_selected_f4.json) instead
+    f = Path(path) if path else Path(env) if env else Path(__file__).resolve().parent / "data" / VF_POINTS_FILE
     try:
-        return json.loads(f.read_text(encoding="utf-8"))
+        doc = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if isinstance(doc, list):                          # the f4 selection format: name, X (m, RNAV), obs, src
+        pts = {str(v["name"]): {"rnav_mm": [1000.0 * float(x) for x in v["X"]]} for v in doc if v.get("X") is not None}
+        new = [str(v["name"]) for v in doc if str(v.get("src", "")).startswith("round4")]
+        return {"source": str(f), "date": None, "points": pts, "new": new, "weak": [], "tag": []}
+    return doc
 
 
 SHOWN_NAME = {"label": "label model", "constrained": "this model", "fitted": "pose fitted", "station": "station"}   # 1.1.0 (Christian, 1 Dec 15:42): the figure's names

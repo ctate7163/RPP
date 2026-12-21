@@ -26,7 +26,7 @@ file names and output records.  Until 0.98 the package was called MPPP; the name
 that spelling (:mod:`rpp.ondisk`), so earlier blocks are read as they are.
 """
 
-__version__ = "1.1.5.dev31"
+__version__ = "1.1.5.dev32"
 
 from . import env as _env                                        # noqa: E402
 if _env.get("RPP_CODE_TRACE_DIR"):                               # 1.1.4.dev22: a station step records the code it runs
