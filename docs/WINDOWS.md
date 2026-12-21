@@ -69,7 +69,7 @@ the JOSS paper's figures 1-4 beside them at 400 dpi (`rpp_studies.paper.joss_fig
 | `joss_figure1_pipeline_diagram.png`, `.svg` | 1: the pipeline diagram |
 | `joss_figure2_navcam_undistorted_sol0009.png`, `joss_figure2b_..._sol0052.png` | 2: a Navcam pair, processed and undistorted |
 | `joss_figure3_block_butler_landing.png`, `3b_..._van_zyl_overlook`, `3c_..._rockytop` | 3: an aligned block |
-| `joss_figure4_station_sol0009.png`, `4b_..._sol0461`, `4c_..._sol0052` | 4: a station's 3D assets |
+| `joss_figure4_station_sol0009.png`, `4b_..._sol0518_z34`, `4c_..._sol0052`, `4d_..._sol1454_bell_island` | 4: a station's 3D assets |
 
 Each JOSS figure also writes a `.json` with the numbers for its caption. An entry whose input does not exist yet
 says why in one line and is skipped; for example, figure 4c waits for a full 3D model of Sol 52. The freeze-3

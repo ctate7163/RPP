@@ -1769,7 +1769,9 @@ def deck_frame_models(path: PathLike, chain: Union[PathLike, Dict[str, Any]], cm
             if not (0 <= xy[0] < Wf and 0 <= xy[1] < Hf):
                 continue
             out["vf"]["points"][k] = {"constrained": [float(xy[0]), float(xy[1])], "range_m": float(np.linalg.norm(Xc)),
-                                      "quality": ("new" if k in vf_doc.get("new", []) else "weak" if k in vf_doc.get("weak", []) else
+                                      # 1.1.5.dev33 (Christian, 21 Dec 2026: "in the deck fiducial plots, do not make a distinction
+                                      # between old and new vfs"): new VFs are drawn as any other
+                                      "quality": ("weak" if k in vf_doc.get("weak", []) else
                                                   "tag" if k in vf_doc.get("tag", []) else "good"),
                                       "archive_rms_px": v.get("archive_rms_px"), "station_jackknife_sd_mm": v.get("station_jackknife_sd_mm"),
                                       "station_frames_kept": v.get("station_frames_kept"), "station_frames_tried": v.get("station_frames_tried")}
@@ -1948,12 +1950,16 @@ def plot_deck_frame(res: Dict[str, Any], out_png: PathLike, dpi: int = 200, inse
     leg = ax.legend(handles=hnd, loc="lower left", fontsize=9, framealpha=0.75, facecolor="black", edgecolor="none")
     for t in leg.get_texts():
         t.set_color("white")
+    vf_src = str((res.get("vf") or {}).get("source") or "")
+    vf_src_note = (f"\nvicarious fiducials: positions from {Path(vf_src).name}"
+                   "\n(the f4 deck joint's selection) drawn where this model puts them"
+                   if vf_src.endswith("vf_selected_f4.json") else
+                   "\nvicarious fiducials: positions from the 14 Nov deck joint (101 stations;"
+                   "\nsome from 51 archive frames) drawn where this model puts them")
     ax.text(0.995, 0.988, (f"this model: {res.get('models', '?')}, mast chain {res.get('chain_file', '?')}\n" if res.get("models") else "")
             + f"insets ±{h} px, full resolution; rms over the six surveyed rigid targets; "
             "\n* not in the rms (TDF4 unsurveyed, LDIFF/RDIFF on the moving differential bar)"
-            + (f"\nvicarious fiducials: positions from the 14 Nov deck joint (101 stations;"
-               "\nthe new ones from 51 archive frames) drawn where this model puts them"
-               "\n - not measured in this frame, not checked for hiding by the mast or arm" if vfp else ""),
+            + ((vf_src_note + "\n - not measured in this frame, not checked for hiding by the mast or arm") if vfp else ""),
             transform=ax.transAxes, ha="right", va="top", fontsize=7, color="white",
             bbox=dict(fc="black", ec="none", alpha=0.55, pad=1.5))
     out_png = Path(out_png)

@@ -13,8 +13,9 @@ joss_figure3_block_butler_landing.png              Butler Landing block (freeze 
 joss_figure3b_block_van_zyl_overlook.png           Van Zyl Overlook block, the S003D2046 cloud, the Sol0052 mesh
 joss_figure3c_block_rockytop.png                   Rockytop block (freeze 3), tie points; panel D if a mesh exists
 joss_figure4_station_sol0009.png                   the Sol0009 station (freeze 3)
-joss_figure4b_station_sol0461.png                  the Sol0461 station (freeze 3, else the 8K test of 19 Nov)
+joss_figure4b_station_sol0518_z34.png              the Sol0518_Z34 (Mastcam-Z) RPV station (dev33; was Sol0461)
 joss_figure4c_station_sol0052.png                  the Sol0052 station - skipped until it has a full 3D model
+joss_figure4d_station_sol1454_bell_island.png      the Sol1454 (Bell Island) RPV station (dev33)
 =================================================  ========================================================
 
 Every entry skips with one line saying why when an input is missing.  Each figure also writes ``<name>.json`` with
@@ -556,7 +557,8 @@ FIGURE3 = {
     "rockytop": dict(block="mars2020_sol_0460_rockytop*", freeze=True, cloud=None, mesh=("single_sites/Sol0461", "single_sites/Sol0461_S026D0630"),
                      clean=True, half=24.0, res=0.06, minc=2, fill=5, spike=0.15, exag=1.5, c0=(0, 2.0), eye=(0.0, -60.0, 22.0),
                      tgt=(0.0, 6.0, 0.8), focal=4000.0, bar=10, what="Tie points", splat=2, exclude=(),
-                     ortho=True, ortho_pitch_up_deg=3.0, ortho_top_m=46.0),     # 1.1.5.dev32: orthographic C and D
+                     ortho=True, ortho_pitch_up_deg=5.0, ortho_top_m=46.0),     # 1.1.5.dev32: orthographic C and D
+                     # dev33 (Christian 21 Dec 10:17 "tilt the fov a little more upwards"): pitched up 5 degrees (was 3)
     # 1.1.1 (Christian, 4 Dec 2026, paper 2's hook figure): Bell Island, official block 33 - seven stops within 15 m
     "bell_island": dict(block="mars2020_sol_1451_bell_island*", freeze=True, cloud=None,
                         mesh=("single_sites/Sol1454", "single_sites/Sol1454_S071D0056"), clean=True, half=16.0, res=0.04, minc=2,
@@ -1018,7 +1020,8 @@ def figure3_block(key: str, roots: Dict[str, Optional[Path]], out_png: Path, dpi
 
 # =========================================================================================== figure 4
 FIGURE4 = {"sol0009": (("Sol0009", "Sol0009_S003D0000"), ("rpv:.", "freeze:single_sites",)),
-           "sol0461": (("Sol0461", "Sol0461_S026D0630"), ("rpv:.", "freeze:single_sites", "root:single_sites_8k")),
+           # 1.1.5.dev33 (Christian, 21 Dec 2026: "Replace sol0461 with Sol0518 zcam"): figure 4b is the Mastcam-Z station
+           "sol0518_z34": (("Sol0518_Z34",), ("rpv:.",)),
            "sol0052": (("Sol0052", "Sol0052_S003D2046"), ("rpv:.", "freeze:single_sites", "root:single_sites")),   # 1.0 name, 0.99 name
            "sol1454": (("Sol1454", "Sol1454_S071D0056"), ("rpv:.", "freeze:single_sites",))}
 # 1.1.5.dev32 (Christian, 21 Dec 2026: "The JOSS figures should use the latest rpv products"): the RPV station first                       # paper 2's hook (Bell Island)
@@ -1196,8 +1199,10 @@ def entries(roots: Dict[str, Optional[Path]]) -> List[Tuple[str, str, Callable[[
         ("figure3b", "joss_figure3b_block_van_zyl_overlook.png", lambda out: figure3_block("van_zyl_overlook", roots, out)),
         ("figure3c", "joss_figure3c_block_rockytop.png", lambda out: figure3_block("rockytop", roots, out)),
         ("figure4", "joss_figure4_station_sol0009.png", lambda out: figure4_station("sol0009", roots, out)),
-        ("figure4b", "joss_figure4b_station_sol0461.png", lambda out: figure4_station("sol0461", roots, out)),
+        ("figure4b", "joss_figure4b_station_sol0518_z34.png", lambda out: figure4_station("sol0518_z34", roots, out)),
         ("figure4c", "joss_figure4c_station_sol0052.png", lambda out: figure4_station("sol0052", roots, out)),
+        # 1.1.5.dev33 (Christian, 21 Dec 2026: "include bell island station in the joss examples too"): Sol1454
+        ("figure4d", "joss_figure4d_station_sol1454_bell_island.png", lambda out: figure4_station("sol1454", roots, out)),
     ] + ([("hook3", "paper2_hook_block_bell_island.png", lambda out: figure3_block("bell_island", roots, out)),
           ("hook4", "paper2_hook_station_sol1454.png", lambda out: figure4_station("sol1454", roots, out))] if EXTRA_ENTRIES else [])
 

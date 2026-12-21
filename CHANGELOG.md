@@ -9,6 +9,14 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev33 - Rockytop view pitched up further; figure 4b is Sol0518_Z34; one VF style (21 Dec 2026)
+
+- `joss_figure3c_block_rockytop`: the orthographic view pitched up 5 degrees (was 3).
+- `joss_figure4b`: the Sol0518_Z34 Mastcam-Z RPV station replaces Sol0461 (`joss_figure4b_station_sol0518_z34.png`).
+- `joss_figure4d_station_sol1454_bell_island.png`: the Bell Island station (Sol1454) added to the JOSS examples.
+- Deck fiducial figures: new VFs are drawn like the others (no "new" style); the note names the f4 selection file when
+  `RPP_VF_POINTS` points at one.
+
 ## 1.1.5.dev32 - JOSS figure 3 on the RPV products; orthographic Rockytop view; f4 VFs in the deck figure (21 Dec 2026)
 
 - `joss_figures`: the RPV stations (`--rpv-stations`, `RPP_RPV_STATIONS`, default `D:\rover_stations`) come first for

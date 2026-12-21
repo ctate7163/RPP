@@ -30,8 +30,8 @@ def test_the_figure_list_and_its_names():
     assert names == ["joss_figure1_pipeline_diagram.png", "joss_figure2_navcam_undistorted_sol0009.png",
                      "joss_figure2b_navcam_undistorted_sol0052.png", "joss_figure3_block_butler_landing.png",
                      "joss_figure3b_block_van_zyl_overlook.png", "joss_figure3c_block_rockytop.png",
-                     "joss_figure4_station_sol0009.png", "joss_figure4b_station_sol0461.png",
-                     "joss_figure4c_station_sol0052.png"]
+                     "joss_figure4_station_sol0009.png", "joss_figure4b_station_sol0518_z34.png",
+                     "joss_figure4c_station_sol0052.png", "joss_figure4d_station_sol1454_bell_island.png"]
 
 
 def test_make_all_skips_each_missing_input_with_one_line(tmp_path, capsys):
@@ -44,7 +44,7 @@ def test_make_all_skips_each_missing_input_with_one_line(tmp_path, capsys):
         if k != "figure1":
             assert v.startswith("skipped: "), (k, v)
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("JOSS ")]
-    assert len(lines) == 9 and all("\n" not in ln for ln in lines)
+    assert len(lines) == 10 and all("\n" not in ln for ln in lines)
     assert any("station_scape.glb" in ln for ln in lines if ln.startswith("JOSS figure4c"))
 
 
