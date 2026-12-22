@@ -93,7 +93,7 @@ def test_the_old_name_is_left_only_where_it_is_kept():
 
 def test_no_file_name_says_mppp_outside_the_kept_ones():
     names = [f for f in _tracked() if re.search(r"(?i)mppp", f)]
-    allowed = ("docs/history/",)
+    allowed = ("docs/history/", "src/rpp_studies/calibration/f4_deck_v1/shim/src/mppp/")   # 1.1.5.dev35: the f4 snapshot's shim
     assert all(f.startswith(allowed) for f in names), [f for f in names if not f.startswith(allowed)]
 
 
@@ -134,6 +134,8 @@ def test_no_python_reads_an_rpp_variable_past_the_fallback():
     bad = []
     for f in list((ROOT / "src").rglob("*.py")) + list((ROOT / "scripts").rglob("*.py")):
         if f.parent.name == "runner":             # scripts/dev/runner: standard library only, they run before the code is there
+            continue
+        if "f4_deck_v1" in f.relative_to(ROOT).parts:     # 1.1.5.dev35: the f4 deck code as it runs, a byte copy
             continue
         t = f.read_text(encoding="utf-8")
         for m in re.finditer(r"os\.(?:environ\.get|getenv)\(\s*[\"']RPP_", t):

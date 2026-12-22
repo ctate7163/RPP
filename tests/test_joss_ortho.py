@@ -15,7 +15,7 @@ def test_ortho_project_and_rays_agree_and_keep_one_scale():
     P = R[37, 211, :3] + 5.0 * R[37, 211, 3:]                     # a point on the ray of pixel (211, 37)
     u, v, z = V.project(P[None])
     assert abs(u[0] - 211.5) < 1e-3 and abs(v[0] - 37.5) < 1e-3
-    # one metre across the view is the same number of pixels near and far
+    # one meter across the view is the same number of pixels near and far
     for d in (5.0, 50.0):
         a = V.eye + d * V.fwd
         u1, _, _ = V.project(np.array([a, a + V.right]))

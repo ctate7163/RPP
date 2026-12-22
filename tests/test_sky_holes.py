@@ -90,8 +90,8 @@ def test_the_sky_fit_stays_within_the_sky_it_was_fitted_to():
 
 
 def test_dark_slab_on_the_ridge_is_cleaned_far_hills_are_not():
-    """Belva Sol0797 az 280-310: a frame's grey, sky-colored, untextured slab standing 6 deg above the measured
-    ridge is sky; a red far hill beside it, and a grey piece where the measured land does not reach the horizon
+    """Belva Sol0797 az 280-310: a frame's gray, sky-colored, untextured slab standing 6 deg above the measured
+    ridge is sky; a red far hill beside it, and a gray piece where the measured land does not reach the horizon
     (the rover hides it), are left alone."""
     from rpp.ibr import sky as S
     ah, aw = 360, 720
@@ -103,11 +103,11 @@ def test_dark_slab_on_the_ridge_is_cleaned_far_hills_are_not():
     surface = elw < 4.0                                          # the ridge measured to 4 deg ...
     surface[:, (az[0] > 100) & (az[0] < 140)] = elw[:, (az[0] > 100) & (az[0] < 140)] < -20.0   # ... but behind the rover
     slab = (azw > 280) & (azw < 300) & (elw > 5) & (elw < 11)
-    es[slab] *= 0.6                                              # a grey slab of sky
+    es[slab] *= 0.6                                              # a gray slab of sky
     hill = (azw > 320) & (azw < 330) & (elw > 4) & (elw < 9)
     es[hill] = es[hill] * np.array([0.5, 0.55, 0.85])            # a far hill: darker and redder (BGR)
     hidden = (azw > 110) & (azw < 130) & (elw > 1) & (elw < 8)
-    es[hidden] *= 0.6                                            # grey, but over land the rover hides
+    es[hidden] *= 0.6                                            # gray, but over land the rover hides
     lr = np.log(es / ms).mean(axis=2)
     share = np.zeros((ah, aw), np.float32)
     out = S._dark_slabs(es, ms, lr, share, surface)
@@ -131,7 +131,7 @@ def test_dark_slab_rule_leaves_hazy_far_hills():
     surface = elw < 0.5
     hill = (azw > 150) & (azw < 240) & (elw >= 0.5) & (elw < 4.5)            # a hazy far ridge, 4 deg over the land
     es[hill] *= 0.62                                                          # 0.48 log darker, the sky's own color
-    slab = (azw > 200) & (azw < 215) & (elw >= 5.5) & (elw < 14.0)            # a frame's grey slab over it (a degree of sky between: joined to the hill's smooth part they would be one piece)
+    slab = (azw > 200) & (azw < 215) & (elw >= 5.5) & (elw < 14.0)            # a frame's gray slab over it (a degree of sky between: joined to the hill's smooth part they would be one piece)
     es[slab] *= 0.85
     lr = np.log(es / ms).mean(axis=2)
     share = np.zeros((ah, aw), np.float32)

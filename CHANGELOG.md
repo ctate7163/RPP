@@ -173,12 +173,12 @@ sites have this issue", Sol2022.
 ## 1.1.5.dev24 bundle e - sky holes, dark slabs, Sol0362 made again (17 Dec 2026)
 
 - **Dark slabs of a frame's sky on the ridge are cleaned** (Christian, 17 Dec 2026: "fix the belva blemish at the 280
-  az skyline"). Sol0797's grey slabs at az 280-310 reach 11 deg over a ridge measured to 4-5 deg; their sharp edges
+  az skyline"). Sol0797's gray slabs at az 280-310 reach 11 deg over a ridge measured to 4-5 deg; their sharp edges
   set the render's sky weight, so the clean sky never reached them. `rpp.ibr.sky.DARK_SLAB`: darker than the smooth
   sky, sky-colored (red/blue within 0.17 of the sky's), untextured, on no measured surface, rising 3 deg or more above
   the measured land, in columns where the measured land reaches the horizon; then 2 deg further through sky-colored
   pixels at least 1 deg above the land. On the stations' own eyes: Sol0797 1,050 deg2, Van Zyl Sol0052 280 deg2 (its
-  grey floater at az 43-56; the hills kept), Bell Island Sol1454 0. Record `dark_slab_deg2`; `land_painted_deg2`
+  gray floater at az 43-56; the hills kept), Bell Island Sol1454 0. Record `dark_slab_deg2`; `land_painted_deg2`
   leaves the slabs out. Not fixed: the white streaks on Sol0797's ridge crest at az 268-285 are the terrain's own
   texture (overexposed sky projected on the mesh).
 - **Sol0362 (Chal Rocks, S011D0108) is made again** with the two Navcam pairs of sol 363 (Christian: "Queue the

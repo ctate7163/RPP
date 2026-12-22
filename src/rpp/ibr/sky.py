@@ -972,7 +972,7 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
 
 
 
-# 1.1.5.dev24 bundle e (Christian, 17 Dec 2026: "fix the belva blemish at the 280 az skyline"): Sol0797 has grey slabs
+# 1.1.5.dev24 bundle e (Christian, 17 Dec 2026: "fix the belva blemish at the 280 az skyline"): Sol0797 has gray slabs
 # of a frame's own sky standing on the ridge at az 280-310, up to 11 deg (the measured land's top there is 4-5 deg),
 # 40 % darker than the smooth sky.  Their sharp edges are what the render's sky weight takes for the skyline, so the
 # weight is 0 under them and the clean sky never reached them; they are darker than the sky, so the bright rule did
@@ -984,7 +984,7 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
 # Bell Island's far hill).  From the slabs the clean sky reaches DARK_SLAB_REACH_DEG further through sky-colored
 # pixels at least DARK_SLAB_ZONE_DEG above the measured land (the slab's textured outline).  Measured on the
 # stations' own eyes: Sol0797 1,054 deg2 more sky cleaned (az 275-315 and the floaters), Van Zyl Sol0052 284 deg2
-# (its grey floater at az 43-56, el 2-8; its hills kept), Bell Island Sol1454 0.
+# (its gray floater at az 43-56, el 2-8; its hills kept), Bell Island Sol1454 0.
 DARK_SLAB = True
 DARK_SLAB_RED_LOG = 0.17
 DARK_SLAB_RISE_DEG = 3.0

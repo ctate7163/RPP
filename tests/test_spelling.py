@@ -29,7 +29,10 @@ SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rpp/d
                   r"|src/rpp_studies/calibration/f4_deck_v1/(?!README\.md$))")
 TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cfg|in)$")
 # 1.1.5.dev24: "# Acknowledgements" is the JOSS template's heading (paper/paper.md, 15 Dec 2026)
-KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements")
+# 1.1.5.dev35: "to fix the grey rover" is Christian's own message of 17 Dec 2026, quoted in the station list
+# (src/rpp/data/single_sites.json, bundle e) and the CHANGELOG; the station list stays byte for byte as the RPV
+# runners have it
+KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements", "to fix the grey rover")
 SPAN = re.compile(r"``[^`\n]+``|`[^`\n]+`|\"[A-Za-z0-9_.\-/:]+\"|'[A-Za-z0-9_.\-/:]+'|\\\"[A-Za-z0-9_.\-/:]+\\\"")
 
 

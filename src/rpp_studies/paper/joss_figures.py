@@ -271,7 +271,7 @@ def fill_holes(img: np.ndarray, mask: np.ndarray, iterations: int = 2) -> Tuple[
 class View:
     """A pinhole view: ``eye``, unit forward / right / up, focal length ``f`` (px) on a ``W`` x ``H`` picture.
     1.1.5.dev32 (Christian, 21 Dec 2026: "make it an orthographic camera with approximately the same fov"): with
-    ``ortho`` (metres per pixel) the view is orthographic - parallel rays along ``fwd``, one scale over the picture."""
+    ``ortho`` (meters per pixel) the view is orthographic - parallel rays along ``fwd``, one scale over the picture."""
 
     def __init__(self, eye, fwd, world_up, f: float, W: int, H: int, ortho: Optional[float] = None):
         self.eye = np.asarray(eye, float)
