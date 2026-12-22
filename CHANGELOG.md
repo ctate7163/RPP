@@ -17,8 +17,9 @@ the base of the split into core, station products and studies).
 - **Merged:** the RPV line (dev24 bundle f, `12d218a2`) into the freeze-4 line (dev34, `85b923cc`). They split at
   dev24 bundle d. The freeze-4 line's `rpp.ibr.sky` and its two sky tests were byte-identical to bundle e's, so the
   merge takes bundle f's three files; nothing else conflicted but this file.
-- **No product change against either line:** `src/rpp/ibr` is identical to bundle f's (the RPV runners' code), and
-  `src/rpp` outside `ibr` is identical to dev34's except this version number. Against dev30 (the freeze-4 ECAM
+- **No product change against either line:** `src/rpp/ibr` is bundle f's (the RPV runners' code) but for two
+  words in comments of `sky.py` (below), and `src/rpp` outside `ibr` is identical to dev34's except this version
+  number. Against dev30 (the freeze-4 ECAM
   alignments and joints) the only other differences are dev31-34's figure code in `rpp_studies.paper` and
   `rpp_studies.calibration.fiducials` (`RPP_VF_POINTS`, one VF style). No setting, default, model or rule changed:
   run keys and processing keys are the same.
@@ -28,6 +29,12 @@ the base of the split into core, station products and studies).
   `mppp.*` through its own shim and has British spellings; `test_rename` and `test_spelling` leave that one folder
   out, and it is ported when the deck joint moves into `rpp_studies.calibration` after freeze 4. Four data files
   (19.7 MB) stay on the PC, recorded by checksum.
+- **CI's quick tests pass again.** Both lines had been failing two of them: `test_spelling` since bundle e
+  ("grey" in two comments of `rpp/ibr/sky.py`, in this file and in `test_sky_holes.py`; since dev32 "metres" in a
+  `joss_figures` docstring), and `test_rename` since dev32 (`rpp_studies.calibration.fiducials` read
+  `RPP_VF_POINTS` with `os.environ.get`; it goes through `rpp.env` now). Text only: no name, key, print or
+  `SKY_VERSION` changes. Christian's own words "to fix the grey rover", quoted in the station list, stay as he
+  wrote them, so `single_sites.json` is byte for byte the runners' file.
 - Not for the runners: the RPV queue stays on bundle f and the freeze-4 chain on its pinned bundles.
 
 ## 1.1.5.dev34 - the paper's figures 3 and 4 from Rockytop and Sol0518_Z34; Rockytop view 5 m north (21 Dec 2026)
