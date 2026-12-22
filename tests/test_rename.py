@@ -21,7 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # --- where the old spelling may stay ---------------------------------------------------------------------------
 WHOLE_FILES = ("docs/history/", "paper/", "CHANGELOG.md", "src/rpp/data/cmods/",
                "src/rpp/ondisk.py", "src/rpp/env.py", "src/rpp/mask_names.py", "src/rpp/data/models.json",
-               "tests/test_rename.py")
+               "tests/test_rename.py",
+               # 1.1.5.dev35: the freeze-4 deck-joint code as the f4 queue runs it, a byte copy (its package imports
+               # mppp.* through its own shim); tests/test_f4_deck_snapshot.py holds it to its recorded checksums
+               "src/rpp_studies/calibration/f4_deck_v1/")
 KEPT = [
     # names in WORK folders, roots and records (rpp.ondisk)
     r"_?mppp_(?:manifest|config|settings|status|dense|sfm_log|stereo|stopped|batch|pipeline|regen)\w*",

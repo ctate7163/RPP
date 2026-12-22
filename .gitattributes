@@ -10,5 +10,7 @@
 *.jpg binary
 # package data: stored byte-for-byte (checksums of these files are recorded in run manifests)
 src/rpp/data/** -text
+# the freeze-4 deck-joint code as it runs on the PC: a byte copy with recorded checksums (SNAPSHOT.json)
+src/rpp_studies/calibration/f4_deck_v1/** -text
 tests/data/** binary
 *.bat text eol=crlf

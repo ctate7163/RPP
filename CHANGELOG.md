@@ -9,6 +9,27 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5.dev35 - one code line: the RPV line and the freeze-4 line merged (22 Dec 2026)
+
+Christian, 21 Dec 2026: "Go with the recommended methods" (the 1.2.0 build list, row 0: one code line on GitHub,
+the base of the split into core, station products and studies).
+
+- **Merged:** the RPV line (dev24 bundle f, `12d218a2`) into the freeze-4 line (dev34, `85b923cc`). They split at
+  dev24 bundle d. The freeze-4 line's `rpp.ibr.sky` and its two sky tests were byte-identical to bundle e's, so the
+  merge takes bundle f's three files; nothing else conflicted but this file.
+- **No product change against either line:** `src/rpp/ibr` is identical to bundle f's (the RPV runners' code), and
+  `src/rpp` outside `ibr` is identical to dev34's except this version number. Against dev30 (the freeze-4 ECAM
+  alignments and joints) the only other differences are dev31-34's figure code in `rpp_studies.paper` and
+  `rpp_studies.calibration.fiducials` (`RPP_VF_POINTS`, one VF style). No setting, default, model or rule changed:
+  run keys and processing keys are the same.
+- **New: `src/rpp_studies/calibration/f4_deck_v1`**, the freeze-4 deck-joint code as the f4 queue runs it from
+  `D:\rover_blocks\_transfer\f4_deck_v1`, copied byte for byte (41 files; `SNAPSHOT.json` has each file's SHA-256,
+  `tests/test_f4_deck_snapshot.py` holds the copy to it). It was in no repository before. Its package imports
+  `mppp.*` through its own shim and has British spellings; `test_rename` and `test_spelling` leave that one folder
+  out, and it is ported when the deck joint moves into `rpp_studies.calibration` after freeze 4. Four data files
+  (19.7 MB) stay on the PC, recorded by checksum.
+- Not for the runners: the RPV queue stays on bundle f and the freeze-4 chain on its pinned bundles.
+
 ## 1.1.5.dev34 - the paper's figures 3 and 4 from Rockytop and Sol0518_Z34; Rockytop view 5 m north (21 Dec 2026)
 
 - `paper/figure3.png` is now `joss_figure3c_block_rockytop.png` (was 3b, Van Zyl Overlook) and `paper/figure4.png`
