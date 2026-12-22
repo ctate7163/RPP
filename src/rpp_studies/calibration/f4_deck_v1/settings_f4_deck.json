@@ -1,0 +1,190 @@
+{
+ "workers": 2,
+ "gui_files": false,
+ "sites_extra": {},
+ "source": "pds",
+ "variant": "",
+ "exclude": [
+  "seq:NCAM00501"
+ ],
+ "reuse_matches": true,
+ "add_nearby_waypoints": 0.0,
+ "nearby_from_first_sol": false,
+ "sequence_prefixes": [
+  "NCAM"
+ ],
+ "reprocess_all": false,
+ "keep_only_remaining": false,
+ "sky_elevation_deg": 20.0,
+ "lmst_window_h": [
+  6.0,
+  18.0
+ ],
+ "max_saturated_fraction": 0.2,
+ "navcam_min_frame_fraction": 0.3333333333333333,
+ "subframe_families": [
+  "N"
+ ],
+ "min_included_fraction": null,
+ "max_exposure_ms": 40.0,
+ "max_centre_tint": 1.2,
+ "no_mask_inference_at": [],
+ "store_mask_in_alpha": 0.5,
+ "infer_mask": false,
+ "navcam_intrinsics": "auto",
+ "navcam_rig": "consensus",
+ "navcam_rig_refine": "full",
+ "navcam_rig_yaw": "hold",
+ "navcam_rig_roll": "hold",
+ "navcam_distortion_fit": "hold",
+ "navcam_pp": "hold",
+ "navcam_aspect": "hold",
+ "navcam_aspect_sigma": 0.001,
+ "zcam_aspect_sigma": 0.001,
+ "zcam_aspect": "hold",
+ "round1_hold": true,
+ "rig_translation_sigma_m": 0.005,
+ "tangential": "refine",
+ "zcam_k3": "label",
+ "zcam_tangential": "refine",
+ "hazcams": [
+  "F",
+  "R"
+ ],
+ "hazcam_intrinsics": "radial",
+ "hazcam_rig_refine": "full",
+ "include_zcam": false,
+ "zcam_zooms": [
+  34
+ ],
+ "zcam_zooms_only": [
+  34,
+  48,
+  63,
+  79,
+  110
+ ],
+ "zcam_intrinsics": "focus_model",
+ "zcam_focus_bin": 30,
+ "zcam_bin_by": "sequence",
+ "zcam_bin_refine": "focal_pp",
+ "zcam_line_params": {
+  "ZL": [
+   "fx",
+   "fy",
+   "k1",
+   "k2",
+   "p1",
+   "p2"
+  ],
+  "ZR": [
+   "fx",
+   "fy",
+   "cx",
+   "cy",
+   "k1",
+   "k2",
+   "p1",
+   "p2"
+  ]
+ },
+ "zcam_hold_f_images": 2,
+ "zcam_min_zoom_images": 6,
+ "zcam_backlash": "list",
+ "zcam_low_backlash": null,
+ "zcam_focus_line": true,
+ "zcam_uncalibrated_matching": true,
+ "zcam_line_zooms": [
+  34,
+  48,
+  63
+ ],
+ "zcam_line_cycles": 2,
+ "ba_points_cap": 0,
+ "zcam_line_settle_px": 0.1,
+ "zcam_station_prior_sigma_m": 0.1,
+ "zcam_line_form": null,
+ "zcam_rig": true,
+ "zcam_rig_fit": "rotation",
+ "zcam_rig_refine": "refine",
+ "pose_guided": true,
+ "isolated_points_factor": 4.0,
+ "thermal_after_stage1": true,
+ "navcam_rig_epoch_gap_sols": 50,
+ "navcam_rig_epoch_breaks_sols": [
+  300
+ ],
+ "max_num_features": {
+  "N": 16384,
+  "*": 16384
+ },
+ "sift": {
+  "domain_size_pooling": false,
+  "estimate_affine_shape": false,
+  "num_octaves": 6,
+  "first_octave": -1
+ },
+ "match_mode": "exhaustive",
+ "max_exhaustive_images": 300,
+ "exclude_list": true,
+ "match": {
+  "max_ratio": 0.9,
+  "max_distance": 1.0,
+  "cross_check": true,
+  "guided_matching": false,
+  "max_error_px": 6.0,
+  "max_keypoints": 8192,
+  "filter_threshold": 0.1
+ },
+ "lightglue_keypoints": "largest",
+ "match_block_size": 100,
+ "export_level": "full",
+ "keep_databases": false,
+ "schedule": [
+  [
+   24.0,
+   10.0,
+   8.0
+  ],
+  [
+   12.0,
+   4.0,
+   4.0
+  ],
+  [
+   8.0,
+   2.0,
+   2.0
+  ]
+ ],
+ "min_tri_angle_deg": 0.25,
+ "triangulation": {
+  "max_transitivity": 1
+ },
+ "attitude_prior_deg": 2.0,
+ "localize_min_images": 3,
+ "prior_sigma_m": 1.0,
+ "no_position_prior_at": [],
+ "prior_gauge_recentre": true,
+ "exclude_outliers": true,
+ "outlier_thresholds": {},
+ "min_frame_observations": 20,
+ "staged": true,
+ "hold_cameras": [],
+ "linear_solver": "auto",
+ "thermal_bins_deg": 5,
+ "thermal_fine_range": [
+  -25.0,
+  -5.0
+ ],
+ "thermal_fine_deg": 2.5,
+ "thermal_min_images": 5,
+ "thermal_free": [
+  "fx",
+  "fy",
+  "k1"
+ ],
+ "zcam_low_backlash_found": null,
+ "deck_in_ba": "station",
+ "brightness_factor": 0.5
+}

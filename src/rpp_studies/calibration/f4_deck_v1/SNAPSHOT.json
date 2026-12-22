@@ -1,0 +1,195 @@
+{
+ "what": "Byte copy of the freeze-4 deck-joint code as the f4 queue runs it on the PC. Do not edit: tests/test_f4_deck_snapshot.py compares every file with this record.",
+ "source": "D:/rover_blocks/_transfer/f4_deck_v1",
+ "copied": "2026-12-22",
+ "runs_on": {
+  "checkout": "D:/code/RPP_f4",
+  "rpp": "1.1.5.dev26",
+  "commit": "c6e18e89",
+  "bundle": "D:/rover_blocks/_transfer/dev26/rpp_v1p14_20261218_dev26b.bundle"
+ },
+ "files": {
+  "f4_deck_frames.json": {
+   "bytes": 213584,
+   "sha256": "70486f82d53d4ac3ce5fd686d549775902a289c7d2112bd4b197dabdef2ab0b5"
+  },
+  "f4_deck_v1.py": {
+   "bytes": 24956,
+   "sha256": "e3935a350145eca84c993e88cd36b6f9addf66d1541baa461acbb39b830966cf"
+  },
+  "f4_deck_v2.py": {
+   "bytes": 11247,
+   "sha256": "2e409fcbca1617f9aff79b72de5369b5057be8eacd743ba5ab1e162114b19311"
+  },
+  "f4_deck_v3.py": {
+   "bytes": 2629,
+   "sha256": "9c19fb29260befdd09aea6f8422d6f750f7c381442dca7e00bc302d977e9fab4"
+  },
+  "f4_seed_pf3_v1.py": {
+   "bytes": 3705,
+   "sha256": "11c39416b3abbd701c5db3252b8e32b2245b054f7dcaa75483c7c98fa8f0afb4"
+  },
+  "f4_vf_v1.py": {
+   "bytes": 6240,
+   "sha256": "b4f281fd22612361765208518bd36bf330b6f39c410f1d5ac73edd6553323695"
+  },
+  "f4_vf_v2.py": {
+   "bytes": 8265,
+   "sha256": "63cf69de93ddf080bf588d036b4ae75a8ecbd0ab733656f45109c2aec4ca859c"
+  },
+  "f4_vf_v3.py": {
+   "bytes": 11096,
+   "sha256": "ea740d74d2685c1abb9a6c527328e0783cdeb2cbd0a6fb490c005c7a65af1462"
+  },
+  "make_joint_ba_pp.py": {
+   "bytes": 10806,
+   "sha256": "afa2bd515096be7aa43621e13502e0b98203dab64f5a064b7819def6d2f95e22"
+  },
+  "make_joint_ba_vf.py": {
+   "bytes": 10365,
+   "sha256": "de1becf82f4b538ad881f160cb79fda2c90331742cfc078b5f318a382c2b58c2"
+  },
+  "make_vf_station_cand.py": {
+   "bytes": 1310,
+   "sha256": "43a932f5c5067ea64cebf12ad821d26cb90861b139a3c9ee2c641c91e177e7ff"
+  },
+  "marks_sol0031.json": {
+   "bytes": 2471,
+   "sha256": "957f1db9ece306f1a9ebac9185d1b8d85c586cf5f333fd6609b99e5f3608c1e6"
+  },
+  "pkg/all_report.py": {
+   "bytes": 17569,
+   "sha256": "965f7e8cbd2a356fc77c5e80e8720ca5f6a8116c8d1bcb3696c71951ddf32584"
+  },
+  "pkg/deck_joint_model.py": {
+   "bytes": 13403,
+   "sha256": "6abb98661e0499a9f3715892dc1956867d27df6dc15077292ee812c89e081181"
+  },
+  "pkg/deckfeat.py": {
+   "bytes": 2928,
+   "sha256": "4798e187d38974dfe559c19f56f45aa5be8cbb54c47e569c7751a2ce7c125fff"
+  },
+  "pkg/deckfeat_f4.py": {
+   "bytes": 3212,
+   "sha256": "b45969a61f596bc7c93ab5b4966f55697346b47b31cb7a02e24b1aa040a698f8"
+  },
+  "pkg/deckpts.py": {
+   "bytes": 2040,
+   "sha256": "acd40d86214b577fc238f31f6ae3a1f2c23167b47a86af157f6f92762b850e86"
+  },
+  "pkg/eod_report.py": {
+   "bytes": 19674,
+   "sha256": "8b6a8ec5fde0f985e68a189ddf5fca2ca88a68d86143dce410549726a1f75854"
+  },
+  "pkg/eodcfg.py": {
+   "bytes": 749,
+   "sha256": "49119b4d4b7264c891e3d5cbca7e84d9b308ab1df7bed50e622bb9f71109bba4"
+  },
+  "pkg/imgdims.py": {
+   "bytes": 396,
+   "sha256": "3806a33367200e7cee8fb140fb24b1999bd207ada922a191a5c8b22cd9c6a867"
+  },
+  "pkg/joint_ba.py": {
+   "bytes": 89847,
+   "sha256": "10b5527b5ee72e9168c4cb41694ca0dd5f7ad2b5fd0940fcb9d1ff274c3effba"
+  },
+  "pkg/joint_ba_pp.py": {
+   "bytes": 98321,
+   "sha256": "c56bcdf74f046421c1d0972dcb24186a14df24cb55bdbe7d7dc7c3af4968a113"
+  },
+  "pkg/joint_ba_vf.py": {
+   "bytes": 104850,
+   "sha256": "8588ec45f8b671ebaffd794834fa140897e8719ca7b50858a1b34c135770f0b0"
+  },
+  "pkg/joint_load.py": {
+   "bytes": 9917,
+   "sha256": "a209d05b4080df767fb81d587eba2dd70b8de4af2e3dec2ca265a812e3d3f647"
+  },
+  "pkg/pointing_split_vf.py": {
+   "bytes": 26340,
+   "sha256": "57461d898538e61790be1b7fe3ba5fbac39e9146310c2a33e6b73c98985077dd"
+  },
+  "pkg/station.py": {
+   "bytes": 13805,
+   "sha256": "c5217f3cdff6379022740e6ef693241309f40a8155baa2d4d9e3da66534c6d3e"
+  },
+  "pkg/vf_select_f4.py": {
+   "bytes": 10090,
+   "sha256": "0f2cd66614a8379bbbb87bd6fa408dce77890adf1b942126cde812b9cf77df25"
+  },
+  "pkg/vf_station.py": {
+   "bytes": 4596,
+   "sha256": "143d58440de383dfe582a6b04bc9f2ef8c5c98c61925e6a670270c78e7d270ab"
+  },
+  "pkg/vf_station_cand.py": {
+   "bytes": 4778,
+   "sha256": "82da63452334c6d516ffa810696419f1d2bf9a7c879bc7d3416af0346ffaa50c"
+  },
+  "pointing_split_vf2.py": {
+   "bytes": 28083,
+   "sha256": "00a9093f89cd9d4dd0c9dedef2ec8a7a2c13b4fb6c2ded0797b65ed0ce7b5a73"
+  },
+  "settings_f4_deck.json": {
+   "bytes": 3472,
+   "sha256": "5553be8b7d484f8336d230209bbb9d1b928a3e1665a2d7a6d150e72c3ce11ef1"
+  },
+  "shim/src/mppp/__init__.py": {
+   "bytes": 617,
+   "sha256": "5147cf297ba109904cfe71edd02fe621443a7cd47a4ea89e98128a7403ab33a7"
+  },
+  "shim/src/mppp/calib/__init__.py": {
+   "bytes": 1,
+   "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  "shim/src/mppp/calib/constrain.py": {
+   "bytes": 71,
+   "sha256": "656adf4e043e510150e1643c4725ae7500249da3d90927e64ebd25bc18ea299c"
+  },
+  "shim/src/mppp/calib/fiducials.py": {
+   "bytes": 85,
+   "sha256": "693aab1a13f7bc63515fc50b663f4a53a3cbe59f6f08b0dc99385727f07b295e"
+  },
+  "shim/src/mppp/labels.py": {
+   "bytes": 62,
+   "sha256": "0fdfaeb464b58dcbadf3e891aed37964a8a35516f51fae56bc1700e69d6691de"
+  },
+  "shim/src/mppp/sfm/__init__.py": {
+   "bytes": 1,
+   "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  "shim/src/mppp/sfm/deck.py": {
+   "bytes": 80,
+   "sha256": "aacd01e8a529e379693f0c4a2534e32649445030995b6b8eb9bee6d504158863"
+  },
+  "t6vf_b.py": {
+   "bytes": 4302,
+   "sha256": "33ba19664aa221cbf16570c24538610844799628a20c24b5b632076510414119"
+  },
+  "vf_cand_b.py": {
+   "bytes": 16795,
+   "sha256": "aeed2efe0bafaa5b61f92662ab84ac2b2dbf10bdc6398e45e9a6e0253caf9673"
+  },
+  "vf_select_f4b.py": {
+   "bytes": 11261,
+   "sha256": "522b1c242fb85421e41184b377e038d0d364141db3cc6a5a1c6ead5eb0f2abfe"
+  }
+ },
+ "data_left_on_the_pc": {
+  "pkg/vic.jsonl": {
+   "bytes": 12107807,
+   "sha256": "e69b210bcef51efb8e0b6bfd03d2acc566a48b32e54a0c56ae576bcbede3174c"
+  },
+  "pkg/vic_marks.json": {
+   "bytes": 5956153,
+   "sha256": "f5e8802b86f3664a4b4769e070287b4eff4bc6d6bea420eeec0cd94123fe0cf4"
+  },
+  "pkg/vf_candidates_f4.json": {
+   "bytes": 906699,
+   "sha256": "6d5e4f6466cdef642ca70b24f1a0efdbb278142ea87271ea719eb15c69b72503"
+  },
+  "pkg/vf_selected5.json": {
+   "bytes": 694093,
+   "sha256": "4d49d387bfcb917e0cf2c60a0682c58c88d34344774b190bf9b374bacb793e73"
+  }
+ }
+}
