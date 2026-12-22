@@ -132,6 +132,51 @@ include artuby ridge and everything inbetween."
 - Launchers (`D:\rover_blocks\_transfer\dev25`): `upload_mask_v6p6b_v1.cmd [dry]` (export, cache, upload, verify),
   `mask_v6p6b_install_v1.py`, `block_check_f4_v1.py`; `align_van_zyl_huge_f4_v1.cmd` (freeze 4's first block).
 
+## 1.1.5.dev24 bundle f - the dark-slab rule leaves far hills in the haze (20 Dec 2026)
+
+Christian, 20 Dec: "Fix this sky line effect in van zyl", "seitah overlook has the same issue", "all of the dev24 rpv
+sites have this issue", Sol2022.
+
+- `rpp.ibr.sky._dark_slabs` (bundle e) took hazy far hills for slabs of a frame's sky - they are sky-colored and smooth
+  too - and the display step painted them with sky in ragged blocks: Van Zyl Sol0052 az 150-240, Seitah Overlook
+  Sol0116 az 180-262, a rectangle on Hippo Pools Sol2022's hill at az 290.
+- Now (`SKY_VERSION` 9): a piece as dark as far land (mean 0.26 log under the smooth sky) that rises no more than 6 deg
+  over the measured land is a hill; a piece under 0.5 deg2 is no slab; the slab's growth and reach never enter far
+  land (0.26 log darker than the sky, at least 2.5 deg thick, standing on the measured land).
+- On the stations' own eyes: land 0.26 log darker than the sky painted over - Sol0052 142 -> 0 deg2, Sol2022 34 -> 0,
+  Sol0116's two blocks gone; Belva Sol0797's slabs still cleaned (1,028 of bundle e's 1,054 deg2; about 22 deg2 of
+  slab foot stays); Bell Island Sol1454 unchanged.  New record `dark_slab_as_dark_as_land_deg2`.
+- Only `rpp/ibr/sky.py` changes (not in the stations' code key): meshes, depth maps and panoramas stand; each station's
+  display step is made again (the sky found again, the views toned, the model's textures and the upload).
+
+## 1.1.5.dev24 bundle e - sky holes, dark slabs, Sol0362 made again (17 Dec 2026)
+
+- **Dark slabs of a frame's sky on the ridge are cleaned** (Christian, 17 Dec 2026: "fix the belva blemish at the 280
+  az skyline"). Sol0797's grey slabs at az 280-310 reach 11 deg over a ridge measured to 4-5 deg; their sharp edges
+  set the render's sky weight, so the clean sky never reached them. `rpp.ibr.sky.DARK_SLAB`: darker than the smooth
+  sky, sky-colored (red/blue within 0.17 of the sky's), untextured, on no measured surface, rising 3 deg or more above
+  the measured land, in columns where the measured land reaches the horizon; then 2 deg further through sky-colored
+  pixels at least 1 deg above the land. On the stations' own eyes: Sol0797 1,050 deg2, Van Zyl Sol0052 280 deg2 (its
+  grey floater at az 43-56; the hills kept), Bell Island Sol1454 0. Record `dark_slab_deg2`; `land_painted_deg2`
+  leaves the slabs out. Not fixed: the white streaks on Sol0797's ridge crest at az 268-285 are the terrain's own
+  texture (overexposed sky projected on the mesh).
+- **Sol0362 (Chal Rocks, S011D0108) is made again** with the two Navcam pairs of sol 363 (Christian: "Queue the
+  Sol0363 ncam and Sol0369_Z34 to fix the grey rover"): `no_navcam` is off, so Sol0369_Z34 copies its rover part.
+
+### Earlier in bundle e: sky holes
+
+- **No black holes in the sky** (Christian, 17 Dec 2026, Belva Sol0797: a black ellipse high in the sky; Rochette
+  Sol0181_Z34's dark crescent). Where the frames saw only a low band of sky in some azimuths, the render's skyline fit
+  (a cubic in elevation with three azimuth harmonics) fell through 0 below its hold elevation: Sol0797's 16-bit left
+  eye was exactly 0 over 1,173 deg2 at el 37-54, az 245-336; Sol0805_Z34 over 16,154 deg2 (all of the sky above
+  29 deg); Sol0181_Z34 over 875 deg2 at el 30-45. The clean-sky step read 0 as nothing rendered and left it black.
+  - `rpp.ibr.ods.SKY_FIT_RANGE`: the fit stays, per channel, between its samples' 1st percentile less 0.1 and their
+    99.9th percentile plus 0.1 (log1p units); inside that range it is as it was.
+  - `rpp.ibr.sky.clean_sky`: a 0 pixel where the clean sky reaches takes the smooth sky in full. An eye with no 0
+    pixel there is cleaned exactly as before. On the three stations' own eyes: 0 deg2 left at 0.
+  - The clean-sky record has `zero_sky_deg2` (warned above 1 deg2); `SKY_VERSION` 8, so the display step makes a
+    finished station's views again from its 16-bit panoramas (no rendering).
+
 ## 1.1.5.dev24 - the first build of 1.1.5 (plan of 16 Dec 2026, step 1)
 
 - **The default mask is `rpp_mask_v5` (v5.2) again** (plan: "default mask back to v5.2 until a model beats it").

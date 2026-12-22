@@ -501,7 +501,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 8                  # 8 (1.1.5.dev24 bundle e / dev26): dark slabs (DARK_SLAB), zero_sky_deg2, clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 9                  # 9 (1.1.5.dev24 bundle f): the dark-slab rule never takes far hills in the haze (Van Zyl, Seitah Overlook); 8 (1.1.5.dev24 bundle e / dev26): dark slabs (DARK_SLAB), zero_sky_deg2, clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -923,6 +923,9 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     alpha = np.where(bright & ~surface & ~(kept & (lr < 0.0)), 1.0, alpha)      # (never into a kept hill darker than the sky)
     slab = _dark_slabs(es, ms, lr, share, surface) if DARK_SLAB else np.zeros((ah, aw), bool)
     rec["dark_slab_deg2"] = round(float((slab & (alpha < 0.5)).sum()) / (aw / 360.0) ** 2, 1)
+    # SKY_VERSION 9: what the slab rule cleans that is as dark as far land (a slab 40 % darker than the sky, or a hill it
+    # took) - a number to look at on a station whose skyline looks wrong (Sol0052 142 -> 0, Sol0797 95 -> 81)
+    rec["dark_slab_as_dark_as_land_deg2"] = round(float((slab & (alpha < 0.5) & (lr <= -DARK_SLAB_LAND_LOG)).sum()) / (aw / 360.0) ** 2, 1)
     alpha = np.where(slab, 1.0, alpha)
     alpha = np.minimum(alpha, cv2.GaussianBlur(alpha, (0, 0), 2.0))          # a soft edge, never more than the alpha itself
     rec["bright_sky_deg2"] = round(float((bright & (alpha > 0.5)).sum()) / (aw / 360.0) ** 2, 1)
@@ -988,6 +991,24 @@ DARK_SLAB_RISE_DEG = 3.0
 DARK_SLAB_TOP_MIN_DEG = -2.0
 DARK_SLAB_REACH_DEG = 2.0
 DARK_SLAB_ZONE_DEG = 1.0
+# 1.1.5.dev24 bundle f (SKY_VERSION 9; Christian, 20 Dec 2026: "Fix this sky line effect in van zyl", "seitah overlook
+# has the same issue", "all of the dev24 rpv sites have this issue"): far hills in the haze are sky-colored too (Van
+# Zyl's red 0.09-0.16) and smooth, so bundle e took them for slabs - Van Zyl Sol0052 az 150-240 and Seitah Sol0116
+# az 180-262 painted with sky in ragged blocks (142 deg2 of land more than 0.26 log darker than the sky at Sol0052).
+# Three bounds, measured on Sol0052, Sol0116 and Sol0797:
+#   * a piece as dark as far land (its mean DARK_SLAB_LAND_LOG or more under the smooth sky) that rises no more than
+#     DARK_SLAB_LAND_RISE_DEG above the measured land is a hill, not a slab (Belva's slabs: mean 0.05-0.23 under the
+#     sky, or 9-50 deg up; Van Zyl's and Seitah's hill pieces: 0.29-0.56 under it, 3-5 deg up);
+#   * a piece under DARK_SLAB_MIN_DEG2 is not a slab (single pixels on a hill's crest seeded the reach);
+#   * the growth and the reach never enter far land: pixels DARK_SLAB_LAND_LOG darker than the sky that are no slab
+#     piece, at least DARK_SLAB_LAND_THICK_DEG thick and standing on the measured land (a slab's textured outline is
+#     thinner, and is still taken).
+# Not covered: a smooth hill whose piece is joined to a real slab's (one piece, the slab's mean and rise) is still taken;
+# Belva Sol0797 keeps about 22 deg2 of slab foot (dark, thick, on the ridge: like a hill by every measure here).
+DARK_SLAB_LAND_LOG = 0.26
+DARK_SLAB_LAND_RISE_DEG = 6.0
+DARK_SLAB_MIN_DEG2 = 0.5
+DARK_SLAB_LAND_THICK_DEG = 2.5
 
 
 def _dark_slabs(es: np.ndarray, ms: np.ndarray, lr: np.ndarray, share: np.ndarray, surface: np.ndarray) -> np.ndarray:
@@ -1012,13 +1033,26 @@ def _dark_slabs(es: np.ndarray, ms: np.ndarray, lr: np.ndarray, share: np.ndarra
         return np.zeros((ah, aw), bool)
     rise = np.zeros(n, np.float64)
     np.maximum.at(rise, lab.ravel(), hgt.ravel())
-    keep = rise >= DARK_SLAB_RISE_DEG
+    seen = es.max(axis=2) >= 1.0                                   # (a 0 hole is no measure of darkness)
+    tot, cnt = np.zeros(n, np.float64), np.zeros(n, np.float64)
+    np.add.at(tot, lab[seen], lr[seen])
+    np.add.at(cnt, lab[seen], 1.0)
+    mean = np.where(cnt > 0, tot / np.maximum(cnt, 1.0), 0.0)
+    land = (cnt > 0) & (mean <= -DARK_SLAB_LAND_LOG) & (rise <= DARK_SLAB_LAND_RISE_DEG)       # a far hill in the haze
+    small = np.bincount(lab.ravel(), minlength=n) < DARK_SLAB_MIN_DEG2 * (aw / 360.0) ** 2
+    keep = (rise >= DARK_SLAB_RISE_DEG) & ~land & ~small
     keep[0] = False
     base = keep[lab]
+    dark = (lr <= -DARK_SLAB_LAND_LOG) & seen & ~base & ~surface
+    t = max(3, int(round(DARK_SLAB_LAND_THICK_DEG * aw / 360.0)) | 1)
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (t, t))
+    body = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, ker) > 0
+    body = _joined(body | surface, surface) & ~surface
+    hill = (cv2.dilate(body.astype(np.uint8), ker) > 0) & dark         # far land: the slab never grows into it
     g = max(3, int(round(0.7 * aw / 360.0)) | 1)
     grown = cv2.dilate(base.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1))) > 0
-    slab = (base | (grown & skyc)) & up & (hgt > 0.5)
-    zone = (up & skyc & (hgt > DARK_SLAB_ZONE_DEG)).astype(np.uint8)
+    slab = (base | (grown & skyc & ~hill)) & up & (hgt > 0.5)
+    zone = (up & skyc & (hgt > DARK_SLAB_ZONE_DEG) & ~hill).astype(np.uint8)
     cur = (slab & (zone > 0)).astype(np.uint8)
     ker = np.ones((3, 3), np.uint8)
     for _ in range(int(round(DARK_SLAB_REACH_DEG * aw / 360.0))):
