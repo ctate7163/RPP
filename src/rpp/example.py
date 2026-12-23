@@ -134,6 +134,12 @@ def build_example(pds: PathLike, zcam: Optional[PathLike], out_dir: PathLike, na
     sel = select_files(pds, zcam)
     if sel["missing"]:
         raise FileNotFoundError(f"example set incomplete - not found under {pds} / {zcam}: " + ", ".join(sel["missing"]))
+    from .labels import has_attached_label, holds_web_page       # 1.1.5: a zip of web pages must never be published
+    wrong = [p.name for kind in ("navcam", "hazcam", "zcam") for p in sel[kind] if not has_attached_label(p)]
+    wrong += [q.name for kind in ("navcam", "hazcam", "zcam") for p in sel[kind] for q in _siblings(p)[1:] if holds_web_page(q)]
+    if wrong:
+        raise ValueError(f"example set not built - {len(wrong)} file(s) are not PDS products or labels (a web page "
+                         f"or a cut download under the product's name): " + ", ".join(wrong[:6]))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     zp = out / f"{name}.zip"
@@ -159,34 +165,76 @@ def build_example(pds: PathLike, zcam: Optional[PathLike], out_dir: PathLike, na
     return man
 
 
+def check_set(dest: PathLike, files: Sequence[str] = tuple(EXAMPLE_FILES)) -> List[str]:
+    """What is wrong with the example set in ``dest`` (the archive layout): one line per file that is not there or
+    is not a PDS product (it does not begin with its label - a web page or a cut download saved under its name).
+    ``[]``: every file of the set is there and is a product.  1.1.5: ``rpp example fetch`` ends with this check, so
+    it can no longer say "example data in ..." over files that cannot be read."""
+    from .labels import has_attached_label
+    dest = Path(dest)
+    sel = select_files(dest / "datadrive", dest / "zcam", files)
+    bad = [f"{n}: not there" for n in sel["missing"]]
+    for kind in ("navcam", "hazcam", "zcam"):
+        for p in sel[kind]:
+            try:
+                ok = has_attached_label(p)
+            except OSError as e:
+                bad.append(f"{p.name}: cannot be read ({e})")
+                continue
+            if not ok:
+                bad.append(f"{p.name}: not a PDS product ({p.stat().st_size} bytes that do not begin with a label)")
+    return bad
+
+
+def set_size(dest: PathLike, files: Sequence[str] = tuple(EXAMPLE_FILES)) -> Dict[str, int]:
+    """{"products", "bytes"} of the example set's ``.IMG`` files in ``dest``."""
+    dest = Path(dest)
+    sel = select_files(dest / "datadrive", dest / "zcam", files)
+    ps = [p for kind in ("navcam", "hazcam", "zcam") for p in sel[kind]]
+    return {"products": len(ps), "bytes": int(sum(p.stat().st_size for p in ps))}
+
+
+class ExampleNotFetched(RuntimeError):
+    """1.1.5: the example data could not be downloaded.  The message says what was tried and why each try failed;
+    ``rpp example fetch`` prints it and exits 1 (it used to end in a traceback)."""
+
+
 def fetch_example(dest: Optional[PathLike] = None, url: str = EXAMPLE_URL, sha256: Optional[str] = None,
                   force: bool = False, source: str = "pds", get=None) -> Path:
     """The example set into ``dest`` (default ``~/rpp_example``) in the archive layout (``datadrive/``, ``zcam/``).
     ``source="pds"`` (0.99.5, the default): each file of :data:`EXAMPLE_FILES` from the PDS Imaging Node
     (:mod:`rpp.pds`; files already there are kept); if any cannot be had, the release zip.  ``"release"``: the zip
     (the GitHub Release asset), its SHA-256 checked when given (``sha256``, or the ``.sha256`` file next to the
-    asset), unpacked.  Returns ``dest``."""
+    asset), unpacked.  Returns ``dest``.  Raises :class:`ExampleNotFetched` when no source gives the set."""
     import urllib.request
     dest = Path(dest or default_dest()).expanduser()
     dest.mkdir(parents=True, exist_ok=True)
+    tried: List[str] = []
     if source == "pds":
         from . import pds
         rep = pds.fetch_products(EXAMPLE_FILES, dest, stop_on_failure=True, tries=2,
                                  **({"get": get} if get is not None else {}))
-        if not rep["failed"]:
+        why = [f"{n}: {e}" for n, e in rep["failed"]] or check_set(dest)
+        if not why:
             return dest
         import logging
-        logging.getLogger("rpp").warning("example: %s not had from the PDS (%s); the release zip instead",
-                                         rep["failed"][0][0], rep["failed"][0][1])
+        logging.getLogger("rpp").warning("example: not had from the PDS (%s); the release zip instead", why[0])
+        tried.append(f"the PDS Imaging Node: {why[0]}" + (f" (and {len(why) - 1} more)" if len(why) > 1 else ""))
     zp = dest / url.rsplit("/", 1)[-1]
     if force or not zp.is_file():
         tmp = zp.with_suffix(".part")
-        with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:   # noqa: S310 (a fixed https URL; 1.1.4.dev15: a timeout)
-            while True:
-                b = r.read(1 << 20)
-                if not b:
-                    break
-                f.write(b)
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:   # noqa: S310 (a fixed https URL; 1.1.4.dev15: a timeout)
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+        except OSError as e:                     # urllib's HTTPError and URLError, a timeout, a full disk
+            tmp.unlink(missing_ok=True)
+            tried.append(f"the release copy {url}: {type(e).__name__}: {e}")
+            raise ExampleNotFetched("the example data could not be downloaded.\n  " + "\n  ".join(tried)
+                                    + f"\nFiles already in {dest} are kept; run the command again to go on.") from e
         tmp.replace(zp)
     if sha256 is None:
         try:
@@ -198,4 +246,8 @@ def fetch_example(dest: Optional[PathLike] = None, url: str = EXAMPLE_URL, sha25
         raise ValueError(f"{zp}: SHA-256 does not match the release ({sha256[:12]}...); download again with --force")
     with zipfile.ZipFile(zp) as zf:
         zf.extractall(dest)
+    bad = check_set(dest)
+    if bad:
+        raise ExampleNotFetched(f"the example data in {dest} is not complete after unpacking {zp.name}:\n  "
+                                + "\n  ".join(bad[:6]) + (f"\n  ... and {len(bad) - 6} more" if len(bad) > 6 else ""))
     return dest

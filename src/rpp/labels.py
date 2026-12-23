@@ -30,8 +30,32 @@ def _plain(obj: Any) -> Any:
     return obj
 
 
+ATTACHED_LABEL_STARTS = (b"ODL_VERSION_ID", b"PDS_VERSION_ID", b"LBLSIZE=", b"CCSD3ZF")
+
+
+def has_attached_label(path: PathLike) -> bool:
+    """True when the product file starts with its own label (ODL / PDS3 or VICAR), as every Mars 2020 and MSL
+    ``.IMG`` product does."""
+    with open(path, "rb") as f:
+        return f.read(64).lstrip().startswith(ATTACHED_LABEL_STARTS)
+
+
+def holds_web_page(path: PathLike) -> bool:
+    """True when the file starts like an HTML page: what a download saved when the server answered a wrong address
+    with its welcome page (RPP before 1.1.5 did this for Mastcam-Z products; so do some mirrors and browsers)."""
+    with open(path, "rb") as f:
+        h = f.read(512).lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    return h.startswith((b"<!doctype html", b"<html", b"<head", b"<body"))
+
+
 def read_pds(path: PathLike, load_image: bool = True) -> Tuple[Dict[str, Any], Optional[np.ndarray]]:
-    """Read a PDS3/PDS4 product. Returns ``(label_dict, image or None)``."""
+    """Read a PDS product. Returns ``(label_dict, image or None)``.
+
+    The label is the one attached to the product (ODL / VICAR keywords: RPP reads those).  1.1.5: it is asked for by
+    name.  The reader otherwise prefers a detached PDS4 label (``<product>.xml``) beside the file, which has other
+    keywords and names the image differently: every product that ``rpp pds fetch`` or a mirror of the PDS archive
+    had downloaded with its ``.xml`` could not be read ("no attribute 'IMAGE'"), while an archive of ``.IMG`` files
+    alone worked."""
     try:
         import pdr
     except ImportError as e:                              # pragma: no cover
@@ -40,9 +64,14 @@ def read_pds(path: PathLike, load_image: bool = True) -> Tuple[Dict[str, Any], O
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(path)
+    attached = has_attached_label(path)
+    if not attached and holds_web_page(path):
+        raise ValueError(f"{path} is not a PDS product: the file holds a web page (a download that went to a wrong "
+                         f"address). Delete it and download the product again; rpp pds fetch and rpp example fetch "
+                         f"replace such files by themselves")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")                   # DuplicateKeyWarning etc.
-        data = pdr.read(str(path))
+        data = pdr.read(str(path), label_fn=str(path)) if attached else pdr.read(str(path))
         label = _plain(data.metadata)
         image = None
         if load_image:

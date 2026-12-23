@@ -40,8 +40,9 @@ RPP takes a **block**, a set of rover stations within a few tens of meters of ea
 
 1. **Images.** PDS radiance products (`*.IMG`) become 16-bit linear images that keep their PDS names, with the
    colors of the cameras brought into one color space.
-2. **Masks.** A neural network marks the rover hardware and the rover's shadow in every image, so that the matcher
-   ties images together on the terrain. The sky is not masked.
+2. **Masks.** A neural network labels every pixel as rover hardware, arm or mast, rover shadow, terrain or sky.
+   The alignment matches on the terrain, the ground in the rover's shadow included, and leaves out the rover and
+   the sky.
 3. **Cameras and stations.** RPP applies its own in-flight camera models, which vary with temperature, focus, zoom
    and sol, or converts the mission's CAHV, CAHVOR and CAHVORE models. Each station is placed from the rover's
    localization in a local east-north-up frame.
@@ -55,7 +56,7 @@ normal maps for every image, a stereo 360° panorama and a 3D station model. RPV
 
 ## Supported cameras
 
-| Rover | Camera | Status in 1.1.4 |
+| Rover | Camera | Status in 1.1.5 |
 |---|---|---|
 | Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig (pf3, 2 Dec 2026; deck-scale baseline 423.731 mm) |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |
@@ -109,7 +110,7 @@ GPU setup on Windows.
 
 ## First run
 
-This downloads a small Mars 2020 example (Rockytop, sols 461-464: 36 PDS products) and aligns it.
+This downloads a small Mars 2020 example (Rockytop, sols 461-464: 44 PDS products, about 1.2 GB) and aligns it.
 
 ```bash
 rpp example fetch
@@ -142,8 +143,8 @@ Next steps:
 ## Roadmap
 
 The pipeline from PDS products to an aligned block is validated; the station products and the viewer are
-experimental. 1.1.4 is a cleanup release: one surface from the rover to the sky in the 3D station model, six-class
-image labels beside the rover mask, and a repository that is easier to install and test. The
+experimental. 1.1.5 has a five-class rover mask, the code of the fourth camera calibration, and downloads that work
+from an empty computer. 1.2.0 follows with a tutorial and a page on how the code is organized. The
 [roadmap](https://ctate7163.github.io/RPP/roadmap/) lists what comes next: measurement and source look-up in the
 viewer, downloads with a DOI, more Curiosity support, and a catalog of stations along the traverse.
 

@@ -376,7 +376,9 @@ def test_brightness_lmst_and_saturation_rules(tmp_path):
     assert lmst_hours("Sol-01451M13:00:25.313") == pytest.approx(13.007, abs=1e-3) and lmst_hours(None) is None
     base = {"masking": {"infer_mask": False}, "selection": {"max_boresight_elevation_deg": None}}
     im = RPPImage(NLF, config_selection_off(base), wp)
-    assert im.brightness == 1.069 and im.meta["brightness"] == 1.069 and im.meta["saturated_fraction"] < 0.01   # well exposed
+    # 1.0.2: the Navcam's level 1.069 times the left eye's own factor 0.980 (color.brightness_by_eye), in one number
+    assert im.brightness == pytest.approx(1.069 * 0.980) and im.meta["brightness"] == im.brightness
+    assert im.brightness_eye == im.meta["brightness_eye"] == 0.980 and im.meta["saturated_fraction"] < 0.01   # well exposed
     assert RPPImage(ZL0, config_selection_off(base), wp).brightness == 1.0
     dark = config_selection_off(dict(base, color={"brightness_by_family": {"N": 0.5}}))
     a = RPPImage(ZL0, config_selection_off(base), wp).image_int8.astype(int)

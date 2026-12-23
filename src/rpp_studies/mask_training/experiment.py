@@ -127,12 +127,12 @@ def fetch_missing(pds: Path, stems: Sequence[str], log=print) -> Dict[str, Any]:
             rep["not_fetched"].append(stem)
             continue
         rep["asked"] += 1
-        cam, sol = P.camera_of(stem + ".IMG"), P.sol_of(stem + ".IMG")
+        cam = P.camera_of(stem + ".IMG")
         by_sol = cam == "zcam" and any(q.is_dir() for q in (Path(pds) / "zcam").glob("[0-9][0-9][0-9][0-9][0-9]"))
         dst_dir = folders[-1] if by_sol else folders[0]
         dst_dir.mkdir(parents=True, exist_ok=True)
         try:
-            rep["bytes"] += P._download(P.folder_url(cam, sol) + stem + ".IMG", dst_dir / (stem + ".IMG"), P._get)
+            rep["bytes"] += P._download(P.product_folder_url(stem + ".IMG") + stem + ".IMG", dst_dir / (stem + ".IMG"), P._get)
             rep["downloaded"] += 1
         except Exception as e:                                   # noqa: BLE001
             rep["failed"].append((stem, f"{type(e).__name__}: {e}"))

@@ -130,7 +130,11 @@ def test_watson_other_versions_other_missions_and_the_download(tmp_path, monkeyp
     monkeypatch.setattr(P, "_download", lambda url, dst, get, tries=3: (got.append(url), dst.write_bytes(b"img"), 3)[-1])
     rep = E.fetch_missing(tmp_path, [w, n1, z, "FLA_408507427RAD_F0051216FHAZ00304M1", "SIF_0198_0684500000_000RAD_N0070000SRLC00001_0000LMJ01"], log=lambda m: None)
     assert rep["asked"] == 1 and rep["downloaded"] == 1 and len(rep["not_fetched"]) == 2 and not rep["failed"]
-    assert got[0].endswith("/data/sol/01889/ids/rdr/zcam/" + z + ".IMG") and (tmp_path / "zcam" / "01889" / (z + ".IMG")).is_file()
+    # where the PDS keeps a Mastcam-Z product made at ASU (producer letter A): the instrument team's collection, by a
+    # four-digit sol and the product type.  Until 1.1.5 this line held the address of JPL's collection, where the
+    # server answers with a web page (tests/test_pds_addresses.py)
+    assert got[0].endswith("/mars2020_mastcamz_sci_calibrated/data/1889/rad/" + z + ".IMG")
+    assert (tmp_path / "zcam" / "01889" / (z + ".IMG")).is_file()
 
 
 def test_run3_v6p1_fresh_batch8_and_confirmed_labels(tmp_path, monkeypatch):

@@ -17,7 +17,7 @@ def _archive(tmp_path, skip=()):
         else:
             p = pds / f"{int(n.split('_')[1]):05d}" / "ids" / "rdr" / ("ncam" if n[0] == "N" else "fcam") / n
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"x" * 64)
+        p.write_bytes(b"ODL_VERSION_ID = ODL3\r\n" + b"x" * 64)
     # not in the set: another Hazcam pair of sol 463, a drive image
     (pds / "00463" / "ids" / "rdr" / "fcam").mkdir(parents=True)
     (pds / "00463" / "ids" / "rdr" / "fcam" / "FLF_0463_0708057316_790RAD_N0260630FHAZ00206_0A0295J01.IMG").write_bytes(b"x")
@@ -78,3 +78,31 @@ def test_the_example_runs_with_nothing_set(tmp_path, monkeypatch):
     a = argparse.Namespace(set=[], root=None, pds=None, zcam=True, hazcam=None, settings=None, sites_file=None)
     s = cli._settings(a, "rockytop_example")
     assert s.pds_dir == tmp_path / "rpp_example" and s.scapes_root == tmp_path / "rpp_scapes" and s.include_zcam
+
+
+def test_example_fetch_that_cannot_download_says_so_in_one_message(tmp_path, capsys, monkeypatch):
+    """1.1.5: with the PDS out of reach and no release copy, ``rpp example fetch`` printed an HTTP 404 traceback.  It prints
+    what was tried and why each try failed, and exits 1."""
+    import urllib.error
+    import urllib.request
+    from rpp import cli, example as E
+
+    def no_pds(url):
+        raise OSError("the PDS is out of reach (test)")
+
+    def no_release(url, timeout=None):
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", no_release)
+    with pytest.raises(E.ExampleNotFetched) as err:
+        E.fetch_example(tmp_path / "a", source="pds", get=no_pds)
+    text = str(err.value)
+    assert "the PDS Imaging Node" in text and "out of reach (test)" in text       # the first try and its reason
+    assert "the release copy" in text and "404" in text and E.EXAMPLE_URL in text  # the second
+    assert not list((tmp_path / "a").glob("*.part"))                               # no half file left
+    monkeypatch.setattr(E, "fetch_example", lambda *a, **k: (_ for _ in ()).throw(E.ExampleNotFetched(text)))
+    rc = cli.main(["example", "fetch", "--dest", str(tmp_path / "b")])
+    out = capsys.readouterr()
+    # the command returned its exit code (an exception would have left through cli.main) and printed the message
+    assert rc == 1 and "rpp example fetch: the example data could not be downloaded." in out.err
+    assert "the PDS Imaging Node" in out.err and "the release copy" in out.err

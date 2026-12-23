@@ -242,6 +242,7 @@ def test_msl_front_hazcams_join_the_block_and_masks_go_into_alpha():
 
 def test_pds_fetch_into_the_archive_layout(tmp_path):
     """0.99.5: rpp.pds - the PDS folder of a product, the local layout, a listing, the example set from the PDS."""
+    from helpers import fake_product
     from rpp import pds
     from rpp.example import EXAMPLE_FILES, fetch_example
     n = "NLF_0461_0707870987_044RAD_N0260630NCAM03461_0A1195J01.IMG"
@@ -257,7 +258,7 @@ def test_pds_fetch_into_the_archive_layout(tmp_path):
         if url.endswith("/ncam/"):
             return (f'<a href="../">up</a><a href="{n}">x</a><a href="{n[:-4]}.xml">l</a>'
                     '<a href="NRF_0461_0707870987_044EDR_N0260630NCAM03461_0A1195J01.IMG">e</a>').encode()
-        return b"data:" + url.rsplit("/", 1)[-1].encode()
+        return fake_product(url.rsplit("/", 1)[-1])
     rep = pds.fetch_sols(tmp_path, [461], ["ncam"], get=get)
     assert rep["names"] == [n] and rep["downloaded"] == 2 and (pds.local_folder(tmp_path, "ncam", 461) / n).is_file()
     rep = pds.fetch_sols(tmp_path, [461], ["ncam"], get=get)
@@ -270,6 +271,7 @@ def test_pds_fetch_into_the_archive_layout(tmp_path):
 def test_example_falls_back_to_the_zip_at_the_first_pds_failure(tmp_path, monkeypatch):
     """0.99.5: with the PDS out of reach, the example asks it once (two tries) and takes the release zip at once."""
     import zipfile
+    from helpers import fake_product
     from rpp import example as E, pds
     monkeypatch.setattr(pds.time, "sleep", lambda s: None)
     asked = []
@@ -280,9 +282,12 @@ def test_example_falls_back_to_the_zip_at_the_first_pds_failure(tmp_path, monkey
     zp = tmp_path / "z" / "example.zip"
     zp.parent.mkdir()
     with zipfile.ZipFile(zp, "w") as zf:
-        zf.writestr("datadrive/00461/ids/rdr/ncam/x.IMG", b"x")
+        for n in E.EXAMPLE_FILES:
+            folder = "zcam" if n[0] == "Z" else f"datadrive/{int(n.split('_')[1]):05d}/ids/rdr/{'ncam' if n[0] == 'N' else 'fcam'}"
+            zf.writestr(f"{folder}/{n}", fake_product(n))
     d = E.fetch_example(tmp_path / "ex", url=zp.as_uri(), get=get)
-    assert len(asked) == 2 and (d / "datadrive" / "00461" / "ids" / "rdr" / "ncam" / "x.IMG").is_file()
+    assert len(asked) == 2 and (d / "datadrive" / "00461" / "ids" / "rdr" / "ncam" / E.EXAMPLE_FILES[0]).is_file()
+    assert E.check_set(d) == []
 
 
 def test_msl_blocks_sit_with_the_mars2020_blocks(monkeypatch, capsys):

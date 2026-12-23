@@ -36,7 +36,12 @@ log = logging.getLogger("rpp.sfm")
 
 PathLike = Union[str, Path]
 _SRC = str(Path(__file__).resolve().parents[2])          # .../src
-_BOOT = ("import sys; sys.path.insert(0, sys.argv[1]); "
+# 1.1.5: the GPU python runs THIS rpp (argv[1]/rpp), loaded as a package by its folder, and nothing else of argv[1].
+# argv[1] was put on sys.path whole: right for a checkout (src/ holds rpp alone), but for a pip-installed RPP it is
+# the main environment's site-packages, whose CPU pycolmap then hid the GPU environment's own ("has no CUDA").
+_BOOT = ("import sys, importlib.util as u; p = sys.argv[1] + '/rpp'; "
+         "s = u.spec_from_file_location('rpp', p + '/__init__.py', submodule_search_locations=[p]); "
+         "m = u.module_from_spec(s); sys.modules['rpp'] = m; s.loader.exec_module(m); "
          "from rpp.sfm.gpu import _main; _main(sys.argv[2:])")
 
 

@@ -27,8 +27,15 @@ def test_matches_legacy(name, img):
     old = np.load(f)
     # the brightness factors and the selection rules are newer than the legacy code; compare at 1.0 and with the
     # balances the legacy code had (0.99.22 moved the engineering cameras' to red = 1)
+    # 1.0.1 and 1.0.2 added three more: the Sun-distance term, the scale (2e5 -> 1.76e5 counts per unit of radiance,
+    # 64 -> 51.2 of them per 8-bit count) and the Navcam eyes' own factors.  With these set back as well, today's
+    # code gives the 2025 pipeline's pixels to one count (checked on 23 Dec 2026, the first day since then that this
+    # test ran: it needs the two PDS products and was skipped on every machine).
     cfg = load_config({"masking": {"infer_mask": False},
+                       "radiometry": {"apply_sun_distance": False},
                        "color": {"brightness_by_family": {"N": 1.0, "F": 1.0, "R": 1.0, "Z": 1.0},
+                                 "brightness_by_eye": {"NL": 1.0, "NR": 1.0},
+                                 "scale_rad_to_int16": 2e5, "scale_int8_to_int16": 64.0,
                                  "white_balance_ecam": [1.1, 1.4, 1.8], "white_balance_hazcam": None},
                        "selection": {"max_boresight_elevation_deg": None, "lmst_window_h": None,
                                      "max_saturated_fraction": None}})

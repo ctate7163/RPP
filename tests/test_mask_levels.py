@@ -103,8 +103,14 @@ def test_processing_writes_the_probability_beside_the_mask(tmp_path, monkeypatch
         return probability_to_mask(prob, 0.5, 0, 1e-4), prob, card
     monkeypatch.setattr(M, "infer_mask", fake_infer)
     monkeypatch.setattr("rpp.process.check_mask_checkpoint", lambda cfg: None)
+    # the model is a stand-in: since 1.1.0 the image code also asks for the model's card before the inference
+    # (rpp.mask.infer.get_model), which looked the default model up and downloaded it where it was not cached - the
+    # test failed wherever Hugging Face could not be reached, for a model it never used.  The card is stood in too.
+    import rpp.mask.infer as MI
+    monkeypatch.setattr(MI, "get_model", lambda checkpoint, device=None: (None, card))
     cfg = config_selection_off({"export": {"formats": ["PNG8"], "write_mask_files": True}})
     man = rpp.process_images([NLF], tmp_path, cfg, rpp.load_waypoints(), progress=False, workers=1)
+    assert man["images"], man.get("skipped")
     m = man["images"][0]
     assert m["mask"]["probability"] and m["mask"]["steps"] == {"thresholds": {"sfm": 0.9, "tight": 0.5}, "min_island_frac": 1e-4}
     assert m["mask"]["model"]["dilate_kernel"] == 0 and "mask_prob" in m["outputs"]

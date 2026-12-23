@@ -3,7 +3,7 @@ rpp: Mars rover PDS images to aligned, true-scale 3D.
 
   First steps
     rpp doctor                       what is installed and set, and what is missing
-    rpp example fetch                download a small Mars 2020 example (Rockytop, 36 PDS products)
+    rpp example fetch                download a small Mars 2020 example (Rockytop, 44 PDS products)
     rpp run rockytop_example --zcam  process and align it
 
   The pipeline
@@ -599,8 +599,14 @@ def cmd_example(a: argparse.Namespace) -> int:
     """``example fetch`` / ``example build``: the Mars 2020 example data set (:mod:`rpp.example`)."""
     from . import example as E
     if a.what == "fetch":
-        d = E.fetch_example(a.dest, force=a.force, source=getattr(a, "source", "pds"))
-        print(f"example data in {d}\nnext: rpp run rockytop_example --zcam"
+        try:
+            d = E.fetch_example(a.dest, force=a.force, source=getattr(a, "source", "pds"))
+        except (E.ExampleNotFetched, ValueError) as e:     # 1.1.5: one message and exit 1, not a traceback
+            print(f"rpp example fetch: {e}", file=sys.stderr)
+            return 1
+        n = E.set_size(d)
+        print(f"example data in {d}: {n['products']} products, {n['bytes'] / 1e6:.0f} MB, each checked to begin with "
+              f"its PDS label\nnext: rpp run rockytop_example --zcam"
               + ("" if Path(d) == E.default_dest() else f" --pds {d}"))
         return 0
     pds = a.pds or rpp_env.get("RPP_PDS")

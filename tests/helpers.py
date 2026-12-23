@@ -343,3 +343,66 @@ def _block_without_navcam_zcam_matches(tmp_path):
     _write_database(rec, proj.database, descriptors=True, keep_pair=lambda a, b: fam[a] == fam[b])
     proj.images_dir.mkdir(parents=True, exist_ok=True)
     return proj, rec, zf, fam
+
+
+# ---------------------------------------------------------------- a stand-in for the PDS Imaging Node (1.1.5)
+PDS_WELCOME = (b'<!DOCTYPE HTML PUBLIC"-//W3C//DTD HTML 4.01 Transitional//EN">\n\n<html>\n<head>\n'
+               b' <title>Mars 2020 Online Data Bundles (PDS4)</title>\n</head>\n</html>\n')
+
+
+def fake_product(name):
+    """Bytes that stand for a product or its label: an ``.IMG`` begins with its attached label, an ``.xml`` is XML."""
+    if name.lower().endswith(".xml"):
+        return b'<?xml version="1.0" encoding="UTF-8"?>\n<Product_Observational><title>' + name.encode() + b"</title></Product_Observational>\n"
+    return b"ODL_VERSION_ID = ODL3\r\nRECORD_TYPE = FIXED_LENGTH\r\n/* " + name.encode() + b" */\r\nEND\r\n" + b"\0" * 64
+
+
+def real_pds_folder(name, base="https://planetarydata.jpl.nasa.gov/img/data/mars2020"):
+    """Where the PDS Imaging Node keeps a product, written out from its directory listings as read on 23 Dec 2026 -
+    on purpose NOT through rpp.pds, so a wrong address in the code cannot hide behind the same wrong address here:
+
+    * Navcam:   mars2020_navcam_ops_calibrated/data/sol/00461/ids/rdr/ncam/
+    * Hazcam:   mars2020_hazcam_ops_calibrated/data/sol/00461/ids/rdr/fcam/ (rcam/ for the rear pair)
+    * Mastcam-Z made at ASU (producer letter A, ``..._0340LMA01``):
+                mars2020_mastcamz_sci_calibrated/data/0464/rad/ (iof/ for IOF products) - a FOUR-digit sol, no ids/rdr
+    * Mastcam-Z made at JPL (producer letter J, ``..._026080J03``):
+                mars2020_mastcamz_ops_calibrated/data/sol/00089/ids/rdr/zcam/"""
+    stem = name.rsplit(".", 1)[0]
+    sol, kind, producer = int(stem.split("_")[1]), stem[23:26].lower(), stem[51]
+    if stem[0] == "N":
+        return f"{base}/mars2020_navcam_ops_calibrated/data/sol/{sol:05d}/ids/rdr/ncam/"
+    if stem[0] in "FR":
+        return f"{base}/mars2020_hazcam_ops_calibrated/data/sol/{sol:05d}/ids/rdr/{'fcam' if stem[0] == 'F' else 'rcam'}/"
+    if producer == "A":
+        return f"{base}/mars2020_mastcamz_sci_calibrated/data/{sol:04d}/{kind}/"
+    return f"{base}/mars2020_mastcamz_ops_calibrated/data/sol/{sol:05d}/ids/rdr/zcam/"
+
+
+class FakePDS:
+    """A stand-in for the PDS Imaging Node that behaves as the real one does: a file is served at its real address
+    only, a folder page lists its files, and EVERY other address gets the welcome page with no error (the real
+    server answers "200 OK" there - which is how web pages came to be saved as products before 1.1.5)."""
+
+    def __init__(self, names, labels=True, without=()):
+        self.files = {}
+        for n in names:
+            if n in without:
+                continue
+            folder = real_pds_folder(n)
+            self.files[folder + n] = fake_product(n)
+            if labels:
+                x = n.rsplit(".", 1)[0] + ".xml"
+                self.files[folder + x] = fake_product(x)
+        self.asked, self.welcomed = [], []
+
+    def get(self, url):
+        self.asked.append(url)
+        if url in self.files:
+            return self.files[url]
+        if url.endswith("/"):
+            inside = sorted(u[len(url):] for u in self.files if u.startswith(url) and "/" not in u[len(url):])
+            if inside:
+                return ('<html><body><a href="../">Parent Directory</a>'
+                        + "".join(f'<a href="{n}">{n}</a>' for n in inside) + "</body></html>").encode()
+        self.welcomed.append(url)
+        return PDS_WELCOME

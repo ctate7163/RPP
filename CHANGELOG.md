@@ -9,6 +9,74 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.1.5 - one code line, a five-class rover mask, and downloads that work (23 Dec 2026)
+
+The release of the December line (the entries 1.1.5.dev24 to dev35 below, on 1.1.4.dev23): the code that the fourth
+camera calibration and the station products of December run on, with the faults fixed that stopped a new user at the
+first download. It is released before the fourth calibration is finished, so that the versions are complete; the
+shipped camera models are still the post-freeze-3 set (pf3, 2 Dec 2026). The release before it on PyPI is 1.0.6.
+
+**New since 1.1.4** (details in the development entries below)
+
+- The default mask, `rpp_mask_v6`, labels five classes (rover hardware, arm or mast, rover shadow, terrain, sky). The
+  alignment keeps terrain and rover shadow and leaves out the rover and the sky (`masking.keep_classes`). A block
+  aligned with an earlier default is processed and aligned again.
+- Station products: no black holes in the sky, dark slabs of a frame's sky cleaned, far hills left alone, and holes
+  in the terrain closed as the mast sees them. `mars2020_stations.json` says where each station is and which version
+  made each of its products.
+- Studies (a clone only): the freeze-4 deck-joint code and the lists of its blocks.
+
+**Fixed for this release**
+
+- **The example's Mastcam-Z files were never downloaded; web pages were saved in their place.** Every
+  Mastcam-Z product was asked for in JPL's collection (`mars2020_mastcamz_ops_calibrated`). The products RPP uses
+  are the instrument team's (names like `..._0340LMA01`), which the PDS keeps in
+  `mars2020_mastcamz_sci_calibrated/data/<sol4>/rad/`. For a wrong address the server answers with its welcome
+  page and no error, and that page was saved under the product's name: eight `.IMG` and eight `.xml` files of
+  24,999 bytes in the example set, after which `rpp example fetch` said "example data in ...". Nothing that read
+  them could work (`rpp cmod build`, `rpp run rockytop_example --zcam`). Found by the first practice run that
+  downloaded instead of reading an archive already on disk (22 Dec 2026). Now:
+    - the address follows the product's name (`rpp.pds.product_folder_url`: collection by producer letter,
+      folder by product type), and `rpp pds fetch --cameras zcam` lists the instrument team's collection;
+    - a web page is never saved as a product or a label (`rpp.pds.check_download`), and is not asked for twice;
+    - a web page found on disk under a product's name is downloaded again (`rpp pds fetch`, `rpp example fetch`):
+      whoever ran `rpp example fetch` before has sixteen of them, and the same command repairs the set;
+    - `rpp example fetch` ends by checking that every file of the set begins with its PDS label, says how many
+      it checked, and fails otherwise; `rpp example build` refuses to zip files that are not products;
+    - reading such a file says what it is ("holds a web page ... download the product again").
+  Tests: `tests/test_pds_addresses.py`, against a stand-in server that behaves as the real one does (the old
+  stand-in answered every address with data, so no address was ever tested).
+- **A product with its PDS4 label (`.xml`) beside it could not be read.** `rpp pds fetch` and `rpp example fetch`
+  download every `.IMG` with its `.xml`. The reader then chose the PDS4 label, which RPP cannot use:
+  `rpp cmod build`, `rpp process` and `rpp run` failed on freshly downloaded data ("no attribute 'IMAGE'"), while an
+  archive of `.IMG` files alone worked. `rpp.labels.read_pds` now asks for the product's own attached label. Test:
+  `tests/test_labels_pds4.py`.
+- **The GPU environment with a pip-installed RPP.** The GPU Python was given the main environment's whole
+  `site-packages` folder first on its path, so it imported that environment's pycolmap, which has no CUDA, in place
+  of its own: GPU feature extraction and the dense step stopped with "has no CUDA". From a checkout it worked,
+  which is how every run so far was made. The GPU Python now loads this `rpp` alone (`rpp.sfm.gpu._BOOT`). Test:
+  `tests/test_gpu_python.py`.
+- **`rpp example fetch` says why it failed.** With the PDS out of reach it fell back to a release copy that does not
+  exist (HTTP 404) and ended in a traceback. It now prints what was tried and why each try failed, and exits 1.
+  `rpp pds fetch` names the files that failed, and says that running it again goes on.
+- **The tests that read real PDS products run again.** About 50 tests need one Navcam and one Mastcam-Z product
+  (`RPP_TEST_FETCH=1`). The Mastcam-Z one could not be fetched (above), both were then counted as missing, and
+  those tests were skipped on every machine, GitHub's included, without a failed run. Run on 23 Dec 2026 with the
+  two products, nine failed: seven held numbers from before 1.0.1 and 1.0.2 (the Sun-distance term, the 16-bit scale
+  1.76e5, the Navcam eyes' own factors), one reached for the default mask model, and one held the wrong address; none
+  was a fault of the processing. With those settings set back, today's code still gives the 2025 pipeline's pixels
+  to one count (`tests/test_legacy_regression.py`). The test workflow now stops when the two products cannot be had.
+- **A station step's key holds the command line's code** (`rpp.code_trace`), so a changed help text would make every
+  station again. New test, in the workflow's quick job: `tests/test_station_keys.py`. No station key changes in this
+  release but those of steps that read a PDS product themselves (`rpp/labels.py`).
+- `tests/test_joss_figures.py` no longer reads the computer's own RPV stations.
+- **Documentation.** The masks page, the README and the home page described `rpp_mask_v5` as the default and the sky
+  as kept. The status page said PyPI had 1.1.2, and `CITATION.cff` named it; 1.1.2 was never published.
+
+**Known, and fixed in 1.2.0:** `rpp doctor` returns 1 while `RPP_PDS` or `RPP_SCAPES` is unset, although the example
+needs neither; `rpp run` on a site without its data ends with "no processed images" instead of naming the download;
+`notebooks/van_zyl_ods_example.ipynb` asks for its station under an old name.
+
 ## 1.1.5.dev35 - one code line: the RPV line and the freeze-4 line merged (22 Dec 2026)
 
 Christian, 21 Dec 2026: "Go with the recommended methods" (the 1.2.0 build list, row 0: one code line on GitHub,

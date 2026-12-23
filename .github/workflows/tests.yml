@@ -23,7 +23,7 @@ jobs:
       - name: Version, manifest, extras, spelling, renames, sources
         run: >
           pytest -q --junitxml=junit-quick.xml
-          tests/test_meta.py tests/test_spelling.py tests/test_rename.py
+          tests/test_meta.py tests/test_spelling.py tests/test_rename.py tests/test_station_keys.py
           tests/test_package.py::test_version tests/test_package.py::test_single_version_source
           tests/test_package.py::test_sources_parse_on_this_python tests/test_package.py::test_no_logger_call_with_flush
       - name: Test report
@@ -59,6 +59,13 @@ jobs:
           pip install -e ".[all]"
       - name: Static check
         run: python -m flake8 --select F src/rpp scripts
+      - name: The two PDS products the tests read (without them about 50 tests are skipped, and nobody sees it)
+        shell: bash
+        env:
+          RPP_CACHE: ${{ runner.temp }}/rpp_cache
+          RPP_TEST_FETCH: "1"
+        run: |
+          python -c "import sys; sys.path.insert(0, 'tests'); import conftest as c; ok = c.NLF.is_file() and c.ZL0.is_file(); print(c.DATA, 'both there' if ok else 'NOT THERE: ' + c.NLF_NAME + ', ' + c.ZL0_NAME); sys.exit(0 if ok else 1)"
       - name: Unit and pipeline tests (two PDS products, no model downloads)
         env:
           RPP_CACHE: ${{ runner.temp }}/rpp_cache

@@ -55,7 +55,8 @@ def test_png16_traces_back_to_pds_radiance(img):
     s16 = 2e5
     unity = config_selection_off({"masking": {"infer_mask": False, "mask_invalid": True},
                                   "radiometry": {"apply_tau_correction": False},
-                                  "color": {"enhance": False, "brightness_by_family": {"N": 1.0, "Z": 1.0}, "scale_rad_to_int16": s16},
+                                  "color": {"enhance": False, "brightness_by_family": {"N": 1.0, "Z": 1.0},
+                                            "brightness_by_eye": {"NL": 1.0, "NR": 1.0}, "scale_rad_to_int16": s16},
                                   "resize": {"apply_padding": False}})
     im = RPPImage(img, unity, synthetic_waypoints())
     rad, valid, scale, offset = _radiance_from_pds(img)
@@ -83,7 +84,8 @@ def test_png16_traces_back_to_pds_radiance(img):
     default = config_selection_off({"masking": {"infer_mask": False}, "resize": {"apply_padding": False}})
     im2 = RPPImage(img, default, synthetic_waypoints())
     meta = im2.meta
-    factor = np.asarray(meta["white_balance"]) * meta["brightness"] * s16 / (meta["scale_zenith"] or 1.0)
+    # the scale of the default processing (1.0.1: 1.76e5, no longer the 2e5 this test assumed), from its settings
+    factor = np.asarray(meta["white_balance"]) * meta["brightness"] * default["color"]["scale_rad_to_int16"] / (meta["scale_zenith"] or 1.0)
     recovered = im2.image_int16.astype(np.float64) / factor.reshape(1, 1, 3)
     lin = rad * factor.reshape(1, 1, 3)
     v2 = (im2.mask_valid > 0) & valid & np.all((lin >= 1) & (lin <= 65535), axis=2)   # clipped pixels cannot invert

@@ -8,7 +8,7 @@ This page runs RPP on the example data set: Rockytop, sols 461-464 (Mars 2020 ro
 - eight Mastcam-Z 34 mm frames, four stereo pairs of sequence `ZCAM03381` (sol 464).
 
 The files are laid out as a local PDS archive (`datadrive/<sol>/ids/rdr/ncam|fcam/` and `zcam/`), as the PDS
-Imaging Node has them; they are also published as the GitHub release asset `example-data-v1`. The site `rockytop_example` in the site definitions selects them.
+Imaging Node has them. The site `rockytop_example` in the site definitions selects them.
 
 ## 1. Install
 
@@ -27,10 +27,13 @@ See [Installation](installation.md) for an install from the repository, the depe
 rpp example fetch
 ```
 
-It downloads the 36 products from the PDS Imaging Node into `~/rpp_example`.
+It downloads the 44 products (36 Navcam and Hazcam, 8 Mastcam-Z; about 1.2 GB) from the PDS Imaging Node into
+`~/rpp_example`, checks that each one begins with its PDS label, and says so. A folder that an RPP before 1.1.5
+filled is repaired by the same command: those versions saved web pages under the eight Mastcam-Z names.
 
-`--dest DIR` puts them somewhere else. Files already there are not downloaded again. If the PDS cannot be reached,
-the release zip (`example-data-v1`) is used instead; `--source release` asks for it directly.
+`--dest DIR` puts them somewhere else. Files already there are not downloaded again, so the command can be run
+again after a broken connection. If a product cannot be downloaded, the command says which one and why, and exits
+with 1.
 
 Any other sols: `rpp pds fetch --sols FIRST LAST [--cameras ncam fcam rcam zcam] [--match TEXT] [--list]`.
 

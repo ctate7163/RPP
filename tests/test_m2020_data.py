@@ -81,14 +81,20 @@ def test_radiometry_matches_hand_calculation(zl0):
     tau = zl0.tau_estimated                                          # from the L_s table (sol 464)
     assert 0.3 < tau < 2.0
     mu = np.sin(np.radians(48.5603))                                 # the label's solar elevation
-    assert zl0.scale_zenith == pytest.approx(mu * np.exp(-(tau - 0.3) / 6 / mu))
+    # 1.0.1 added the Sun's distance to the scale ((d_ref / d)^2; sol 464 is near perihelion: 1.22) and set the 16-bit
+    # scale to 1.76e5 counts per unit of radiance, 51.2 of them per 8-bit count.  This test still held the numbers
+    # of before (no distance term, 2e5, 64): it needs a PDS product, was skipped on every machine, and nobody saw it
+    # fail until the products were put beside the tests on 23 Dec 2026.
+    assert zl0.scale_sun_distance == pytest.approx(1.2152, abs=2e-4)
+    assert zl0.scale_zenith == pytest.approx(mu * np.exp(-(tau - 0.3) / 6 / mu) * zl0.scale_sun_distance)
+    assert zl0.meta["scale_zenith"] == zl0.scale_zenith and zl0.meta["scale_sun_distance"] == zl0.scale_sun_distance
     # a green Bayer site keeps its own sample through Malvar demosaicing: check one pixel end to end
     y, x = 600, 801                                                  # RGGB: (even row, odd col) = G
     assert dn[y, x] > 0
     rad = dn[y, x] * 1.98012026e-06 + 0.001093646162
-    expect = rad / zl0.scale_zenith * 1.3 * 2e5
+    expect = rad / zl0.scale_zenith * 1.3 * 1.76e5
     assert zl0.image_int16[y, x, 1] == pytest.approx(expect, abs=1.0)
-    assert zl0.image_int8[y, x, 1] == pytest.approx(expect / 64, abs=1.0)
+    assert zl0.image_int8[y, x, 1] == pytest.approx(expect / 51.2, abs=1.0)
 
 
 def test_boresight_agrees_with_label_pointing(nlf, zl0):

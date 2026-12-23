@@ -1472,10 +1472,13 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     i8 = RPPImage(NLF, c8, None).image_int8
     assert i16.dtype == np.uint16 and i16.shape == i8.shape
     free = (i8 < 255).all(axis=2)
-    assert np.abs(i16[free] / 64.0 - i8[free]).max() <= 0.51                   # the 8-bit image is the 16-bit one / 64 ...
+    # the 8-bit image is the 16-bit one divided by the settings' counts per 8-bit count: 51.2 since 1.0.1 (it was 64,
+    # and this test still said 64 - it needs a PDS product and was skipped on every machine until 23 Dec 2026) ...
+    units = float(cfg["color"]["scale_int8_to_int16"])
+    assert units == 51.2 and np.abs(i16[free] / units - i8[free]).max() <= 0.51
     # ... clipped at 255 (0.99.22: 6.5 % of this frame with the Navcam 8 % brighter; it was 3.9 %)
     assert 0.005 < facts["clipped_in_8bit_share"] < 0.08 and facts["clipped_in_16bit_share"] == 0
-    assert i16.max() > 255 * 64 and facts["white_balance"] == [1.0, 1.224, 1.569] and facts["saturated_share"] == sat.mean()
+    assert i16.max() > 255 * units and facts["white_balance"] == [1.0, 1.224, 1.569] and facts["saturated_share"] == sat.mean()
     # a plateau is saturation; a smooth highlight is not
     g = np.random.default_rng(0)
     raw = g.uniform(0.1, 0.8, (200, 300, 3))
@@ -1500,6 +1503,10 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     back = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
     assert back.dtype == np.uint16 and back.shape[:2] == (i8.shape[0] // 2, i8.shape[1] // 2) and sf.is_file()
     assert json.loads((root / "images16" / "linear16.json").read_text())[name]["cropped"]       # a half-resolution frame
+    # a station frame holds 64 counts per 8-bit count whatever the block's own scale is (linear16.block_config)
+    i8c = i8[: i8.shape[0] // 2, : i8.shape[1] // 2]
+    free_c = (i8c < 255).all(axis=2)
+    assert np.abs(back[..., ::-1][free_c] / L16.UNITS_PER_8BIT - i8c[free_c]).max() <= 0.51
     assert L16.ensure_linear16(proj, [name], pds=tmp_path / "nowhere")["made"] == 0          # kept, not made again
     # the view's tone curve: unchanged below the knee, monotone, the 16-bit ceiling at 255, the hue kept
     x = np.array([[100.0, 50.0, 25.0], [190.0, 95.0, 0.0], [600.0, 300.0, 150.0], [1023.98, 1023.98, 1023.98]], np.float32)

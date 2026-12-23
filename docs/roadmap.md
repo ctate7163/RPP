@@ -16,11 +16,17 @@ place on Mars, trust it, and show it to others.
 - Station products and RPV as experimental parts.
 - A citable release: a DOI for the software and a software paper.
 
+## 1.1.5, released on 23 Dec 2026
+
+1.1.5 is the version the fourth freeze and the station products of December ran on, with the download faults fixed.
+It was released before the fourth freeze was finished, so that the versions are complete: the shipped camera models
+are still the post-freeze-3 set. What the list below names and 1.1.5 does not have moves to the versions after it.
+
 ## State on 15 Dec 2026, and next: 1.1.5
 
 1.1.4 did not stay a cleanup release. Its builds (to 1.1.4.dev23) added the one-surface terrain, the rover texture
 at 4K then 8K, steps keyed on the code they ran, and the dense step per block. The shell is still built for every
-station. The release gates below are still open, and nothing has been tagged since 1.1.2 (5 Dec).
+station. The release gates below are still open, and nothing has been released since 1.0.6 (30 Nov).
 
 Decisions of 14 and 15 Dec (Christian):
 

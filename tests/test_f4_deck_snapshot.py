@@ -11,7 +11,9 @@ import pytest
 SNAP = Path(__file__).resolve().parents[1] / "src" / "rpp_studies" / "calibration" / "f4_deck_v1"
 NOT_RECORDED = {"SNAPSHOT.json", "README.md"}
 
-pytestmark = pytest.mark.studies
+pytestmark = [pytest.mark.studies,
+              # 1.1.5: the source distribution carries the tests without src/rpp_studies
+              pytest.mark.skipif(not (SNAP / "SNAPSHOT.json").is_file(), reason="the studies are not in this tree")]
 
 
 def _record():

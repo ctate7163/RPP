@@ -18,8 +18,9 @@ together. A **block** is a set of rover stations within a few tens of meters of 
 
 1. **Images.** PDS radiance products (`*.IMG`) become 16-bit linear images that keep their PDS names, with the colors
    of the cameras brought into one color space.
-2. **Masks.** A neural network marks the rover hardware and the rover's shadow in every image. The sky is not
-   masked. See [Rover masks](masks.md).
+2. **Masks.** A neural network labels every pixel as rover hardware, arm or mast, rover shadow, terrain or sky.
+   The alignment matches on the terrain, the ground in the rover's shadow included, and leaves out the rover and
+   the sky. See [Rover masks](masks.md).
 3. **Cameras and stations.** RPP applies its own in-flight camera models, which vary with temperature, focus, zoom
    and sol, or converts the mission's CAHV, CAHVOR and CAHVORE models. Each station is placed from the rover's
    localization in a local east-north-up frame. See [Camera models and calibration](calibration.md).
@@ -62,7 +63,7 @@ station from the PDS download to the viewer).
 
 ## Supported cameras
 
-| Rover | Camera | Status in 1.0 |
+| Rover | Camera | Status in 1.1.5 |
 |---|---|---|
 | Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |

@@ -36,7 +36,9 @@ def test_the_figure_list_and_its_names():
 
 def test_make_all_skips_each_missing_input_with_one_line(tmp_path, capsys):
     from rpp_studies.paper.joss_figures import make_all
-    res = make_all(tmp_path / "out", root=tmp_path / "none", freeze_root=None)
+    # rpv is given: left out, the figures fall back to the RPV stations of the computer they run on (D:\\rover_stations),
+    # and on Christian's PC figure 4 was made instead of skipped (the PC test of 22 Dec 2026)
+    res = make_all(tmp_path / "out", root=tmp_path / "none", freeze_root=None, rpv=tmp_path / "none")
     assert res["figure1"] == "made"
     assert (tmp_path / "out" / "joss_figure1_pipeline_diagram.png").is_file()
     assert (tmp_path / "out" / "joss_figure1_pipeline_diagram.svg").is_file()
