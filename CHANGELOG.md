@@ -63,7 +63,8 @@ shipped camera models are still the post-freeze-3 set (pf3, 2 Dec 2026). The rel
   (`RPP_TEST_FETCH=1`). Neither could be fetched: the Mastcam-Z one was asked for at the wrong address (above), and
   the Navcam one was a copy from the mission's own server that the PDS never had. Those tests were skipped on every
   machine, GitHub's included, without a failed run. The Navcam product is now one of the example set
-  (`..._NCAM13461_0A0195J01`), and the test workflow stops when the two cannot be had.
+  (`..._NCAM13461_0A0195J01`), and the test workflow stops when the two cannot be had (five rounds, because the PDS
+  server can be slow; the files are kept between runs).
     - Nine tests failed when they ran: seven held numbers from before 1.0.1 and 1.0.2 (the Sun-distance term, the
       16-bit scale 1.76e5, the Navcam eyes' own factors), one reached for the default mask model, and one held the
       wrong address. None was a fault of the processing: with those settings set back, today's code gives the 2025
