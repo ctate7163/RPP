@@ -4,9 +4,9 @@ RPP is a validated pipeline with an experimental viewer. This page says which pa
 was checked, and which parts are still research.
 
 !!! note "Version"
-    This page describes RPP 1.1.5 (December 2026); the release on PyPI before it is 1.0.6. The shipped camera
-    models are the post-freeze-3 set (pf3, 2 December 2026); the freeze-3 numbers below are from the six blocks reviewed
-    on 20 November 2026 and have not been redone for pf3.
+    This page describes RPP 1.2.0 (December 2026). The shipped camera models are the post-freeze-3 set
+    (pf3, 2 December 2026); the freeze-3 numbers below are from the six blocks reviewed on 20 November 2026 and have
+    not been redone for pf3.
 
 ## Validated
 

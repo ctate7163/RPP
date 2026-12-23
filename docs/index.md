@@ -55,7 +55,8 @@ every image, a stereo 360° panorama and a 3D station model. The
 | see the equations and conventions | [Methods](methods.md) |
 | know what is planned | [Roadmap](roadmap.md) |
 
-Two notebooks in the repository run the pipeline from Python:
+**New here?** The [tutorial](tutorial.md) goes from the install to one of Perseverance's stops in 3D with six commands in
+a notebook. Two more notebooks in the repository run the pipeline from Python:
 [`pipeline_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/pipeline_example.ipynb) (the Rockytop
 example) and
 [`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb) (one
@@ -63,11 +64,13 @@ station from the PDS download to the viewer).
 
 ## Supported cameras
 
-| Rover | Camera | Status in 1.1.5 |
+| Rover | Camera | Status in 1.2 |
 |---|---|---|
-| Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig |
+| Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig (pf3, 2 Dec 2026; deck-scale baseline 423.731 mm) |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |
-| Mars 2020 Perseverance | Mastcam-Z 26, 48, 63, 79, 100 mm | first models, from one to a few blocks each |
+| Mars 2020 Perseverance | Mastcam-Z 48, 63 and 79 mm | calibrated in flight on fewer blocks; 48 and 79 mm are first models |
+| Mars 2020 Perseverance | Mastcam-Z 26 mm | first model (two blocks) |
+| Mars 2020 Perseverance | Mastcam-Z 100 mm | first model (5 blocks, no uncertainty, narrow focus range; 9 Dec 2026) |
 | Mars 2020 Perseverance | Front and rear Hazcam | first models |
 | MSL Curiosity | Navcam, front Hazcam | experimental (a research study in the source repository) |
 

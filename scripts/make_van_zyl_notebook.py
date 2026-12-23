@@ -29,7 +29,7 @@ one station's Navcam frames from the PDS Imaging Node, aligns them with the prom
 poses, builds the terrain, renders the omnidirectional stereo (ODS) panoramas, makes the textured 3D station models
 and publishes them to a local copy of the viewer.  Along the way it points out how RPP is built and why.
 
-**The station.** Perseverance at Van Zyl Overlook on sol 52 (site 3, drive 2046; the station `Sol0052_S003D2046`
+**The station.** Perseverance at Van Zyl Overlook on sol 52 (site 3, drive 2046; the station `Sol0052`
 of `rpp/data/single_sites.json`): six Navcam stereo pairs of the end-of-drive panorama and the front Hazcam pair, with
 one context pair for the terrain - the Navcam pair taken mid-drive, at drive 2016, before the sol's last drive.  It is
 the first station of the public viewer.
@@ -43,7 +43,7 @@ leaves it out.  The panoramas and models come out the same way; the terrain beyo
 
 | | |
 |---|---|
-| RPP | 1.0 or later, installed from the repository with `pip install -e ".[all]"` (the color-study cell uses `rpp_studies`, which is not in the PyPI package) |
+| RPP | 1.2 (in development), installed from a clone of the repository with `pip install -e ".[all]"` (the color-study cell uses `rpp_studies`, which is not in the installed package; the release on PyPI, 1.0.6, is too old for this notebook) |
 | GPU | pycolmap built with CUDA for the dense step (patch-match stereo); the other steps run on the CPU |
 | disk | about 2 GB (the PDS products, the processed frames, the dense cloud and the panoramas) |
 | time | about an hour on a desktop with a GPU - most of it the dense step and the panoramas |
@@ -92,7 +92,7 @@ STATIONS = DATA / "single_sites"   # one folder per station: mesh, maps, panoram
 WEB = DATA / "rpv"                 # a local copy of the viewer: index.html, vendor/, panos.json, panos/
 for d in (PDS, SCAPES, STATIONS, WEB):
     d.mkdir(parents=True, exist_ok=True)
-LABEL = "Sol0052_S003D2046"        # the station, as the viewer lists it
+LABEL = "Sol0052"                  # the station, as the viewer lists it
 print(DATA)
 """, tags=("parameters",))
 
@@ -254,7 +254,7 @@ own["context"] = context                           # the mid-drive pair only (se
 cfg["stations"] = {LABEL: dict(own, work=str(WORK), title="Van Zyl Overlook (example)")}
 has_f = any(Path(x["outputs"]["PNG8"]).name.startswith("FLF_") for x in manifest["images"])
 if not has_f:                                      # no front Hazcam at the station: nothing to fill the ground with
-    cfg["ods_args"] = [a for a in cfg.get("ods_args", []) if a not in ("--fill-cameras", "F")]
+    cfg["ods_args"] = [a for a in cfg.get("ods_args", []) if a not in ("--fill-cameras", "F", "FR")]
     cfg["depthmaps_args"] = [a for a in cfg.get("depthmaps_args", []) if a not in ("--add-cameras", "F")]
 CFG = DATA / "van_zyl_single_sites.json"
 CFG.write_text(json.dumps(cfg, indent=1), encoding="utf-8")

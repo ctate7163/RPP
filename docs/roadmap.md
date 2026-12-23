@@ -7,6 +7,40 @@ today.
 The goal of the 1.x series is that someone outside the Mars 2020 team can install RPP, make a true-scale model of a
 place on Mars, trust it, and show it to others.
 
+## State on 23 Dec 2026: 1.2.0, then 1.2.1
+
+- **1.2.0** is a cleanup release: an install that works as written, documentation and versions that agree, a
+  [tutorial](tutorial.md), and first commands that say what is missing. No algorithm, default, setting or model
+  changes, and nothing already made has to be made again.
+- **1.2.1** is the same code with better station pictures and masks. Decided on 22 Dec 2026:
+    - *Viewer:* the stereo view opens the colored rover at the Mastcam-Z stations (built).
+    - *One skyline, one sky:* each station gets one skyline, set by hand points, the measured surface and the
+      horizon cast from orbital terrain, in that order. Above it only a fitted sky is shown; below it nothing is
+      painted. This replaces the sky repair rules, which had erased far hills at eight stations.
+    - *Five checks before a station is published:* the skyline against the orbital horizon, the same line in every
+      view, ground no image saw, the rover's color, and changes against the last good version. A station that fails
+      keeps its last good version public; the new one goes to a review link.
+    - *Masks:* the training labels cleaned automatically (set v9), hand labels kept as drawn, and a model trained on
+      them (mask v6.7) with finer edges for Navcam and Hazcam frames. It becomes the default only by a separate
+      decision, because a new default mask means every block is aligned again.
+    - *Downloads for every sol:* `rpp pds fetch` reads a file server that ends at about sol 650 (March 2023). Later sols
+      are behind the PDS Atlas, and the command learns to ask there. It also says which calibration a Mastcam-Z product
+      has: the PDS serves the one of 2022 (V3.0) under a name that newer archives use for V6.0.
+    - *One pass over all panoramas, after the above:* ground that no image saw, rover leftovers in the sky and on
+      the ground (hardware and arm classes of the mask), the sky class of the mask in place of color rules.
+- **After 1.2.1:**
+    - Curiosity (MSL) through the same pipeline as Perseverance: today it is a separate study
+      (`rpp_studies.msl`, Navcam and Hazcam only). Planned: Mastcam images, blocks in the core's layout, and with
+      that the station products and the viewer.
+    - Freeze 4: the engineering-camera joint, then the Mastcam-Z joints, each with leave-one-block-out errors beside
+      the formal ones, traced back to the surveyed deck points.
+    - Painted rover shadows for mask training (v6.8); a wider orbital terrain file for the far horizon.
+- **Later:** this repository becomes the reusable core, from PDS products to an aligned block. The station products
+  and the viewer page move to a repository of their own, and the research studies to another. Dependence runs one
+  way: studies on stations on the core.
+
+The feature list this page called "1.2: next" is headed "After 1.2" below.
+
 ## 1.0: the validated pipeline, an experimental viewer
 
 - The pipeline from PDS products to an aligned, true-scale block, on PyPI as `rover-photogrammetry`.
@@ -237,7 +271,7 @@ crop loop stage 2, case metrics in CI, the render_station split; `RPP_SKY_MODEL`
 **Lessons for planning:** time estimates run 3 to 4 times low (pf3c: 7 h estimated, over 17 h); paths never run
 before fail on first use (the second pass, the held law joint); two code lines in parallel cost time.
 
-## 1.2: next
+## After 1.2: next (the list planned as "1.2" before 22 Dec)
 
 Planned for the release after 1.1.1, in this order within each part. Each item says what it is for.
 

@@ -19,7 +19,9 @@ pip install "rover-photogrammetry[pipeline]"
 rpp doctor
 ```
 
-See [Installation](installation.md) for an install from the repository, the dependency groups and the GPU setup.
+`rpp doctor`
+should list nothing as missing for `rpp run` and end with a line that starts with `next`. See
+[Installation](installation.md) for an install from a clone, the dependency groups and the GPU setup.
 
 ## 2. Fetch the example data
 
@@ -32,10 +34,17 @@ It downloads the 44 products (36 Navcam and Hazcam, 8 Mastcam-Z; about 1.2 GB) f
 filled is repaired by the same command: those versions saved web pages under the eight Mastcam-Z names.
 
 `--dest DIR` puts them somewhere else. Files already there are not downloaded again, so the command can be run
-again after a broken connection. If a product cannot be downloaded, the command says which one and why, and exits
-with 1.
+again after a broken connection. If a product cannot be downloaded, the command takes the copy of the set that is
+attached to RPP's GitHub release 1.2.0 (`--source release` asks for it directly). If that fails too, it says what was
+tried and why, and exits with 1.
 
 Any other sols: `rpp pds fetch --sols FIRST LAST [--cameras ncam fcam rcam zcam] [--match TEXT] [--list]`.
+
+!!! note "Sols the command can reach"
+    `rpp pds fetch` reads the file server of the PDS Imaging Node, which holds Perseverance's sols up to about 650 (it was
+    last filled in March 2023; checked on 23 December 2026). Later sols are in the PDS too, behind the
+    [Atlas](https://pds-imaging.jpl.nasa.gov/beta/archive-explorer?mission=mars_2020), which RPP does not read yet. Products
+    downloaded there work the same: put them in any folder below `RPP_PDS`.
 
 ## 3. Point RPP at the data and an output folder
 
@@ -54,6 +63,8 @@ On Windows: `setx RPP_PDS %USERPROFILE%\rpp_example` and `setx RPP_SCAPES D:\rov
 ```bash
 rpp run rockytop_example --zcam
 ```
+
+The first run downloads the mask model (125 MB, from Hugging Face) and the LightGlue weights (45 MB).
 
 `run` selects the PDS products of the site's sols, processes them into `<WORK>/processed/`, and aligns them. With
 `--zcam` the Mastcam-Z 34 mm frames of the same sols are added, and the WORK folder is
@@ -100,6 +111,7 @@ report = run_site("rockytop_example", s)
 print(report["verdict"])
 ```
 
+The [tutorial](tutorial.md) goes from the install to a 3D station in the viewer with six commands in a notebook.
 `notebooks/pipeline_example.ipynb` calls the same functions on the example data and shows the results;
 `notebooks/van_zyl_ods_example.ipynb` downloads one station from the PDS (16 frames of sol 52: the station and its
 mid-drive pair) and goes on to the panoramas, the 3D models and the viewer; the

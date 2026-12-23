@@ -12,7 +12,7 @@ the page and copied there by hand when it changes.
 The page is package data, so an installed RPP can make a local copy of the viewer::
 
     rpp single-sites STATION --publish my_viewer      # writes my_viewer/index.html, vendor/, panos.json, panos/
-    python -m http.server --directory my_viewer       # then open http://localhost:8000
+    rpp view my_viewer                                # prints the address to open (rpp.viewer.server)
 """
 from __future__ import annotations
 

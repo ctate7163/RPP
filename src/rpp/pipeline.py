@@ -845,6 +845,11 @@ def process_site(site_or_work: PathLike, settings: Settings) -> Path:
     paths, sel = select_products(st, s)
     paths = apply_exclusions(paths, s, sel)
     processed = st.work / "processed"
+    if not paths and not list(processed.glob("mppp_manifest_v*.json")):
+        # 1.2.0.dev1: a first run without its data ended further on with "no processed images"
+        raise ValueError(f"no PDS products of {st.name} (sols {st.sols_text}) were found under {s.pds_dir}. "
+                         "Download them first: rpp example fetch (the example data), or "
+                         "rpp pds fetch --sols FIRST LAST (other sols; rpp pds fetch --help)")
     processed.mkdir(parents=True, exist_ok=True)
     cfg = processing_config(s)
     manifest = process_images(paths, processed, cfg, load_waypoints(refresh="auto"), provenance=sel,

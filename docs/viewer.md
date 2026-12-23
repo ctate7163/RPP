@@ -115,13 +115,13 @@ RPV can show your own stations from a folder on your computer. Install the stati
 
 ```bash
 rpp single-sites STATION --root BLOCKS_ROOT --publish my_viewer
-python -m http.server --directory my_viewer
+rpp view my_viewer
 ```
 
-Open <http://localhost:8000>. `rpp single-sites --list` prints the stations RPP knows, and
+`rpp view` prints the address to open. `rpp single-sites --list` prints the stations RPP knows, and
 [Station products](station-products.md) explains each step and its options. The notebook
 [`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb) does
-all of this for one station, starting from the PDS download.
+all of this for one station, starting from the PDS download, and the [tutorial](tutorial.md) does it with one command per step.
 
 The page can also read a list from another address: `?index=URL`, where the URL is on the same origin or on a host
 that allows cross-origin requests.

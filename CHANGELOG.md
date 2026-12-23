@@ -9,6 +9,52 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.2.0 - a tutorial, an install that works as written, and the code's layers (23 Dec 2026)
+
+A cleanup release on top of 1.1.5. No algorithm, setting, default or model changes, and no product already made has to
+be made again. The faults that stopped a first download were fixed in 1.1.5 (below).
+
+- **New: a tutorial**, `notebooks/van_zyl_tutorial.ipynb` and `docs/tutorial.md`: install, check, download from the
+  PDS, align Van Zyl Overlook (sols 49-71), make the stop of sol 52 in 3D, open it in the viewer; one command each.
+- **New: `%rpp` in notebooks** (`%load_ext rpp.notebook`): runs an `rpp` command in the notebook's own Python, shows
+  its output as it comes, and raises when it fails, so that "Run All" stops there.
+- **New: `rpp view DIR`** serves a local copy of the viewer to this computer's browser (`rpp.viewer.server`). It sets
+  the types of the page's files itself: Windows often serves `.js` as plain text, which a browser does not run.
+- **The layers are written down and tested:** `docs/architecture.md` (core, station products, studies; what each
+  holds, which commands, where they touch) and `tests/test_layers.py`.
+- **`rpp doctor` exits 0 when a run can work.** It returned 1 whenever `RPP_PDS` or `RPP_SCAPES` was unset, which
+  is a fresh and complete install, and 0 with torch or pycolmap missing. It returns 1 when a pipeline package is
+  missing or the camera models are not in form. Its last line always names the next step, and it says whether this
+  computer can make station products (it asks the GPU Python for its pycolmap).
+- **A first run without its data says what to download.** `rpp run rockytop_example` before `rpp example fetch`
+  ended with "no processed images" from the alignment. It stops at the selection and names `rpp example fetch` and
+  `rpp pds fetch`.
+- **`rpp single-sites STATION` exits 1 when nothing was made** because the station's block is not aligned; it ended
+  with 0. Runs with `--wait-for-blocks`, `--dry-run` or no station named are as before.
+- **The example data has a release copy.** `rpp example fetch` takes it when the PDS cannot be reached. The address
+  was in the code since October and never had a file. The release workflow now downloads the 44 products, checks
+  them, attaches the zip to the GitHub release v1.2.0 and reads it back (job `example-data`, after the upload to
+  PyPI). It is an asset of the release and not a release of its own, which Zenodo would archive as a version of RPP.
+- **The documentation says one thing about the install:** `pip install "rover-photogrammetry[pipeline]"`, the release
+  on PyPI. The address on GitHub is named as the newest state of the repository.
+- **New test, in CI's quick job:** `tests/test_docs_commands.py`. Every `rpp ...` command in the README, the home
+  page, the installation page, the quick start, the camera-model page and the tutorial must be one the command line
+  accepts (a pasted line as it stands), and those pages and `CITATION.cff` must agree on which version is released.
+- **CI's wheel job** runs `rpp doctor` on the wheel alone and the help of each command the README names.
+- **`notebooks/van_zyl_ods_example.ipynb` finds its station again:** it asked for the station under the name it had
+  before the rename (`Sol0052_S003D2046`) and stopped with a KeyError. A test now holds both notebooks to the station
+  list.
+- **No station key changes against 1.1.5.** A station step's key holds the command line's code (`rpp.code_trace`), so
+  `rpp view` is added outside it (`rpp.viewer.server`); `tests/test_station_keys.py` holds it there.
+- **Known: `rpp pds fetch` reaches sols up to about 650.** The PDS file server it reads was last filled in March 2023.
+  Later sols are behind the PDS Atlas, which RPP does not read yet. The quick start says so and what to do.
+- The camera tables are headed "Status in 1.2", the viewer page says 1.2.0, and `docs/roadmap.md` says what comes in
+  1.2.1 and after it (the list headed "1.2: next" is headed "After 1.2").
+- `rpp_studies.calibration.freeze.REQUIRED_VERSION` is "1.2" (the freeze driver runs on the package's own minor
+  version; the freeze-4 chain does not use this driver and stays on its pinned 1.1.5 bundles).
+- `VERSION_TAG` becomes `v1p2`, so a block processed on 1.2 writes `mppp_manifest_v1p2.json`; a block of 1.1 is found
+  by its older manifest and reused when its configuration is the same, as at every minor version.
+
 ## 1.1.5 - one code line, a five-class rover mask, and downloads that work (23 Dec 2026)
 
 The release of the December line (the entries 1.1.5.dev24 to dev35 below, on 1.1.4.dev23): the code that the fourth

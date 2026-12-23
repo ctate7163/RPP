@@ -29,8 +29,9 @@ rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
 type ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor
 ```
 
-The command needs only numpy, scipy and the Planetary Data Reader (`pip install numpy scipy pdr pvl`, then
-`pip install --no-deps rover-photogrammetry`: about 280 MB in place of 560 MB).
+`rpp cmod` needs RPP 1.1.5 or later (`rpp --version`); `pip install --upgrade rover-photogrammetry` updates an older
+install. The command needs only numpy, scipy and the Planetary Data Reader (`pip install numpy scipy pdr pvl`, then
+`pip install --no-deps rover-photogrammetry`: about 280 MB in place of 570 MB).
 The file carries the model's source, its residuals and an `EXTRAPOLATED` note where that applies. What it is and how
 to load it: [Just want a camera model?](https://ctate7163.github.io/RPP/camera-model/)
 
@@ -56,7 +57,7 @@ normal maps for every image, a stereo 360° panorama and a 3D station model. RPV
 
 ## Supported cameras
 
-| Rover | Camera | Status in 1.1.5 |
+| Rover | Camera | Status in 1.2 |
 |---|---|---|
 | Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig (pf3, 2 Dec 2026; deck-scale baseline 423.731 mm) |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |
@@ -81,8 +82,10 @@ pip install "rover-photogrammetry[pipeline]"
 rpp doctor
 ```
 
+This page describes RPP 1.2.0; `rpp --version` prints the version you have.
+
 The distribution is `rover-photogrammetry`; the import name and the command are `rpp`. `rpp doctor` reports what is
-installed and what is missing.
+installed and what is missing, and its last line names the next step.
 
 To work on the code, or to run the notebooks and the research studies, install from the repository instead:
 
@@ -103,6 +106,8 @@ Notes:
   and the viewer. `[all]` adds the notebooks, the tests and what the studies need.
 - **No data comes with the code.** RPP downloads PDS products, the mask model (125 MB, from Hugging Face) and the
   matcher weights when it first needs them.
+- **The newest state of the repository**, which can be ahead of the release:
+  `pip install "rover-photogrammetry[pipeline] @ git+https://github.com/ctate7163/RPP.git"`.
 - The PyPI package named `rpp` is a different project that uses the same import name. Do not install both.
 
 [Installation](https://ctate7163.github.io/RPP/installation/) covers the environment variables, offline use and the
@@ -122,6 +127,9 @@ The results are in `~/rpp_scapes/`. The block folder holds the processed images,
 
 Next steps:
 
+- [Tutorial](https://ctate7163.github.io/RPP/tutorial/): a notebook with six commands, from the install to one of
+  Perseverance's stops in 3D in your browser
+  ([`notebooks/van_zyl_tutorial.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_tutorial.ipynb)).
 - [Quick start](https://ctate7163.github.io/RPP/quickstart/): your own sols and sites, and what each output is.
 - [`notebooks/pipeline_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/pipeline_example.ipynb):
   the same run from Python, with figures.
@@ -130,11 +138,15 @@ Next steps:
 
 ## The repository
 
+Three layers: the **core** (PDS products to an aligned block; the PyPI package), **station products** (experimental,
+in the same package) and **studies** (research code; a clone only).
+[How the code is organized](https://ctate7163.github.io/RPP/architecture/) says what each holds and where they touch.
+
 | Path | Content |
 |---|---|
 | `src/rpp/` | the installed package: the pipeline, the camera models, the station products, the viewer page |
 | `src/rpp_studies/` | research studies that use the pipeline: camera calibration, reconstruction error, mask training, site maps, Curiosity. Not in the PyPI package |
-| `notebooks/` | two examples of the pipeline, and one notebook per study |
+| `notebooks/` | the tutorial, two examples of the pipeline from Python, and one notebook per study |
 | `scripts/` | batch runs over many sites, and Windows batch files |
 | `docs/` | the documentation site |
 | `paper/` | the software paper |
@@ -143,10 +155,9 @@ Next steps:
 ## Roadmap
 
 The pipeline from PDS products to an aligned block is validated; the station products and the viewer are
-experimental. 1.1.5 has a five-class rover mask, the code of the fourth camera calibration, and downloads that work
-from an empty computer. 1.2.0 follows with a tutorial and a page on how the code is organized. The
-[roadmap](https://ctate7163.github.io/RPP/roadmap/) lists what comes next: measurement and source look-up in the
-viewer, downloads with a DOI, more Curiosity support, and a catalog of stations along the traverse.
+experimental. Version 1.2.1 will improve the viewer and the rover masks. The
+[roadmap](https://ctate7163.github.io/RPP/roadmap/) lists what comes after: measurement and source look-up in the viewer, downloads with a DOI, more Curiosity support, and a catalog of
+stations along the traverse.
 
 ## Contributing and help
 

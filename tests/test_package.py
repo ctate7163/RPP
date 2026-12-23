@@ -118,6 +118,9 @@ def test_notebooks_compile_and_have_a_parameters_cell():
     files = sorted((ROOT / "notebooks").glob("*.ipynb")) + sorted((ROOT / "notebooks" / "studies").glob("*.ipynb"))
     # 0.96.0 (Christian, 9 Nov: "clean up the notebooks to have one example of the pipeline and other notebooks
     # for each study"): the pipeline example, then one per study
+    tutorial = [f for f in files if f.name == "van_zyl_tutorial.ipynb"]     # 1.2.0: commands only (tests/test_tutorial.py)
+    files = [f for f in files if f not in tutorial]
+    assert len(tutorial) == 1
     assert [f.name for f in files] == ["pipeline_example.ipynb", "van_zyl_ods_example.ipynb", "camera_models.ipynb",
                                        "error_analysis.ipynb", "mask_training.ipynb", "sites_maps.ipynb"]   # 0.99.33: Van Zyl
     for f in files:
@@ -164,6 +167,8 @@ def test_pypi_packaging():
     sdist contents, the trusted-publishing workflow and `rpp --version`.  0.99.0: the distribution is
     rover-photogrammetry-pipeline (Christian, 16 Nov: "I like rover-photogrammetry-pipeline name for PyPI").  0.99.46:
     rover-photogrammetry (Christian, 19 Nov: "I like rover-photogrammetry because it is shorter"), release.yml on tags."""
+    import os
+    import shutil
     import subprocess
     import sys
     try:
@@ -203,6 +208,17 @@ def test_pypi_packaging():
     assert "pypa/gh-action-pypi-publish@release/v1" in wf and "id-token: write" in wf and "environment:" in wf
     assert 'tags: ["v*"]' in wf and "twine check --strict" in wf and "https://test.pypi.org/legacy/" in wf
     assert "startsWith(github.ref, 'refs/tags/v')" in wf and ".safetensors" in wf
+    # 1.2.0: the example data's copy is attached to the release that rpp.example names, by the job that comes last
+    from rpp import example
+    job = wf[wf.index("\n  example-data:"):]
+    assert "needs: github-release" in job and "gh release upload" in job and "example-data" not in wf[:wf.index("\n  example-data:")]
+    if shutil.which("bash"):                               # the tag as the job itself reads it
+        line = next(ln.strip() for ln in job.splitlines() if ln.strip().startswith("tag=$("))
+        got = subprocess.run(["bash", "-c", line.replace("$(python ", '$("$PY" ') + '; echo "$tag"'], capture_output=True, text=True,
+                             cwd=root, env=dict(os.environ, PY=sys.executable), timeout=60)
+        if got.returncode == 0:                            # (Windows has a bash of WSL that may not run)
+            assert got.stdout.strip() == example.EXAMPLE_TAG, got.stdout + got.stderr
+    assert example.EXAMPLE_TAG.startswith("v")
     try:                                                   # installed (pip install -e .): the metadata under the new name
         import importlib.metadata as md
         assert md.metadata("rover-photogrammetry")["Name"] == "rover-photogrammetry"
@@ -210,7 +226,7 @@ def test_pypi_packaging():
         pass
     readme = (root / "README.md").read_text(encoding="utf-8")
     import re
-    assert 'pip install "rover-photogrammetry[pipeline]"' in readme and "conda create -n rpp" in readme   # a conda env
+    assert 'pip install "rover-photogrammetry[pipeline]"' in readme and "conda create -n rpp" in readme     # a conda env
     assert 'pip install -e ".[all]"' in readme                                                            # the clone
     for block in re.findall(r"```bash\n(.*?)```", readme[readme.index("## Install"):readme.index("## First run")], re.S):
         assert "#" not in block, block                    # 0.99.38: no comments in the commands (cmd passes them to pip)

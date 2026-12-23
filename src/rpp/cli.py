@@ -24,6 +24,7 @@ rpp: Mars rover PDS images to aligned, true-scale 3D.
     rpp dense WORK --station S       the dense cloud around one rover station
     rpp mesh / depthmaps / ods       its mesh, per-image depth maps and stereo panorama
     rpp single-sites [STATION ...]   all of the above for the stations of a list, and the viewer's files
+    rpp view DIR                     a local copy of the viewer (single-sites --publish DIR) in the browser
     rpp fusion-compare STATION ...   fusion and mesh variants, scored apart from the products
 
   Research studies (a source checkout: src/rpp_studies)
@@ -732,6 +733,9 @@ def cmd_doctor(a: argparse.Namespace) -> int:
             lines.append(f"{mod:<16} MISSING ({type(e).__name__})   - {what}")
             if "optional" not in what and mod != "matplotlib":
                 no_pipeline.append(mod)
+    dense = _dense_python()                   # 1.2.0: said before a station is started, not hours into it
+    lines.append(f"station products {dense if dense else 'NOT on this computer: the dense step needs an NVIDIA GPU and a CUDA pycolmap (RPP_GPU_PYTHON)'}"
+                 "   - rpp single-sites (optional; https://ctate7163.github.io/RPP/installation/)")
     fm = check_form()
     lines.append(f"camera models    {cmods_dir()} fingerprint {models_fingerprint()} form {'ok' if fm['ok'] else 'NOT OK: ' + '; '.join(fm['errors'])}")
     age = waypoints_age_days()
@@ -744,8 +748,38 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     elif missing:
         lines.append("next             try the example (it needs no settings): rpp example fetch, then "
                      "rpp run rockytop_example --zcam; for other sites set RPP_PDS and RPP_SCAPES")
+    else:
+        lines.append("next             rpp run SITE (rpp sites list), or the example: rpp example fetch, then "
+                     "rpp run rockytop_example --zcam")
     print("\n".join(lines))
-    return 1 if missing else 0
+    # 1.2.0.dev1: 1 when rpp run cannot work - a pipeline package is missing or the camera models are not in form.
+    # It was 1 whenever RPP_PDS or RPP_SCAPES was unset (a fresh install with everything in place, where the
+    # example needs neither) and 0 with torch or pycolmap missing.
+    return 1 if (no_pipeline or not fm["ok"]) else 0
+
+
+def _dense_python() -> str:
+    """1.2.0: which Python can make the depth maps of ``rpp dense`` (patch-match stereo: a pycolmap with CUDA) - this
+    one, or the GPU environment that the alignment finds, asked for its pycolmap - or nothing."""
+    from .pipeline import _default_gpu_python
+    try:
+        import pycolmap
+        if getattr(pycolmap, "has_cuda", False):
+            return "this Python's pycolmap has CUDA"
+    except Exception:                                                     # noqa: BLE001
+        pass
+    py = _default_gpu_python()
+    if not (py and Path(py).is_file()):
+        return ""
+    try:
+        import warnings
+        from .sfm.gpu import check_gpu_python
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            info = check_gpu_python(py)
+        return f"the GPU python {py} (pycolmap {info['pycolmap']}, CUDA)"
+    except Exception as e:                                                # noqa: BLE001
+        return f"NOT with the GPU python {py}: {str(e).strip().splitlines()[-1][:160]};"
 
 
 def _git_head(root: Optional[Path]) -> str:

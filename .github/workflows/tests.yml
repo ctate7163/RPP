@@ -23,7 +23,8 @@ jobs:
       - name: Version, manifest, extras, spelling, renames, sources
         run: >
           pytest -q --junitxml=junit-quick.xml
-          tests/test_meta.py tests/test_spelling.py tests/test_rename.py tests/test_station_keys.py
+          tests/test_meta.py tests/test_spelling.py tests/test_rename.py tests/test_docs_commands.py
+          tests/test_tutorial.py tests/test_station_keys.py tests/test_layers.py
           tests/test_package.py::test_version tests/test_package.py::test_single_version_source
           tests/test_package.py::test_sources_parse_on_this_python tests/test_package.py::test_no_logger_call_with_flush
       - name: Test report
@@ -118,6 +119,14 @@ jobs:
           "$PY" -m rpp --help
           "$PY" -m rpp sites list
           "$PY" -m rpp cmod build --help
+          # 1.2.0.dev1: what a reader types first.  doctor exits 1 on the base install (the pipeline packages are
+          # missing), so its text is checked, not its exit code; then the help of each command the README and the
+          # quick start name (tests/test_docs_commands.py checks their arguments against the parser)
+          "$PY" -m rpp doctor > doctor.txt 2>&1 || true
+          cat doctor.txt
+          grep -q "^rpp $("$PY" -c "import rpp; print(rpp.__version__)")" doctor.txt
+          grep -q "^next " doctor.txt
+          for c in "example fetch" "run" "process" "align" "pds fetch" "mask list" "single-sites" "view"; do "$PY" -m rpp $c --help > /dev/null; done
           "$PY" -c "import sys, rpp.cmod_build as b; from rpp import calib; from rpp.cmod import fit_to_colmap; n, p, _ = calib.camera_at(calib.load_camera('N', 'L'), -20.0, 500); m, r = fit_to_colmap(n, p, 5120, 3840, 'CAHVORE', 2); assert r['rms_px'] < 0.5, r; assert not [x for x in ('torch', 'pycolmap', 'open3d') if x in sys.modules], 'rpp cmod build must not need the heavy packages'"
           "$PY" -c "import rpp.viewer as v; assert (v.page_dir() / 'index.html').is_file() and (v.page_dir() / 'vendor' / 'three.module.min.js').is_file()"
           "$PY" -c "import importlib.util as u; assert u.find_spec('rpp_studies') is None, 'the studies are not for the wheel'"

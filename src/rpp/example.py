@@ -22,7 +22,8 @@ from . import ondisk
 PathLike = Union[str, Path]
 
 EXAMPLE_NAME = ondisk.EXAMPLE_ASSET     # the release asset keeps its name (rpp.ondisk)
-EXAMPLE_TAG = "example-data-v1"
+EXAMPLE_TAG = "v1.2.0"                  # the GitHub release that holds the zip (1.2.0: .github/workflows/release.yml attaches it
+                                        # there; a release of its own would become a version of RPP on Zenodo)
 EXAMPLE_URL = f"https://github.com/ctate7163/rpp/releases/download/{EXAMPLE_TAG}/{EXAMPLE_NAME}.zip"
 EXAMPLE_SOLS = (461, 464)
 EXAMPLE_SITE = "rockytop_example"        # the site of the example set in rpp/data/sites.json

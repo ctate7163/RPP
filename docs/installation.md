@@ -2,10 +2,14 @@
 
 RPP needs Python 3.10 or later. It runs on Windows, Linux and macOS. A GPU is optional.
 
-If all you want is RPP's camera model for a frame, `pip install rover-photogrammetry` is enough: see
+If all you want is RPP's camera model for a frame, the base install without the pipeline is enough: see
 [Just want a camera model?](camera-model.md).
 
-## From PyPI
+!!! note "Which version"
+    This documentation describes RPP 1.2.0. `rpp --version` prints the version you have;
+    `pip install --upgrade rover-photogrammetry` updates it.
+
+## Install
 
 Install RPP into a conda environment of its own (Miniforge, Miniconda or Anaconda). The commands are the same in a
 Windows Anaconda Prompt, PowerShell, and a Linux or macOS shell.
@@ -19,9 +23,15 @@ rpp doctor
 
 - The distribution is `rover-photogrammetry`. The import name and the command are `rpp`.
 - `[pipeline]` is what `rpp run` needs: torch and timm (masks), pycolmap 4.2, pyceres 2.6 and kornia (the
-  alignment), matplotlib (plots). Without it, `pip install rover-photogrammetry` reads and processes PDS products
-  only.
-- `rpp doctor` reports what is installed, what is missing and which camera models are in use.
+  alignment), matplotlib (plots). Without `[pipeline]`, the same command installs the part that reads and processes
+  PDS products and writes camera models.
+- `rpp doctor` reports what is installed, what is missing and which camera models are in use. Its last line names
+  the next step. It exits with 1 while something `rpp run` needs is missing.
+- To add a group later, name it alone: `pip install "rover-photogrammetry[stations]"` keeps the version you have and
+  adds what the group needs.
+- [PyPI's page](https://pypi.org/project/rover-photogrammetry/) shows which release is the newest. For the newest state
+  of the repository, which can be ahead of it: `pip install "rover-photogrammetry[pipeline] @ git+https://github.com/ctate7163/RPP.git"`,
+  or without git, with `https://github.com/ctate7163/RPP/archive/refs/heads/main.zip` as the address.
 - The PyPI package named `rpp` is a different project (a REAPER file parser) that uses the same import name. Do not
   install both in one environment.
 
@@ -77,7 +87,7 @@ The base install reads and processes PDS products. The other parts of the pipeli
 | `mask` | torch, timm, safetensors | mask inference |
 | `sfm` | pycolmap 4.2, pyceres 2.6, torch, kornia | the COLMAP alignment; kornia for SIFT + LightGlue |
 | `plots` | matplotlib, pillow | health and camera plots |
-| `stations` | open3d, huggingface_hub | station products and the viewer (`ibr` is the name of this group before 1.0) |
+| `stations` | open3d, huggingface_hub, xatlas | station products and the viewer (`ibr` is the name of this group before 1.0) |
 | `notebooks` | jupyterlab, matplotlib, pillow | the notebooks in `notebooks/` |
 | `error`, `maps`, `rover`, `release` | matplotlib, rasterio, pyproj, spiceypy, ... | the research studies of a source checkout |
 | `dev` | pytest, flake8, nbformat, pillow | tests and static checks |
@@ -89,8 +99,9 @@ For example, `pip install "rover-photogrammetry[pipeline,stations]"` installs th
 ## Models downloaded on first use
 
 - The mask model (`rpp_mask_v6`, 125 MB) comes from Hugging Face,
-  [`ctate7163/rpp-mask`](https://huggingface.co/ctate7163/rpp-mask), into the user cache. `RPP_CACHE` overrides
-  the location; `rpp mask install <file.safetensors>` installs it offline.
+  [`ctate7163/rpp-mask`](https://huggingface.co/ctate7163/rpp-mask), into the user cache. `rpp mask fetch`
+  downloads it ahead of time, and `rpp mask list` shows which models are cached. `RPP_CACHE` overrides the
+  location; `rpp mask install <file.safetensors>` installs it offline.
 - The LightGlue weights (45 MB) are fetched by kornia the same way; `RPP_LIGHTGLUE_WEIGHTS` names a local file.
 
 ## Environment variables
@@ -111,9 +122,26 @@ waypoint table.
 
 The pip `pycolmap` wheel for Windows is CPU-only, and the conda-forge CUDA build cannot be combined with the pip
 `pyceres` that the bundle adjustment needs. Keep the main environment on the pip wheels and create
-`envs/rpp_gpu.yml` for SIFT extraction only; point `RPP_GPU_PYTHON` at its `python.exe` and extraction runs there as
+`envs/rpp_gpu.yml` for SIFT extraction and dense stereo; point `RPP_GPU_PYTHON` at its `python.exe` and extraction runs there as
 a subprocess. LightGlue matching runs on the main environment's torch GPU when there is one. The Windows batch files
 are described in [Windows batch files](WINDOWS.md).
+
+## The GPU for station products
+
+Station products (`rpp single-sites`, `rpp dense`) start with dense stereo, which COLMAP computes on an NVIDIA GPU
+only. The pip `pycolmap` wheel has no CUDA, so RPP runs this step with the Python of a second environment:
+
+```bash
+conda env create -f https://raw.githubusercontent.com/ctate7163/RPP/main/envs/rpp_gpu.yml
+```
+
+Then tell RPP where its Python is: set `RPP_GPU_PYTHON` to that environment's `python.exe` (Windows) or `bin/python`
+(Linux); `conda run -n rpp_gpu python -c "import sys; print(sys.executable)"` prints it. On Windows, an environment
+named `rpp_gpu` beside RPP's own conda environment is found without the variable. RPP does not need to be installed
+in that environment: it runs its own code there.
+
+`rpp doctor` has a line `station products` that names the Python it will use and its pycolmap, or says that this
+computer has none. The pipeline up to the aligned block (`rpp run`) does not need this.
 
 ## Building this documentation
 

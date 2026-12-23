@@ -26,7 +26,8 @@ The ``rpp`` command: the pipeline (:mod:`rpp.pipeline`) and its bookkeeping from
     rpp pds fetch --sols FIRST LAST [--cameras ncam fcam rcam zcam] [--match TEXT] [--list] [--dest DIR]
                                                      Mars 2020 products from the PDS Imaging Node into RPP_PDS
                                                      (zcam: Mastcam-Z as calibrated by the instrument team, names
-                                                     like ..._0340LMA01, the products RPP uses)
+                                                     like ..._0340LMA01, the products RPP uses). Sols up to about 650:
+                                                     the server it reads ends there (docs/quickstart.md)
     rpp maps [all | zooms | figures 2 3 ...] [--out DIR] [--dpi N] [--background dtm|ortho] [--tag T] [--dems F;F] [--orthos F;F]
     rpp calib navcam [--root DIR] [--group ecam_consensus | --blocks NAME=WORK ...] [--out DIR] [--promote-if-ok]
     rpp calib zcam|nz|hazcam [--zoom Z] [--group G1,G2] [--navcam-group G] [--variant V] [--promote-if-ok]
@@ -563,3 +564,17 @@ ns-train splatfacto --data <project>\nerfstudio nerfstudio-data
 
 `rpp run SITE --metashape --nerfstudio` - and `scripts\windows\ecam_block.bat SITE` - align a site's Navcam +
 Hazcam block and write both exports.
+
+## rpp view
+
+A local copy of the viewer, in this computer's browser.
+
+```text
+usage: rpp view [-h] [--port PORT] DIR
+```
+
+`DIR` is the folder that `rpp single-sites STATION --publish DIR` filled. The command prints the address to open and
+serves the folder to this computer only, until Ctrl+C. When port 8000 is in use it takes the next free one.
+
+In a notebook, `%load_ext rpp.notebook` adds `%rpp`, which runs any of these commands in a cell: `%rpp view DIR`
+gives the cell back and serves until the kernel stops ([Tutorial](tutorial.md)).

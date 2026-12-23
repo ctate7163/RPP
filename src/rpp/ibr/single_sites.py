@@ -2330,6 +2330,8 @@ def install(dest: PathLike) -> Path:
 
 
 def add_parser(sub) -> None:
+    from ..viewer.server import add_parser as _view_parser            # 1.2.0: rpp view, here so that no station's key changes
+    _view_parser(sub)
     p = sub.add_parser("single-sites", help="the single-station test sites of rpp/data/single_sites.json - dense, "
                        "mesh, depthmaps, ods, rover masked and shown (rpp.ibr.single_sites)")
     p.add_argument("labels", nargs="*", help="stations of the config (default: all but the experimental ones)")
@@ -2521,7 +2523,14 @@ def cmd_single_sites(a: argparse.Namespace) -> int:
     if getattr(a, "recolor", False):                     # 0.99.50: the made stations once, nothing waited for
         a.retone = True
     if wait_h is None or a.dry_run or getattr(a, "any_block", False) or getattr(a, "recolor", False):
-        return _single_sites_pass(a)
+        rc = _single_sites_pass(a)
+        # 1.2.0: stations asked for by name, and none of them could be made for want of its block: not a success (it
+        # ended with exit code 0 and "0 station(s) to run", which a script or a notebook takes for done)
+        if rc == 0 and a.labels and not a.dry_run and getattr(a, "_late", None) and not getattr(a, "_ran", None):
+            print("single-sites: nothing was made. Align the block first: rpp run SITE with the same --root "
+                  "(rpp sites list names the sites)")
+            return 1
+        return rc
     import time
     done: set = set()
     rc, last = 0, time.time()

@@ -140,3 +140,36 @@ jobs:
             pre=""; case "$v" in *rc*|*a*|*b*|*dev*) pre="--prerelease";; esac
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "RPP $v" --notes-file notes.md $pre
           fi
+
+  # 1.2.0: the copy of the example data that rpp example fetch falls back to when the PDS cannot be reached.  It had
+  # never been published.  rpp.example.EXAMPLE_TAG names the release that holds it; only that release gets it, once.
+  # An asset and not a release of its own: Zenodo archives every release as a version of RPP.  rpp downloads the 44
+  # products from the PDS and checks them, zips them, and at the end reads the published copy back.  This job comes
+  # last: when it fails, the version is out all the same and the job alone can be run again.
+  example-data:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: github-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Attach the example data to the release that rpp.example names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python -c "import re, pathlib; print(re.search(r'^EXAMPLE_TAG = [\"\']([^\"\']+)', pathlib.Path('src/rpp/example.py').read_text(encoding='utf-8'), re.M).group(1))")
+          if [ "$tag" != "$GITHUB_REF_NAME" ]; then echo "the example data belongs to the release $tag"; exit 0; fi
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q '\.zip$'; then echo "it is there already"; exit 0; fi
+          python -m pip install --upgrade pip
+          pip install .
+          rpp example fetch --dest "$RUNNER_TEMP/set"
+          rpp example build --pds "$RUNNER_TEMP/set/datadrive" --zcam "$RUNNER_TEMP/set/zcam" --out "$RUNNER_TEMP/zip"
+          rm -rf "$RUNNER_TEMP/set"
+          ls -l "$RUNNER_TEMP/zip"
+          gh release upload "$tag" "$RUNNER_TEMP"/zip/*.zip "$RUNNER_TEMP"/zip/*.sha256
+          rpp example fetch --source release --dest "$RUNNER_TEMP/back"
