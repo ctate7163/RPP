@@ -1476,8 +1476,9 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     # and this test still said 64 - it needs a PDS product and was skipped on every machine until 23 Dec 2026) ...
     units = float(cfg["color"]["scale_int8_to_int16"])
     assert units == 51.2 and np.abs(i16[free] / units - i8[free]).max() <= 0.51
-    # ... clipped at 255 (0.99.22: 6.5 % of this frame with the Navcam 8 % brighter; it was 3.9 %)
-    assert 0.005 < facts["clipped_in_8bit_share"] < 0.08 and facts["clipped_in_16bit_share"] == 0
+    # ... and the share of the frame a station's 8-bit image would clip (at 255 x 64 counts): 18.5 % of this one, which
+    # looks close to the horizon (1.1.5; 0.5 % of the product before it)
+    assert facts["clipped_in_8bit_share"] == pytest.approx(0.1855, abs=2e-3) and facts["clipped_in_16bit_share"] == 0
     assert i16.max() > 255 * units and facts["white_balance"] == [1.0, 1.224, 1.569] and facts["saturated_share"] == sat.mean()
     # a plateau is saturation; a smooth highlight is not
     g = np.random.default_rng(0)
@@ -1486,13 +1487,14 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     raw[50:90, 100:160, 1] = 1.0
     m = L16.saturation_mask(raw)
     assert m[50:90, 100:160].all() and m.sum() == 40 * 60
-    # the block: its 8-bit image at half the size, the product in <archive>/00461/ids/rdr/ncam/
+    # the block: its 8-bit image without the padding (the tile is the top half of the frame), the product in
+    # <archive>/00461/ids/rdr/ncam/
     root = tmp_path / "blk" / "colmap"
     (root / "images").mkdir(parents=True)
     (tmp_path / "blk" / "processed").mkdir()
     (tmp_path / "blk" / "processed" / "mppp_config_v0p95.json").write_text(json.dumps(rpp.load_config()), encoding="utf-8")
     name = NLF.stem + ".png"
-    cv2.imwrite(str(root / "images" / name), i8[: i8.shape[0] // 2, : i8.shape[1] // 2])
+    cv2.imwrite(str(root / "images" / name), i8[: i8.shape[0] // 2])
     arch = tmp_path / "pds" / "00461" / "ids" / "rdr" / "ncam"
     arch.mkdir(parents=True)
     shutil.copy2(NLF, arch / NLF.name)
@@ -1501,10 +1503,10 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     assert rep["have"] == [name] and rep["made"] == 1 and len(rep["missing"]) == 1
     f, sf = L16.files(proj, name)
     back = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
-    assert back.dtype == np.uint16 and back.shape[:2] == (i8.shape[0] // 2, i8.shape[1] // 2) and sf.is_file()
-    assert json.loads((root / "images16" / "linear16.json").read_text())[name]["cropped"]       # a half-resolution frame
+    assert back.dtype == np.uint16 and back.shape[:2] == (i8.shape[0] // 2, i8.shape[1]) and sf.is_file()
+    assert json.loads((root / "images16" / "linear16.json").read_text())[name]["cropped"]       # the padding is cut off
     # a station frame holds 64 counts per 8-bit count whatever the block's own scale is (linear16.block_config)
-    i8c = i8[: i8.shape[0] // 2, : i8.shape[1] // 2]
+    i8c = i8[: i8.shape[0] // 2]
     free_c = (i8c < 255).all(axis=2)
     assert np.abs(back[..., ::-1][free_c] / L16.UNITS_PER_8BIT - i8c[free_c]).max() <= 0.51
     assert L16.ensure_linear16(proj, [name], pds=tmp_path / "nowhere")["made"] == 0          # kept, not made again

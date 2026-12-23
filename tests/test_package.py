@@ -47,7 +47,7 @@ def test_studies_are_outside_the_package():
     assert (ROOT / "src" / "rpp_studies" / "calibration" / "zcam_lines.py").is_file()   # still used by the joint's figures
     assert not (ROOT / "studies").exists()
     assert not (pkg / "scapes.py").exists()
-    for f in ("tests/data/legacy_expected_ZL0.npz", "tests/data/legacy_expected_NLF.npz"):
+    for f in ("tests/data/legacy_expected_ZL0_V3.npz", "tests/data/legacy_expected_ZL0_V6.npz", "tests/data/legacy_expected_NLF.npz"):
         assert (ROOT / f).is_file()
 
 

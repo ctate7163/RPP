@@ -62,7 +62,7 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-The two PDS products some tests read (a Navcam frame of sol 461 and a Mastcam-Z frame of sol 464, 11 MB) are not in
+The two PDS products some tests read (a Navcam frame of sol 461 and a Mastcam-Z frame of sol 464, 19 MB) are not in
 the repository. Set `RPP_TEST_FETCH=1` (`set RPP_TEST_FETCH=1` in a Windows prompt) once to download them from the
 PDS into the user cache, or `RPP_TEST_DATA` to a folder that holds them; without them those tests are skipped.
 

@@ -60,12 +60,21 @@ shipped camera models are still the post-freeze-3 set (pf3, 2 Dec 2026). The rel
   exist (HTTP 404) and ended in a traceback. It now prints what was tried and why each try failed, and exits 1.
   `rpp pds fetch` names the files that failed, and says that running it again goes on.
 - **The tests that read real PDS products run again.** About 50 tests need one Navcam and one Mastcam-Z product
-  (`RPP_TEST_FETCH=1`). The Mastcam-Z one could not be fetched (above), both were then counted as missing, and
-  those tests were skipped on every machine, GitHub's included, without a failed run. Run on 23 Dec 2026 with the
-  two products, nine failed: seven held numbers from before 1.0.1 and 1.0.2 (the Sun-distance term, the 16-bit scale
-  1.76e5, the Navcam eyes' own factors), one reached for the default mask model, and one held the wrong address; none
-  was a fault of the processing. With those settings set back, today's code still gives the 2025 pipeline's pixels
-  to one count (`tests/test_legacy_regression.py`). The test workflow now stops when the two products cannot be had.
+  (`RPP_TEST_FETCH=1`). Neither could be fetched: the Mastcam-Z one was asked for at the wrong address (above), and
+  the Navcam one was a copy from the mission's own server that the PDS never had. Those tests were skipped on every
+  machine, GitHub's included, without a failed run. The Navcam product is now one of the example set
+  (`..._NCAM13461_0A0195J01`), and the test workflow stops when the two cannot be had.
+    - Nine tests failed when they ran: seven held numbers from before 1.0.1 and 1.0.2 (the Sun-distance term, the
+      16-bit scale 1.76e5, the Navcam eyes' own factors), one reached for the default mask model, and one held the
+      wrong address. None was a fault of the processing: with those settings set back, today's code gives the 2025
+      pipeline's pixels to one count (`tests/test_legacy_regression.py`). The references of the new Navcam product
+      and of the PDS's Mastcam-Z product were made with that pipeline itself, from the repository's history; it gave
+      the two references stored before bit for bit.
+- **Known: two calibrations of Mastcam-Z go by one file name.** The PDS Imaging Node serves the instrument team's
+  products of these sols as calibrated in 2022 (V3.0, release 0003). An archive filled later can hold the same name
+  as calibrated in 2024 (V6.0, release 0006). On the example's test frame the two differ by 0.6 % in radiance (median;
+  blue 1.6 %, 1st to 99th percentile -4 to +2 %); the camera models are the same. The label's `PRODUCT_VERSION_ID` says
+  which one a file is.
 - **A station step's key holds the command line's code** (`rpp.code_trace`), so a changed help text would make every
   station again. New test, in the workflow's quick job: `tests/test_station_keys.py`. No station key changes in this
   release but those of steps that read a PDS product themselves (`rpp/labels.py`).

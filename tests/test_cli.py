@@ -84,7 +84,7 @@ def test_process_dry_run_and_run(tmp_path, capsys, clean_env):
         shutil.copy(f, pds / f.name)
     extra = json.dumps({"rockytop_test": [461, 464]})
     settings = tmp_path / "settings.json"
-    # the Navcam test product is a Sun-pointing SAPP tile: the selection rules are off for it
+    # the selection rules are off (conftest: SELECTION_OFF)
     settings.write_text(json.dumps({"sequence_prefixes": ["NCAM", "SAPP"], "navcam_min_frame_fraction": None,
                                     "sky_elevation_deg": None, "lmst_window_h": None, "max_saturated_fraction": None,
                                     "max_exposure_ms": None, "max_centre_tint": None, "infer_mask": False,

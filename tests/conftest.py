@@ -34,14 +34,17 @@ if os.environ.get("LOCALAPPDATA"):
     _atexit.register(_shutil.rmtree, _scratch, True)    # removed when the test run ends
 from rpp.paths import checkpoints_dir  # noqa: E402
 
-# 0.91: Rockytop, the waypoint of sols 461-464 (site 26 drive 630) - a quarter-resolution frame of the sol-461 Navcam
-# 360 and a full 34 mm Mastcam-Z frame of ZCAM03381 (sol 464).
+# 0.91: Rockytop, the waypoint of sols 461-464 (site 26 drive 630) - a Navcam tile of sol 461 and a full 34 mm Mastcam-Z
+# frame of ZCAM03381 (sol 464).
+# 1.1.5 (23 Dec 2026): the Navcam product is one the PDS has.  The one before it (NLF_0461_0707870987 ..._0A0195J02) was a
+# copy from the mission's own server; the PDS never got it (it holds that exposure as ..._0A1195J01, 28 MB), so nobody
+# but the PC could have it.  This one is in the example set: rpp example fetch downloads it, too.
 # 0.99.37 (Christian, 19 Nov 2026: "Does that include any PDS data? we should remove that now. That data should be
 # fetched from the PDS when needed"): the two products are no longer in the repository.  They are looked for in
 # RPP_TEST_DATA, tests/data/m20 (a copy put there by hand) and the user cache (<cache>/test_data/m20); with
-# RPP_TEST_FETCH=1 they are downloaded from the PDS Imaging Node into the cache first (rpp.pds, 11 MB).  Without them
+# RPP_TEST_FETCH=1 they are downloaded from the PDS Imaging Node into the cache first (rpp.pds, 19 MB).  Without them
 # the tests that need them are skipped.
-NLF_NAME = "NLF_0461_0707870987_044RAD_N0260630NCAM03461_0A0195J02.IMG"
+NLF_NAME = "NLF_0461_0707875150_237RAD_N0260630NCAM13461_0A0195J01.IMG"
 ZL0_NAME = "ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG"
 
 
@@ -96,6 +99,16 @@ NLF = DATA / NLF_NAME
 ZL0 = DATA / ZL0_NAME
 
 
+def zl0_calibration() -> str:
+    """"V3" or "V6": the calibration of the Mastcam-Z test product, from its label.  The same file name holds two: the PDS
+    Imaging Node serves V3.0 (28 Sep 2022, release 0003), an archive filled later has V6.0 (3 Aug 2024, release 0006;
+    another sky flat and bias, about 1 % in radiance).  The tests that hold pixel values hold them for both.  A third
+    one is reported as it is, and those tests are skipped and say so."""
+    from rpp.labels import label_get, read_pds
+    v = str(label_get(read_pds(ZL0)[0], "PRODUCT_VERSION_ID") or "").strip()
+    return v.split(".")[0] if v[:1] == "V" else v or "?"
+
+
 def _find_ckpt():
     """A mask model for the tests: RPP_TEST_CHECKPOINT, the released model if cached, or a local best."""
     env = rpp_env.get("RPP_TEST_CHECKPOINT")
@@ -116,9 +129,9 @@ def _find_ckpt():
 
 CKPT = _find_ckpt()
 
-# The Navcam test product is a Sun-pointing tile (boresight +78 deg, 99.99 % saturated, taken outside the LMST
-# window).  The three selection rules of the shipped defaults would refuse it, so the tests that process it pass
-# SELECTION_OFF (``cfg_nomask``, ``config_selection_off``) explicitly; the defaults themselves are not changed.
+# The three selection rules (sky-pointing, saturated, local time) are off for the tests that process the two products
+# (SELECTION_OFF: ``cfg_nomask``, ``config_selection_off``), so that a test of the processing does not hang on them; they
+# have tests of their own, and the shipped defaults are not changed.
 SELECTION_OFF = {"selection": {"max_boresight_elevation_deg": None, "max_saturated_fraction": None, "lmst_window_h": None}}
 
 needs_data = pytest.mark.skipif(not (NLF.is_file() and ZL0.is_file()), reason="example IMGs not present")

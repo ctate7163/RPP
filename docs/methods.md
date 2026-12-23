@@ -96,7 +96,7 @@ Per run: `references.txt` (file name, E, N, U, yaw, pitch, roll; an offset floor
 7. Metashape reads the EXIF GPS position from the PNG `eXIf` chunk when the images are added (1.0.1: confirmed in use; it was listed as unknown). It shows the values under its default Earth datum, so for metric work `references.txt` with a local coordinate system remains the supported route. The frames are described in [Mars coordinate systems](coordinates.md).
 8. COLMAP's handling of 16-bit RGBA PNG (bit-depth reduction, use of alpha) was not tested; COLMAP's own mask convention is a separate `masks/<image name>.png` directory (`export.write_mask_files` writes `masks/<stem>.png`, which may need renaming to `<stem>.png.png`).
 9. `rig_config.json` relies on left and right file names being identical after the three-character camera code, which fails when product versions or compression codes differ between eyes.
-10. The Navcam example product is a Sun-pointing tile; it exercises the geometry and padding code but is not a meaningful test of terrain masking.
+10. The Navcam test product is a tile, half of a frame: it exercises the geometry and the padding, and is not a test of terrain masking.
 
 ## 9. Verification performed
 

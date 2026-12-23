@@ -315,14 +315,15 @@ def test_sky_pointing_navcam_is_skipped(tmp_path):
     from rpp.image import RPPImage, SkyImage
     from rpp.process import process_images
     wp = synthetic_waypoints()
-    # 0.91: the Rockytop Navcam tile looks 30 deg down; a limit of -40 deg makes it "sky-pointing" for the test
+    # the Rockytop Navcam tile's frame looks 15 deg down (1.1.5; the one before it 30 deg): a limit of -40 deg makes it
+    # "sky-pointing" for the test, one of -10 deg does not
     on = config_selection_off({"masking": {"infer_mask": False}, "selection": {"max_boresight_elevation_deg": -40.0}})
     off = config_selection_off({"masking": {"infer_mask": False}, "selection": {"max_boresight_elevation_deg": None}})
     with pytest.raises(SkyImage):
         RPPImage(NLF, on, wp)
     assert RPPImage(NLF, off, wp).pose.boresight_az_el_deg[1] > -40
     RPPImage(ZL0, on, wp)                                        # Mastcam-Z is not filtered (it looks up 11 deg)
-    high = config_selection_off({"masking": {"infer_mask": False}, "selection": {"max_boresight_elevation_deg": -20.0}})
+    high = config_selection_off({"masking": {"infer_mask": False}, "selection": {"max_boresight_elevation_deg": -10.0}})
     RPPImage(NLF, high, wp)
     man = process_images([NLF, ZL0], tmp_path / "out", on, wp, progress=False)
     assert man["n_processed"] == 1 and man["failed"] == [] and len(man["skipped"]) == 1

@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 import pytest
 
-from conftest import CKPT, NLF, ZL0, config_selection_off, needs_ckpt, needs_data
+from conftest import CKPT, NLF, ZL0, config_selection_off, needs_ckpt, needs_data, zl0_calibration
 
 pytestmark = needs_data
 
@@ -32,24 +32,24 @@ def zl0(cfg_nomask, waypoints):
 def test_label_reading():
     from rpp.labels import read_pds, label_float, label_get
     label, img = read_pds(NLF)
-    assert img.shape == (960, 1280, 3)                               # band-sequential -> HWC
+    assert img.shape == (960, 2560, 3)                               # band-sequential -> HWC
     assert label_get(label, "ROVER_MOTION_COUNTER")[:2] == [26, 630]
-    assert label_float(label, "SITE_DERIVED_GEOMETRY_PARMS.SOLAR_ELEVATION") == pytest.approx(37.4547)
+    assert label_float(label, "SITE_DERIVED_GEOMETRY_PARMS.SOLAR_ELEVATION") == pytest.approx(25.7627)
     assert label_float(label, "derived_image_parms.radiance_scaling_factor") == pytest.approx(5e-6)
 
 
 def test_navcam_tile_is_padded_to_full_frame(nlf):
-    """0.91: the test frame is the top-left 1280 x 960 tile of a half-resolution (2560 x 1920) frame of the sol-461
-    Navcam 360: padded right and below to the frame of its downsampling."""
-    assert (nlf.width, nlf.height) == (2560, 1920) and nlf.native_size == (1280, 960)
-    assert nlf.padding == {"left": 0, "right": 1280, "top": 0, "bottom": 960}
+    """0.91: the test frame is a tile, the top half (2560 x 960; 1.1.5) of a half-resolution (2560 x 1920) Navcam frame of
+    sol 461: padded below to the frame of its downsampling."""
+    assert (nlf.width, nlf.height) == (2560, 1920) and nlf.native_size == (2560, 960)
+    assert nlf.padding == {"left": 0, "right": 0, "top": 0, "bottom": 960}
     assert nlf.image_int16.shape == (1920, 2560, 3) and nlf.mask.shape == (1920, 2560)
-    assert not nlf.image_int16[960:].any() and not nlf.mask_valid[:, 1280:].any()
-    inside = nlf.mask_valid[:960, :1280]
+    assert not nlf.image_int16[960:].any() and not nlf.mask_valid[960:].any()
+    inside = nlf.mask_valid[:960]
     assert (inside > 0).mean() > 0.97                                # the tile's own invalid border ~2 %
     # the label model is the frame's (no shift for a top-left tile)
     lab = nlf.intrinsics_label
-    assert lab.cx == pytest.approx(1297.166, abs=1e-2) and "PDS label" in nlf.intrinsics.source
+    assert lab.cx == pytest.approx(1297.112, abs=1e-2) and "PDS label" in nlf.intrinsics.source
     assert nlf.intrinsics.cx == pytest.approx(lab.cx) and nlf.intrinsics.cy == pytest.approx(lab.cy)
     # the COLMAP prior camera: the promoted NL model at the image's temperature and sol, at the frame's resolution
     from rpp import calib
@@ -91,7 +91,11 @@ def test_radiometry_matches_hand_calculation(zl0):
     # a green Bayer site keeps its own sample through Malvar demosaicing: check one pixel end to end
     y, x = 600, 801                                                  # RGGB: (even row, odd col) = G
     assert dn[y, x] > 0
-    rad = dn[y, x] * 1.98012026e-06 + 0.001093646162
+    known = {"V3": (1.981692776e-06, 0.0009203110822), "V6": (1.98012026e-06, 0.001093646162)}   # typed from the two labels
+    if zl0_calibration() not in known:
+        pytest.skip(f"the numbers of calibration {zl0_calibration()} are not in this test")
+    scale, offset = known[zl0_calibration()]
+    rad = dn[y, x] * scale + offset
     expect = rad / zl0.scale_zenith * 1.3 * 1.76e5
     assert zl0.image_int16[y, x, 1] == pytest.approx(expect, abs=1.0)
     assert zl0.image_int8[y, x, 1] == pytest.approx(expect / 51.2, abs=1.0)

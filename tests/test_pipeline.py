@@ -133,7 +133,7 @@ def pds(tmp_path):
 
 def _test_settings(tmp_path, pds):
     from rpp.pipeline import Settings
-    # the Navcam test product is a Sun-pointing SAPP tile: the selection rules are off for it
+    # the selection rules are off (conftest: SELECTION_OFF)
     return Settings(pds_dir=pds, scapes_root=tmp_path / "scapes", sites_extra={"rockytop_test": (461, 464)},
                     add_nearby_waypoints=0, include_zcam=True, zcam_zooms=[34], sequence_prefixes=("NCAM", "SAPP"),
                     navcam_min_frame_fraction=None, sky_elevation_deg=None, lmst_window_h=None,
