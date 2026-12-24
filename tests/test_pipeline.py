@@ -163,7 +163,7 @@ def test_process_site_end_to_end(tmp_path, pds, clean_env):
     assert processed == work / "processed" and (processed / "images_png8").is_dir()
     man, mf = load_manifest(processed)
     assert man["n_processed"] == 2 and not man["failed"] and mf.name.startswith("mppp_manifest_v")
-    assert {m["outputs"]["PNG8"].split("/")[0] for m in man["images"]} == {"images_png8"}
+    assert {Path(m["outputs"]["PNG8"]).parts[0] for m in man["images"]} == {"images_png8"}      # Windows writes images_png8\name
     assert man["provenance"]["site"] == "rockytop_test"
     done = json.loads((processed / PROCESS_DONE).read_text())
     key = process_key(resolve_site("rockytop_test", s)[1])             # the key is of the resolved settings (zooms, octaves)
