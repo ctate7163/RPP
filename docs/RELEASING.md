@@ -28,7 +28,8 @@ has the commands.
    `"released": true`). The test `test_a_final_release_has_its_default_mask_on_hugging_face` fails for a final
    version until this is done.
 3. **Version.** Set `__version__ = "1.0.0"` in `src/rpp/__init__.py`, `RPV_VERSION` in
-   `src/rpp/viewer/index.html`, `version` and `date-released` in `CITATION.cff`, and add `## 1.0.0` to
+   `src/rpp/viewer/index.html`, `version` and `date-released` in `CITATION.cff`, the version line under the title of
+   `README.md` and `docs/index.md` (a test compares it with `CITATION.cff`), and add `## 1.0.0` to
    `CHANGELOG.md`. Remove the release-candidate note in `docs/status.md`. Run `pytest -q` and
    `mkdocs build --strict`.
 4. **GitHub.** Merge into `main` and push. Check that the `tests`, `docs` and `release` workflows pass (Pages

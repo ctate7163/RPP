@@ -1,5 +1,7 @@
 # RPP: Rover Photogrammetry Pipeline
 
+**Version 1.2.0**, 23 December 2026 ([what is new](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md))
+
 [![docs](https://github.com/ctate7163/RPP/actions/workflows/docs.yml/badge.svg)](https://ctate7163.github.io/RPP/)
 [![PyPI](https://img.shields.io/pypi/v/rover-photogrammetry.svg)](https://pypi.org/project/rover-photogrammetry/)
 [![tests](https://github.com/ctate7163/RPP/actions/workflows/tests.yml/badge.svg)](https://github.com/ctate7163/RPP/actions/workflows/tests.yml)

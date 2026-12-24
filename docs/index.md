@@ -1,5 +1,7 @@
 # RPP: Rover Photogrammetry Pipeline
 
+**Version 1.2.0**, 23 December 2026 ([what is new](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md))
+
 **Mars rover images to true-scale 3D, across many rover stops.**
 
 RPP turns the public Mars rover images of NASA's Planetary Data System (PDS) into aligned structure-from-motion

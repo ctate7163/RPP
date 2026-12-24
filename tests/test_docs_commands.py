@@ -5,6 +5,7 @@
 * the README, the documentation and CITATION.cff say the same thing about which version is released.
 
 No network, no heavy packages: part of CI's quick job."""
+import calendar
 import re
 import shlex
 from pathlib import Path
@@ -74,6 +75,11 @@ def test_the_first_commands_of_the_readme_are_there():
 def test_readme_docs_and_citation_agree_on_the_released_version():
     import rpp
     released = re.search(r"^version:\s*(\S+)", _text("CITATION.cff"), re.M).group(1)
+    # the version and its date are the first thing on the front page and on the documentation's home page
+    y, m, d = map(int, re.search(r"^date-released:\s*(\d+)-(\d+)-(\d+)", _text("CITATION.cff"), re.M).groups())
+    line = f"**Version {released}**, {d} {calendar.month_name[m]} {y} ("
+    for page in ("README.md", "docs/index.md"):
+        assert _text(page).splitlines()[2].startswith(line), f"{page}: its third line does not begin with {line!r}"
     minor = ".".join(rpp.__version__.split(".")[:2])
     for page in ("README.md", "docs/index.md"):
         assert f"Status in {minor} |" in _text(page), f"{page}: the camera table is not headed 'Status in {minor}'"
