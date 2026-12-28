@@ -1,7 +1,7 @@
 """1.1.2 z92: rock faces onto the surface the mast measured (2.5D along the view direction)."""
 import numpy as np
 
-from rpp.ibr import station_mesh as SM
+from rover_photogrammetry.ibr import station_mesh as SM
 
 
 def _wall(x0=3.0, n=12, h=0.6):

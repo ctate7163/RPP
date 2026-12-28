@@ -3,8 +3,8 @@ import json
 
 import numpy as np
 
-from rpp.ibr import mesh as M
-from rpp.sfm import dense as D
+from rover_photogrammetry.ibr import mesh as M
+from rover_photogrammetry.sfm import dense as D
 
 
 def _grid_mesh(fn, r_max=60.0, step=0.5, skip=None):
@@ -105,7 +105,7 @@ def test_new_station_workspaces_search_a_bounded_depth_range():
 def test_model_stamp_follows_the_model(tmp_path):
     """1.0.1: the stamp of an aligned model changes with its poses and not with a rewrite of the same files."""
     import os
-    from rpp.sfm.dense import MODEL_STAMP_FILE, files_stamp, model_stamp
+    from rover_photogrammetry.sfm.dense import MODEL_STAMP_FILE, files_stamp, model_stamp
     assert model_stamp(tmp_path) is None
     (tmp_path / "cameras.bin").write_bytes(b"c" * 100)
     (tmp_path / "images.bin").write_bytes(b"i" * 1000)
@@ -122,7 +122,7 @@ def test_model_stamp_follows_the_model(tmp_path):
 def test_station_steps_follow_the_block(tmp_path):
     """1.0.1: a station step's key holds the block's model and radiometric settings."""
     import json
-    from rpp.ibr.single_sites import block_stamp, step_key
+    from rover_photogrammetry.ibr.single_sites import block_stamp, step_key
     (tmp_path / "colmap" / "gui_native" / "sparse").mkdir(parents=True)
     (tmp_path / "colmap" / "gui_native" / "sparse" / "cameras.bin").write_bytes(b"c")
     (tmp_path / "processed").mkdir()
@@ -141,8 +141,8 @@ def test_station_steps_follow_the_block(tmp_path):
 def test_a_block_under_a_run_is_left_alone(tmp_path):
     """1.0.1: a station is not made from a block whose run is going on (images, masks and model being rewritten)."""
     import datetime, json, os, socket
-    from rpp.ibr.single_sites import block_busy
-    from rpp.runner import STATUS_FILE
+    from rover_photogrammetry.ibr.single_sites import block_busy
+    from rover_photogrammetry.runner import STATUS_FILE
     assert block_busy(tmp_path) is None
     st = {"state": "running", "pid": os.getpid(), "host": socket.gethostname(), "heartbeat": datetime.datetime.now().isoformat()}
     (tmp_path / STATUS_FILE).write_text(json.dumps(st))
@@ -155,7 +155,7 @@ def test_one_sheet_the_lower_of_two_overlapping_pieces_goes_and_small_holes_clos
     """1.0.4: tidy_sheets drops the triangles of a piece wholly under another piece (the zones' overlap), drops small
     pieces, closes a small hole with a fan, and keeps the fill's underlay and a sheet's own steep faces."""
     import numpy as np
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
 
     def grid(x0, x1, y0, y1, z, step=0.05, hole=None):
         xs, ys = np.arange(x0, x1 + 1e-9, step), np.arange(y0, y1 + 1e-9, step)

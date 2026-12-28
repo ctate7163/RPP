@@ -1,5 +1,5 @@
 """1.1.0 self-checks of the finished station (2 Dec 2026)."""
-from rpp.ibr.single_sites import display_flags
+from rover_photogrammetry.ibr.single_sites import display_flags
 
 
 def test_dark_enhanced_views_are_flagged():
@@ -19,8 +19,8 @@ def test_a_washed_out_enhanced_view_is_flagged():
 def test_a_station_with_older_views_is_not_current(tmp_path, monkeypatch):
     """2 Dec 2026: DISPLAY_VERSION 4 (the roll-off) went out and the fast pass took the finished stations for current."""
     import json
-    from rpp.ibr import single_sites as S
-    from rpp.ibr.sky import SKY_VERSION
+    from rover_photogrammetry.ibr import single_sites as S
+    from rover_photogrammetry.ibr.sky import SKY_VERSION
     run = {"out": str(tmp_path), "label": "S", "variants": []}
     assert S.display_current(run)                                     # no views of post_display: post_model decides
     (tmp_path / "post_display.json").write_text(json.dumps({"version": S.DISPLAY_VERSION - 1, "sky": SKY_VERSION}))

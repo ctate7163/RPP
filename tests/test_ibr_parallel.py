@@ -9,14 +9,14 @@ def test_render_processes_give_the_same_picture_bit_for_bit(tmp_path, caplog):
     """0.99.25 (Christian, 18 Nov 2026: "rewrite the ibr ods pipeline to use multiple cores. Share memory between the
     workers"): the bands rendered by worker processes from the sources in shared memory are the picture of the loop in
     one process, bit for bit - every array of an eye and the files of a station."""
-    from rpp.ibr import ods as O
-    from rpp.ibr.parallel import RenderPool
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.parallel import RenderPool
     proj, rec, st, scene = _ring_station(tmp_path)
     axes = dict(up=st.up, north=st.north, east=st.east)
     src1 = O.station_sources(proj, rec, st, scale=1.0)
     one = O.render_eye(scene, src1, st.pivot, "left", 720, 360, 0.064, rows_per_chunk=45, **axes)
     src2 = O.station_sources(proj, rec, st, scale=1.0)
-    with caplog.at_level("INFO", logger="rpp.ibr"):
+    with caplog.at_level("INFO", logger="rover_photogrammetry.ibr"):
         with RenderPool(scene, src2, 2) as pool:
             assert pool.failed is None and src2[0]._adopted
             seen = []
@@ -42,8 +42,8 @@ def test_render_processes_give_the_same_picture_bit_for_bit(tmp_path, caplog):
 
 def test_a_pool_that_fails_leaves_the_render_to_one_process(tmp_path, monkeypatch, caplog):
     """A worker that dies does not cost the panorama: the rest of the bands are rendered in the parent."""
-    from rpp.ibr import ods as O
-    from rpp.ibr import parallel as P
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr import parallel as P
     proj, rec, st, scene, _P, _colors = _station_scene(tmp_path)
     axes = dict(up=st.up, north=st.north, east=st.east)
     one = O.render_eye(scene, O.station_sources(proj, rec, st, scale=0.5), st.pivot, "left", 256, 128, 0.064, rows_per_chunk=32, **axes)
@@ -57,7 +57,7 @@ def test_a_pool_that_fails_leaves_the_render_to_one_process(tmp_path, monkeypatc
         def terminate(self):
             pass
     real, pool.pool = pool.pool, Broken()
-    with caplog.at_level("WARNING", logger="rpp.ibr"):
+    with caplog.at_level("WARNING", logger="rover_photogrammetry.ibr"):
         two = O.render_eye(scene, src, st.pivot, "left", 256, 128, 0.064, rows_per_chunk=32, pool=pool, **axes)
     real.terminate()
     pool.close()
@@ -68,8 +68,8 @@ def test_a_pool_that_fails_leaves_the_render_to_one_process(tmp_path, monkeypatc
 
 
 def test_scene_state_round_trip_and_arena():
-    from rpp.ibr import parallel as P
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr import parallel as P
+    from rover_photogrammetry.ibr.raycast import Scene
     V = np.array([[-50, -50, 0], [50, -50, 0], [50, 50, 0], [-50, 50, 0]], float)
     F = np.array([[0, 1, 2], [0, 2, 3]])
     sc = Scene((V, F), plane={"normal": (0, 0, 1), "offset": 0.0, "centre": (0, 0, 0), "radius_m": 500.0}, sky=True)

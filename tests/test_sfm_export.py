@@ -1,4 +1,4 @@
-"""Export for the error analysis (rpp.sfm.export). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
+"""Export for the error analysis (rover_photogrammetry.sfm.export). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
 import pytest
 import numpy as np
 
@@ -8,8 +8,8 @@ def test_camera_shift_plot(tmp_path):
     import matplotlib
     matplotlib.use("Agg")
     from helpers import _build_rec, _synthetic
-    from rpp.sfm.export import _nice, plot_camera_shifts, pose_residual_table
-    from rpp.sfm.reconstruction import bundle_adjust
+    from rover_photogrammetry.sfm.export import _nice, plot_camera_shifts, pose_residual_table
+    from rover_photogrammetry.sfm.reconstruction import bundle_adjust
     proj, truth, P, cams_d, rigT, noise, rng = _synthetic(tmp_path)
     for r in proj.images:                                          # priors = truth, start perturbed
         r["prior_R_w2c"], r["prior_C"] = truth[r["name"]][0].tolist(), truth[r["name"]][1].tolist()
@@ -30,8 +30,8 @@ def test_native_model_is_a_valid_colmap_model(tmp_path):
     import numpy as np
     import pycolmap
     from helpers import _build_rec, _synthetic
-    from rpp.colmap import read_colmap
-    from rpp.sfm.export import native_reconstruction, write_native_text_model
+    from rover_photogrammetry.colmap import read_colmap
+    from rover_photogrammetry.sfm.export import native_reconstruction, write_native_text_model
     proj, truth, P, cams_d, rigT, noise, rng = _synthetic(tmp_path)
     rec, _ = _build_rec(proj, truth, P, cams_d, rigT, noise, rng, perturb=False)
     info = write_native_text_model(rec, proj, tmp_path / "native")
@@ -54,7 +54,7 @@ def test_point_colors_from_tracks(tmp_path):
     pytest.importorskip("pycolmap")
     import cv2
     from helpers import _build_rec, _synthetic
-    from rpp.sfm.export import native_reconstruction, point_colors_from_tracks
+    from rover_photogrammetry.sfm.export import native_reconstruction, point_colors_from_tracks
     proj, truth, P, cams, rigT, noise, rng = _synthetic(tmp_path)
     proj.settings["database"] = {"cameras": {"NL": 1, "NR": 2}}
     rec, _ = _build_rec(proj, truth, P, cams, rigT, noise, rng, perturb=False)
@@ -97,7 +97,7 @@ def test_station_map_has_the_two_overview_panels_only(tmp_path):
     pytest.importorskip("pyceres")
     import matplotlib
     matplotlib.use("Agg")
-    from rpp.sfm.export import plot_camera_shifts
+    from rover_photogrammetry.sfm.export import plot_camera_shifts
     proj, rec, noise, fid = _short_stop(tmp_path)
     proj.settings["reconstruction"] = {"unlocalized_stations": ["S001D0150"]}
     fig = plot_camera_shifts(proj, rec=rec, out_png=tmp_path / "station_map.png")
@@ -111,7 +111,7 @@ def test_station_map_has_the_two_overview_panels_only(tmp_path):
 def test_epsilon_from_residuals_splits_intra_and_cross_station_points():
     """eps = rms / sqrt(2) over the observations of points seen from one station (intra) and from several (cross);
     non-finite residuals (behind the camera) are left out; the keys are those of summary.json's "eps"."""
-    from rpp.sfm.export import epsilon_from_residuals
+    from rover_photogrammetry.sfm.export import epsilon_from_residuals
     names = {1: "a.png", 2: "b.png", 3: "c.png"}
     stations = {"a.png": "S1", "b.png": "S1", "c.png": "S2"}
     res = {"residual_native_px": np.array([1.0, 1.0, 2.0, 2.0, 2.0, np.inf]),
@@ -134,7 +134,7 @@ def test_stations_csv_records_the_sun_and_the_block_frame(tmp_path):
     import csv
     import json
     from helpers import _build_rec, _synthetic
-    from rpp.sfm.export import export_for_error
+    from rover_photogrammetry.sfm.export import export_for_error
     proj, truth, P, cams_d, rigT, noise, rng = _synthetic(tmp_path)
     for k, r in enumerate(proj.images):                                   # the label values (no manifest sun facts)
         r["solar_azimuth_deg"], r["solar_elevation_deg"] = 90.0, 30.0
@@ -163,9 +163,9 @@ def test_dense_workspace_preloaded_from_the_native_model(tmp_path, monkeypatch):
     import json
     import pycolmap
     from helpers import _build_rec, _synthetic, _write_database
-    from rpp.sfm.database import write_gui_project
-    from rpp.sfm.dense import DENSE_MAX_IMAGE_SIZE, prepare_dense, write_dense_bat
-    from rpp.sfm.export import write_gui_native
+    from rover_photogrammetry.sfm.database import write_gui_project
+    from rover_photogrammetry.sfm.dense import DENSE_MAX_IMAGE_SIZE, prepare_dense, write_dense_bat
+    from rover_photogrammetry.sfm.export import write_gui_native
     assert DENSE_MAX_IMAGE_SIZE == 2000
     proj, truth, P, cams_d, rigT, noise, rng = _synthetic(tmp_path)
     rec, _ = _build_rec(proj, truth, P, cams_d, rigT, noise, rng, perturb=False)
@@ -202,7 +202,7 @@ def test_dense_workspace_preloaded_from_the_native_model(tmp_path, monkeypatch):
     assert json.loads((ws / "mppp_dense.json").read_text())["images"] == res["images"]
     assert prepare_dense(proj, max_image_size=400)["seconds"] == res["seconds"]       # there already: not redone
     # 0.99.9: a tight mask (masks_tight/, the probability at the card's "tight" threshold) is what the fusion takes
-    from rpp.mask_levels import TIGHT_DIR
+    from rover_photogrammetry.mask_levels import TIGHT_DIR
     r0 = next(r for r in proj.images if r["name"] == masked[0])
     w, h = r0["native_size"]
     tm = np.full((h, w), 255, np.uint8)
@@ -224,7 +224,7 @@ def test_dense_workspace_preloaded_from_the_native_model(tmp_path, monkeypatch):
     assert t.index("colmap-x64-windows-cuda") < t.index("colmap-x64-windows-nocuda")      # a CUDA COLMAP first
     out = write_gui_project(proj, model="cahv_ba")
     assert out["bat_dense"] == str(bat)
-    from rpp.cli import main
+    from rover_photogrammetry.cli import main
     assert main(["dense", str(proj.root), "--prepare", "--max-image-size", "300", "--overwrite"]) == 0
     assert json.loads((ws / "mppp_dense.json").read_text())["max_image_size"] == 300
 
@@ -235,7 +235,7 @@ def test_dense_maps_as_images_and_the_bat_prepares_the_masks(tmp_path):
     falling back to COLMAP's undistorter, and does not rewrite itself."""
     import numpy as np
     from PIL import Image
-    from rpp.sfm.dense import export_dense_maps, read_colmap_array
+    from rover_photogrammetry.sfm.dense import export_dense_maps, read_colmap_array
 
     def write(path, a):
         a = np.asarray(a, np.float32)
@@ -269,7 +269,7 @@ def test_dense_maps_as_images_and_the_bat_prepares_the_masks(tmp_path):
     assert (nm_[25:, :10, 3] == 0).all() and (nm_[20:, 35:, 3] == 0).all() and (nm_[10:20, 10:30, 3] == 255).all()
     assert float(files[0].split("_")[-1].split("-")[1][:-5]) <= 100.0           # the color range within 100 m
     assert export_dense_maps(ws, fmt="jpg")["depth_maps"] == 1
-    from rpp.sfm.dense import write_dense_bat
+    from rover_photogrammetry.sfm.dense import write_dense_bat
 
     class P:
         root = tmp_path

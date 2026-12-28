@@ -1,7 +1,7 @@
 """1.1.2 z86: a finished station goes live unless something is terribly wrong."""
 import json
 
-from rpp.ibr.single_sites import terribly_wrong
+from rover_photogrammetry.ibr.single_sites import terribly_wrong
 
 
 def _station(tmp_path, rec, ods=True):

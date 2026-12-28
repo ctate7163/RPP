@@ -1,7 +1,7 @@
 import argparse
 import numpy as np
-from rpp.ibr import cli
-from rpp.ibr.station import Station
+from rover_photogrammetry.ibr import cli
+from rover_photogrammetry.ibr.station import Station
 
 
 class _Im:

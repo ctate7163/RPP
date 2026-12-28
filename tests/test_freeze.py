@@ -3,6 +3,6 @@ from __future__ import annotations
 
 
 def test_seitah_overlook_parallax():
-    from rpp.pipeline import load_settings
+    from rover_photogrammetry.pipeline import load_settings
     assert load_settings(site="seitah_overlook").min_tri_angle_deg == 0.05      # 0.98.23 (was 0.10)
     assert load_settings(site="chal_rocks_large").min_tri_angle_deg == 0.25

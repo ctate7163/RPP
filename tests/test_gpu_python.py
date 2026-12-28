@@ -1,4 +1,4 @@
-"""1.1.5: the GPU python runs the installed rpp with its own pycolmap (rpp.sfm.gpu._BOOT)."""
+"""1.1.5: the GPU python runs the installed rpp with its own pycolmap (rover_photogrammetry.sfm.gpu._BOOT)."""
 import sys
 from pathlib import Path
 
@@ -8,12 +8,12 @@ def test_the_gpu_python_runs_this_rpp_with_its_own_pycolmap(tmp_path):
     was given that whole folder first on its path, so it imported that pycolmap and not its own."""
     import os
     import subprocess
-    from rpp.sfm import gpu
-    site = tmp_path / "site-packages"                    # the main environment: rpp and its CPU pycolmap
-    (site / "rpp" / "sfm").mkdir(parents=True)
-    (site / "rpp" / "__init__.py").write_text("")
-    (site / "rpp" / "sfm" / "__init__.py").write_text("")
-    (site / "rpp" / "sfm" / "gpu.py").write_text(
+    from rover_photogrammetry.sfm import gpu
+    site = tmp_path / "site-packages"                    # the main environment: RPP and its CPU pycolmap
+    (site / "rover_photogrammetry" / "sfm").mkdir(parents=True)
+    (site / "rover_photogrammetry" / "__init__.py").write_text("")
+    (site / "rover_photogrammetry" / "sfm" / "__init__.py").write_text("")
+    (site / "rover_photogrammetry" / "sfm" / "gpu.py").write_text(
         "def _main(argv):\n    import pycolmap\n    print(pycolmap.__version__, pycolmap.has_cuda, __file__)\n")
     (site / "pycolmap").mkdir()
     (site / "pycolmap" / "__init__.py").write_text("__version__ = 'main'\nhas_cuda = False\n")

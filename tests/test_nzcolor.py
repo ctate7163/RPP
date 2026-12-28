@@ -1,13 +1,13 @@
 """0.99.13 (Christian, 17 Nov 2026: "what is the approximate color conversion between zcam and ncam? estimate the white
-balances and apply it to ncam and hazcams"): rpp.ibr.nzcolor on synthetic samples."""
+balances and apply it to ncam and hazcams"): rover_photogrammetry.ibr.nzcolor on synthetic samples."""
 from __future__ import annotations
 
 import numpy as np
 
 
 def test_the_navcam_factor_makes_the_navcams_look_like_mastcam_z():
-    from rpp.ibr import nzcolor as C
-    from rpp.config import default_config
+    from rover_photogrammetry.ibr import nzcolor as C
+    from rover_photogrammetry.config import default_config
     rng = np.random.default_rng(1)
     true = np.array([1.06, 0.97, 0.81])                     # Z / N radiance
     blocks = []
@@ -42,7 +42,7 @@ def test_the_navcam_factor_makes_the_navcams_look_like_mastcam_z():
 
 
 def test_samples_skip_saturated_dark_and_edge_pixels():
-    from rpp.ibr import nzcolor as C
+    from rover_photogrammetry.ibr import nzcolor as C
     img = np.full((20, 20, 3), 5000, np.uint16)
     sat = np.zeros((20, 20), bool)
     assert np.allclose(C._sample(img, sat, 10.5, 10.5), 5000)

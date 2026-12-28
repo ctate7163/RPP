@@ -1,7 +1,7 @@
 # Camera models and calibration
 
-`rpp.calib` defines one frozen model form per camera family and ships the promoted models in
-`src/rpp/data/cmods/`. `rpp cmods list` prints the models in use; `RPP_CMODS` points at another folder, whose
+`rover_photogrammetry.calib` defines one frozen model form per camera family and ships the promoted models in
+`src/rover_photogrammetry/data/cmods/`. `rpp cmods list` prints the models in use; `RPP_CMODS` points at another folder, whose
 missing files fall back to the package copies.
 
 To use a changed set of models without touching the installed package: `rpp cmods init DIR` copies the package's set into a
@@ -18,7 +18,7 @@ fx, fy, cx, cy carry offsets for the images before the early-mission sol. NL is 
 early-mission offset on fx, fy and a rig rotation drifting linearly with sol. First models of the four eyes
 and both rigs ship since 0.94 (23 Oct 2026, from one to six blocks each). Without a model each image
 starts from the `THIN_PRISM_FISHEYE` fitted by least squares to its own label CAHVORE over the whole frame
-(`rpp.calib.labelfit`, 0.93), in the label model's own camera frame so the pose prior is unchanged. The front
+(`rover_photogrammetry.calib.labelfit`, 0.93), in the label model's own camera frame so the pose prior is unchanged. The front
 Hazcams are central (E about 1e-7 m): 0.13-0.19 px rms. The rear Hazcams carry entrance-pupil terms of 3-9 mm; a
 central camera cannot follow them, so the fit uses points at 2, 5 and 20 m and is good to 2-4 px rms (full-frame
 pixels; the rear products are usually quarter resolution, so 0.5-1 px in the image). In a block each eye starts from
@@ -70,6 +70,6 @@ rpp cmods promote <candidate folder or files> --note "why"
 ```
 
 `promote` validates each file against the form, copies it into the models folder and appends the note to
-`cmods/CHANGES.md`; the replaced files stay in the git history. Commit `src/rpp/data/cmods` after a promotion.
+`cmods/CHANGES.md`; the replaced files stay in the git history. Commit `src/rover_photogrammetry/data/cmods` after a promotion.
 
 Camera models and site definitions are the author's decisions; open an issue before proposing a change to them.

@@ -1,7 +1,7 @@
 """1.1.0: the browser's Back button returns to the station before, not out of the viewer."""
 from pathlib import Path
 
-HTML = (Path(__file__).resolve().parents[1] / "src" / "rpp" / "viewer" / "index.html").read_text(encoding="utf-8")
+HTML = (Path(__file__).resolve().parents[1] / "src" / "rover_photogrammetry" / "viewer" / "index.html").read_text(encoding="utf-8")
 
 
 def test_a_station_change_is_a_history_entry():

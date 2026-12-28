@@ -108,7 +108,7 @@ def _write_synthetic_colmap(d, eps_intra=0.4, eps_cross=1.1,
 
 
 def test_colmap_rejects_bad_quaternion():
-    from rpp.colmap import read_colmap
+    from rover_photogrammetry.colmap import read_colmap
     with tempfile.TemporaryDirectory() as d:
         _write_synthetic_colmap(d)
         lines = open(f"{d}/images.txt").read().split("\n")
@@ -128,7 +128,7 @@ def test_colmap_rejects_bad_quaternion():
 def test_colmap_handles_empty_observation_lines():
     """COLMAP writes a BLANK second line for images with no observations.
     Filtering blank lines desynchronizes the header/observation pairing."""
-    from rpp.colmap import read_colmap
+    from rover_photogrammetry.colmap import read_colmap
     with tempfile.TemporaryDirectory() as d:
         _write_synthetic_colmap(d)
         lines = open(f"{d}/images.txt").read().split("\n")

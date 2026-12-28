@@ -5,7 +5,7 @@ import pytest
 
 
 def test_the_swing_is_simple_harmonic_left_to_right_and_back():
-    from rpp.ibr.lr_sway import sway_s
+    from rover_photogrammetry.ibr.lr_sway import sway_s
     n = 48
     s = [sway_s(k, n) for k in range(n)]
     assert s[0] == 0.0 and s[n // 2] == pytest.approx(1.0)
@@ -15,7 +15,7 @@ def test_the_swing_is_simple_harmonic_left_to_right_and_back():
 
 def test_the_virtual_camera_is_each_eye_at_the_ends_and_between_them_inside():
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.ibr.lr_sway import virtual_camera
+    from rover_photogrammetry.ibr.lr_sway import virtual_camera
     cl = pycolmap.Camera(model="PINHOLE", width=40, height=30, params=[30.0, 30.0, 20.0, 15.0])
     cr = pycolmap.Camera(model="PINHOLE", width=40, height=30, params=[32.0, 31.0, 21.0, 14.0])
     a = np.radians(2.0)
@@ -32,8 +32,8 @@ def test_the_virtual_camera_is_each_eye_at_the_ends_and_between_them_inside():
 
 def _ground_model():
     """A flat, textured ground 1.5 m below the camera, as the frame_views model."""
-    from rpp.ibr.frame_views import Model
-    from rpp.ibr.model_check import Caster
+    from rover_photogrammetry.ibr.frame_views import Model
+    from rover_photogrammetry.ibr.model_check import Caster
     m = Model.__new__(Model)
     V = np.array([[-20, -1.5, -20], [20, -1.5, -20], [20, -1.5, 20], [-20, -1.5, 20]], np.float32)
     uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], np.float32)
@@ -49,8 +49,8 @@ def _ground_model():
 def test_the_sway_ends_on_the_frames_and_matches_the_scene_between(tmp_path):
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.ibr import lr_sway as LS
-    from rpp.ibr.frame_views import levels_off, render
+    from rover_photogrammetry.ibr import lr_sway as LS
+    from rover_photogrammetry.ibr.frame_views import levels_off, render
     m = _ground_model()
     cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
     t = np.radians(35.0)                                    # looking north and down
@@ -86,9 +86,9 @@ def test_the_sway_ends_on_the_frames_and_matches_the_scene_between(tmp_path):
 def test_the_padding_stays_black_its_edge_moving_straight_between_the_frames(monkeypatch):
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.ibr import lr_sway as LS
+    from rover_photogrammetry.ibr import lr_sway as LS
     monkeypatch.setattr(LS, "FILL_PADDING", False)          # 3 Dec 2026: with the padding fill off (--keep-padding)
-    from rpp.ibr.frame_views import render
+    from rover_photogrammetry.ibr.frame_views import render
     m = _ground_model()
     cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
     t = np.radians(35.0)
@@ -111,9 +111,9 @@ def test_a_station_gets_one_sway_per_stereo_pair_of_its_cube(tmp_path):
     pycolmap = pytest.importorskip("pycolmap")
     import cv2
     import json
-    from rpp.ibr import lr_sway as LS
-    from rpp.ibr.frame_views import render
-    from rpp.ibr.photometry import save_photometry
+    from rover_photogrammetry.ibr import lr_sway as LS
+    from rover_photogrammetry.ibr.frame_views import render
+    from rover_photogrammetry.ibr.photometry import save_photometry
     m = _ground_model()
     cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
     t = np.radians(35.0)
@@ -135,7 +135,7 @@ def test_a_station_gets_one_sway_per_stereo_pair_of_its_cube(tmp_path):
 
 
 def test_a_diagonal_padding_edge_moves_as_one_straight_line():
-    from rpp.ibr import lr_sway as LS
+    from rover_photogrammetry.ibr import lr_sway as LS
 
     class E:                                                # just what padding_at reads
         pass
@@ -159,8 +159,8 @@ def test_the_padding_is_drawn_from_the_model_by_default():
     off"): the padding is the model's picture, at the ends and between."""
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.ibr import lr_sway as LS
-    from rpp.ibr.frame_views import render
+    from rover_photogrammetry.ibr import lr_sway as LS
+    from rover_photogrammetry.ibr.frame_views import render
     assert LS.FILL_PADDING
     m = _ground_model()
     cam = pycolmap.Camera(model="PINHOLE", width=160, height=120, params=[100.0, 100.0, 80.0, 60.0])
@@ -184,7 +184,7 @@ def test_the_padding_is_drawn_from_the_model_by_default():
 def test_units_in_both_npz_files(tmp_path):
     """1.1.4.dev18: maps/ and photometry/ npz carry every plane's units (range float16 again in dev20)."""
     import json
-    from rpp.ibr import photometry as PH, raycast as RC
+    from rover_photogrammetry.ibr import photometry as PH, raycast as RC
     H, W = 4, 6
     maps = {"depth": np.full((H, W), 5.0, np.float32), "range": np.full((H, W), 5.1234, np.float32),
             "normal": np.zeros((H, W, 3), np.float32), "label": np.ones((H, W), np.uint8), "tri": np.zeros((H, W), np.int32)}
@@ -199,5 +199,5 @@ def test_units_in_both_npz_files(tmp_path):
 def test_sampled_colors_keep_a_moving_texture_free_of_beat_lines():
     """1.1.4.dev18: the eyes' colors are read by sampling, not thrown pixel by pixel: no rows of doubled or missing
     pixels sweep through a sway frame (the Mastcam-Z "wrinkle")."""
-    from rpp.ibr import lr_sway as L
+    from rover_photogrammetry.ibr import lr_sway as L
     assert L.SAMPLE_COLORS is True and L.PAIR_DEPTH is False

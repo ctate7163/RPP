@@ -6,9 +6,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rpp.ibr import mesh as M
-from rpp.ibr import station_mesh as SM
-from rpp.ibr import web as W
+from rover_photogrammetry.ibr import mesh as M
+from rover_photogrammetry.ibr import station_mesh as SM
+from rover_photogrammetry.ibr import web as W
 
 
 def _grid(n=41, step=0.05):
@@ -85,7 +85,7 @@ def test_hidden_labels_and_disc_site(tmp_path):
 
 
 def test_disc_drawn_again_with_the_bar_name(tmp_path):
-    from rpp.ibr import nadir
+    from rover_photogrammetry.ibr import nadir
     st = tmp_path / "Sol1412_Z34"
     st.mkdir()
     lines = ["Mars 2020 Perseverance Rover", "Sol 1412 - Witch Hazel Hill", "Image credit: NASA/JPL-Caltech/MSSS/ASU", "made by C. Tate"]

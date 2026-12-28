@@ -19,14 +19,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 # --- where the old spelling may stay ---------------------------------------------------------------------------
-WHOLE_FILES = ("docs/history/", "paper/", "CHANGELOG.md", "src/rpp/data/cmods/",
-               "src/rpp/ondisk.py", "src/rpp/env.py", "src/rpp/mask_names.py", "src/rpp/data/models.json",
+WHOLE_FILES = ("docs/history/", "paper/", "CHANGELOG.md", "src/rover_photogrammetry/data/cmods/",
+               "src/rover_photogrammetry/ondisk.py", "src/rover_photogrammetry/env.py", "src/rover_photogrammetry/mask_names.py", "src/rover_photogrammetry/data/models.json",
                "tests/test_rename.py",
                # 1.1.5.dev35: the freeze-4 deck-joint code as the f4 queue runs it, a byte copy (its package imports
                # mppp.* through its own shim); tests/test_f4_deck_snapshot.py holds it to its recorded checksums
                "src/rpp_studies/calibration/f4_deck_v1/")
 KEPT = [
-    # names in WORK folders, roots and records (rpp.ondisk)
+    # names in WORK folders, roots and records (rover_photogrammetry.ondisk)
     r"_?mppp_(?:manifest|config|settings|status|dense|sfm_log|stereo|stopped|batch|pipeline|regen)\w*",
     r"mppp_version(?:_tag)?", r"mppp_card", r"mppp-mask-safetensors-1", r"mppp_example_m2020_rockytop",
     r"[\"']mppp[\"'](?=\s*:)", r"\.get\([\"']mppp[\"']", r"\[[\"']mppp[\"']\]", r"\bp\.mppp\b", r"k == \"mppp\"",
@@ -107,16 +107,16 @@ def test_the_mppp_aliases_are_gone():
         assert not d.exists() or not list(d.rglob("*.py")), name
         spec = importlib.util.find_spec(name)
         assert spec is None or not str(spec.origin or "").startswith(str(ROOT)), name
-    import rpp
-    import rpp.image                                   # (alone, nothing else has imported it yet)
-    assert not hasattr(rpp, "MPPPImage") and not hasattr(rpp.image, "MPPPImage")
+    import rover_photogrammetry
+    import rover_photogrammetry.image                                   # (alone, nothing else has imported it yet)
+    assert not hasattr(rover_photogrammetry, "MPPPImage") and not hasattr(rover_photogrammetry.image, "MPPPImage")
     assert "mppp" not in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
 
 # --- environment variables ----------------------------------------------------------------------------------------
 def test_an_old_variable_alone_still_works(monkeypatch, tmp_path):
-    from rpp import env as rpp_env
-    from rpp import pipeline as P
+    from rover_photogrammetry import env as rpp_env
+    from rover_photogrammetry import pipeline as P
     monkeypatch.delenv("RPP_SCAPES", raising=False)
     monkeypatch.setenv("MPPP_SCAPES", str(tmp_path))
     assert rpp_env.get("RPP_SCAPES") == str(tmp_path) and rpp_env.get("SCAPES") == str(tmp_path)
@@ -129,7 +129,7 @@ def test_an_old_variable_alone_still_works(monkeypatch, tmp_path):
 
 
 def test_no_python_reads_an_rpp_variable_past_the_fallback():
-    """Every ``RPP_*`` read goes through rpp.env (or names it for a child environment)."""
+    """Every ``RPP_*`` read goes through rover_photogrammetry.env (or names it for a child environment)."""
     bad = []
     for f in (ROOT / "src").rglob("*.py"):
         t = f.read_text(encoding="utf-8")
@@ -140,18 +140,18 @@ def test_no_python_reads_an_rpp_variable_past_the_fallback():
 
 # --- the data on disk -----------------------------------------------------------------------------------------------
 def test_the_kept_names_are_the_ones_the_code_writes():
-    from rpp import ondisk
-    from rpp.runner import STATUS_FILE
-    from rpp.sfm.workdir import SETTINGS_FILE
-    from rpp.paths import cache_dir
+    from rover_photogrammetry import ondisk
+    from rover_photogrammetry.runner import STATUS_FILE
+    from rover_photogrammetry.sfm.workdir import SETTINGS_FILE
+    from rover_photogrammetry.paths import cache_dir
     assert (STATUS_FILE, SETTINGS_FILE) == ("mppp_status.json", "mppp_settings.json")
     assert ondisk.CACHE_DIR == "mppp" and ondisk.MASK_FORMAT == "mppp-mask-safetensors-1"
     assert os.environ.get("RPP_CACHE") or os.environ.get("MPPP_CACHE") or cache_dir(create=False).name == "mppp"
 
 
 def test_old_mask_names_are_the_same_models():
-    from rpp.mask_names import canonical, key_name
-    reg = json.loads((ROOT / "src" / "rpp" / "data" / "models.json").read_text(encoding="utf-8"))
+    from rover_photogrammetry.mask_names import canonical, key_name
+    reg = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "models.json").read_text(encoding="utf-8"))
     assert reg["default"] == "rpp_mask_v6" and sorted(reg["models"]) == [f"rpp_mask_v{i}" for i in (1, 2, 3, 4, 5, 6)]
     for i in (1, 2, 3, 4):
         e = reg["models"][f"rpp_mask_v{i}"]
@@ -175,8 +175,8 @@ def test_old_mask_names_are_the_same_models():
 
 
 def test_a_v0p98_configuration_is_not_changed_by_the_mask_name():
-    from rpp.config import default_config
-    from rpp.process import _canon, _config_diff
+    from rover_photogrammetry.config import default_config
+    from rover_photogrammetry.process import _canon, _config_diff
     new = default_config()
     old = json.loads(json.dumps(new))
     assert new["masking"]["checkpoint"] == "rpp_mask_v6"          # 1.1.5.dev25: v6.6b (v5 in dev24, v6.4 in 1.1.3-1.1.4)
@@ -208,8 +208,8 @@ def test_a_v0p98_configuration_is_not_changed_by_the_mask_name():
 def test_a_v0p98_work_folder_is_reused(tmp_path):
     """A WORK folder processed by 0.98 (mppp_manifest_v0p98.json, mppp_config_v0p98.json naming mppp_mask_v3):
     every image is reused, none processed again."""
-    from rpp.config import default_config
-    from rpp.process import reusable_images
+    from rover_photogrammetry.config import default_config
+    from rover_photogrammetry.process import reusable_images
     out = tmp_path / "processed"
     (out / "images").mkdir(parents=True)
     cfg = default_config()
@@ -230,7 +230,7 @@ def test_a_v0p98_work_folder_is_reused(tmp_path):
 def test_run_keys_did_not_change_with_the_rename():
     """The run and processing keys of a few blocks, as 0.98.29 computed them (all 122 site/zoom keys of sites.json
     were compared on 16 Nov 2026): the rename makes no block align or process again."""
-    from rpp import pipeline as P
+    from rover_photogrammetry import pipeline as P
     s = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"))
     if os.environ.get("RPP_CMODS") or os.environ.get("MPPP_CMODS"):
         pytest.skip("RPP_CMODS points at other camera models: the keys differ by design")
@@ -267,7 +267,7 @@ def test_run_keys_did_not_change_with_the_rename():
 
 
 def test_xmp_reader_reads_old_products(tmp_path):
-    from rpp.ibr import xmp
+    from rover_photogrammetry.ibr import xmp
     import numpy as np
     import cv2
     p = tmp_path / "old_360_3DTD.png"

@@ -1,4 +1,4 @@
-"""Alignment health (rpp.sfm.health). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
+"""Alignment health (rover_photogrammetry.sfm.health). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
 from pathlib import Path
 import numpy as np
 import pytest
@@ -9,8 +9,8 @@ from types import SimpleNamespace
 def test_alignment_health_on_synthetic_block(tmp_path):
     import pycolmap
     from helpers import _build_rec, _synthetic
-    from rpp.sfm.health import assess_alignment, health_table, write_health
-    from rpp.sfm.reconstruction import bundle_adjust
+    from rover_photogrammetry.sfm.health import assess_alignment, health_table, write_health
+    from rover_photogrammetry.sfm.reconstruction import bundle_adjust
     proj, truth, P, cams_d, rigT, noise, rng = _synthetic(tmp_path)
     rec, _ = _build_rec(proj, truth, P, cams_d, rigT, noise, rng)
     bundle_adjust(rec, proj, sigma_px=noise, loss_scale=10.0, refine_rig="rotation", max_iterations=200)
@@ -56,7 +56,7 @@ def test_alignment_health_on_synthetic_block(tmp_path):
 
 
 def test_weak_image_causes():
-    from rpp.sfm.health import classify_weak_image as c
+    from rover_photogrammetry.sfm.health import classify_weak_image as c
     assert c(100, 0, 0, 0) == "few_keypoints"
     assert c(5000, None, None, 0) == "no_database"
     assert c(5000, 3, 10, 0) == "unmatched"
@@ -68,7 +68,7 @@ def test_weak_image_causes():
 
 def test_health_lists_weak_images_with_advice(tmp_path):
     from helpers import _build_rec, _synthetic
-    from rpp.sfm.health import DEFAULT_THRESHOLDS, assess_alignment, health_table
+    from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS, assess_alignment, health_table
     assert DEFAULT_THRESHOLDS["rig_rotation_change_deg"][:2] == (0.06, 0.3)            # 22 Oct 2026 (0.2 before)
     assert DEFAULT_THRESHOLDS["excluded_fraction"][:2] == (0.10, 0.33)          # 24 Oct (Christian); warn 0.10 in 1.1.0
     assert DEFAULT_THRESHOLDS["outlier_image_fraction"][:2] == (0.08, 0.20)    # warn 0.08 in 1.1.0
@@ -102,8 +102,8 @@ def _rational(eye="L", zero=()):
 
 def test_coverage_by_radius_and_corner_ratio():
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.sfm.health import _corner_ratio, coverage_by_radius
-    from rpp.sfm.project import SfmProject
+    from rover_photogrammetry.sfm.health import _corner_ratio, coverage_by_radius
+    from rover_photogrammetry.sfm.project import SfmProject
     rng = np.random.default_rng(0)
     rec = pycolmap.Reconstruction()
     cam = pycolmap.Camera(camera_id=1, model="PINHOLE", width=1000, height=800, params=[800, 800, 500, 400])
@@ -138,7 +138,7 @@ def test_coverage_by_radius_and_corner_ratio():
 
 
 def test_health_thresholds_v0p20():
-    from rpp.sfm.health import DEFAULT_THRESHOLDS
+    from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS
     assert DEFAULT_THRESHOLDS["station_shift_median_m"][:2] == (2.0, 6.0)
     assert DEFAULT_THRESHOLDS["within_station_shift_spread_m"][:2] == (0.1, 0.4)
     assert DEFAULT_THRESHOLDS["corner_triangulated_ratio"] == (0.25, 0.15, "below")     # 0.94.5: fail 0.25 -> 0.15; warn 0.25 in 1.1.0
@@ -146,7 +146,7 @@ def test_health_thresholds_v0p20():
 
 def test_camera_change_reaches_the_corners():
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.sfm.health import _camera_change
+    from rover_photogrammetry.sfm.health import _camera_change
     c0 = _rational("L")
     p1 = np.array(c0["params"])
     p1[9] += 0.01                                                           # k4 acts mostly in the corners
@@ -163,7 +163,7 @@ def test_camera_change_reaches_the_corners():
 def test_write_health_adds_station_map(tmp_path):
     pytest.importorskip("pyceres")
     from helpers import _build_rec, _synthetic
-    from rpp.sfm.health import assess_alignment, write_health
+    from rover_photogrammetry.sfm.health import assess_alignment, write_health
     proj, truth, P, cams, rigT, noise, rng = _synthetic(tmp_path)
     proj.settings["database"] = {"cameras": {"NL": 1, "NR": 2}}
     rec, _ = _build_rec(proj, truth, P, cams, rigT, noise, rng, perturb=False)
@@ -184,7 +184,7 @@ def _mock_rec(points, centers):
 
 
 def test_beyond_ground_flags_points_far_below_the_horizon():
-    from rpp.sfm.health import beyond_ground
+    from rover_photogrammetry.sfm.health import beyond_ground
     C = {1: [0, 0, 1.9], 2: [0.4, 0, 1.9]}
     good = [([5, y, 0.0], (1, 2)) for y in np.linspace(-2, 2, 17)]          # on flat ground 5 m away
     far = [([40, 0, -1.9 * 40 / 5 + 1.9], (1, 2))] * 3                       # along a ray that meets ground at 5 m
@@ -200,7 +200,7 @@ def test_beyond_ground_flags_points_far_below_the_horizon():
 
 
 def test_health_thresholds_v0p65():
-    from rpp.sfm.health import DEFAULT_THRESHOLDS, _status
+    from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS, _status
     assert DEFAULT_THRESHOLDS["beyond_ground_fraction"] == (0.05, 0.15, "above")
     assert DEFAULT_THRESHOLDS["navcam_aspect_change_pct"] == (0.06, 0.15, "above")
     thr = DEFAULT_THRESHOLDS
@@ -212,7 +212,7 @@ def test_health_thresholds_v0p65():
 
 
 def test_navcam_aspect_changes():
-    from rpp.sfm.health import navcam_aspect_changes
+    from rover_photogrammetry.sfm.health import navcam_aspect_changes
     p = [1500.0, 1500.0, 512, 512, 0, 0, 0, 0, 0, 0, 0, 0]
     proj = SimpleNamespace(settings={"database": {"cameras": {"NL": 1, "NR_T-030-020": 2, "ZL034": 3}}},
                            cameras={"NL": {"model": "THIN_PRISM_FISHEYE", "params": p},

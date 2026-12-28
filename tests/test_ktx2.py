@@ -28,7 +28,7 @@ def _jpeg(seed):
 def test_ktx2_never_fails_the_station_and_lists_only_current_files(tmp_path, monkeypatch):
     """1.0.9: both modes for every picture, made once when two files share it; a failing encoder is recorded, not
     raised; the page's entry lists only KTX2 files not older than their .glb."""
-    from rpp.ibr import ktx2, web
+    from rover_photogrammetry.ibr import ktx2, web
     monkeypatch.setenv("RPP_KTX2", "1")
     same, other = _jpeg(1), _jpeg(2)
     _glb(tmp_path / "S_station_scape.glb", [same, other])
@@ -62,7 +62,7 @@ def test_ktx2_never_fails_the_station_and_lists_only_current_files(tmp_path, mon
 
 
 def test_ktx2_without_an_encoder_makes_nothing(tmp_path, monkeypatch):
-    from rpp.ibr import ktx2
+    from rover_photogrammetry.ibr import ktx2
     monkeypatch.setenv("RPP_KTX2", "1")
     _glb(tmp_path / "S_station_mesh.glb", [_jpeg(3)])
     monkeypatch.setattr(ktx2, "encoder", lambda: (None, "no encoder: test"))
@@ -74,7 +74,7 @@ def test_ktx2_real_encoder_on_a_small_picture(tmp_path, monkeypatch):
     """The package's WebAssembly basisu, both modes, when wasmtime is installed."""
     import importlib.util
     import pytest
-    from rpp.ibr import ktx2
+    from rover_photogrammetry.ibr import ktx2
     if importlib.util.find_spec("wasmtime") is None or ktx2._wasm_file() is None:
         pytest.skip("no wasmtime")
     monkeypatch.setenv("RPP_KTX2", "1")
@@ -88,8 +88,8 @@ def test_ktx2_real_encoder_on_a_small_picture(tmp_path, monkeypatch):
 def test_rover_surface_from_the_frames_not_the_panorama(tmp_path):
     """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods")."""
     import cv2
-    from rpp.ibr import rover_surface, station_mesh
-    from rpp.ibr.single_sites import rover_surface_current
+    from rover_photogrammetry.ibr import rover_surface, station_mesh
+    from rover_photogrammetry.ibr.single_sites import rover_surface_current
     d = tmp_path / "with_rover"
     d.mkdir()
     V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float32)
@@ -108,7 +108,7 @@ def test_reduced_texture_for_the_encoder(tmp_path):
     """1.0.9: a texture too large to compress is compressed at 8k, or at the size the WebAssembly encoder takes."""
     import cv2
     import numpy as np
-    from rpp.ibr import ktx2
+    from rover_photogrammetry.ibr import ktx2
     f = tmp_path / "t.jpg"
     cv2.imwrite(str(f), np.full((1000, 2000, 3), 128, np.uint8))
     out, wh = ktx2._reduced(f, (2000, 1000), 1024, None)

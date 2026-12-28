@@ -15,7 +15,7 @@ rover shadows and other artificial objects: the arm, drill bits, Ingenuity, the 
 The masks come from a segmentation network: a ConvNeXt-tiny backbone, a feature pyramid, a light ASPP block and a
 stride-4 decoder with one logit (five for the six-class label models, below). The models are released on Hugging Face,
 [`ctate7163/rpp-mask`](https://huggingface.co/ctate7163/rpp-mask). RPP downloads the default model on first use,
-checks its SHA-256 against `src/rpp/data/models.json` and keeps it in the user cache.
+checks its SHA-256 against `src/rover_photogrammetry/data/models.json` and keeps it in the user cache.
 
 ## Models
 
@@ -55,10 +55,10 @@ Held-out exclusion IoU of `rpp_mask_v4` on its own split, by camera (valid pixel
 Choose a model in the processing configuration:
 
 ```python
-cfg = rpp.load_config({"masking": {"checkpoint": "rpp_mask_v5"}})
+cfg = rover_photogrammetry.load_config({"masking": {"checkpoint": "rpp_mask_v5"}})
 ```
 
-You can also run one image directly with `rpp.mask.infer_mask(rgb, "rpp_mask_v5")`. `rpp mask list` shows
+You can also run one image directly with `rover_photogrammetry.mask.infer_mask(rgb, "rpp_mask_v5")`. `rpp mask list` shows
 the models and what is cached, and `rpp mask fetch NAME` downloads one.
 
 ## Inference
@@ -74,13 +74,13 @@ All of these settings come from the model card stored in the safetensors metadat
 
 ## Six-class labels (experimental, 1.1.4)
 
-`rpp.mask.multiclass` gives one of six codes per pixel from the same network with a five-logit head: 0 no data
+`rover_photogrammetry.mask.multiclass` gives one of six codes per pixel from the same network with a five-logit head: 0 no data
 (measured, not learned), 1 rover hardware, 2 boom, 3 rover shadow, 4 terrain, 5 sky. A label model starts from a
 binary model with its last layer split, so that P(terrain) + P(sky) is the binary model's probability; it can
 therefore also serve as the binary mask.
 
 ```bash
-python -m rpp.mask.multiclass predict --model best.pt IMAGE_OR_FOLDER --out OUT
+python -m rover_photogrammetry.mask.multiclass predict --model best.pt IMAGE_OR_FOLDER --out OUT
 ```
 
 State on 11 December 2026: trained on 120 hand-labeled frames (Navcam and Mastcam-Z only: no Hazcam, WATSON or
@@ -92,7 +92,7 @@ it started from (60 binary frames). That model of 11 December was not released. 
 came after it and is the default.
 
 **Geometry input (tested in 1.1.4; no released model uses it).** A label model can take each pixel's line of sight
-(`rpp.mask.geometry_maps`): the unit ray in the rover frame from the product's own camera model, the angle to the
+(`rover_photogrammetry.mask.geometry_maps`): the unit ray in the rover frame from the product's own camera model, the angle to the
 antisolar direction, where a ray below the horizon meets flat ground along and across the shadow direction, and a
 lookup prior P(masked | camera, azimuth, elevation) fitted without the frame's own sequence; the camera's group
 (NL, NR, ZL, ZR, FL, FR, RL, RR, WATSON) and field of view enter through a learned embedding. Every new weight starts

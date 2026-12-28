@@ -1,7 +1,7 @@
 """1.1.2 z88: one-off tasks at the start of the finishing (heavy) pass."""
 import json
 
-import rpp.ibr.single_sites as S
+import rover_photogrammetry.ibr.single_sites as S
 
 
 def _tasks(tmp_path):

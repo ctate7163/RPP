@@ -1,7 +1,7 @@
-"""rpp.ibr.sky_labels: a label painted on the horizon strip reaches the disc's texel and the frame's pixel of its direction."""
+"""rover_photogrammetry.ibr.sky_labels: a label painted on the horizon strip reaches the disc's texel and the frame's pixel of its direction."""
 import numpy as np
 
-from rpp.ibr import shell, sky_labels as sl
+from rover_photogrammetry.ibr import shell, sky_labels as sl
 
 
 def _frame(S=2048):

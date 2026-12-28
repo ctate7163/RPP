@@ -1,6 +1,6 @@
 """0.99.9 (Christian, 16 Nov 2026, for the next mask run): no dilation, small islands removed by connected components,
 the label-edge band out of the loss (or a Lovasz term), and the probability map on disk so that each step takes its own
-threshold (rpp.mask_levels)."""
+threshold (rover_photogrammetry.mask_levels)."""
 import json
 import os
 
@@ -12,7 +12,7 @@ from conftest import NLF, config_selection_off, needs_data
 
 
 def test_small_islands_are_removed_both_ways_and_there_is_no_dilation():
-    from rpp import mask_levels as L
+    from rover_photogrammetry import mask_levels as L
     inc = np.ones((200, 300), bool)
     inc[10:13, 10:13] = False                     # a 9 px rover speck in the terrain
     inc[100:180, 100:200] = False                 # the rover
@@ -29,7 +29,7 @@ def test_small_islands_are_removed_both_ways_and_there_is_no_dilation():
 
 
 def test_step_thresholds_from_the_probability():
-    from rpp import mask_levels as L
+    from rover_photogrammetry import mask_levels as L
     p = np.zeros((50, 100), np.float32)
     p[:, :60] = 0.97                               # terrain
     p[:, 60:64] = np.linspace(0.85, 0.55, 4)       # the soft edge
@@ -47,8 +47,8 @@ def test_step_thresholds_from_the_probability():
 
 
 def test_project_masks_from_the_probability(tmp_path):
-    from rpp import mask_levels as L
-    from rpp.sfm.project import place_masks
+    from rover_photogrammetry import mask_levels as L
+    from rover_photogrammetry.sfm.project import place_masks
     proc = tmp_path / "processed"
     (proc / "masks").mkdir(parents=True)
     (proc / "masks_prob").mkdir()
@@ -77,7 +77,7 @@ def test_project_masks_from_the_probability(tmp_path):
     place_masks(proc, {"outputs": rec["outputs"], "mask": {"steps": None}}, root2, "A.png")
     assert (root2 / "masks" / "A.png.png").read_bytes() == before and not (root2 / L.TIGHT_DIR).exists()
     # the steps' readers: the panorama and dense fusion take the tight mask
-    from rpp.ibr.rover_masks import mask_file
+    from rover_photogrammetry.ibr.rover_masks import mask_file
     assert mask_file(root, "A.png") == root / L.TIGHT_DIR / "A.png.png"
     assert mask_file(root2, "A.png") == root2 / "masks" / "A.png.png"
     # another threshold later, without the network
@@ -90,8 +90,8 @@ def test_project_masks_from_the_probability(tmp_path):
 @needs_data
 def test_processing_writes_the_probability_beside_the_mask(tmp_path, monkeypatch):
     pytest.importorskip("torch")
-    import rpp
-    import rpp.mask as M
+    import rover_photogrammetry
+    import rover_photogrammetry.mask as M
     card = {"name": "next", "release_name": "next", "threshold": 0.5, "dilate_kernel": 0, "min_island_frac": 1e-4,
             "step_thresholds": {"sfm": 0.9, "tight": 0.5}}
 
@@ -99,17 +99,17 @@ def test_processing_writes_the_probability_beside_the_mask(tmp_path, monkeypatch
         h, w = img.shape[:2]
         prob = np.full((h, w), 0.95, np.float32)
         prob[:, : w // 3] = 0.1                    # "the rover" on the left third
-        from rpp.mask_levels import probability_to_mask
+        from rover_photogrammetry.mask_levels import probability_to_mask
         return probability_to_mask(prob, 0.5, 0, 1e-4), prob, card
     monkeypatch.setattr(M, "infer_mask", fake_infer)
-    monkeypatch.setattr("rpp.process.check_mask_checkpoint", lambda cfg: None)
+    monkeypatch.setattr("rover_photogrammetry.process.check_mask_checkpoint", lambda cfg: None)
     # the model is a stand-in: since 1.1.0 the image code also asks for the model's card before the inference
-    # (rpp.mask.infer.get_model), which looked the default model up and downloaded it where it was not cached - the
+    # (rover_photogrammetry.mask.infer.get_model), which looked the default model up and downloaded it where it was not cached - the
     # test failed wherever Hugging Face could not be reached, for a model it never used.  The card is stood in too.
-    import rpp.mask.infer as MI
+    import rover_photogrammetry.mask.infer as MI
     monkeypatch.setattr(MI, "get_model", lambda checkpoint, device=None: (None, card))
     cfg = config_selection_off({"export": {"formats": ["PNG8"], "write_mask_files": True}})
-    man = rpp.process_images([NLF], tmp_path, cfg, rpp.load_waypoints(), progress=False, workers=1)
+    man = rover_photogrammetry.process_images([NLF], tmp_path, cfg, rover_photogrammetry.load_waypoints(), progress=False, workers=1)
     assert man["images"], man.get("skipped")
     m = man["images"][0]
     assert m["mask"]["probability"] and m["mask"]["steps"] == {"thresholds": {"sfm": 0.9, "tight": 0.5}, "min_island_frac": 1e-4}
@@ -122,8 +122,8 @@ def test_processing_writes_the_probability_beside_the_mask(tmp_path, monkeypatch
 
 
 def test_mask_levels_command(tmp_path, capsys):
-    from rpp import mask_levels as L
-    from rpp.cli import main
+    from rover_photogrammetry import mask_levels as L
+    from rover_photogrammetry.cli import main
     root = tmp_path / "colmap"
     (root / L.PROB_DIR).mkdir(parents=True)
     p = np.zeros((20, 40), np.float32)

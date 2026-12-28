@@ -2,7 +2,7 @@
 points it shares with the regular frames say so."""
 import numpy as np
 
-from rpp.ibr import ods
+from rover_photogrammetry.ibr import ods
 
 
 def test_falloff_found_and_refused():

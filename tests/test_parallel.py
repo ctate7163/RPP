@@ -28,7 +28,7 @@ def _normals(A, base):
 def test_epipolar_candidates_equal_every_pair_test():
     """The sorted-window search finds exactly the pairs of the test of every pair, on random geometry with rays
     along the baseline (either way), exactly parallel ones, unnormalised rays and tolerances up to 0.3 rad."""
-    from rpp.sfm.guided import epipolar_candidates, epipolar_dense
+    from rover_photogrammetry.sfm.guided import epipolar_candidates, epipolar_dense
     rng = np.random.default_rng(7)
     for k in range(150):
         base = rng.normal(size=3) * rng.uniform(0.01, 40)
@@ -58,7 +58,7 @@ def test_epipolar_candidates_equal_every_pair_test():
 
 def test_epipolar_dense_bounds_its_memory():
     """At most about 2**21 products at a time, whatever the chunk."""
-    from rpp.sfm import guided as G
+    from rover_photogrammetry.sfm import guided as G
     rng = np.random.default_rng(1)
     A, B = rng.normal(size=(3000, 3)), rng.normal(size=(5000, 3))
     base = np.array([0.3, 1.0, 0.1])
@@ -79,7 +79,7 @@ def test_epipolar_dense_bounds_its_memory():
 _HOLDER = textwrap.dedent("""
     import sys, time
     sys.path.insert(0, sys.argv[1])
-    from rpp.sfm.gpu import gpu_lock
+    from rover_photogrammetry.sfm.gpu import gpu_lock
     with gpu_lock("holder", path=sys.argv[2], poll_s=0.1):
         open(sys.argv[3], "w").write(str(time.time()))
         time.sleep(float(sys.argv[4]))
@@ -97,10 +97,10 @@ def _hold(tmp_path, seconds):
 
 
 def test_gpu_lock_makes_a_second_process_wait(tmp_path, caplog):
-    from rpp.sfm.gpu import gpu_lock
+    from rover_photogrammetry.sfm.gpu import gpu_lock
     p = _hold(tmp_path, 2.0)
     t0 = time.time()
-    with caplog.at_level("INFO", logger="rpp.sfm"):
+    with caplog.at_level("INFO", logger="rover_photogrammetry.sfm"):
         with gpu_lock("second", path=tmp_path / "gpu.lock", poll_s=0.1) as g:
             waited = time.time() - t0
     p.wait(30)
@@ -112,7 +112,7 @@ def test_gpu_lock_makes_a_second_process_wait(tmp_path, caplog):
 
 
 def test_gpu_lock_nested_in_one_process_does_not_wait(tmp_path):
-    from rpp.sfm.gpu import gpu_lock
+    from rover_photogrammetry.sfm.gpu import gpu_lock
     t0 = time.time()
     with gpu_lock("outer", path=tmp_path / "gpu.lock", poll_s=0.1, max_wait_h=0.01):
         with gpu_lock("inner", path=tmp_path / "gpu.lock", poll_s=0.1, max_wait_h=0.01) as g:
@@ -124,7 +124,7 @@ def test_gpu_lock_nested_in_one_process_does_not_wait(tmp_path):
 
 
 def test_gpu_lock_is_freed_when_its_holder_dies(tmp_path):
-    from rpp.sfm.gpu import gpu_lock
+    from rover_photogrammetry.sfm.gpu import gpu_lock
     p = _hold(tmp_path, 60.0)
     p.kill()
     p.wait(30)
@@ -134,11 +134,11 @@ def test_gpu_lock_is_freed_when_its_holder_dies(tmp_path):
 
 
 def test_gpu_lock_gives_up_waiting_and_can_be_off(tmp_path, monkeypatch, caplog):
-    from rpp.sfm.gpu import gpu_lock
+    from rover_photogrammetry.sfm.gpu import gpu_lock
     p = _hold(tmp_path, 20.0)
     try:
         t0 = time.time()
-        with caplog.at_level("INFO", logger="rpp.sfm"):
+        with caplog.at_level("INFO", logger="rover_photogrammetry.sfm"):
             with gpu_lock("impatient", path=tmp_path / "gpu.lock", poll_s=0.1, max_wait_h=1.0 / 3600):
                 pass
         assert time.time() - t0 < 10 and "going ahead anyway" in caplog.text
@@ -156,8 +156,8 @@ def test_gpu_lock_gives_up_waiting_and_can_be_off(tmp_path, monkeypatch, caplog)
 
 def test_run_step_takes_the_gpu_lock(monkeypatch, tmp_path):
     from types import SimpleNamespace
-    from rpp.sfm import gpu as GP
-    from rpp.sfm import project as PR
+    from rover_photogrammetry.sfm import gpu as GP
+    from rover_photogrammetry.sfm import project as PR
     used = []
 
     class Lock:
@@ -183,7 +183,7 @@ def test_run_step_takes_the_gpu_lock(monkeypatch, tmp_path):
 _WRITER = textwrap.dedent("""
     import sys, json
     sys.path.insert(0, sys.argv[1])
-    from rpp.paths import atomic_write_bytes
+    from rover_photogrammetry.paths import atomic_write_bytes
     k = int(sys.argv[3])
     for r in range(40):
         atomic_write_bytes(sys.argv[2], json.dumps({"w": k, "r": r, "x": [k] * 200000}).encode())
@@ -192,7 +192,7 @@ _WRITER = textwrap.dedent("""
 
 def test_atomic_write_never_shows_half_a_file(tmp_path):
     """Two writers and a reader of one cache file at the same time (two alignments refreshing the waypoints)."""
-    from rpp.paths import atomic_write_bytes
+    from rover_photogrammetry.paths import atomic_write_bytes
     f = tmp_path / "cache.json"
     atomic_write_bytes(f, json.dumps({"w": -1}).encode())
     ws = [subprocess.Popen([sys.executable, "-c", _WRITER, str(SRC), str(f), str(k)]) for k in range(2)]
@@ -211,7 +211,7 @@ def test_atomic_write_never_shows_half_a_file(tmp_path):
 
 
 def test_replace_retry_waits_for_a_busy_file(tmp_path, monkeypatch):
-    from rpp import paths as P
+    from rover_photogrammetry import paths as P
     tmp, dst = tmp_path / "a.tmp", tmp_path / "a"
     tmp.write_text("new")
     dst.write_text("old")
@@ -233,7 +233,7 @@ def test_replace_retry_waits_for_a_busy_file(tmp_path, monkeypatch):
 
 def test_waypoint_refresh_writes_atomically(tmp_path, monkeypatch):
     import io
-    from rpp.waypoints import table as T
+    from rover_photogrammetry.waypoints import table as T
     good = json.dumps({"type": "FeatureCollection", "features": [{"properties": {"site": 1}}]}).encode()
 
     class R(io.BytesIO):
@@ -259,8 +259,8 @@ def test_lightglue_out_of_memory_falls_back_to_sift(monkeypatch, tmp_path):
     pytest.importorskip("torch")
     pytest.importorskip("kornia")
     from types import SimpleNamespace
-    from rpp.sfm import lightglue as LG
-    from rpp.sfm import matching as M
+    from rover_photogrammetry.sfm import lightglue as LG
+    from rover_photogrammetry.sfm import matching as M
     proj = SimpleNamespace(root=tmp_path / "site" / "colmap")
 
     def oom(*a, **k):
@@ -280,7 +280,7 @@ def test_epipolar_candidates_memory_is_bounded_driving_toward_the_scene():
     """Rays along the baseline (the rover drove toward what it photographs) put many rays in wide windows: the
     gathered candidates stay bounded, and the result does not depend on the bound."""
     import tracemalloc
-    from rpp.sfm.guided import epipolar_candidates
+    from rover_photogrammetry.sfm.guided import epipolar_candidates
     rng = np.random.default_rng(3)
     base = np.array([0.0, 0.0, 5.0])                              # along the view direction
     A = np.c_[rng.normal(scale=0.3, size=(12000, 2)), np.ones(12000)]

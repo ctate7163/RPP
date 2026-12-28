@@ -1,12 +1,12 @@
-"""1.1.3: the rover-deck block (rpp.deck_block): which frames look at the deck, the ARM-index rule, the rover frame as
+"""1.1.3: the rover-deck block (rover_photogrammetry.deck_block): which frames look at the deck, the ARM-index rule, the rover frame as
 the world, and the site's settings."""
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from rpp import deck_block as D
-from rpp import pipeline as P
+from rover_photogrammetry import deck_block as D
+from rover_photogrammetry import pipeline as P
 
 
 def test_rays_hit_the_deck_box():
@@ -51,7 +51,7 @@ def test_site_settings_and_keys():
     assert cfg["camera_model"]["world_frame"] == "rover" and cfg["masking"]["infer_mask"] is False
     assert cfg["color"]["brightness_by_family"]["Z"] == pytest.approx(0.5) and cfg["color"]["brightness_by_family"]["N"] == pytest.approx(1.069 / 2)
     assert cfg["selection"]["lmst_window_h"] is None and cfg["selection"]["max_saturated_fraction"] is None
-    from rpp.waypoints.sites import load_site_table
+    from rover_photogrammetry.waypoints.sites import load_site_table
     rec = load_site_table()["sites"]["rover_deck"]
     sols = sorted(a for a, _ in rec["sols"])
     assert sols == [9, 11, 12, 26, 51, 56, 107, 135, 166, 237, 278, 298, 364, 368, 458, 480, 692, 965, 1155, 1178, 1357, 1932]
@@ -64,8 +64,8 @@ def test_real_frame_in_the_rover_frame_and_deck_test():
     from conftest import ZL0
     if not ZL0.is_file():
         pytest.skip("the example Mastcam-Z product is not on this machine")
-    from rpp.image import RPPImage
-    from rpp.labels import read_pds
+    from rover_photogrammetry.image import RPPImage
+    from rover_photogrammetry.labels import read_pds
     label, _ = read_pds(ZL0, load_image=False)
     info = D.frame_info(label, ZL0.name)
     assert info["deck"] is False and info["rmc"]["SITE"] == 26 and info["family"] == "Z" and info["zoom"] == 34     # a terrain frame

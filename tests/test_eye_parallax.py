@@ -6,9 +6,9 @@ import pytest
 def test_the_left_eye_is_read_where_it_shows_a_point():
     """1.1.0 (the frames against the model through their cameras, Van Zyl): the disc took the left eye's color of each
     direction from the pivot, but the eye looks from ipd / 2 beside it - the land stood 3.2 cm / range off."""
-    from rpp.ibr import ods
-    from rpp.ibr.station_mesh import eye_azimuth_shift_deg
-    from rpp.ibr.station_mesh import eye_directions
+    from rover_photogrammetry.ibr import ods
+    from rover_photogrammetry.ibr.station_mesh import eye_azimuth_shift_deg
+    from rover_photogrammetry.ibr.station_mesh import eye_directions
     P = np.zeros(3)
     up, north, east = np.array([0, 0, 1.0]), np.array([0, 1.0, 0]), np.array([1.0, 0, 0])
     ipd = 0.064
@@ -33,7 +33,7 @@ def test_the_model_check_fades_the_terrain_at_its_own_radius(tmp_path):
     """3 Dec 2026: the check faded every terrain at 18-20 m; a 1.1.0 terrain (40 m, shell from 35 m) left 20-35 m
     undrawn in the check (Sol0461: 397 square degrees "not drawn", holes 1.3 %) though the model had it."""
     import json
-    from rpp.ibr.model_check import terrain_fade
+    from rover_photogrammetry.ibr.model_check import terrain_fade
     (tmp_path / "S_station_scape_terrain.json").write_text(json.dumps({"radius_m": 40.0}))
     assert terrain_fade(tmp_path, "S") == pytest.approx((36.0, 40.0))
     (tmp_path / "S_station_scape_terrain.json").write_text(json.dumps({"radius_m": 20.0}))
@@ -44,7 +44,7 @@ def test_the_model_check_fades_the_terrain_at_its_own_radius(tmp_path):
 def test_bilinear_texture_sampling_reads_between_texels_and_skips_unpainted_ones():
     """3 Dec 2026: the renders read the texture between texel centers; a black (unpainted) texel is left out."""
     import numpy as np
-    from rpp.ibr.model_check import sample_texture
+    from rover_photogrammetry.ibr.model_check import sample_texture
     tex = np.zeros((2, 4, 3), np.uint8)
     tex[:, 0] = 100
     tex[:, 1] = 200                    # columns 2 and 3 unpainted

@@ -3,7 +3,7 @@ the Mastcam-Z joint can fit terms the zoom holds; the candidate lists them and t
 model's value."""
 import json
 
-from rpp.calib import forms
+from rover_photogrammetry.calib import forms
 
 
 def test_blocks_hold_a_fitted_term_at_the_models_value(tmp_path, monkeypatch):

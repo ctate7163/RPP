@@ -100,7 +100,7 @@ with `RPP_ANALYTICS=none` has no counting at all.
 
 ## Where the files are
 
-- The page is part of the RPP package (`rpp.viewer`: `index.html` and `vendor/`).
+- The page is part of the RPP package (`rover_photogrammetry.viewer`: `index.html` and `vendor/`).
 - The public site is the repository [ctate7163/rpv](https://github.com/ctate7163/rpv), which holds the page and the
   list of stations, `panos.json`.
 - The pictures and 3D models are in the Hugging Face dataset

@@ -1,8 +1,8 @@
 # Command line
 
-The `rpp` command is installed with the package (`python -m rpp` is the same). The text below is the
+The `rpp` command is installed with the package (`python -m rover_photogrammetry` is the same). The text below is the
 output of `--help` for the command and each subcommand. Settings of `process`, `align` and `run` are the
-fields of `rpp.pipeline.Settings` (see the [API reference](api.md)); `--set NAME=VALUE` overrides one.
+fields of `rover_photogrammetry.pipeline.Settings` (see the [API reference](api.md)); `--set NAME=VALUE` overrides one.
 
 ## rpp
 
@@ -16,7 +16,7 @@ rpp: Mars rover PDS images to aligned, true-scale 3D.
 
   The pipeline
     rpp pds fetch --sols A B         download the PDS products of a sol range into RPP_PDS
-    rpp sites [list|check|folder]    the blocks of rover stations RPP knows (rpp/data/sites.json)
+    rpp sites [list|check|folder]    the blocks of rover stations RPP knows (rover_photogrammetry/data/sites.json)
     rpp process SITE|WORK            PDS products to 16-bit images, masks, cameras and poses
     rpp align WORK                   the COLMAP project: features, matching, bundle adjustment, health report
     rpp run SITE|WORK                process, then align
@@ -53,10 +53,10 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  --set NAME=VALUE      a pipeline setting (rpp.pipeline.Settings field), VALUE as JSON or
+  --set NAME=VALUE      a pipeline setting (rover_photogrammetry.pipeline.Settings field), VALUE as JSON or
                         Python; repeatable
   --settings FILE       a JSON file of settings {NAME: value}
-  --sites-file FILE     site definitions (default rpp/data/sites.json)
+  --sites-file FILE     site definitions (default rover_photogrammetry/data/sites.json)
   --root DIR            the scapes root (default: RPP_SCAPES)
   --pds DIR             the PDS archive (default: RPP_PDS)
   --zcam                the Navcam + Mastcam-Z block of the site (..._zcam)
@@ -82,10 +82,10 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --variant VARIANT     results in <WORK>/colmap_<variant> instead of colmap/
-  --set NAME=VALUE      a pipeline setting (rpp.pipeline.Settings field), VALUE as JSON or
+  --set NAME=VALUE      a pipeline setting (rover_photogrammetry.pipeline.Settings field), VALUE as JSON or
                         Python; repeatable
   --settings FILE       a JSON file of settings {NAME: value}
-  --sites-file FILE     site definitions (default rpp/data/sites.json)
+  --sites-file FILE     site definitions (default rover_photogrammetry/data/sites.json)
   --hazcam {front,rear,both,none}
                         the Hazcam frames of the block's stations: front, rear, both (the default
                         since 0.93.1) or none
@@ -111,10 +111,10 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --variant VARIANT     results in <WORK>/colmap_<variant> instead of colmap/
-  --set NAME=VALUE      a pipeline setting (rpp.pipeline.Settings field), VALUE as JSON or
+  --set NAME=VALUE      a pipeline setting (rover_photogrammetry.pipeline.Settings field), VALUE as JSON or
                         Python; repeatable
   --settings FILE       a JSON file of settings {NAME: value}
-  --sites-file FILE     site definitions (default rpp/data/sites.json)
+  --sites-file FILE     site definitions (default rover_photogrammetry/data/sites.json)
   --root DIR            the scapes root (default: RPP_SCAPES)
   --pds DIR             the PDS archive (default: RPP_PDS)
   --zcam                the Navcam + Mastcam-Z block of the site (..._zcam)
@@ -250,7 +250,7 @@ into finished projects.
 ## rpp single-sites
 
 0.96.0 (Christian, 10 Nov 2026: "We'll use these three as the test sites ... the single sites should come from a
-config file"). The single-station test sites of `rpp.ibr`, listed in `src/rpp/data/single_sites.json` (per
+config file"). The single-station test sites of `rover_photogrammetry.ibr`, listed in `src/rover_photogrammetry/data/single_sites.json` (per
 station: `site` - a site of `sites.json`, whose Navcam WORK folder is the block - or `work`; `station`; `frames`:
 `images`, `scale` or `sequences` for the dense step; optional `variants`, `mesh_args` / `depthmaps_args` /
 `ods_args`, `note`).
@@ -270,12 +270,12 @@ the whole station). Each station's output also goes to `single_site_log.txt` in 
 `single_sites_summary.md` has a line per station and variant: the exit codes, how far the fused points reach, the
 ground plane, the panorama's coverage, whether the square is there. `--squares-only` only stacks the eye images
 already there; `--retone` makes the 8-bit images again from the 16-bit ones. Since 0.97.2 a mesh, depthmaps or ods
-step whose command, code (`rpp/ibr` without the runner and the publishing modules `web.py` and `hf.py` (0.99.36),
+step whose command, code (`rover_photogrammetry/ibr` without the runner and the publishing modules `web.py` and `hf.py` (0.99.36),
 `sfm/dense.py`), cloud and upstream steps are unchanged since its last good
 run is skipped (`--force` runs everything; `step_<name>.json` in the station's folder is the record), the second
 variant takes the first one's terrain mesh, and `single_sites_status.json` says what is running. `--publish DIR`
 (0.97.3) copies the stations' stereo JPEGs, reduced to `--publish-width`, into `DIR/panos` and lists them in
-`DIR/panos.json` for the web viewer (the page, `rpp.viewer`, is copied into `DIR`; see
+`DIR/panos.json` for the web viewer (the page, `rover_photogrammetry.viewer`, is copied into `DIR`; see
 [Station products](station-products.md)); `--publish-only` does only that. `--install DIR` writes `run_single_site_ibr.bat` into DIR: it fast-forwards `D:\code\RPP`
 to the newest bundle in `D:\rover_blocks\_transfer` when that bundle is ahead (never back), then runs
 `rpp single-sites` with its arguments - it names no version, so it never needs replacing.
@@ -339,7 +339,7 @@ options:
 0.96.0 (Christian, 9 Nov 2026: "the pipeline that generates the per image depth maps and photometric cube from the
 cleaned up 3d mesh ... prototype the stereoscopic pipeline. The output should just be two images"): the products of
 one **station** (a site and drive of the rover) of a finished block, under `<project>/ods/<station>/`
-(`rpp.ibr`; the `[stations]` extra: open3d).
+(`rover_photogrammetry.ibr`; the `[stations]` extra: open3d).
 
 ```text
 usage: rpp mesh      WORK --station S026D0392 [--points dense/fused.ply] [--colmap colmap.exe] [--dense-dir DIR]
@@ -386,7 +386,7 @@ coverage: colored, mesh, far, none); with the rover shown (the default since 0.9
 frames out (both eyes of a pair).  **`mesh`** with the rover shown puts a floor at the rover deck: nothing below the deck top
 inside its footprint (RMECH x -1.10..+0.95 m, y +-0.60 m, z 0 = the deck top; the rover placed by the frames' label
 CAHVORE poses), the floor added to the mesh, `rover_deck.json`; `--no-deck-floor` to leave it out.  With the rover shown the mesh also takes NASA's Perseverance
-model (simplified, the arm stowed; `rpp.ibr.rover_model`) at the station's rover pose, the fused points within 4 cm
+model (simplified, the arm stowed; `rover_photogrammetry.ibr.rover_model`) at the station's rover pose, the fused points within 4 cm
 of it dropped (`--no-rover-model`, `--rover-model-parts`).  **`ods --bits 16`** (0.96.1) blends the panorama from 16-bit linear frames made
 again from the PDS products (`<project>/images16/`; `--pds` or `RPP_PDS`): `<station>_ods_left_16.png`,
 `_right_16.png`, `_360_3DTD_16.png` (uint16 linear, for color work; what the 8-bit images clip at 255 is kept,
@@ -473,5 +473,5 @@ usage: rpp view [-h] [--port PORT] DIR
 `DIR` is the folder that `rpp single-sites STATION --publish DIR` filled. The command prints the address to open and
 serves the folder to this computer only, until Ctrl+C. When port 8000 is in use it takes the next free one.
 
-In a notebook, `%load_ext rpp.notebook` adds `%rpp`, which runs any of these commands in a cell: `%rpp view DIR`
+In a notebook, `%load_ext rover_photogrammetry.notebook` adds `%rpp`, which runs any of these commands in a cell: `%rpp view DIR`
 gives the cell back and serves until the kernel stops ([Tutorial](tutorial.md)).

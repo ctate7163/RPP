@@ -1,11 +1,11 @@
 """1.1.5: a change of the command line must not make every station again.
 
-A station step (mesh, depthmaps, ods) runs as ``python -m rpp ...``, so the record of the code it ran
-(:mod:`rpp.code_trace`) holds ``rpp/cli.py``'s ``build_parser``, ``main`` and what they read.  A new command, a changed
+A station step (mesh, depthmaps, ods) runs as ``python -m rover_photogrammetry ...``, so the record of the code it ran
+(:mod:`rover_photogrammetry.code_trace`) holds ``rover_photogrammetry/cli.py``'s ``build_parser``, ``main`` and what they read.  A new command, a changed
 help text or a new import in there changes the key of every station made so far: hours of GPU time each, for the same
 pictures.  Found on 22 Dec 2026, when 1.2.0's ``rpp view`` had done just that.
 
-When this test fails: put the change where no station key sees it (as 1.2.0's ``rpp.viewer.server`` does), or, if
+When this test fails: put the change where no station key sees it (as 1.2.0's ``rover_photogrammetry.viewer.server`` does), or, if
 every station is to be made again anyway, write the new keys below and say so in the changelog."""
 import sys
 
@@ -26,5 +26,5 @@ KEYS = {(3, 11): "031a1efa48d06afc", (3, 12): "672b98cf55791a01", (3, 13): "7688
 
 @pytest.mark.skipif(sys.version_info[:2] not in KEYS, reason="no key written down for this Python")
 def test_the_command_line_part_of_every_station_key_is_unchanged():
-    from rpp.code_trace import trace_key
+    from rover_photogrammetry.code_trace import trace_key
     assert trace_key({"files": FILES}) == KEYS[sys.version_info[:2]]

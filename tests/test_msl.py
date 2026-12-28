@@ -9,7 +9,7 @@ import numpy as np
 
 def test_msl_waypoint_table_and_opencv_fit(tmp_path):
     import json
-    from rpp.waypoints.table import MISSIONS, load_waypoints, local_en, mission_url
+    from rover_photogrammetry.waypoints.table import MISSIONS, load_waypoints, local_en, mission_url
     assert mission_url("msl").endswith("/MSL/Layers/json/MSL_waypoints.json") and "m2020" in MISSIONS
     feats = [{"type": "Feature", "properties": {"sol": s, "site": 6, "drive": 10 * s, "elev_geoid": -4500.0},
               "geometry": {"type": "Point", "coordinates": [137.44 + 1e-4 * s, -4.59]}} for s in (124, 125, 126)]
@@ -21,8 +21,8 @@ def test_msl_waypoint_table_and_opencv_fit(tmp_path):
     assert rows[0]["E"] == 0 and abs(rows[1]["E"] - np.radians(1e-4) * 3396190.0 * np.cos(np.radians(-4.59))) < 1e-6
     assert rows[2]["site"] == 6 and rows[2]["drive"] == 1260 and rows[0]["elev"] == -4500.0
     # the OpenCV k1 k2 p1 p2 k3 camera reproduces a CAHVOR (a synthetic Navcam-like one)
-    from rpp.calib.labelfit import opencv5_from_cahvore
-    from rpp.cmod import CameraModel
+    from rover_photogrammetry.calib.labelfit import opencv5_from_cahvore
+    from rover_photogrammetry.cmod import CameraModel
     gcm = {"MODEL_TYPE": "CAHVOR", "MODEL_COMPONENT_1": [0.0, 0.0, 0.0], "MODEL_COMPONENT_2": [1.0, 0.0, 0.0],
            "MODEL_COMPONENT_3": [512.0, 0.0, 1225.0], "MODEL_COMPONENT_4": [512.0, -1225.0, 0.0],
            "MODEL_COMPONENT_5": [1.0, 0.0, 0.0], "MODEL_COMPONENT_6": [0.0, -0.002, 0.003]}
@@ -33,10 +33,10 @@ def test_msl_waypoint_table_and_opencv_fit(tmp_path):
 
 
 def test_pds_fetch_into_the_archive_layout(tmp_path):
-    """0.99.5: rpp.pds - the PDS folder of a product, the local layout, a listing, the example set from the PDS."""
+    """0.99.5: rover_photogrammetry.pds - the PDS folder of a product, the local layout, a listing, the example set from the PDS."""
     from helpers import fake_product
-    from rpp import pds
-    from rpp.example import EXAMPLE_FILES, fetch_example
+    from rover_photogrammetry import pds
+    from rover_photogrammetry.example import EXAMPLE_FILES, fetch_example
     n = "NLF_0461_0707870987_044RAD_N0260630NCAM03461_0A1195J01.IMG"
     assert pds.camera_of(n) == "ncam" and pds.sol_of(n) == 461 and pds.camera_of("ZL0_0464_0708130229_159RAD_x") == "zcam"
     assert pds.folder_url("ncam", 461) == ("https://planetarydata.jpl.nasa.gov/img/data/mars2020/"
@@ -64,7 +64,7 @@ def test_example_falls_back_to_the_zip_at_the_first_pds_failure(tmp_path, monkey
     """0.99.5: with the PDS out of reach, the example asks it once (two tries) and takes the release zip at once."""
     import zipfile
     from helpers import fake_product
-    from rpp import example as E, pds
+    from rover_photogrammetry import example as E, pds
     monkeypatch.setattr(pds.time, "sleep", lambda s: None)
     asked = []
 

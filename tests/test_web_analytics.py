@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from rpp.ibr import web
+from rover_photogrammetry.ibr import web
 
 
 def test_default_is_the_sites_umami_limited_to_its_domain(tmp_path, monkeypatch):
@@ -29,7 +29,7 @@ def test_config_is_checked_and_installed(tmp_path, monkeypatch):
 
 
 def test_page_has_the_hooks():
-    from rpp.viewer import page_dir
+    from rover_photogrammetry.viewer import page_dir
     html = (page_dir() / "index.html").read_text(encoding="utf-8")
     assert "analytics.open(p, mode)" in html and "fetch(new URL('analytics.json'" in html
     assert "globalPrivacyControl" in html and "doNotTrack" in html

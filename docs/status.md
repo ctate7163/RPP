@@ -15,8 +15,8 @@ These parts have tests, have run on every block of the freeze runs, and have ind
 | Part | What it does | How it was checked |
 |---|---|---|
 | PDS import (`rpp process`) | Reads Mars 2020 Navcam, Hazcam and Mastcam-Z radiance products; writes 16-bit linear images that keep their PDS names | Pixel values are traceable to the PDS radiance; regression fixtures for a Navcam and a Mastcam-Z product |
-| Rover masks (`rpp.mask`) | Labels rover hardware, arm and mast, rover shadow, terrain and sky | 797 held-out frames: keep/mask IoU 0.9794 for the default model `rpp_mask_v6` (16 Dec 2026, five classes), 0.9796 for `rpp_mask_v5` before it ([Rover masks](masks.md)) |
-| Camera models (`rpp.calib`) | Navcam, and Mastcam-Z at 34 and 110 mm, as functions of temperature, sol, focus and backlash state | Fitted jointly over many blocks, then tested against data the fit did not use: the surveyed rover-deck fiducials, the Mastcam-Z stereo pairs alone, and the azimuth and elevation resolvers ([Camera models and calibration](calibration.md)) |
+| Rover masks (`rover_photogrammetry.mask`) | Labels rover hardware, arm and mast, rover shadow, terrain and sky | 797 held-out frames: keep/mask IoU 0.9794 for the default model `rpp_mask_v6` (16 Dec 2026, five classes), 0.9796 for `rpp_mask_v5` before it ([Rover masks](masks.md)) |
+| Camera models (`rover_photogrammetry.calib`) | Navcam, and Mastcam-Z at 34 and 110 mm, as functions of temperature, sol, focus and backlash state | Fitted jointly over many blocks, then tested against data the fit did not use: the surveyed rover-deck fiducials, the Mastcam-Z stereo pairs alone, and the azimuth and elevation resolvers ([Camera models and calibration](calibration.md)) |
 | Station positions | Each station placed from the rover's localization, in meters, east-north-up | Every block's health report compares its scale and orientation with these priors |
 | Alignment (`rpp align`) | COLMAP matching and RPP's weighted bundle adjustment | A health report for every block: reprojection error, registered share, scale and orientation against the priors |
 | Exports | COLMAP, Agisoft Metashape, Nerfstudio | Tests of the written cameras, poses and images |
@@ -65,6 +65,6 @@ These parts are useful, change quickly, and have not been validated. Their file 
 
 ## Version policy
 
-From 1.0.0 the command line, the `rpp.pipeline` functions, the camera-model file format and the names RPP writes
+From 1.0.0 the command line, the `rover_photogrammetry.pipeline` functions, the camera-model file format and the names RPP writes
 into a work folder are stable within the 1.x series. Experimental parts may change in a minor release; the
 [changelog](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md) says when they do.

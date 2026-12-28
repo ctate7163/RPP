@@ -1,7 +1,7 @@
-"""rpp.ibr.free_space: a slab floating over the ground goes, a rock and the ground behind it stay."""
+"""rover_photogrammetry.ibr.free_space: a slab floating over the ground goes, a rock and the ground behind it stay."""
 import numpy as np
 
-from rpp.ibr import free_space as FS
+from rover_photogrammetry.ibr import free_space as FS
 
 
 def _look_at(C, target):

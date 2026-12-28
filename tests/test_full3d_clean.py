@@ -19,7 +19,7 @@ def _grid_mesh(H, step, P):
 
 
 def test_a_deep_narrow_pit_the_mast_cannot_see_into_is_raised_and_a_bowl_stays():
-    from rpp.ibr import station_mesh as sm
+    from rover_photogrammetry.ibr import station_mesh as sm
     P = np.array([0.0, 0.0, 2.0])
     g, n = 0.05, 241                                             # 12 m square
     H = np.full((n, n), -2.0)
@@ -43,7 +43,7 @@ def test_a_deep_narrow_pit_the_mast_cannot_see_into_is_raised_and_a_bowl_stays()
 def test_the_carving_puts_back_nothing_the_cleaning_took(monkeypatch):
     """The ledge of test_carve_seen, as if the floaters' rule had lowered it: with the cleaned sheet at the ground no mesh
     triangle above it comes in, and still no ray falls through."""
-    from rpp.ibr import station_mesh as sm
+    from rover_photogrammetry.ibr import station_mesh as sm
     from test_carve_seen import _scene, _hit
     V, F = _scene()
     P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
@@ -70,8 +70,8 @@ def test_the_textures_detail_comes_from_the_best_resolved_frame(tmp_path):
     are weakened; with ``detail_one_frame`` they come whole from the nearer frame, and the mean brightness is the same."""
     import cv2
     import pycolmap
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import Scene
     Vg = np.array([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, 5, 0]], float)
     sc = Scene((Vg, np.array([[0, 1, 2], [0, 2, 3]])))
     W = H = 400
@@ -98,7 +98,7 @@ def test_the_textures_detail_comes_from_the_best_resolved_frame(tmp_path):
 
 def test_the_back_layer_is_colored_by_its_far_side():
     """Behind a wall the back layer's vertices - the skirt and the floor under it - take the far side's direction."""
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     from test_shell import _depth
     dep = _depth(wall=(100.0, 140.0, 6.0, 25.0))
     old = shell.FLOOR_FAR_COLOR
@@ -123,7 +123,7 @@ def test_the_back_layer_is_colored_by_its_far_side():
 
 
 def test_the_model_check_looks_from_the_viewers_eyes_and_the_drive():
-    from rpp.ibr import model_check as mc
+    from rover_photogrammetry.ibr import model_check as mc
     assert all(e[1] <= 0.1 + 1e-9 and np.hypot(e[0], e[2]) <= 2.0 + 1e-6 for e in mc.VIEW_EYES)
     V, F, _, _ = _grid_mesh(np.zeros((81, 81)), 0.5, np.zeros(3))
     V = V[:, [0, 2, 1]] - np.array([0.0, 1.8, 0.0])              # page frame: y up, the ground 1.8 m under the pivot
@@ -138,7 +138,7 @@ def test_points_no_two_places_saw_are_dropped_when_alone(tmp_path, monkeypatch):
     from one place: the cluster goes, the one-place points on the ground stay."""
     import sys
     import types
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(0)
     g = np.c_[rng.uniform(-3, 3, 40000), rng.uniform(2, 8, 40000), np.zeros(40000)]      # ground, triangulated (1100 a m2)
     g1 = np.c_[rng.uniform(-3, 3, 300), rng.uniform(2, 8, 300), np.zeros(300)]            # ground, one place
@@ -170,7 +170,7 @@ def test_points_no_two_places_saw_are_dropped_when_alone(tmp_path, monkeypatch):
 
 def test_a_mesh_of_the_uncleaned_cloud_is_made_again(tmp_path):
     import json
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     (tmp_path / "mesh_report.json").write_text(json.dumps({"scene": {}}))
     run = {"out": str(tmp_path)}
     assert S.mesh_unclean(run)
@@ -182,7 +182,7 @@ def test_terrain_support_reads_the_terrain_record(tmp_path):
     """5 Dec 2026 (Bell Island Sol1454: a ground plane for a terrain, no flag): the terrain's own record says how many
     points of the dense cloud lie under it."""
     import json
-    from rpp.ibr import model_check as mc
+    from rover_photogrammetry.ibr import model_check as mc
     assert mc.terrain_support(tmp_path, "Sol1") is None                                  # no record
     (tmp_path / "Sol1_station_scape_terrain.json").write_text(json.dumps({"vertices": 10}), encoding="utf-8")
     assert mc.terrain_support(tmp_path, "Sol1") is None                                  # a record older than 1.1.1

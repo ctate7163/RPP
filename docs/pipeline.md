@@ -1,8 +1,8 @@
 # Pipeline
 
-The pipeline is `rpp.pipeline`; the `rpp` command (`process`, `align`, `run`) calls it. Every setting of a run is
-a field of [`Settings`](api.md#rpp.pipeline.Settings), whose defaults are the production values. Settings come
-from, later ones winning: the site's `settings` in the site definitions (`rpp/data/sites.json`),
+The pipeline is `rover_photogrammetry.pipeline`; the `rpp` command (`process`, `align`, `run`) calls it. Every setting of a run is
+a field of [`Settings`](api.md#rover_photogrammetry.pipeline.Settings), whose defaults are the production values. Settings come
+from, later ones winning: the site's `settings` in the site definitions (`rover_photogrammetry/data/sites.json`),
 `<WORK>/mppp_settings.json`, a `--settings` file, and `--set NAME=VALUE` overrides.
 
 A site's WORK folder is `<RPP_SCAPES>/mars2020_sol_<first sol>_<site>[_zcam]`. It holds `processed/` (images,
@@ -43,7 +43,7 @@ out any Hazcam images in `processed/`, and its run key leaves out the Hazcam set
 - **Masks**: the terrain mask from the released ConvNeXt mask model named by `config["masking"]["checkpoint"]`
   (`rpp_mask_v6` since 1.1.3; see [Masks](masks.md) for the models and which runs used which), stored in the PNG
   alpha channel. The model masks rover hardware and rover shadows; the sky is not masked.
-- **Cameras**: the promoted models of `rpp.calib` (Navcam, Mastcam-Z 34 mm) or the label CAHVOR start models;
+- **Cameras**: the promoted models of `rover_photogrammetry.calib` (Navcam, Mastcam-Z 34 mm) or the label CAHVOR start models;
   every image is padded to the full detector frame so that one camera serves all sub-frames of an eye.
 - **Pose priors**: the label pose (CAHV) placed in East-North-Up meters of the landing-site frame through the
   waypoint table.
@@ -77,7 +77,7 @@ features of both images. Geometric verification runs in full-resolution pixels
 COLMAP's matcher runs in a child process: the CUDA environment named by `RPP_GPU_PYTHON` when set, otherwise the
 current Python on the CPU.
 
-Before any of this, the images of the shipped exclusion list `src/rpp/data/exclude_images.txt` are left out
+Before any of this, the images of the shipped exclusion list `src/rover_photogrammetry/data/exclude_images.txt` are left out
 (Mastcam-Z movies, ZCAM01* sequences, a few Navcam stereo pairs that do not work for photogrammetry);
 `EXCLUDE_LIST=false` keeps them. A WORK folder's own `exclude_images.txt` and the site's `EXCLUDE` setting add to it.
 

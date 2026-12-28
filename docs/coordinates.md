@@ -7,7 +7,7 @@ SIS and the PLACES localization) and one local frame of RPP's; nothing is conver
 
 | | |
 |---|---|
-| Body | Mars, the IAU 2000 sphere of radius 3,396,190 m (`rpp.waypoints.table.MARS_RADIUS_M`), the sphere of the Mars 2020 maps |
+| Body | Mars, the IAU 2000 sphere of radius 3,396,190 m (`rover_photogrammetry.waypoints.table.MARS_RADIUS_M`), the sphere of the Mars 2020 maps |
 | Latitude | planetocentric, degrees, north positive |
 | Longitude | east positive, degrees (0–360 in the waypoint table; −180 to 180 where a file format asks for it) |
 | Elevation | meters above the areoid (the MOLA geoid), as the waypoint table gives it |

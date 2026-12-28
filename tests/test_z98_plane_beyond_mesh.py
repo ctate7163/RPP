@@ -5,7 +5,7 @@ import types
 
 import numpy as np
 
-from rpp.ibr import model_check, raycast
+from rover_photogrammetry.ibr import model_check, raycast
 
 
 def _scene(mesh_rim: bool):

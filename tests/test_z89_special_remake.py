@@ -1,7 +1,7 @@
 """1.1.2 z89: the five made again first in the heavy pass, once for the tag; Hazcam loss counters."""
 import json
 
-import rpp.ibr.single_sites as S
+import rover_photogrammetry.ibr.single_sites as S
 
 
 def _setup(tmp_path, monkeypatch, labels):

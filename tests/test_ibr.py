@@ -1,4 +1,4 @@
-"""rpp.ibr (0.96.0 prototypes): the pivot fit, the mesh cleanup, ray-cast depth against the analytic plane, the
+"""rover_photogrammetry.ibr (0.96.0 prototypes): the pivot fit, the mesh cleanup, ray-cast depth against the analytic plane, the
 photometric angles, and the ODS render on a synthetic station."""
 from __future__ import annotations
 
@@ -12,11 +12,11 @@ pycolmap = pytest.importorskip("pycolmap")
 o3d = pytest.importorskip("open3d", exc_type=ImportError)
 from scipy.spatial.transform import Rotation  # noqa: E402
 
-from rpp.ibr import mesh as M  # noqa: E402
-from rpp.ibr import ods as O  # noqa: E402
-from rpp.ibr import photometry as PH  # noqa: E402
-from rpp.ibr import raycast as RC  # noqa: E402
-from rpp.ibr.station import fit_pivot, parse_station, select_station, station_images  # noqa: E402
+from rover_photogrammetry.ibr import mesh as M  # noqa: E402
+from rover_photogrammetry.ibr import ods as O  # noqa: E402
+from rover_photogrammetry.ibr import photometry as PH  # noqa: E402
+from rover_photogrammetry.ibr import raycast as RC  # noqa: E402
+from rover_photogrammetry.ibr.station import fit_pivot, parse_station, select_station, station_images  # noqa: E402
 
 NL = [2948.943055, 2949.208628, 2573.477811, 1950.413699, 0.047527, -0.016316, 3e-05, -0.0002, 0.008977, -0.008065, 0.0, 0.0]
 Z63 = [8627.12, 8636.17, 900.98, 664.32, 0.469, 0.6, 0.0028, 0.0015, 0.0, 0.0, 0.0, 0.0]
@@ -68,7 +68,7 @@ def test_parse_station_and_pivot_fit():
     assert label == "Sol0091_S003D1234" and [r["name"] for r in got] == ["NLF_1.png"]      # 0.97.14: the sol in the code
     assert station_images(rows, "3_1300")[0] == "Sol0092_S003D1300"
     assert station_images(rows, "Sol0052_S003D1300")[0] == "Sol0052_S003D1300"              # a code with its sol keeps it
-    from rpp.ibr.station import station_code, station_key, sol_of_frames
+    from rover_photogrammetry.ibr.station import station_code, station_key, sol_of_frames
     assert station_code(3, 2046, 52) == "Sol0052_S003D2046" and station_code(3, 2046) == "S003D2046"
     assert station_key("Sol0052_S003D2046") == "S003D2046" == station_key("S003D2046")
     assert parse_station("Sol0052_S003D2046") == (3, 2046, None)
@@ -222,7 +222,7 @@ def test_photometric_angles_on_a_plane_and_a_shadow():
 
 
 def test_colmap_array_round_trip_and_photometry_files(tmp_path):
-    from rpp.sfm.dense import read_colmap_array
+    from rover_photogrammetry.sfm.dense import read_colmap_array
     a = np.random.default_rng(1).uniform(0, 90, (7, 11)).astype(np.float32)
     a[0, 0] = np.nan
     f = PH.write_colmap_array(tmp_path / "x.incidence.bin", a)
@@ -336,8 +336,8 @@ def test_cli_mesh_depthmaps_ods_on_a_saved_block(tmp_path):
     """``rpp mesh`` -> ``rpp depthmaps --photometry`` -> ``rpp ods`` on a saved block: the station's folder under
     the project, the fused cloud meshed (Poisson), four maps, the photometric cube, two eye images."""
     import cv2
-    from rpp.cli import main as rpp_main
-    from rpp.sfm.project import SfmProject
+    from rover_photogrammetry.cli import main as rpp_main
+    from rover_photogrammetry.sfm.project import SfmProject
     rec = pycolmap.Reconstruction()
     cam = pycolmap.Camera(camera_id=1, model="SIMPLE_PINHOLE", width=400, height=300, params=np.array([200.0, 200.0, 150.0]))
     rec.add_camera(cam)
@@ -508,9 +508,9 @@ def test_dense_subset_prepare_and_fusion_write_fused_ply(tmp_path, monkeypatch):
     run found run_dense raising after the fusion with no fused.ply).  Patch-match needs CUDA: the depth maps are
     cast from the plane here, in COLMAP's format."""
     import cv2
-    from rpp.sfm.dense import prepare_dense, run_dense, subset_images, subset_label
-    from rpp.sfm.project import SfmProject
-    from rpp.ibr.photometry import write_colmap_array
+    from rover_photogrammetry.sfm.dense import prepare_dense, run_dense, subset_images, subset_label
+    from rover_photogrammetry.sfm.project import SfmProject
+    from rover_photogrammetry.ibr.photometry import write_colmap_array
     proj0, rec, st, scene, P, colors = _station_scene(tmp_path)
     root = proj0.root
     for im in rec.images.values():                                      # textured, so the fusion has colors
@@ -556,7 +556,7 @@ def test_dense_subset_prepare_and_fusion_write_fused_ply(tmp_path, monkeypatch):
     assert np.median(np.abs(pts[:, 2])) < 0.01                           # on the plane z = 0
     # 1.0: the strict second pass and the merge - every strict point, the loose ones only away from them; the .vis
     # (COLMAP's visibility, for its Delaunay mesher) goes with its points; a second merge starts from the loose cloud
-    from rpp.sfm.dense import FUSED_LOOSE_PLY, FUSED_STRICT_PLY, merge_fusions, read_ply_vertices, read_vis
+    from rover_photogrammetry.sfm.dense import FUSED_LOOSE_PLY, FUSED_STRICT_PLY, merge_fusions, read_ply_vertices, read_vis
     out = run_dense(proj, workspace=ws, steps=("fusion",), max_image_size=400, images=res["subset"],
                     fusion_strict={"min_num_pixels": 1, "max_reproj_error": 0.5})
     n_loose, n_strict = out["steps"]["fusion"]["points"], out["steps"]["fusion_strict"]["points"]
@@ -576,9 +576,9 @@ def test_dense_stereo_goes_to_the_pipelines_gpu_python(tmp_path, monkeypatch):
     """9 Nov: rpp dense --stereo looked only at GPU_PYTHON; on the PC the CUDA python is gpu_python.txt (RPP_GPU_PY),
     so the stereo would have run in the CPU pycolmap and stopped.  Now: --python, else GPU_PYTHON, else the alignment's
     own lookup (pipeline._default_gpu_python: RPP_GPU_PYTHON, RPP_GPU_PY, gpu_python.txt, the rpp_gpu env)."""
-    import rpp.sfm.gpu as G
-    from rpp.cli import main as rpp_main
-    from rpp.sfm.project import SfmProject
+    import rover_photogrammetry.sfm.gpu as G
+    from rover_photogrammetry.cli import main as rpp_main
+    from rover_photogrammetry.sfm.project import SfmProject
     proj0, rec, st, scene, P, colors = _station_scene(tmp_path)
     root = proj0.root
     (root / "gui_native" / "sparse").mkdir(parents=True)
@@ -590,16 +590,16 @@ def test_dense_stereo_goes_to_the_pipelines_gpu_python(tmp_path, monkeypatch):
     calls = []
     monkeypatch.delenv("GPU_PYTHON", raising=False)
     monkeypatch.setattr(pycolmap, "has_cuda", False, raising=False)
-    import rpp.pipeline as PL
+    import rover_photogrammetry.pipeline as PL
     monkeypatch.setattr(PL, "_default_gpu_python", lambda: "/envs/rpp_gpu/python.exe")
     monkeypatch.setattr(G, "run_step", lambda py, step, proj, **kw: calls.append((py, step, kw)) or {"steps": {}})
     assert rpp_main(["dense", str(root.parent), "--station", "3_10", "--stereo", "--fusion"]) == 0
     py, step, kw = calls[0]
     assert py == "/envs/rpp_gpu/python.exe" and step == "dense" and kw["steps"] == ["stereo", "fusion"]
     assert kw["workspace"].endswith("dense_S003D0010") and len(kw["images"]) == 4
-    from rpp.sfm.dense import (PATCH_MATCH_SOURCES, STATION_FUSION_OPTIONS, STATION_FUSION_STRICT, STATION_STEREO_FAST,
+    from rover_photogrammetry.sfm.dense import (PATCH_MATCH_SOURCES, STATION_FUSION_OPTIONS, STATION_FUSION_STRICT, STATION_STEREO_FAST,
                                STATION_STEREO_OPTIONS, STEREO_RECORD)
-    from rpp.sfm.dense import STATION_DEPTH_RANGE
+    from rover_photogrammetry.sfm.dense import STATION_DEPTH_RANGE
     fast = {**STATION_STEREO_OPTIONS, **STATION_STEREO_FAST, **STATION_DEPTH_RANGE}   # 1.0.1: + the depth range           # 1.0: new maps with the sparser window,
     assert kw["stereo_options"] == fast and kw["fusion_options"] == STATION_FUSION_OPTIONS
     assert kw["sources"] == PATCH_MATCH_SOURCES and kw["fusion_strict"] is None    # 12 sources; one fusion by default
@@ -645,8 +645,8 @@ def test_station_dense_options_reach_the_mesh_radius_and_are_set_on_pycolmap():
     option objects (a misspelt field raises instead of being ignored)."""
     import math
     import pytest
-    from rpp.ibr.mesh import DEFAULT_RADIUS_M
-    from rpp.sfm.dense import STATION_FUSION_OPTIONS, STATION_STEREO_OPTIONS, set_options
+    from rover_photogrammetry.ibr.mesh import DEFAULT_RADIUS_M
+    from rover_photogrammetry.sfm.dense import STATION_FUSION_OPTIONS, STATION_STEREO_OPTIONS, set_options
     assert 0.424 / math.tan(math.radians(3.0)) < 8.2                     # the default: the 8 m cut-off seen
     assert 0.424 / math.tan(math.radians(STATION_STEREO_OPTIONS["filter_min_triangulation_angle"])) >= DEFAULT_RADIUS_M
     po, fo = pycolmap.PatchMatchOptions(), pycolmap.StereoFusionOptions()
@@ -786,9 +786,9 @@ def test_two_view_terrain_is_fused_with_the_station_options(tmp_path):
     ground: every ground point is seen by exactly two images.  COLMAP's default fusion (5 images a point) fuses
     nothing; the station options (2) fuse the pair's ground out to 20 m and beyond, on the ground to a few mm."""
     import cv2
-    from rpp.sfm.dense import STATION_FUSION_OPTIONS, prepare_dense, run_dense
-    from rpp.sfm.project import SfmProject
-    from rpp.ibr.photometry import write_colmap_array
+    from rover_photogrammetry.sfm.dense import STATION_FUSION_OPTIONS, prepare_dense, run_dense
+    from rover_photogrammetry.sfm.project import SfmProject
+    from rover_photogrammetry.ibr.photometry import write_colmap_array
     rec = pycolmap.Reconstruction()
     cam = pycolmap.Camera(camera_id=1, model="SIMPLE_PINHOLE", width=640, height=480, params=np.array([500.0, 320.0, 240.0]))
     rec.add_camera(cam)
@@ -884,7 +884,7 @@ def test_two_view_terrain_is_fused_with_the_station_options(tmp_path):
 def test_old_patch_match_maps_are_cleared_when_the_options_change(tmp_path):
     """COLMAP's patch-match skips every image whose maps exist (the PC, 10 Nov: --stereo again took 0.3 s and the
     8 m cut-off stayed).  Maps made with other options - or unrecorded ones when this run sets options - go first."""
-    from rpp.sfm.dense import STATION_STEREO_OPTIONS, stereo_outputs_ready
+    from rover_photogrammetry.sfm.dense import STATION_STEREO_OPTIONS, stereo_outputs_ready
     ws = tmp_path / "ws"
     for d in ("depth_maps", "normal_maps"):
         (ws / "stereo" / d).mkdir(parents=True)
@@ -1094,7 +1094,7 @@ def test_black_padding_is_not_image_content(tmp_path):
 def test_sky_fill_carries_the_sky_up_without_black_or_sawtooth():
     """Christian, 10 Nov: "extrapolate and blur the light blue sky upwards so that there isn't a shape boundary
     there" - "make sure not to extrapolate black pixel areas"."""
-    from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
     H, W = 400, 800
     rgb = np.zeros((H, W, 3), np.uint8)
     source = np.full((H, W), -1, np.int16)
@@ -1141,7 +1141,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     The shipped config has the three test stations; the plan resolves each block from sites.json and builds the
     commands of both variants; a failed dense step stops that station; the summary has a line per variant; the
     installed batch file names no version."""
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     cfg = SS.load_config()
     assert cfg["stations"]["Sol0690_Z34"]["experimental"] is True      # 0.98.2: runs only when named
     Z34 = {"Sol0690_Z34", "Sol0670_Z34"}                     # 0.99.16: Three Forks South too
@@ -1205,7 +1205,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert rover_ods[-4:] == ["--bits", "16", "--fill-cameras", "FR"]   # 0.97.7: the front Hazcams fill in (1.1.3: + rear, for context)
     assert rover_ods[rover_ods.index("--prefix") + 1] == "Sol0052_rover"           # 0.97.14: the files' names
     assert rover_ods[rover_ods.index("--site-name") + 1] == "Van Zyl Overlook"              # 0.97.7: for the nadir mark
-    from rpp.ibr.nadir import block_name                                                    # 0.97.17: the block's name
+    from rover_photogrammetry.ibr.nadir import block_name                                                    # 0.97.17: the block's name
     assert block_name("van_zyl_overlook_huge") == "Van Zyl Overlook" and block_name("witch_hazel_large") == "Witch Hazel Hill"
     assert block_name("taylorfjellet_large") == "Taylorfjellet" and block_name("rockytop") == "Rockytop"
     assert block_name("not_a_site_tiny") == "Not A Site" and block_name(None) is None
@@ -1255,7 +1255,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert (root / "single_sites" / "Sol0052" / "single_site_log.txt").exists()
     f = SS.install(tmp_path / "inst")
     b = f.read_bytes()
-    assert f.name == "run_single_site_ibr.bat" and b"\r\n" in b and b"python -m rpp single-sites --upload %*" in b
+    assert f.name == "run_single_site_ibr.bat" and b"\r\n" in b and b"python -m rover_photogrammetry single-sites --upload %*" in b
     assert b"7dbd5da" not in b and b"_transfer" in b and b"--ff-only" in b and b"merge-base --is-ancestor" in b
 
 
@@ -1277,8 +1277,8 @@ def test_full_fov_undistortion_keeps_the_fisheye_corners(tmp_path):
     keeps them, at a size scaled so the center keeps the default's focal length; a change of the setting redoes
     the workspace, and the stereo record carries it (old maps cleared)."""
     import cv2
-    from rpp.sfm.dense import prepare_dense, stereo_outputs_ready
-    from rpp.sfm.project import SfmProject
+    from rover_photogrammetry.sfm.dense import prepare_dense, stereo_outputs_ready
+    from rover_photogrammetry.sfm.project import SfmProject
     params = [v / 4 if i < 4 else v for i, v in enumerate(NL)]                       # a quarter-size Navcam: 1280 x 960
     rec = pycolmap.Reconstruction()
     cam = pycolmap.Camera(camera_id=1, model="THIN_PRISM_FISHEYE", width=1280, height=960, params=np.asarray(params, float))
@@ -1327,7 +1327,7 @@ def test_full_fov_undistortion_keeps_the_fisheye_corners(tmp_path):
 # ----------------------------------------------------------------------------- 10 Nov: the rover deck floor, left-out pairs, prefixes
 def test_rover_deck_pose_floor_and_clamp():
     from scipy.spatial.transform import Rotation as Rot
-    from rpp.ibr import rover_deck as RD
+    from rover_photogrammetry.ibr import rover_deck as RD
     rng = np.random.default_rng(3)
     R_true = Rot.from_euler("zyx", [73.0, 1.5, -2.0], degrees=True).as_matrix() @ np.diag([1.0, -1.0, -1.0])  # z down -> up
     t_true = np.array([30.4, 7.7, 0.8])
@@ -1362,7 +1362,7 @@ def test_rover_deck_pose_floor_and_clamp():
 
 
 def test_mesh_with_the_deck_floor(tmp_path):
-    from rpp.ibr import rover_deck as RD
+    from rover_photogrammetry.ibr import rover_deck as RD
     R = np.diag([1.0, -1.0, -1.0])                              # RNAV x = block x, z down
     pose = {"R_block_from_rnav": R, "t_block_from_rnav": np.zeros(3)}
     # terrain at z = 0 around the rover, a partial deck at its top (z = 1.133 m), and a sag below it
@@ -1384,8 +1384,8 @@ def test_mesh_with_the_deck_floor(tmp_path):
 
 def test_exclude_pairs_and_prefix(tmp_path):
     from types import SimpleNamespace
-    from rpp.ibr.cli import _frames, _pair_key
-    from rpp.ibr.ods import ods_file, ods_prefix, find_prefix, stack_file
+    from rover_photogrammetry.ibr.cli import _frames, _pair_key
+    from rover_photogrammetry.ibr.ods import ods_file, ods_prefix, find_prefix, stack_file
     a, b = "NLF_0461_0707875039_745RAD_N0260630NCAM13461_0A0195J01", "NRF_0461_0707875039_745RAD_N0260630NCAM13461_0A0195J01"
     assert _pair_key(a) == _pair_key(b + ".png") and _pair_key(a) != _pair_key(a.replace("0707875039", "0707875040"))
     st = SimpleNamespace(label="Sol0461", key="S026D0630", images=[a + ".png", b + ".png", "NLF_0461_1_x.png", "NRF_0461_1_x.png"])
@@ -1401,8 +1401,8 @@ def test_exclude_pairs_and_prefix(tmp_path):
 
 def test_squares_left_on_top_named_by_station(tmp_path):
     import cv2
-    from rpp.ibr.ods import stack_eyes
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr.ods import stack_eyes
+    from rover_photogrammetry.ibr import single_sites as SS
     L = np.full((8, 16, 3), 40, np.uint8)
     R = np.full((8, 16, 3), 200, np.uint8)
     cv2.imwrite(str(tmp_path / "ods_left.png"), L)              # eye images named before 10 Nov
@@ -1413,15 +1413,15 @@ def test_squares_left_on_top_named_by_station(tmp_path):
     f = SS.install(tmp_path / "bats")
     b = (tmp_path / "bats" / "make_square.bat").read_text()
     assert f.name == "run_single_site_ibr.bat" and "single-sites --squares-only %*" in b and "+!SRC!:" in b
-    t = f.read_text()                       # 0.99.5: an RPP tree (src\rpp) - main after the rename, or rpp - syncs from
+    t = f.read_text()                       # 0.99.5: an RPP tree (src\rover_photogrammetry) - main after the rename, or rpp - syncs from
     #                                         the rpp of the newest rpp_v*.bundle; an MPPP 0.98 tree from mppp_v*.bundle
     assert "+!SRC!:refs/remotes/bundle/!SRC!" in t and 'set "PAT=rpp_v*.bundle" & set "SRC=rpp"' in t
-    assert 'set "PAT=mppp_v*.bundle"' in t and 'if exist "%REPO%\\src\\rpp\\__init__.py"' in t
+    assert 'set "PAT=mppp_v*.bundle"' in t and 'if exist "%REPO%\\src\\rover_photogrammetry\\__init__.py"' in t
     assert "+main:refs/remotes/bundle/main" not in t
 
 
 def test_floating_surface_removed_and_deep_faces_cut(tmp_path):
-    from rpp.ibr import rover_deck as RD
+    from rover_photogrammetry.ibr import rover_deck as RD
     P = np.array([0.0, 0.0, 1.9])
     plane = {"normal": [0.0, 0.0, 1.0], "offset": 0.0}
     X = np.array([[1.0, 0, 2.5],        # above the cameras, near: goes
@@ -1460,13 +1460,13 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     import cv2
     import shutil
     from types import SimpleNamespace
-    import rpp
+    import rover_photogrammetry
     from conftest import NLF
-    from rpp.ibr import linear16 as L16
-    cfg = rpp.load_config()
+    from rover_photogrammetry.ibr import linear16 as L16
+    cfg = rover_photogrammetry.load_config()
     i16, sat, facts = L16.linear16_of_product(NLF, cfg)
-    from rpp.image import RPPImage
-    c8 = rpp.load_config({"masking": {"infer_mask": False}, "camera_model": {"extrinsics_from_waypoints": False},
+    from rover_photogrammetry.image import RPPImage
+    c8 = rover_photogrammetry.load_config({"masking": {"infer_mask": False}, "camera_model": {"extrinsics_from_waypoints": False},
                            "selection": {"max_boresight_elevation_deg": None, "max_exposure_ms": None, "max_centre_tint": None,
                                          "max_saturated_fraction": None, "lmst_window_h": None}})
     i8 = RPPImage(NLF, c8, None).image_int8
@@ -1492,7 +1492,7 @@ def test_linear16_of_a_real_product_and_the_archive_lookup(tmp_path):
     root = tmp_path / "blk" / "colmap"
     (root / "images").mkdir(parents=True)
     (tmp_path / "blk" / "processed").mkdir()
-    (tmp_path / "blk" / "processed" / "mppp_config_v0p95.json").write_text(json.dumps(rpp.load_config()), encoding="utf-8")
+    (tmp_path / "blk" / "processed" / "mppp_config_v0p95.json").write_text(json.dumps(rover_photogrammetry.load_config()), encoding="utf-8")
     name = NLF.stem + ".png"
     cv2.imwrite(str(root / "images" / name), i8[: i8.shape[0] // 2])
     arch = tmp_path / "pds" / "00461" / "ids" / "rdr" / "ncam"
@@ -1569,7 +1569,7 @@ def test_ods_16bit_keeps_what_8bit_clips(tmp_path):
 
 
 def test_ground_fill_and_levels():
-    from rpp.ibr.linear16 import auto_levels, tone_levels
+    from rover_photogrammetry.ibr.linear16 import auto_levels, tone_levels
     H, W = 64, 128
     rgb = np.zeros((H, W, 3), np.float32)
     source = np.full((H, W), -1, np.int16)
@@ -1597,7 +1597,7 @@ def test_ground_fill_and_levels():
 
 def test_retone_from_the_16bit_panoramas(tmp_path):
     import cv2
-    from rpp.ibr.linear16 import retone
+    from rover_photogrammetry.ibr.linear16 import retone
     g = np.random.default_rng(0)
     for eye in ("left", "right"):
         a = np.zeros((64, 128, 3), np.uint16)
@@ -1611,7 +1611,7 @@ def test_retone_from_the_16bit_panoramas(tmp_path):
 
 
 def test_rover_model_in_the_mesh(tmp_path):
-    from rpp.ibr import rover_deck as RD, rover_model as RM
+    from rover_photogrammetry.ibr import rover_deck as RD, rover_model as RM
     assert RM.available()
     V, F, meta = RM.load()
     assert meta["credit"] == "NASA/JPL-Caltech" and 150000 < len(F) < 250000 and meta["arm_stow_deg"] == [90.09, 16.37, 71.66, -88.18, 81.48] and "antenna" in meta["parts"]   # 0.97.0
@@ -1640,7 +1640,7 @@ def test_rover_model_in_the_mesh(tmp_path):
 
 
 def test_mast_mask_from_the_rover_model():
-    from rpp.ibr import rover_deck as RD, rover_model as RM
+    from rover_photogrammetry.ibr import rover_deck as RD, rover_model as RM
     V, F, meta = RM.load(["mast"])
     mv = V[np.unique(F)]
     assert meta["mast_axis_xy_m"] == [0.716, 0.559] and len(F) > 2000
@@ -1678,8 +1678,8 @@ def test_pivot_at_mastcamz_height_and_shared_tone_levels(tmp_path):
     """0.97.0 (Christian, 12 Nov 2026): the pivot on the azimuth axis at the Mastcam-Z height whatever cameras are
     rendered; one 16-to-8-bit scaling for the rover-shown and the rover-masked panorama; the center depth files; the
     jpg pictures with linear and log depth."""
-    from rpp.ibr import linear16 as L16
-    from rpp.ibr import station as S
+    from rover_photogrammetry.ibr import linear16 as L16
+    from rover_photogrammetry.ibr import station as S
     up = np.array([0.0, 0.0, 1.0])
     axis = np.array([2.0, -1.0, 5.0])                       # the elevation axis on the azimuth axis
     C, R, G = [], [], []
@@ -1728,7 +1728,7 @@ def test_pivot_at_mastcamz_height_and_shared_tone_levels(tmp_path):
 def test_floating_rule_keeps_far_terrain_above_the_plane():
     """0.97.0 (Rockytop S026D0630: the mesh ended at 15 m where the ground rose above the fitted plane): with the
     local ground, a hill 3 m high 25-40 m away is terrain; a blob 2 m above the ground 8 m away is still floating."""
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(3)
     xy = rng.uniform(-45, 45, (60_000, 2))
     z = 3.0 * np.exp(-((xy[:, 0] - 30) ** 2 + xy[:, 1] ** 2) / (2 * 8.0 ** 2))          # a hill to the east
@@ -1750,7 +1750,7 @@ def test_fill_terrain_closes_holes_and_flattens_under_the_rover():
     holes. The far field should interpolate over hole in the terrain"): a sloped terrain with a far hole and junk
     under the rover - after the fill every downward ray from the pivot within the radius meets a surface, the ground
     under the rover follows the slope, and the far hole is bridged at the terrain's height."""
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     n = 161
     g = np.linspace(-20, 20, n)
     X, Y = np.meshgrid(g, g)
@@ -1793,8 +1793,8 @@ def test_surface_check_keeps_rover_pixels_on_the_rover_and_terrain_on_terrain(tm
     'rover model') on a ground mesh, one camera looking down; its mask calls a patch larger than the box 'rover'."""
     import cv2
     import pycolmap
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import Scene
     # the ground z = 0 (two triangles) and a box top at z = 0.5 over |x|, |y| < 0.5: the model, last in the mesh
     Vg = np.array([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, 5, 0]], float)
     Fg = np.array([[0, 1, 2], [0, 2, 3]])
@@ -1833,7 +1833,7 @@ def test_surface_check_keeps_rover_pixels_on_the_rover_and_terrain_on_terrain(tm
 def test_ods_pole_merging():
     """0.97.0 (12 Nov): the eye separation falls toward the poles.  0.97.13: as cos(elevation) above and below the
     horizon, and nothing else scales it (no near-surface limit, no fade with range): true disparity x cos(elevation)."""
-    from rpp.ibr import ods as O
+    from rover_photogrammetry.ibr import ods as O
     P = np.zeros(3)
     e = np.radians([0.0, 30.0, -30.0, 45.0, -60.0, 90.0, -90.0])
     assert np.allclose(O.pole_merge(e, O.POLE_MERGE_DEG, O.POLE_MERGE_DOWN_DEG), np.cos(e), atol=1e-12)
@@ -1857,10 +1857,10 @@ def test_ods_pole_merging():
 
 def test_exposure_and_enhanced_views(tmp_path, monkeypatch):
     """0.97.0 (12 Nov): one automatic 16-bit gain per station and the contrast-enhanced 8-bit products."""
-    import rpp.ibr.linear16 as _L16
+    import rover_photogrammetry.ibr.linear16 as _L16
     monkeypatch.setattr(_L16, "MAKE_GLOBAL_ENH", True)       # 4 Dec 2026: the global enhanced view is off by default
     import cv2
-    from rpp.ibr import linear16 as L
+    from rover_photogrammetry.ibr import linear16 as L
     rng = np.random.default_rng(0)
     x = np.clip(rng.normal(60, 15, (64, 128, 3)), 1, None).astype(np.float32)        # 8-bit linear units
     x[:4] = 300.0                                                                      # a bright sky
@@ -1891,8 +1891,8 @@ def test_exposure_and_enhanced_views(tmp_path, monkeypatch):
 
 def test_sky_sphere_and_range_merge():
     """0.97.0 (12 Nov): the sky on a 200 m sphere, the plane out to it, the eye separation fading with range."""
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import LABEL_FAR, LABEL_PLANE, SKY_RANGE_M, Scene
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_PLANE, SKY_RANGE_M, Scene
     V = np.array([[-1, -1, -2.0], [1, -1, -2.0], [0, 1, -2.0]]); F = np.array([[0, 1, 2]])
     plane = {"normal": [0, 0, 1], "offset": -2.0, "centre": [0, 0, 0], "up": [0, 0, 1], "radius_m": 100.0}
     sc = Scene((V, F), plane=plane, sky=True)
@@ -1912,7 +1912,7 @@ def test_sky_sphere_and_range_merge():
 
 
 def test_enhlocal_is_one_filter_for_both_eyes():
-    from rpp.ibr import linear16 as L
+    from rover_photogrammetry.ibr import linear16 as L
     rng = np.random.default_rng(1)
     a = rng.integers(20, 200, (64, 256, 3)).astype(np.uint8)
     b = np.roll(a, 7, axis=1)                                         # the other eye: the same scene, shifted
@@ -1923,8 +1923,8 @@ def test_enhlocal_is_one_filter_for_both_eyes():
 def test_rover_mesh_on_the_masked_terrain(tmp_path):
     """0.97.0 (12 Nov): the rover-shown mesh is the rover-masked terrain mesh plus the model - no second surface run."""
     import types
-    from rpp.ibr import cli as C
-    from rpp.ibr.mesh import read_mesh, write_mesh
+    from rover_photogrammetry.ibr import cli as C
+    from rover_photogrammetry.ibr.mesh import read_mesh, write_mesh
     src, out = tmp_path / "S1", tmp_path / "S1" / "with_rover"
     src.mkdir()
     V = np.array([[0, 0, 0.0], [1, 0, 0], [0, 1, 0]]); F = np.array([[0, 1, 2]])
@@ -1938,7 +1938,7 @@ def test_rover_mesh_on_the_masked_terrain(tmp_path):
     assert r["terrain_from"] == str(src) and len(read_mesh(out / "mesh.ply")[1]) == 1 and (out / "ground_plane.json").is_file()
     a.mesh_radius = 30.0
     assert C._mesh_on_terrain(src, out, None, st, a, None) is None            # other settings: built again
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     cfg = {"stations": {"S1": {"station": "3_10", "work": str(tmp_path)}}}
     cmds = S.plan(cfg, tmp_path)[0]["commands"]
     m = [c["argv"] for c in cmds if c["step"] == "mesh"]
@@ -1956,7 +1956,7 @@ def test_rover_mesh_on_the_masked_terrain(tmp_path):
 
 def test_stereo_cached(tmp_path):
     """0.97.0 (12 Nov): a workspace whose maps are all there, made with the same options, needs no stereo step."""
-    from rpp.sfm import dense as D
+    from rover_photogrammetry.sfm import dense as D
     ws = tmp_path / "dense_x"
     (ws / "images").mkdir(parents=True)
     (ws / "images" / "a.png").write_bytes(b"x")
@@ -1974,8 +1974,8 @@ def test_stereo_cached(tmp_path):
 
 def test_far_underlay_and_apron():
     """0.97.0 (12 Nov): beyond 20 m every grid cell has a surface just under the terrain; an apron falls to the plane."""
-    from rpp.ibr import mesh as M
-    from rpp.ibr.raycast import LABEL_MESH, Scene
+    from rover_photogrammetry.ibr import mesh as M
+    from rover_photogrammetry.ibr.raycast import LABEL_MESH, Scene
     rng = np.random.default_rng(0)
     # a ragged terrain 0.5 m above the plane: small triangles scattered to 50 m, most of the area a gap
     c = rng.uniform(-50, 50, (4000, 2)); c = c[np.hypot(c[:, 0], c[:, 1]) < 50]
@@ -1999,7 +1999,7 @@ def test_far_underlay_and_apron():
 def test_nearby_stations_and_width(tmp_path):
     """0.97.0 (12 Nov): the neighbors' frames for the dense step; the single-site panorama width for one run."""
     import types
-    from rpp.sfm.dense import nearby_station_images
+    from rover_photogrammetry.sfm.dense import nearby_station_images
     rows = []
     for (site, drive, x) in ((3, 10, 0.0), (3, 20, 8.0), (3, 30, 40.0)):
         for i in range(2):
@@ -2010,7 +2010,7 @@ def test_nearby_stations_and_width(tmp_path):
     nb = nearby_station_images(proj, "3_10", 15.0, families="N", scale=0.5)
     assert nb["names"] == ["NLF_3_20_0.png", "NLF_3_20_1.png"] and nb["stations"]["S003D0020"]["distance_m"] == 8.0
     assert nearby_station_images(proj, "3_10", 5.0)["names"] == []
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     cfg = {"stations": {"S1": {"station": "3_10", "work": str(tmp_path), "nearby_m": 15}}, "ods_args": ["--width", "8192"]}
     cmds = S.plan(cfg, tmp_path, ods_width=16384)[0]["commands"]
     dense = [c["argv"] for c in cmds if c["step"] == "dense"][0]
@@ -2023,7 +2023,7 @@ def test_nearby_stations_and_width(tmp_path):
 
 def test_a_boulder_is_not_floating():
     """0.97.0 (12 Nov): a surface that climbs from the ground stays; the same heights with nothing under them go."""
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(0)
     g = np.c_[rng.uniform(-20, 20, (40000, 2)), np.zeros(40000)]                    # flat ground, z = 0
     plane = {"normal": [0, 0, 1], "offset": 0.0, "centre": [0, 0, 2.0], "up": [0, 0, 1], "radius_m": 100.0}
@@ -2043,7 +2043,7 @@ def test_a_boulder_is_not_floating():
 def test_single_sites_skips_steps_that_are_up_to_date(tmp_path, monkeypatch):
     """0.97.2: a step with the same command, code, cloud and upstream steps as its last good run is skipped; a changed
     mesh command runs the mesh and everything after it again; --force runs all; the status file names the last step."""
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     work = tmp_path / "blk"
     (work / "colmap" / "dense_S1").mkdir(parents=True)
     (work / "colmap" / "dense_S1" / "fused.ply").write_bytes(b"x")
@@ -2083,7 +2083,7 @@ def test_web_publish_lists_the_stereo_jpegs_and_reduces_them(tmp_path):
     """0.97.3: `rpp single-sites --publish`: the variants' _360_3DTD.jpg into panos/ (reduced), panos.json for the
     page, entries of earlier runs kept; the labeled test pair is a square with the left eye on top."""
     import cv2
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import web
     r = tmp_path / "out"
     for sub, pre in (("", "S1"), ("with_rover", "S1_rover")):
         (r / "S1" / sub).mkdir(parents=True, exist_ok=True)
@@ -2138,7 +2138,7 @@ def test_web_publish_lists_the_stereo_jpegs_and_reduces_them(tmp_path):
     assert cen["variants"][1]["center_full"] == {"standard": "panos/S1_rover_360_center_16k.jpg"}
     assert cv2.imread(str(tmp_path / "web5" / "panos" / "S1_rover_360_center_16k.jpg")).shape == (128, 256, 3)
     assert web.CENTER_FULL_WIDTH == 16384 and "center_full" in page and "maxTex >= 16384" in page
-    from rpp import __version__
+    from rover_photogrammetry import __version__
     # the page's own version: the package's page carries the release, the installed page every bundle's own number
     # (1.1.4.dev13, CI on 13 Dec 2026: a dev bump no longer has to edit index.html)
     assert cen["rpp"] == __version__ and f"const RPV_VERSION = '{__version__.split('.dev')[0]}';" in page
@@ -2158,7 +2158,7 @@ def test_web_publish_lists_the_stereo_jpegs_and_reduces_them(tmp_path):
 def test_even_sky_lifts_a_dark_patch_and_leaves_the_far_hills():
     """0.97.4: a dark patch in the sky (a frame that clipped toward the sun) is lifted to the sky around it; a far
     hill (also "far", but with a sharp skyline) and the ground are not touched."""
-    from rpp.ibr import ods
+    from rover_photogrammetry.ibr import ods
     H, W = 512, 1024
     el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
     sky = 180.0 + 40.0 * np.cos(np.radians(el))[:, None] + 15.0 * np.cos(np.linspace(0, 2 * np.pi, W, endpoint=False))[None, :]
@@ -2185,7 +2185,7 @@ def test_xmp_is_written_into_jpeg_and_png_without_touching_the_pixels(tmp_path):
     """0.97.4: the stereo packet (GPano, GSpherical top-bottom, rpp) in the _360_3DTD products; written twice it is
     there once; a file that is not a square pair is left alone."""
     import cv2
-    from rpp.ibr import xmp
+    from rover_photogrammetry.ibr import xmp
     im = np.random.default_rng(0).integers(0, 255, (256, 256, 3), dtype=np.uint8)
     files = {"a_360_3DTD.jpg": im, "a_360_3DTD.png": im, "a_360_3DTD_16.png": im.astype(np.uint16) * 200}
     for n, arr in files.items():
@@ -2205,10 +2205,10 @@ def test_xmp_is_written_into_jpeg_and_png_without_touching_the_pixels(tmp_path):
 def test_camera_head_follows_the_mast_angles_and_casts_a_shadow():
     """0.97.7: the head at the labels' RSM angles (180, 90 = the model's pose), the angles back from a camera
     rotation, and the mast, booms and head as shadow casters on a plane that holds no rover."""
-    from rpp.ibr import rover_model
-    from rpp.ibr.photometry import occluder, shadow_map
-    from rpp.ibr.raycast import Scene
-    from rpp.ibr.rover_deck import MECH_IN_RNAV_M
+    from rover_photogrammetry.ibr import rover_model
+    from rover_photogrammetry.ibr.photometry import occluder, shadow_map
+    from rover_photogrammetry.ibr.raycast import Scene
+    from rover_photogrammetry.ibr.rover_deck import MECH_IN_RNAV_M
     if not rover_model.available():
         pytest.skip("no rover model")
     assert "head" in rover_model.load()[2]["parts"]
@@ -2255,7 +2255,7 @@ def test_camera_head_follows_the_mast_angles_and_casts_a_shadow():
 def test_nadir_mark_lines_credit_and_disc():
     """0.97.8: a light blue disc at the nadir with the credits in one line around its rim; NASA/JPL-Caltech/MSSS for Navcam alone,
     with MSSS/ASU for Mastcam-Z."""
-    from rpp.ibr import nadir
+    from rover_photogrammetry.ibr import nadir
     nav = ["NLF_0461_0707871340_000RAD_N0260630NCAM03461_0A0195J01.png", "FLF_0461_0707871340_000RAD_N0260630FHAZ00000_0A0195J01.png"]
     assert nadir.credit(nav) == "NASA/JPL-Caltech/MSSS" and nadir.credit(nav + ["ZL0_0464_x.png"]) == "NASA/JPL-Caltech/MSSS/ASU"
     assert nadir.site_name("van_zyl_overlook_huge") == "Van Zyl Overlook" and nadir.site_name(None) is None
@@ -2321,8 +2321,8 @@ def test_fill_only_source_colors_only_what_the_others_do_not_see(tmp_path):
     full weight where none does."""
     import cv2
     import pycolmap
-    from rpp.ibr.ods import SourceImage, candidates
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr.ods import SourceImage, candidates
+    from rover_photogrammetry.ibr.raycast import Scene
     V = np.array([[-50, -50, 0], [50, -50, 0], [50, 50, 0], [-50, 50, 0]], float)
     scene = Scene((V, np.array([[0, 1, 2], [0, 2, 3]])))
     cam = pycolmap.Camera(model="PINHOLE", width=400, height=400, params=[400.0, 400.0, 200.0, 200.0])
@@ -2346,7 +2346,7 @@ def test_fill_only_source_colors_only_what_the_others_do_not_see(tmp_path):
 
 def test_picture_scales_are_attached_and_read_back(tmp_path):
     """0.97.7: every photometry_jpg picture carries its value scale; decode() gives floats with units back."""
-    from rpp.ibr import photometry as PH, raycast as RC, scales as SC
+    from rover_photogrammetry.ibr import photometry as PH, raycast as RC, scales as SC
     H, W = 240, 320
     yy, xx = np.mgrid[0:H, 0:W]
     rng = (0.6 + 70.0 * xx / W).astype(np.float32)                                  # 0.6 .. 70 m, smooth
@@ -2367,7 +2367,7 @@ def test_picture_scales_are_attached_and_read_back(tmp_path):
     inner[30:-30, 10:-10] = True                                                     # off the class borders (JPEG blocks)
     inner[:, W // 2 - 10:W // 2 + 10] = False
     for f in files:
-        from rpp.ibr.xmp import read_fields
+        from rover_photogrammetry.ibr.xmp import read_fields
         fields = read_fields(f)
         assert fields["Product"] == SC.kind_of(f) and "npz" in fields["ExactValues"]
         d = SC.decode(f)
@@ -2402,8 +2402,8 @@ def test_fill_frames_are_color_matched_to_the_regular_ones(tmp_path):
     regular frames keep their gain."""
     import cv2
     import pycolmap
-    from rpp.ibr.ods import SourceImage, estimate_fill_color
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr.ods import SourceImage, estimate_fill_color
+    from rover_photogrammetry.ibr.raycast import Scene
     g = np.linspace(-6.0, 6.0, 25)                                     # a level ground of small triangles
     xx, yy = np.meshgrid(g, g)
     V = np.c_[xx.ravel(), yy.ravel(), np.zeros(xx.size)]
@@ -2436,8 +2436,8 @@ def test_shadow_is_sharp_and_takes_grazing_incidence():
     """0.97.11: the mask is what the rays say, pixel by pixel, plus every surface with an incidence above 86 deg;
     no closing, no growing (0.97.8 did both); no surface stays 0.  The shadow ray starts off the surface along its
     normal, so a surface the Sun grazes does not shadow itself."""
-    from rpp.ibr import photometry as PH
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr import photometry as PH
+    from rover_photogrammetry.ibr.raycast import Scene
     assert PH.SHADOW_GROW_PX == 0 and PH.SHADOW_CLOSE_PX == 0 and 80.0 < PH.SHADOW_INCIDENCE_DEG < 89.0
     sh = np.full((60, 80), PH.SHADOW_LIT, np.uint8)
     sh[:5] = PH.SHADOW_UNKNOWN                                     # sky
@@ -2590,7 +2590,7 @@ def test_nadir_mark_lies_on_the_ground_and_its_first_row_is_larger(tmp_path, mon
     eyes' pictures of it differ by that plane's disparity, and from the pivot it is the drawing itself.  0.99.53: the
     panoramas carry it only with MARK_IN_PANORAMA (the viewer's disc otherwise)."""
     import cv2
-    from rpp.ibr import nadir
+    from rover_photogrammetry.ibr import nadir
     monkeypatch.setattr(nadir, "MARK_IN_PANORAMA", True)
     W, H = 4096, 2048
     m = nadir.make_mark(W, H, nadir.mark_lines(["NLF_0052_a"], "Van Zyl Overlook"), center_azimuth_deg=180.0)
@@ -2627,7 +2627,7 @@ def test_the_eye_panoramas_carry_no_nadir_mark(tmp_path):
     as the nadir_mark disk"; 0.99.53 nadir.MARK_IN_PANORAMA): the eyes are the same pixels as a render without the mark; the mark is its picture alone
     (``<prefix>_nadir_mark.png``), recorded for the viewer's disc."""
     import cv2
-    from rpp.ibr import nadir
+    from rover_photogrammetry.ibr import nadir
     assert nadir.MARK_IN_PANORAMA is False
     proj, rec, st, scene, Pp, colors = _station_scene(tmp_path)
     kw = dict(width=512, ipd_m=0.064, scale=1.0, rows_per_chunk=64)
@@ -2648,10 +2648,10 @@ def test_the_eye_panoramas_carry_no_nadir_mark(tmp_path):
 def test_enhanced_views_smooth_the_sky(tmp_path, monkeypatch):
     """0.97.13: with the render's sky weight map the enhanced views replace the sky by its blur (a frame's edge in
     the sky goes), leave the terrain and the skyline alone, and do not sharpen the sky."""
-    import rpp.ibr.linear16 as _L16
+    import rover_photogrammetry.ibr.linear16 as _L16
     monkeypatch.setattr(_L16, "MAKE_GLOBAL_ENH", True)       # 4 Dec 2026: the global enhanced view is off by default
     import cv2
-    from rpp.ibr import linear16 as L
+    from rover_photogrammetry.ibr import linear16 as L
     H, W = 512, 1024
     el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
     x = np.zeros((H, W, 3), np.float32)
@@ -2691,7 +2691,7 @@ def test_frame_black_padding_is_the_no_data_flag_in_the_pictures(tmp_path):
     is black; a dark rock inside the frame is not padding.  The plane fills no hole within 10 m; near cells with
     surface get the interpolated surface under them."""
     import cv2
-    from rpp.ibr import photometry as PH
+    from rover_photogrammetry.ibr import photometry as PH
     H, W = 120, 160
     frame = np.full((H, W, 3), 120, np.uint8)
     frame[:, :40] = 0                                                          # the padding: a quarter of the frame
@@ -2737,13 +2737,13 @@ def test_frame_black_padding_is_the_no_data_flag_in_the_pictures(tmp_path):
 def test_block_settings_reach_the_16bit_frames_and_the_terrain_is_reused(tmp_path):
     """0.97.15, two old bugs: the block's settings snapshot holds them under "config" (they were not applied to the
     16-bit frames); the report's station has no "label" (the second variant's terrain was always built again)."""
-    import rpp
+    import rover_photogrammetry
     from types import SimpleNamespace
-    from rpp.ibr import linear16 as L, cli as C
+    from rover_photogrammetry.ibr import linear16 as L, cli as C
     blk = tmp_path / "blk"
     (blk / "processed").mkdir(parents=True)
     (blk / "colmap").mkdir()
-    cfg = rpp.load_config({"color": {"brightness_by_family": {"N": 0.5}}})
+    cfg = rover_photogrammetry.load_config({"color": {"brightness_by_family": {"N": 0.5}}})
     old = json.loads(json.dumps(cfg))
     del old["color"]["white_balance_hazcam"]
     (blk / "processed" / "mppp_config_v0p97.json").write_text(json.dumps({"mppp_version": "0.97.4", "config": old}))
@@ -2778,7 +2778,7 @@ def test_context_frames_are_masked_fill_only_and_stay_off_the_rover(tmp_path):
     rover shown too, it never colors the rover model, it is not one of the station's own frames, and the station
     list passes it to the dense step and to the panorama."""
     import cv2
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     for n in st.images:
         cv2.imwrite(str(proj.root / "masks" / (n + ".png")), np.full((300, 400), 255, np.uint8))
@@ -2846,7 +2846,7 @@ def test_geometry_panoramas_masked_black_and_image_copies(tmp_path):
     assert abs(g[0] - 255) < 12 and abs(g[1] - 128) < 12 and abs(g[2] - 128) < 12, g      # BGR: up in blue
     near, far = rl[64 - 3, 5].astype(int), rl[32 + 6, 5].astype(int)          # steeply down against near the horizon
     assert not np.array_equal(near, far)
-    from rpp.ibr import web as W
+    from rover_photogrammetry.ibr import web as W
     assert sorted(W.station_files(out)) == ["distance map", "distance map linear", "normal map", "standard"]   # 0.98.30 names
     rep2 = O.render_station(proj, rec, st, scene, tmp_path / "o2", width=256, ipd_m=0.064, scale=0.5, rows_per_chunk=32, geometry=False)
     assert "geometry" not in rep2 and not list((tmp_path / "o2").glob("*range*"))
@@ -2856,7 +2856,7 @@ def test_geometry_panoramas_masked_black_and_image_copies(tmp_path):
     for mode in ("log", "linear"):
         img = RC.depth_rgb(np.full((8, 8), 5.0, np.float32), lab, mode)
         assert not img[:4].any() and img[4:].any()
-    from rpp.ibr.scales import scales
+    from rover_photogrammetry.ibr.scales import scales
     assert scales()["depth_log"]["special"]["masked_rgb"] == [0, 0, 0]
     src = tmp_path / "frame.png"
     cv2.imwrite(str(src), np.full((20, 30, 3), 90, np.uint8))
@@ -2869,7 +2869,7 @@ def test_web_upload_commits_the_panoramas_only_and_pushes(tmp_path):
     """0.97.21 (Christian, 13 Nov 2026): `rpp single-sites --upload` - the viewer's panoramas committed, the branch
     pushed; other changes stay out of the commit; a remote that is ahead is merged in, nothing forced."""
     import subprocess
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import web
 
     def git(cwd, *a):
         return subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True, check=True).stdout.strip()
@@ -2911,7 +2911,7 @@ def test_ground_mark_published_and_upload_keeps_a_failed_push_for_the_next_one(t
     from above, the depth below the eyes, a radius a little over the mark's own); the upload is the batch file's
     default, never waits at a prompt, tries a failed push again and leaves a marker when it did not go through."""
     import subprocess
-    from rpp.ibr import web, single_sites as SS
+    from rover_photogrammetry.ibr import web, single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     out = tmp_path / "sites" / "Sol0091_S003D0010"
     rep = O.render_station(proj, rec, st, scene, out, width=256, ipd_m=0.064, scale=0.5, rows_per_chunk=32, geometry=False)
@@ -2952,7 +2952,7 @@ def test_color_0p98_pipeline_view_enhanced_without_clipping_radiance_record_and_
     """0.98.0 (Christian, 14 Nov 2026): the standard 8-bit view is the 16-bit image on the pipeline's 8-bit scale; the
     enhanced curve clips at neither end; the 16-bit scale is one for every station and ods.json says how to get back
     to radiance; the blend records how many frames' worth each terrain pixel has."""
-    from rpp.ibr import linear16 as L
+    from rover_photogrammetry.ibr import linear16 as L
     x = np.linspace(0.0, 1023.0, 2048, dtype=np.float32)[:, None] * np.ones((1, 3), np.float32)
     y = L.tone_pipeline(x)
     assert np.allclose(y[x[:, 0] <= L.PIPELINE_KNEE], x[x[:, 0] <= L.PIPELINE_KNEE]) and (np.diff(y[:, 0]) >= -1e-4).all() and 254.0 < y[-1, 0] <= 255.0
@@ -2993,8 +2993,8 @@ def test_rover_surface_is_the_model_colored_from_the_pivot(tmp_path):
     rover model of mesh.ply with all its triangles; the panorama from the pivot and its range go with it, and a point
     of the model is colored when it is the surface the pivot sees - a hidden one is gray."""
     import json, numpy as np, cv2, open3d as o3d
-    from rpp.ibr import rover_surface as RS, web
-    from rpp.ibr.mesh import write_mesh
+    from rover_photogrammetry.ibr import rover_surface as RS, web
+    from rover_photogrammetry.ibr.mesh import write_mesh
     W, H = 1024, 512
     out = tmp_path / "S1" / "with_rover"; out.mkdir(parents=True)
 
@@ -3063,8 +3063,8 @@ def test_rover_surface_bias_on_the_perseverance_model():
     """The viewer's "seen from the pivot" test on NASA's model: nearly every point the pivot sees passes it, nearly
     none of the hidden ones (BIAS_M, BIAS_REL)."""
     import numpy as np, open3d as o3d
-    from rpp.ibr import rover_model as RM, rover_surface as RS
-    from rpp.ibr.mesh import ROVER_MODEL_PARTS
+    from rover_photogrammetry.ibr import rover_model as RM, rover_surface as RS
+    from rover_photogrammetry.ibr.mesh import ROVER_MODEL_PARTS
     if not RM.available():
         pytest.skip("no rover model")
     V, F, _ = RM.load(ROVER_MODEL_PARTS)
@@ -3101,7 +3101,7 @@ def test_heal_sky_replaces_a_frame_shaped_patch_and_leaves_a_clean_sky():
     artifacts"): a brighter rectangle in a sky that brightens toward the horizon is brought to the sky around it,
     the horizon's own gradient stays, and a clean sky is not touched."""
     import numpy as np
-    from rpp.ibr import ods
+    from rover_photogrammetry.ibr import ods
     H, W = 512, 1024
     el = (90.0 - (np.arange(H) + 0.5) / H * 180.0)[:, None]
     sky = np.clip(120.0 + 60.0 * np.exp(-np.clip(el, 0, 90) / 15.0), 0, 255) * np.ones((1, W))
@@ -3146,7 +3146,7 @@ def test_block_terrain_station_plan():
     """0.98.14 (Christian, 15 Nov 2026: "for rockytop use a model made from the full ncam block alignment"): a station
     with "terrain": "block" - the dense step on the whole block, the mesh from the block's cloud, the ground under the
     rover kept; the shipped Rockytop stations ask for it."""
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     cfg = SS.load_config()
     # 0.98.19 (Christian, 16 Nov 2026): the four Rockytop stations share the terrain set "rockytop" - the half-res
     # end-of-drive 360s and the quarter-res mid-drive pairs
@@ -3199,7 +3199,7 @@ def test_welcome_picture_keeps_its_color_and_the_map_gets_an_orthomosaic(tmp_pat
     """0.98.14 (Christian, 15 Nov 2026: "the welcome screen should have color, just be a little more muted" and "Add low
     res ortho to the info map")."""
     import cv2
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import web
     w = tmp_path / "web"; (w / "panos").mkdir(parents=True)
     img = np.zeros((64, 64, 3), np.uint8); img[:] = (40, 90, 200)              # BGR: an orange
     cv2.imwrite(str(w / "panos" / "S_360_3DTD.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 98])
@@ -3221,7 +3221,7 @@ def test_welcome_picture_keeps_its_color_and_the_map_gets_an_orthomosaic(tmp_pat
     rasterio = pytest.importorskip("rasterio")
     pytest.importorskip("pyproj")
     from rasterio.transform import from_origin
-    from rpp.waypoints.table import _props
+    from rover_photogrammetry.waypoints.table import _props
     wp, tr = web.traverse_map()
     P = [_props(x) for x in wp["features"]]
     P = [q for q in P if q.get("lon") is not None and q.get("easting") is not None]
@@ -3258,7 +3258,7 @@ def test_rover_variant_gets_a_turning_disc_and_the_page_faces(tmp_path):
     run with the pivot's eye last wrote no mark texture, so the page drew no disc; now the texture is written whatever
     the last eye, and on publishing a rover variant without one takes the terrain-only variant's disc.  The welcome
     view opens west under its new title; the page has the N E S W O cross and its keys."""
-    from rpp.ibr import web, single_sites as SS
+    from rover_photogrammetry.ibr import web, single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     base = tmp_path / "sites" / "Sol0091_S003D0010"
     O.render_station(proj, rec, st, scene, base, width=256, ipd_m=0.064, scale=0.5, rows_per_chunk=32, geometry=False)
@@ -3285,7 +3285,7 @@ def test_o_looks_along_the_rover_x_and_y_b_home_buttons(tmp_path):
     only view. ... make the Enter VR button a little larger if supported" and "In the info box, capitalize Sol".
     The station's ods.json records the rover's +x azimuth; publish passes it on; an older record gives it as the
     text's middle less 135 deg (the page took the text's middle itself until 0.98.27: 135 deg off)."""
-    from rpp.ibr import web, nadir, single_sites as SS
+    from rover_photogrammetry.ibr import web, nadir, single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     base = tmp_path / "sites" / "Sol0091_S003D0010"
     rep = O.render_station(proj, rec, st, scene, base, width=256, ipd_m=0.064, scale=0.5, rows_per_chunk=32, geometry=False)
@@ -3315,7 +3315,7 @@ def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
     https://ctate7163.github.io/RPV/"): --upload publishes into RPP_VIEWER_DIR or the RPV checkout beside this one;
     the pipeline's own docs/ods page sends visitors on GitHub to the RPV site with the station link; the code link
     names the renamed repository."""
-    from rpp.ibr import web, single_sites as SS
+    from rover_photogrammetry.ibr import web, single_sites as SS
     monkeypatch.setenv("RPP_VIEWER_DIR", str(tmp_path / "RPV"))
     assert web.viewer_dir() == tmp_path / "RPV"
     monkeypatch.delenv("RPP_VIEWER_DIR")
@@ -3342,7 +3342,7 @@ def test_info_map_is_the_blank_panel_d_and_the_menu_says_sol_then_name(tmp_path,
     particular location" - mapplot3 figure 8 is that picture (its extent beside it); publish takes the newest, puts its
     extent into the traverse map's meters, and the page draws the x on it."""
     import cv2
-    from rpp.ibr import web, single_sites as SS
+    from rover_photogrammetry.ibr import web, single_sites as SS
     wp, tr = web.traverse_map()
     if not tr:
         pytest.skip("no waypoint table")
@@ -3380,8 +3380,8 @@ def test_stations_of_16_nov_and_context_patterns(tmp_path):
     """0.98.19 (Christian, 16 Nov 2026): sol 1177 with its mid-drive pair, sol 1183 with sols 1182 and 1185, sol 1308 with
     the sol 1307-1308 mid-drive pairs and the sol 1307 360, sol 609 with sol 606 (a pattern: the block was not made yet),
     and sol 33 as context at the first station."""
-    from rpp.ibr import single_sites as SS
-    from rpp.ibr.ods import expand_names
+    from rover_photogrammetry.ibr import single_sites as SS
+    from rover_photogrammetry.ibr.ods import expand_names
     cfg = SS.load_config()
     st = cfg["stations"]
     assert len(st["Sol1177"]["frames"]["images"]) == 12 and any("N0530198NCAM00301" in n for n in st["Sol1177"]["context"])
@@ -3405,7 +3405,7 @@ def test_frames_whose_mask_left_the_rover_in_take_the_models_silhouette(tmp_path
     painted on the ground (rover masked) and kept off the rover model (rover shown).  Such a frame takes the rover
     model's silhouette; a frame whose mask does mask the rover keeps its mask."""
     import cv2
-    from rpp.ibr import rover_model
+    from rover_photogrammetry.ibr import rover_model
     img = np.full((60, 80, 3), 100, np.uint8)
     cv2.imwrite(str(tmp_path / "a.png"), img)
     good = np.full((60, 80), 255, np.uint8)
@@ -3444,7 +3444,7 @@ def test_16bit_sources_are_looked_for_in_the_zcam_archive_beside_the_navcam_one(
     """0.98.24 (Christian, 16 Nov 2026: "for the z34 ods ... 214 of 214 frames have no 16-bit image ... it should
     generate them"): the Mastcam-Z products sit in <archive>/zcam/<sol>, beside <archive>/datadrive/<sol>; a root
     naming either finds both."""
-    from rpp.ibr import linear16 as L
+    from rover_photogrammetry.ibr import linear16 as L
     dd = tmp_path / "m2020" / "datadrive" / "00690" / "ids" / "rdr" / "ncam"
     zc = tmp_path / "m2020" / "zcam" / "00690"
     dd.mkdir(parents=True)
@@ -3467,7 +3467,7 @@ def test_z34_station_has_a_name_for_the_menu():
     read "Sol 0690 Sol0690_Z34"; now "Sol 0690 Three Forks (Mastcam-Z 34 mm)", beside the Navcam station's
     "Sol 0686 Three Forks"."""
     import json
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     cfg = json.loads((Path(SS.__file__).resolve().parent.parent / "data" / "single_sites.json").read_text(encoding="utf-8"))
     st = cfg.get("stations", cfg)
     # Christian, 14:52: "Make both Three Forks North and the zcam one should have an extra (Z34) after it"
@@ -3481,7 +3481,7 @@ def test_viewer_station_arrows_rover_button_and_title():
     off", "replace the graphic with a curiosity rover", 'The title on the rpv website should be "Mars rover panorama
     viewer (RPV)" instead of" the old list title'); the disc of a Mastcam-Z station named as its Navcam one; the
     Z34 panorama blended without per-image gains."""
-    from rpp.ibr import web, single_sites as SS
+    from rover_photogrammetry.ibr import web, single_sites as SS
     page = (Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     nav = page[page.index('<div id="nav">'):page.index('<div id="msg">')]
     assert nav.index('id="prevSt"') < nav.index('id="roverBtn"') < nav.index('id="nextSt"')
@@ -3505,7 +3505,7 @@ def test_viewer_keeps_north_across_stations_and_its_name_in_the_bar():
     the top banner that still says Mars rover panorama viewer (RPV)"): the start heading is set once (the first panorama),
     a station change leaves the world's rotation alone; the bar and tab carry the viewer's name, which a list title of the
     viewer's own names does not replace."""
-    page = (Path(__file__).resolve().parents[1] / "src" / "rpp" / "viewer" / "index.html").read_text(encoding="utf-8")
+    page = (Path(__file__).resolve().parents[1] / "src" / "rover_photogrammetry" / "viewer" / "index.html").read_text(encoding="utf-8")
     show = page[page.index("async function show()"):page.index("function color(k)")]
     assert "if (!headingSet) {" in show and "headingSet = true;" in show
     assert show.count("world.rotation.y = yaw0 + turn;") == 1                       # inside the once-only block
@@ -3520,7 +3520,7 @@ def test_support_rule_keeps_a_tall_rock_and_drops_a_floater():
     sky had many floating artifacts behind it" - "Replace the height rule with a connectivity rule"): a rock 6 m tall
     standing on the ground 20 m away stays whole (the height rule cut it at the cameras' height less 1 m); a cluster
     hanging 4 m up with nothing under it goes, as does one low over the far ground but apart from it."""
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(3)
     pivot, up = np.array([0.0, 0.0, 1.9]), (0, 0, 1)
     g = rng.uniform(-60, 60, (60000, 2))
@@ -3547,7 +3547,7 @@ def test_sky_mask_follows_the_skyline_and_spares_smooth_ground(tmp_path):
     skyline; a smooth dark sand slope below the horizon and a frame that looks at the ground are not; black padding
     (an undistorted full-view frame) is never sky; the fusion masks are the rover masks without the sky."""
     import cv2
-    from rpp.sfm import dense as D
+    from rover_photogrammetry.sfm import dense as D
     rng = np.random.default_rng(1)
     h, w = 480, 640
     yy, xx = np.mgrid[0:h, 0:w]
@@ -3574,7 +3574,7 @@ def test_fill_is_smooth_fine_and_ends_at_the_mesh():
     """0.99.20 ("remove the flat extension out to 75 m" - "smoother hole filling on a finer grid"): the fill's grid is
     1 degree by 3 % rings; a hole in sloping ground is closed on the slope (not on a flat step); nothing is built past
     the mesh radius; the plane the rays use ends there too, so the far field starts at the rim."""
-    from rpp.ibr import mesh as M, ods as O
+    from rover_photogrammetry.ibr import mesh as M, ods as O
     assert M.FILL_AZ_STEP_DEG == 1.0 and M.FILL_RING_RATIO == 1.03 and not hasattr(M, "FLAT_EXTENSION")
     n = 220
     xs = np.linspace(-30, 30, n)
@@ -3617,7 +3617,7 @@ def test_height_field_near_the_mast_fill_under_the_rim_and_dimmed_fill_normals()
     """0.99.32 (Christian, 18 Nov 2026: "Mesh the 0-4 m zone as a height field seen from the mast, which cannot curl or
     leave patches. Stitch the fill to the hole edges instead of overlapping its neighbors. Draw fill in the normal map
     with its real normal, dimmed, instead of black")."""
-    from rpp.ibr import ods as O
+    from rover_photogrammetry.ibr import ods as O
     rng = np.random.default_rng(3)
     xy = rng.uniform(-4.5, 4.5, (300_000, 2))
     z = 0.1 * np.sin(xy[:, 0]) + 0.002 * rng.normal(size=len(xy))
@@ -3649,7 +3649,7 @@ def test_viewer_names_three_forks_and_zcam():
     """0.99.36 (Christian, 19 Nov 2026): "the three forks name in rpv should have a North or South if it is not the whole
     three forks area. The z34 sites should have a (zcam) after the site name"; a Mastcam-Z station's one sol."""
     import json as _json
-    from rpp.ibr import single_sites as ss
+    from rover_photogrammetry.ibr import single_sites as ss
     cfg = _json.loads((Path(ss.__file__).resolve().parents[1] / "data" / "single_sites.json").read_text(encoding="utf-8"))
     names = {k: ss.viewer_name(v, k) for k, v in cfg["stations"].items()}
     assert names["Sol0690_Z34"] == "Three Forks North (zcam)" and names["Sol0686"] == "Three Forks North"
@@ -3668,7 +3668,7 @@ def test_color_products_raw_tone_dcs(tmp_path, monkeypatch):
     dcs color (sunlit terrain stretched; the sky white, the rover and its shadow black) from the 16-bit eyes.
     4 Dec 2026: the enhanced tone is no longer made by default (MAKE_ENHTONE) - made here with its tag put back."""
     import cv2
-    from rpp.ibr import color_products as CP, linear16 as L
+    from rover_photogrammetry.ibr import color_products as CP, linear16 as L
     assert "enhtone" not in CP.TAGS and "enhtone" not in CP.SKIN_TAGS and not L.MAKE_GLOBAL_ENH
     monkeypatch.setattr(CP, "TAGS", {"raw": "raw color", "enhtone": "enhanced tone", "dcs": "dcs color"})
     H, W = 128, 256
@@ -3719,7 +3719,7 @@ def test_color_products_raw_tone_dcs(tmp_path, monkeypatch):
     assert "color_products_parameters_v2" in json.loads(f.read_text())
     r2 = CP.write_color_products(tmp_path, "S1", levels_file=f)
     assert r2["parameters_from"] == "file"
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import web
     files = web.station_files(tmp_path)
     assert {"raw color", "enhanced tone", "dcs color"} <= set(files) and files["raw color"].name == "S1_raw_360_3DTD.jpg"
     assert web.DEFAULT_VIEWS == ("standard", "raw color", "enhanced local", "enhanced tone", "dcs color", "normal map", "distance map")
@@ -3729,7 +3729,7 @@ def test_height_field_drops_spikes_fills_sparse_cells_and_leaves_rock_faces_to_p
     """0.99.38 (Christian, 19 Nov 2026: "the rockytop mesh has some spiky artifacts. remove the spikes"; the dark normal
     patches; the boulder's walls): two-point cells no longer take their higher point, a sparse cell far from the 4x
     grid's median goes, empty cells take the coarser grids' heights, and a rock's faces are meshed by Poisson."""
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(5)
     r = np.sqrt(rng.uniform(0, 16, 400_000))                       # denser near the mast, as a cloud is
     r = r ** 1.6 / 4 ** 0.6
@@ -3775,7 +3775,7 @@ def test_height_field_no_poisson_squares_on_flat_ground_and_no_crack():
     """0.99.51 (Christian, 20 Nov 2026: "why does the mesh have these squares of low res triangles?"; "the normal map also
     has these strange square artifacts"): a lone cell off its neighbors is smoothed instead of making a Poisson square;
     a real face still goes to Poisson, and the patch's ring is put on the height field."""
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(7)
     g = np.mgrid[-2:2:0.005, -2:2:0.005].reshape(2, -1).T
     z = 0.002 * rng.normal(size=len(g))
@@ -3805,7 +3805,7 @@ def test_ods_width_from_the_stations_own_frames():
     """0.99.40 (Christian, 19 Nov 2026: "ncam medium res station can be at 8k. Only ncam highres and z34 sites need to be
     16k"): without --width, 16384 for a Mastcam-Z station and for frames finer than 0.5 mrad a pixel, else 8192."""
     from types import SimpleNamespace as NS
-    from rpp.ibr import ods as O
+    from rover_photogrammetry.ibr import ods as O
 
     class Cam:
         def __init__(self, f):
@@ -3827,7 +3827,7 @@ def test_ods_width_from_the_stations_own_frames():
     assert O.auto_width(zc, ["ZL0_0690.png"], zcam_scale=0.5)[0] == 16384                            # a Mastcam-Z station
     assert O.auto_width(zc, [])[0] == O.DEFAULT_WIDTH
     import inspect
-    from rpp.ibr import cli
+    from rover_photogrammetry.ibr import cli
     assert 'width=a.width or "auto"' in inspect.getsource(cli)
 
 
@@ -3836,7 +3836,7 @@ def test_frames_fall_back_to_the_stations_own_frames_of_the_sols(tmp_path):
     empty list (which rpp ods took for every frame of the station)."""
     import json as _json
     from types import SimpleNamespace as NS
-    from rpp.ibr.cli import _frames
+    from rover_photogrammetry.ibr.cli import _frames
     d = tmp_path / "dense_S003D0000_block"
     d.mkdir()
     nav = ["NLF_0009_1_a.png", "NRF_0009_1_a.png"]
@@ -3851,7 +3851,7 @@ def test_frames_fall_back_to_the_stations_own_frames_of_the_sols(tmp_path):
 def test_blend_pole_one_color_at_the_zenith():
     """0.99.52 (Christian, 20 Nov 2026: "the top pole in the ods and full 3d models are visible as a convergent
     discolored point. Make sure that the sky at the pole is blended")."""
-    from rpp.ibr import ods as O
+    from rover_photogrammetry.ibr import ods as O
     H, W = 180, 360
     rgb = np.zeros((H, W, 3), np.float32)
     rgb[:, :W // 2] = (100, 120, 140)                                # two halves of different sky up to the pole
@@ -3870,7 +3870,7 @@ def test_blend_pole_one_color_at_the_zenith():
 
 def test_patch_match_sources_are_set_in_the_cfg(tmp_path):
     """1.0: new depth maps match each image against its 12 best-connected images, not COLMAP's 20."""
-    from rpp.sfm.dense import set_source_images, stereo_record, workspace_stereo_record
+    from rover_photogrammetry.sfm.dense import set_source_images, stereo_record, workspace_stereo_record
     st = tmp_path / "stereo"
     st.mkdir()
     (st / "patch-match.cfg").write_text("NLF_1.png\n__auto__, 20\nNLF_2.png\n__auto__, 20\nNLF_3.png\nNLF_1.png, NLF_2.png\n")
@@ -3887,9 +3887,9 @@ def test_patch_match_sources_are_set_in_the_cfg(tmp_path):
 def test_dense_add_images_takes_patterns(tmp_path, monkeypatch):
     """1.0: rpp dense --add-images expands patterns over the block's frames (the Z34 versions' context: N?F_*NCAM*,
     Z?0_*ZCAM08826_034*), and a pattern that matches nothing is left out instead of failing the step."""
-    import rpp.sfm.gpu as G
-    from rpp.cli import main as rpp_main
-    from rpp.sfm.project import SfmProject
+    import rover_photogrammetry.sfm.gpu as G
+    from rover_photogrammetry.cli import main as rpp_main
+    from rover_photogrammetry.sfm.project import SfmProject
     proj0, rec, st, scene, P, colors = _station_scene(tmp_path)
     root = proj0.root
     (root / "gui_native" / "sparse").mkdir(parents=True)
@@ -3900,7 +3900,7 @@ def test_dense_add_images_takes_patterns(tmp_path, monkeypatch):
     SfmProject(root, rows, {}, {}, [0.0, 0.0, 0.0], {"world_frame": "site3_enu"}).save()
     calls = []
     monkeypatch.setattr(pycolmap, "has_cuda", False, raising=False)
-    import rpp.pipeline as PL
+    import rover_photogrammetry.pipeline as PL
     monkeypatch.setattr(PL, "_default_gpu_python", lambda: "/envs/rpp_gpu/python.exe")
     monkeypatch.setattr(G, "run_step", lambda py, step, proj, **kw: calls.append(kw) or {"steps": {}})
     assert rpp_main(["dense", str(root.parent), "--images", "NLF_1.png", "--add-images", "NLF_[23]*", "Z?0_*ZCAM08826*",
@@ -3913,8 +3913,8 @@ def test_one_skyline_and_a_smooth_sky():
     """1.0 (Christian, 20 Nov 2026, Van Zyl: "the van zyl sky still has artifacts"): an eye's sky is one smooth fit above
     one skyline - the frames' brighter and darker footprints and a dark edge in the sky go, a sky speck between the hills
     takes the hills' colors, a lone dark floater above the hills is sky, the terrain is not touched."""
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
     H, W = 360, 720
     rows = np.arange(H)[:, None]
     el = 90.0 - (rows + 0.5) / H * 180.0
@@ -3949,8 +3949,8 @@ def test_the_sky_fit_is_held_above_the_frames_and_islands_take_their_rim():
     """1.0.6 (Christian, 22 Nov 2026): the sky fit is not extrapolated above the sky the frames saw ("the top pole has
     artifacts in the sky" - Rockytop's dark red patch at 50-75 deg); and a small island that only a frame of another
     place or time colors takes its rim's colors ("the white disc at Van Zyl's rock")."""
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
     H, W = 360, 720
     el = 90.0 - (np.arange(H)[:, None] + 0.5) / H * 180.0
     az = (np.arange(W)[None, :] + 0.5) / W * 2 * np.pi
@@ -3994,7 +3994,7 @@ def test_the_sky_fit_is_held_above_the_frames_and_islands_take_their_rim():
 
 def test_a_fill_frames_brightness_is_held_and_its_white_balance_kept():
     """1.0.8: the fill frames' brightness factor is held to 0.8-1.2; the ratio between the channels stays."""
-    from rpp.ibr import ods
+    from rover_photogrammetry.ibr import ods
     assert ods.FILL_MATCH_BRIGHTNESS == (0.8, 1.2) and ods.GAIN_RANGE == (0.8, 1.2)
     f = np.clip(np.array([1.4565, 1.5293, 1.6259]), *ods.FILL_MATCH_RANGE)       # Overlook Mountain, NCAM00501 of sol 1155
     g = f * (float(np.clip(f[1], *ods.FILL_MATCH_BRIGHTNESS)) / f[1])

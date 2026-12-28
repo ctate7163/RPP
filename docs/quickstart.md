@@ -103,7 +103,7 @@ In the WORK folder:
 
 ```python
 from pathlib import Path
-from rpp.pipeline import Settings, run_site
+from rover_photogrammetry.pipeline import Settings, run_site
 
 home = Path.home()
 s = Settings(pds_dir=home / "rpp_example", scapes_root=home / "rpp_scapes", include_zcam=True)

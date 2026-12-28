@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from rpp.ibr import rover_model as RM
+from rover_photogrammetry.ibr import rover_model as RM
 
 
 @pytest.mark.skipif(not (RM.available() and RM.arm_chain_available()), reason="no rover model or arm chain")

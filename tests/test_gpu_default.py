@@ -1,6 +1,6 @@
 """0.91: the batch runs find the GPU environment like the notebook does (Chal Rocks Z34, 20 Oct: SIFT on the CPU in the
 run's own process, killed by a COLMAP abort)."""
-from rpp.pipeline import Settings
+from rover_photogrammetry.pipeline import Settings
 
 
 def test_gpu_python_from_the_pointer_file(tmp_path, monkeypatch):
@@ -31,7 +31,7 @@ def test_no_gpu_python(tmp_path, monkeypatch):
 def test_gpu_python_from_the_conda_envs_folder(tmp_path, monkeypatch):
     """The old notebook's fallback: <conda>/envs/rpp_gpu next to the running python."""
     import sys
-    from rpp.sfm import gpu
+    from rover_photogrammetry.sfm import gpu
     base = tmp_path / "miniconda3"
     other = base / "envs" / "rpp_gpu" / "python.exe"
     other.parent.mkdir(parents=True)
@@ -48,7 +48,7 @@ def test_gpu_python_from_the_conda_envs_folder(tmp_path, monkeypatch):
 def test_big_blocks_match_prior_pairs_and_keep_their_run_key():
     """21 Oct: exhaustive matching over more than max_exhaustive_images images matches the prior-overlap pairs; the
     threshold is not in the run key (finished blocks stay finished)."""
-    from rpp.pipeline import effective_match_mode, run_key
+    from rover_photogrammetry.pipeline import effective_match_mode, run_key
     s = Settings(match_mode="exhaustive")                # 0.93.9: the default is "lightglue"
     assert effective_match_mode(s, 299) == "exhaustive" and effective_match_mode(s, 347) == "prior_pairs"
     assert effective_match_mode(Settings(match_mode="exhaustive", max_exhaustive_images=0), 2713) == "exhaustive"
@@ -59,8 +59,8 @@ def test_big_blocks_match_prior_pairs_and_keep_their_run_key():
 def test_shipped_exclusion_list():
     """22 Oct (Christian): one list of observations left out of every alignment (Mastcam-Z movies, ZCAM01*, four
     Navcam stereo pairs) - on by default, EXCLUDE_LIST=false keeps them; not in the run key."""
-    from rpp.pipeline import run_key, shipped_exclusions
-    from rpp.sfm.workdir import apply_exclusions
+    from rover_photogrammetry.pipeline import run_key, shipped_exclusions
+    from rover_photogrammetry.sfm.workdir import apply_exclusions
     e = shipped_exclusions()
     assert {"seq:ZCAM05179", "seq:ZCAM05180", "seq:ZCAM05114", "seq:ZCAM05093", "seq:ZCAM05062", "seq:ZCAM01*", "seq:ZCAM00*",
             "seq:ZCAM08512"} <= set(e)

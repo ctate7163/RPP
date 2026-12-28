@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-import rpp.ibr.shell as SH
+import rover_photogrammetry.ibr.shell as SH
 
-PAGE = Path(__file__).resolve().parent.parent / "src" / "rpp" / "viewer" / "index.html"
+PAGE = Path(__file__).resolve().parent.parent / "src" / "rover_photogrammetry" / "viewer" / "index.html"
 
 
 def test_skyline_table_is_the_highest_land_per_bin_and_is_cached(tmp_path):

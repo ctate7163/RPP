@@ -2,7 +2,7 @@
 from its ground rim; the rock's rim is no support of it; measured cells are not changed."""
 import numpy as np
 
-from rpp.ibr import station_mesh as sm
+from rover_photogrammetry.ibr import station_mesh as sm
 
 G = 0.05
 

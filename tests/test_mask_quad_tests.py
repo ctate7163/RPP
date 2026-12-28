@@ -4,7 +4,7 @@ and the experiment's stage list."""
 
 def test_the_sun_vector_and_its_table(tmp_path):
     import math
-    from rpp.mask import sun_input as S
+    from rover_photogrammetry.mask import sun_input as S
     v = S.sun_vector([0.3, 0.2, -0.933], 18.5, 21.0)
     assert len(v) == S.SUN_DIM == 6 and v[0] == 1.0 and v[3] == 0.3
     assert v == S.sun_vector([-0.3, 0.2, -0.933], 18.5, 21.0)                       # a left-right flip changes nothing

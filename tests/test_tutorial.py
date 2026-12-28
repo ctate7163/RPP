@@ -23,9 +23,9 @@ def tutorial_commands():
 @needs_notebooks
 def test_the_tutorial_s_commands_parse_and_fit_together():
     """Each command is one the command line accepts, and each reads the folder the one before it wrote."""
-    from rpp import cli
-    from rpp.notebook import split_line
-    from rpp.waypoints.sites import load_site_table, work_folder
+    from rover_photogrammetry import cli
+    from rover_photogrammetry.notebook import split_line
+    from rover_photogrammetry.waypoints.sites import load_site_table, work_folder
     a = [cli.build_parser().parse_args(split_line(c)) for c in tutorial_commands()]
     assert [x.cmd for x in a] == ["doctor", "pds", "run", "single-sites", "view"]
     _, fetch, run, station, view = a
@@ -34,7 +34,7 @@ def test_the_tutorial_s_commands_parse_and_fit_together():
     site = load_site_table()["sites"]["van_zyl_overlook"]
     assert fetch.sols == site["sols"][0], "the tutorial downloads the sols of the block"
     # the station it makes is in the packaged list, stands in that block, and its frames are in the sols downloaded
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     (label,) = station.labels
     st = SS.load_config()["stations"][label]
     assert st["site"] == "van_zyl_overlook"
@@ -52,14 +52,14 @@ def test_the_tutorial_page_has_the_notebook_s_commands():
 
 
 def test_split_line_keeps_windows_paths_and_opens_the_home_folder():
-    from rpp.notebook import split_line
+    from rover_photogrammetry.notebook import split_line
     assert split_line(r'run X --root D:\new\blocks --pds "C:\My Data\pds"  # note') == \
         ["run", "X", "--root", r"D:\new\blocks", "--pds", r"C:\My Data\pds"]
     assert split_line("view ~/a") == ["view", str(Path.home()) + "/a"]
 
 
 def test_a_failed_command_stops_the_notebook(capsys, tmp_path):
-    from rpp.notebook import RppCommandFailed, run_line
+    from rover_photogrammetry.notebook import RppCommandFailed, run_line
     run_line("version")
     assert re.search(r"\d+\.\d+\.\d+", capsys.readouterr().out)
     with pytest.raises(RppCommandFailed, match="exit code"):
@@ -68,9 +68,9 @@ def test_a_failed_command_stops_the_notebook(capsys, tmp_path):
 
 
 def test_view_serves_the_page_and_its_modules(tmp_path):
-    from rpp import cli
-    from rpp.ibr import web
-    from rpp.viewer.server import serve
+    from rover_photogrammetry import cli
+    from rover_photogrammetry.ibr import web
+    from rover_photogrammetry.viewer.server import serve
     assert cli.main(["view", str(tmp_path / "none")]) == 1
     assert web.install_viewer(tmp_path / "v")
     a, b = serve(tmp_path / "v", port=0), None

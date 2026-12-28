@@ -1,4 +1,4 @@
-"""1.0.7: the mesh that hangs in the sky (rpp.ibr.sky), the shell's picture behind the near terrain, the dcs view."""
+"""1.0.7: the mesh that hangs in the sky (rover_photogrammetry.ibr.sky), the shell's picture behind the near terrain, the dcs view."""
 import numpy as np
 import pytest
 
@@ -21,7 +21,7 @@ def _scene():
 
 
 def test_painted_and_hanging_found():
-    from rpp.ibr import sky
+    from rover_photogrammetry.ibr import sky
     rng, eye = _scene()
     r = sky.find(rng, eye)
     assert r["painted"][121:149, 121:179].all()         # the skin, to its middle
@@ -31,7 +31,7 @@ def test_painted_and_hanging_found():
 
 
 def test_drop_faces_takes_the_skin_only():
-    from rpp.ibr import sky
+    from rover_photogrammetry.ibr import sky
     rng, eye = _scene()
     r = sky.find(rng, eye)
     H, W = rng.shape
@@ -47,7 +47,7 @@ def test_drop_faces_takes_the_skin_only():
 
 
 def test_behind_the_near_paints_the_far_side():
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     rng, eye16 = _scene()
     eye = (eye16 // 256).astype(np.uint8)
     near = shell.near_mask(rng, eye.shape[:2], 17.0)
@@ -58,7 +58,7 @@ def test_behind_the_near_paints_the_far_side():
 
 
 def test_dcs_view_takes_the_color_noise_down():
-    from rpp.ibr.color_products import dcs_view
+    from rover_photogrammetry.ibr.color_products import dcs_view
     g = np.random.default_rng(1)
     base = np.clip(0.4 + 0.1 * g.standard_normal((64, 96, 1)).astype(np.float32).repeat(3, axis=2), 0, 1)
     base = cv2.GaussianBlur(base, (0, 0), 4)
@@ -74,7 +74,7 @@ def test_dcs_view_takes_the_color_noise_down():
 
 
 def test_off_terrain_takes_the_wall_and_keeps_the_ground():
-    from rpp.ibr import sky
+    from rover_photogrammetry.ibr import sky
     H, W = 360, 720
     el = np.radians(90 - (np.arange(H) + 0.5) / H * 180)[:, None] * np.ones((1, W))
     ground = np.where(el < -0.02, 2.0 / np.maximum(np.sin(-el), 1e-6), np.inf).astype(np.float32)   # the ground 2 m under the pivot
@@ -92,7 +92,7 @@ def test_off_terrain_takes_the_wall_and_keeps_the_ground():
 def test_clean_sky_takes_a_free_patch_and_keeps_a_distant_hill(tmp_path):
     """Christian, 24 Nov 2026: "cleaning the sky without removing distant hill, Mt, and valleys"."""
     import json
-    from rpp.ibr import sky
+    from rover_photogrammetry.ibr import sky
     H, W = 512, 1024
     glow = 1.0 + 0.3 * np.cos(np.radians((np.arange(W) + 0.5) / W * 360.0 - 30.0))     # brighter toward the Sun, azimuth 30
     clean = (np.array([20000, 20500, 21000])[None, None, :] * glow[None, :, None] * np.ones((H, 1, 1))).astype(np.uint16)
@@ -126,7 +126,7 @@ def test_the_pole_takes_the_imaged_sky_not_the_renders_flat_fill():
     """1.0.8 (Christian, 26 Nov 2026: "Sometimes the top pole has a dark color"): the clean sky's model is made from
     the sky the frames saw; the render's flat fill above them (dark under a bright sky) and a dark blot are left out."""
     import numpy as np
-    from rpp.ibr import sky
+    from rover_photogrammetry.ibr import sky
     H, W = 720, 1440
     eye = np.full((H, W, 3), 8000, np.uint16)                    # the fill: dark, up to the zenith
     r0, r1 = int((90 - 40) / 180 * H), int((90 - 3) / 180 * H)
@@ -149,7 +149,7 @@ def test_the_frames_darker_sky_over_the_skyline_is_brought_to_the_smooth_sky(tmp
     the smooth sky, showed in the margin over the skyline; its offset is taken out before the blend, the far hill in it
     keeps its contrast against its sky, the measured ground stays, and no new step is made."""
     import json
-    from rpp.ibr import sky
+    from rover_photogrammetry.ibr import sky
     H, W = 512, 1024
     clean = np.full((H, W, 3), (20000, 20500, 21000), np.float32)
     eye = clean.copy()

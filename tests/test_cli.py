@@ -1,4 +1,4 @@
-"""The rpp command (rpp.cli): argument parsing, the bookkeeping subcommands, a dry processing run, refusals."""
+"""The rpp command (rover_photogrammetry.cli): argument parsing, the bookkeeping subcommands, a dry processing run, refusals."""
 import json
 import shutil
 import subprocess
@@ -19,7 +19,7 @@ def clean_env(monkeypatch):
 
 
 def test_parser_and_entry_point():
-    from rpp.cli import build_parser, main
+    from rover_photogrammetry.cli import build_parser, main
     ap = build_parser()
     a = ap.parse_args(["-v", "--log", "x.txt", "align", "/w", "--variant", "v", "--set", "A=1", "--set", "B=2",
                        "--gui", "--stop-after", "match", "--force"])
@@ -35,20 +35,20 @@ def test_parser_and_entry_point():
     with pytest.raises(SystemExit):
         ap.parse_args(["align"])
     assert main([]) == 2
-    assert 'rpp = "rpp.cli:main"' in (ROOT / "pyproject.toml").read_text()
+    assert 'rpp = "rover_photogrammetry.cli:main"' in (ROOT / "pyproject.toml").read_text()
 
 
 def test_version(capsys):
-    import rpp
-    from rpp.cli import main
+    import rover_photogrammetry
+    from rover_photogrammetry.cli import main
     assert main(["version"]) == 0
-    assert f"rpp {rpp.__version__}" in capsys.readouterr().out
-    r = subprocess.run([sys.executable, "-m", "rpp.cli", "version"], capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0 and rpp.__version__ in r.stdout
+    assert f"rpp {rover_photogrammetry.__version__}" in capsys.readouterr().out
+    r = subprocess.run([sys.executable, "-m", "rover_photogrammetry.cli", "version"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and rover_photogrammetry.__version__ in r.stdout
 
 
 def test_sites(capsys, tmp_path):
-    from rpp.cli import main
+    from rover_photogrammetry.cli import main
     assert main(["sites", "list"]) == 0
     out = capsys.readouterr().out
     assert "rockytop" in out and "sols 460-530" in out and "groups:" in out
@@ -61,7 +61,7 @@ def test_sites(capsys, tmp_path):
 
 
 def test_cmods_list(capsys):
-    from rpp.cli import main
+    from rover_photogrammetry.cli import main
     assert main(["cmods", "list"]) == 0
     out = capsys.readouterr().out
     assert "camera models in use" in out and "M2020_NL_fisheye_tangential.json" in out and "ERROR" not in out
@@ -69,7 +69,7 @@ def test_cmods_list(capsys):
 
 
 def test_mask_list(capsys):
-    from rpp.cli import main
+    from rover_photogrammetry.cli import main
     assert main(["mask", "list"]) == 0
     assert "(default)" in capsys.readouterr().out
     assert main(["mask", "install"]) == 2
@@ -77,7 +77,7 @@ def test_mask_list(capsys):
 
 @needs_data
 def test_process_dry_run_and_run(tmp_path, capsys, clean_env):
-    from rpp.cli import main
+    from rover_photogrammetry.cli import main
     pds = tmp_path / "pds" / "sol0461"
     pds.mkdir(parents=True)
     for f in (NLF, ZL0):
@@ -106,7 +106,7 @@ def test_process_dry_run_and_run(tmp_path, capsys, clean_env):
 
 
 def test_align_refuses_a_folder_without_processed(tmp_path, capsys, clean_env):
-    from rpp.cli import main
+    from rover_photogrammetry.cli import main
     work = tmp_path / "mars2020_sol_0460_rockytop"
     work.mkdir()
     assert main(["align", str(work)]) == 2
@@ -128,9 +128,9 @@ def test_align_refuses_a_folder_without_processed(tmp_path, capsys, clean_env):
 def test_gui_command_writes_open_in_colmap(tmp_path):
     """22 Oct: batch runs had no open_in_colmap.bat; GUI files are now on by default and `rpp gui` writes them for
     finished projects."""
-    from rpp.cli import main
-    from rpp.pipeline import Settings
-    from rpp.sfm.project import SfmProject
+    from rover_photogrammetry.cli import main
+    from rover_photogrammetry.pipeline import Settings
+    from rover_photogrammetry.sfm.project import SfmProject
     assert Settings().gui_files
     w = tmp_path / "mars2020_sol_0460_rockytop_zcam"
     pd = w / "colmap"

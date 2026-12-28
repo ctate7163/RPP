@@ -1,4 +1,4 @@
-"""4 Dec 2026: the terrain held below the rover model's wheels (rpp.ibr.wheel_seat; rpp.ibr.mesh.seat_scene_wheels;
+"""4 Dec 2026: the terrain held below the rover model's wheels (rover_photogrammetry.ibr.wheel_seat; rover_photogrammetry.ibr.mesh.seat_scene_wheels;
 the station mesh's sheet) - the ground no longer shows through the bottom of the wheels in the renders."""
 import json
 
@@ -22,8 +22,8 @@ def _grid(z, half=(1.6, 1.4), step=0.02):
 
 
 def _bottoms(pose):
-    from rpp.ibr import wheel_seat
-    from rpp.ibr.rover_deck import mech_to_block
+    from rover_photogrammetry.ibr import wheel_seat
+    from rover_photogrammetry.ibr.rover_deck import mech_to_block
     out = {}
     for g, s in wheel_seat.lower_surfaces(pose).items():
         i, j = np.unravel_index(np.argmax(np.where(np.isfinite(s["z"]), s["z"], -np.inf)), s["z"].shape)
@@ -33,7 +33,7 @@ def _bottoms(pose):
 
 
 def _available():
-    from rpp.ibr import rover_model
+    from rover_photogrammetry.ibr import rover_model
     return rover_model.available()
 
 
@@ -42,7 +42,7 @@ def test_the_ground_inside_the_wheels_goes_down_onto_them():
     treads, the rest stays."""
     if not _available():
         pytest.skip("no rover model")
-    from rpp.ibr import wheel_seat
+    from rover_photogrammetry.ibr import wheel_seat
     bot = _bottoms(POSE)
     assert sorted(bot) == ["LF", "LM", "LR", "RF", "RM", "RR"]
     z0 = float(np.mean([b[2] for b in bot.values()]))
@@ -68,7 +68,7 @@ def test_a_vertex_deep_inside_a_wheel_is_left():
     """The ground 10 cm into a wheel is not the wheel's ground (the model's wheel is elsewhere): left, counted."""
     if not _available():
         pytest.skip("no rover model")
-    from rpp.ibr import wheel_seat
+    from rover_photogrammetry.ibr import wheel_seat
     b = _bottoms(POSE)["LF"]
     V = np.array([b + [0.0, 0.0, 0.10], b + [0.0, 0.0, 0.01], b + [0.0, 0.0, -0.01]])
     V2, rec = wheel_seat.seat_wheels(V, POSE)
@@ -81,7 +81,7 @@ def test_the_wheel_moves_of_the_rover_fit_count():
     """A wheel the rover fit lifted 2 cm: its ground is held 2 cm higher."""
     if not _available():
         pytest.skip("no rover model")
-    from rpp.ibr import wheel_seat
+    from rover_photogrammetry.ibr import wheel_seat
     lifted = dict(POSE, moves={"LM": [0.0, 0.0, -0.02]})       # RMECH z is down
     b0, b1 = _bottoms(POSE)["LM"], _bottoms(lifted)["LM"]
     assert b1[2] - b0[2] == pytest.approx(0.02, abs=1e-6)
@@ -94,7 +94,7 @@ def test_the_scene_s_terrain_is_held_below_the_wheels_not_the_model(tmp_path):
     """load_scene's step: the terrain triangles' vertices move, the rover model's (the last triangles) never."""
     if not _available():
         pytest.skip("no rover model")
-    from rpp.ibr import mesh as M
+    from rover_photogrammetry.ibr import mesh as M
     bot = _bottoms(POSE)
     z0 = float(np.mean([b[2] for b in bot.values()]))
     Vt, Ft = _grid(z0 + 0.02)

@@ -7,7 +7,7 @@ import pytest
 
 
 def test_arm_posed_is_the_model_at_the_stow_pose_and_rigid_per_link():
-    from rpp.ibr import rover_model as M
+    from rover_photogrammetry.ibr import rover_model as M
     if not (M.available() and M.arm_chain_available()):
         pytest.skip("no rover model")
     V, F, P, meta = M.load_with_parts(None)
@@ -26,7 +26,7 @@ def test_arm_posed_is_the_model_at_the_stow_pose_and_rigid_per_link():
 
 
 def test_frame_state_from_a_label():
-    from rpp.ibr.frame_state import state_from_label
+    from rover_photogrammetry.ibr.frame_state import state_from_label
     lab = {"ARM_ARTICULATION_STATE": {"ARTICULATION_DEVICE_ANGLE_NAME": ["JOINT 1 AZIMUTH-RESOLVER", "JOINT 2 ELEVATION-RESOLVER",
                                                                         "JOINT 3 ELBOW-RESOLVER", "JOINT 4 WRIST-RESOLVER",
                                                                         "JOINT 5 TURRET-RESOLVER"],
@@ -40,8 +40,8 @@ def test_frame_state_from_a_label():
 
 
 def _ground_and_box():
-    from rpp.ibr.photometry import occluder
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr.photometry import occluder
+    from rover_photogrammetry.ibr.raycast import Scene
     g = np.array([[-20, -20, 0], [20, -20, 0], [20, 20, 0], [-20, 20, 0]], float)
     scene = Scene((g, np.array([[0, 1, 2], [0, 2, 3]])))
     b = np.array([[x, y, z] for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (0.5, 1.5)], float)   # a box over the ground
@@ -53,7 +53,7 @@ def _ground_and_box():
 def test_every_surface_gets_its_shadow_the_rover_too():
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_ROVER, SURFACE_TERRAIN, all_surfaces_shadow
+    from rover_photogrammetry.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_ROVER, SURFACE_TERRAIN, all_surfaces_shadow
     scene, box = _ground_and_box()
     cam = pycolmap.Camera(model="PINHOLE", width=200, height=200, params=[100.0, 100.0, 100.0, 100.0])
     R = np.diag([1.0, -1.0, -1.0])                        # looking straight down
@@ -71,7 +71,7 @@ def test_every_surface_gets_its_shadow_the_rover_too():
 
 def test_preview_shows_every_surface(tmp_path):
     cv2 = pytest.importorskip("cv2")
-    from rpp.ibr.photometry import SHADOW_PICTURE_SHADOW, SHADOW_SHADOW, SHADOW_UNKNOWN, preview_jpg
+    from rover_photogrammetry.ibr.photometry import SHADOW_PICTURE_SHADOW, SHADOW_SHADOW, SHADOW_UNKNOWN, preview_jpg
     h, w = 20, 30
     pm = {k: np.full((h, w), 30.0, np.float32) for k in ("incidence", "emission", "phase")}
     pm["shadow"] = np.full((h, w), SHADOW_UNKNOWN, np.uint8)        # the terrain-only map: the rover masked out
@@ -84,9 +84,9 @@ def test_preview_shows_every_surface(tmp_path):
 def test_frame_views_draw_the_model_through_a_camera():
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.ibr.frame_views import Model, render
+    from rover_photogrammetry.ibr.frame_views import Model, render
     m = Model.__new__(Model)
-    from rpp.ibr.model_check import Caster
+    from rover_photogrammetry.ibr.model_check import Caster
     V = np.array([[-50, -1.5, -50], [50, -1.5, -50], [50, -1.5, 50], [-50, -1.5, 50]], np.float32)   # ground 1.5 m below
     tex = np.zeros((4, 4, 3), np.uint8)
     tex[:] = (10, 200, 30)
@@ -104,7 +104,7 @@ def test_frame_views_draw_the_model_through_a_camera():
 
 def test_pair_picture_puts_the_frames_over_the_model(tmp_path):
     cv2 = pytest.importorskip("cv2")
-    from rpp.ibr.frame_views import MODEL_SUFFIX, PAIR_SUFFIX, levels_off, pair_pictures
+    from rover_photogrammetry.ibr.frame_views import MODEL_SUFFIX, PAIR_SUFFIX, levels_off, pair_pictures
     d = tmp_path / "photometry_jpg"
     d.mkdir()
     names = ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png"]
@@ -123,7 +123,7 @@ def test_a_jpeg_frames_padding_takes_its_ringing_edge(tmp_path):
     """1.1.0 (Christian, 2 Dec 2026): invalid pixels drawn at the padding's edge of the _render pictures - the JPEG
     rings there, near-black pixels a few levels over the padding's threshold."""
     import cv2
-    from rpp.ibr.raycast import no_data_mask
+    from rover_photogrammetry.ibr.raycast import no_data_mask
     H, W = 240, 320
     yy, xx = np.mgrid[0:H, 0:W]
     frame = np.full((H, W, 3), 150, np.uint8)
@@ -150,7 +150,7 @@ def test_maps_of_every_surface_hold_the_rover_and_a_white_sky(tmp_path):
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
     cv2 = pytest.importorskip("cv2")
-    from rpp.ibr.photometry import (ROVER_MASK_HARDWARE, SURFACE_ROVER, all_surfaces_shadow, preview_jpg)
+    from rover_photogrammetry.ibr.photometry import (ROVER_MASK_HARDWARE, SURFACE_ROVER, all_surfaces_shadow, preview_jpg)
     scene, box = _ground_and_box()
     cam = pycolmap.Camera(model="PINHOLE", width=200, height=200, params=[100.0, 100.0, 100.0, 100.0])
     dn = np.radians(10.0)                                  # looking along +x, 10 deg down: some sky in the top rows
@@ -183,7 +183,7 @@ def test_maps_of_every_surface_hold_the_rover_and_a_white_sky(tmp_path):
 def test_the_mast_booms_are_found_in_the_rover_model():
     """3 Dec 2026: the wind-sensor booms (faces of the part "mast" off its axis at their height) - two booms reaching
     about 0.43 m out; at Van Zyl their outline lies on the white boom of NLF_0052_0671564415 within a few pixels."""
-    from rpp.ibr import rover_model as M
+    from rover_photogrammetry.ibr import rover_model as M
     if not M.available():
         pytest.skip("no rover model")
     V, F, P, meta = M.load_with_parts(("mast",))

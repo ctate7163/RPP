@@ -1,4 +1,4 @@
-"""1.1.3: ``rpp cmod build`` - RPP's camera model for one product as a CAHVOR(E) text file (rpp.cmod_build), from the
+"""1.1.3: ``rpp cmod build`` - RPP's camera model for one product as a CAHVOR(E) text file (rover_photogrammetry.cmod_build), from the
 label alone and without pycolmap."""
 import json
 from pathlib import Path
@@ -6,9 +6,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rpp import calib
-from rpp import cmod_build as CB
-from rpp.cmod import PixelCamera, compare_cameras, fit_to_colmap
+from rover_photogrammetry import calib
+from rover_photogrammetry import cmod_build as CB
+from rover_photogrammetry.cmod import PixelCamera, compare_cameras, fit_to_colmap
 
 ROOT = Path(__file__).resolve().parents[1]
 ZNAME = "ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG"
@@ -58,7 +58,7 @@ def test_a_label_that_carries_rpps_own_model_comes_back_unchanged():
 def test_the_file_reads_back_as_a_pds_group_and_projects(tmp_path, monkeypatch):
     import pvl
     label, (model, p) = _zcam_label()
-    monkeypatch.setattr("rpp.labels.read_pds", lambda path, load_image=True: (label, None))
+    monkeypatch.setattr("rover_photogrammetry.labels.read_pds", lambda path, load_image=True: (label, None))
     f = tmp_path / ZNAME
     f.write_bytes(b"x")
     res = CB.build_file(f, tmp_path / "out", write_json=True)
@@ -105,7 +105,7 @@ def test_downsampled_navcam_and_a_subframe_get_their_own_pixels():
 
 def test_no_model_no_file_and_extrapolation_is_said(tmp_path, monkeypatch, capsys):
     label, _ = _zcam_label()
-    import rpp.calib.models as _CM                                # 9 Dec 2026: every zoom ships a model (100 mm promoted);
+    import rover_photogrammetry.calib.models as _CM                                # 9 Dec 2026: every zoom ships a model (100 mm promoted);
     real = _CM.load_zcam                                          # a zoom without one is made by hiding the 100 mm file
     monkeypatch.setattr(_CM, "load_zcam", lambda z, *a, **k: None if int(z) == 100 else real(z, *a, **k))
     with pytest.raises(CB.NoModel, match="100 mm"):
@@ -124,8 +124,8 @@ def test_no_model_no_file_and_extrapolation_is_said(tmp_path, monkeypatch, capsy
     assert len(ex) == 2 and "focus count 5000" in ex[0] and f"after the last calibrated sol ({CB.last_calibrated_sol()})" in ex[1]
     assert res["text"].count("/* EXTRAPOLATED: ") == 2
     # the command: one good product, one without a model - a file for the first only, exit code 2, the reasons on stderr
-    from rpp.cli import main
-    monkeypatch.setattr("rpp.labels.read_pds", lambda path, load_image=True: (far, None))
+    from rover_photogrammetry.cli import main
+    monkeypatch.setattr("rover_photogrammetry.labels.read_pds", lambda path, load_image=True: (far, None))
     good, bad = tmp_path / late, tmp_path / "ZL0_0464_0708123050_035RAD_N0260630ZCAM03014_100085A01.IMG"
     good.write_bytes(b"x")
     bad.write_bytes(b"x")
@@ -145,7 +145,7 @@ def test_navcam_pose_is_rpps_own_from_the_mast_angles_and_the_rig():
     """1.1.3 (Christian, 8 Dec 2026: "rpp cmod build should use rpp's intrinsic and extrinsic values calculated from the
     rsm angles"): the left Navcam through the mast chain, the right through the Navcam rig; the label's own pose,
     turned 30 arcmin away here, does not enter."""
-    from rpp import mast as MM
+    from rover_photogrammetry import mast as MM
     mast = MM.load_mast()
     assert mast and mast["form"] == "mast-v1" and set(mast["hazcam"]) == {"F", "R"}
     name, p, _ = calib.camera_at(calib.load_camera("N", "L"), -15.0, 464)
@@ -177,7 +177,7 @@ def test_navcam_pose_is_rpps_own_from_the_mast_angles_and_the_rig():
 
 
 def test_mast_chain_round_trip_and_the_shipped_models_are_the_promoted_set():
-    from rpp import mast as MM
+    from rover_photogrammetry import mast as MM
     mast = MM.load_mast()
     ch = mast["chain"]
     R, C = MM.head_pose(ch, [0.01, 0.12, 0.03], [0.2, -0.1, 1.5], 1.0, 0.7)
@@ -186,13 +186,13 @@ def test_mast_chain_round_trip_and_the_shipped_models_are_the_promoted_set():
     assert abs(np.linalg.norm(np.array(ch["params"]["c_L_m"]) - np.array(ch["params"]["c_R_m"])) - 0.4235) < 2e-4
     rig = calib.load_rig("N")                                    # the rig promoted on 5 Dec 2026 (deck-scale baseline)
     assert rig["baseline_m"] == pytest.approx(0.423731, abs=2e-6) and rig["translation"] == "deck"
-    from rpp.calib import models as M
+    from rover_photogrammetry.calib import models as M
     assert sorted(M.zcam_files()) == [26, 34, 48, 63, 79, 100, 110]
 
 
 def test_thin_prism_fisheye_in_numpy_is_colmaps():
     pytest.importorskip("pycolmap")
-    from rpp.colmap import _project_pycolmap, _project_thin_prism_fisheye
+    from rover_photogrammetry.colmap import _project_pycolmap, _project_thin_prism_fisheye
     name, p, _ = calib.camera_at(calib.load_camera("N", "R"), -40.0, 100)
     rng = np.random.default_rng(1)
     X = np.c_[rng.uniform(-1.4, 1.4, 5000), rng.uniform(-1.1, 1.1, 5000), np.ones(5000)] * rng.uniform(0.3, 50, (5000, 1))
@@ -206,7 +206,7 @@ def test_the_command_needs_neither_torch_nor_pycolmap():
     with numpy, scipy, pdr and pvl alone - docs/camera-model.md)."""
     import subprocess
     import sys
-    code = ("import sys, rpp, rpp.cli, rpp.cmod_build, rpp.calib, rpp.cmod, rpp.sfm.backlash, rpp.labels; "
+    code = ("import sys, rover_photogrammetry, rover_photogrammetry.cli, rover_photogrammetry.cmod_build, rover_photogrammetry.calib, rover_photogrammetry.cmod, rover_photogrammetry.sfm.backlash, rover_photogrammetry.labels; "
             "bad = [m for m in ('torch', 'pycolmap', 'open3d', 'timm', 'kornia', 'cv2', 'colour', 'colour_demosaicing', 'tifffile', 'piexif', 'matplotlib') if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")})
     assert r.returncode == 0, r.stdout + r.stderr

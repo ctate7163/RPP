@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from rpp.ibr.web import hidden_labels, unhide_remade
+from rover_photogrammetry.ibr.web import hidden_labels, unhide_remade
 
 
 def _hidden(tmp_path, at=None):
@@ -34,7 +34,7 @@ def test_no_file_nothing(tmp_path):
 
 
 def test_rear_hazcams_fill_only():
-    t = (Path(__file__).resolve().parents[1] / "src" / "rpp" / "data" / "single_sites.json").read_text(encoding="utf-8")
+    t = (Path(__file__).resolve().parents[1] / "src" / "rover_photogrammetry" / "data" / "single_sites.json").read_text(encoding="utf-8")
     vals = re.findall(r'"--fill-cameras",\s*"([A-Z]+)"', t)
     assert vals and all(v.endswith("R") for v in vals)
     assert '"block_cameras"' not in t or "R" not in json.loads(t).get("block_cameras", "")
@@ -45,7 +45,7 @@ def test_a_station_remade_by_a_plain_run_counts_as_remade(tmp_path):
     is rebuilt"; the RPV runner remade it 13 Dec without --remake, so no remade.json was written and it stayed down.
     Its panorama steps' own times count now."""
     import json
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     out = tmp_path / "Sol1454"
     (out / "with_rover").mkdir(parents=True)
     for d in (out, out / "with_rover"):

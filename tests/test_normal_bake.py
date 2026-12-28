@@ -1,10 +1,10 @@
-"""1.1.0: the full 3D model's normal map baked from the measured surface (rpp.ibr.normal_bake)."""
+"""1.1.0: the full 3D model's normal map baked from the measured surface (rover_photogrammetry.ibr.normal_bake)."""
 import numpy as np
 import pytest
 
 o3d = pytest.importorskip("open3d")
 
-from rpp.ibr import normal_bake as nb
+from rover_photogrammetry.ibr import normal_bake as nb
 
 
 def _disc_grid(R=20.0, n=60, z=lambda x, y: 0.0 * x):

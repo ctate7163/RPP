@@ -1,7 +1,7 @@
 """1.1.3 (11 Dec 2026, Sol0052): the unseen ground under the rover is one even tone, not the panorama's star."""
 import numpy as np
 
-from rpp.ibr import station_mesh as sm
+from rover_photogrammetry.ibr import station_mesh as sm
 
 
 def _star(n=257, r_patch=40):

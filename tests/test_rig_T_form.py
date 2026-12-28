@@ -20,7 +20,7 @@ def _rig(thermal=None):
 
 
 def test_rig_at_turns_the_rotation_by_the_temperature_rates():
-    from rpp.calib.constrain import rig_at, rig_thermal_terms, thermal_offset_mdeg
+    from rover_photogrammetry.calib.constrain import rig_at, rig_thermal_terms, thermal_offset_mdeg
     th = {"T0_degC": -20.0, "pitch_mdeg_per_degC": 0.04, "yaw_mdeg_per_degC": -1.2, "roll_mdeg_per_degC": 0.25}
     r0, rT = _rig(), _rig(th)
     assert rig_thermal_terms(r0) is None and rig_thermal_terms(rT)["yaw"] == -1.2
@@ -40,7 +40,7 @@ def test_rig_at_turns_the_rotation_by_the_temperature_rates():
 
 
 def _cmods(tmp_path):
-    from rpp.paths import data_dir
+    from rover_photogrammetry.paths import data_dir
     d = tmp_path / "cmods"
     shutil.copytree(data_dir() / "cmods", d)
     rp = d / "M2020_N_rig.json"                              # the shipped set is rig_T (pf3): these tests start from a
@@ -51,7 +51,7 @@ def _cmods(tmp_path):
 
 
 def test_form_checks_refuse_both_terms_and_accept_either(tmp_path):
-    from rpp.calib import forms, models
+    from rover_photogrammetry.calib import forms, models
     d = _cmods(tmp_path)
     cams = {e: json.loads((d / f"M2020_{e}_fisheye_tangential.json").read_text()) for e in ("NL", "NR")}
     rig = json.loads((d / "M2020_N_rig.json").read_text())
@@ -76,8 +76,8 @@ def test_form_checks_refuse_both_terms_and_accept_either(tmp_path):
 
 def test_temperature_bins_turn_the_navcam_rig(tmp_path):
     pytest.importorskip("pyceres")
-    from rpp.sfm.reconstruction import bundle_adjust
-    from rpp.sfm.thermal import image_temperatures, split_by_temperature
+    from rover_photogrammetry.sfm.reconstruction import bundle_adjust
+    from rover_photogrammetry.sfm.thermal import image_temperatures, split_by_temperature
     from helpers import _build_rec, _synthetic
     proj, truth, P, cams, rigT, noise, rng = _synthetic(tmp_path)
     proj.settings["database"] = {"cameras": {"NL": 1, "NR": 2}}
@@ -112,7 +112,7 @@ def test_temperature_bins_turn_the_navcam_rig(tmp_path):
 
 def test_thermal_model_for_project_carries_the_rig_rates():
     from types import SimpleNamespace
-    from rpp.sfm.thermal import thermal_model_for_project
+    from rover_photogrammetry.sfm.thermal import thermal_model_for_project
     th = {"T_degC": -17.5, "T0_degC": -20.0, "rates_mdeg_per_degC": {"pitch": 0.0, "yaw": -1.2, "roll": 0.25}}
     p = SimpleNamespace(settings={"navcam_cameras": {"NL": {}, "rig": {"thermal": th}}, "navcam_rig_thermal": th})
     m = thermal_model_for_project(p)
@@ -122,7 +122,7 @@ def test_thermal_model_for_project_carries_the_rig_rates():
 
 def test_zoom_without_a_model_starts_high_above_the_label_and_refines_f():
     """Seitah Overlook sol 121 (16 Nov): the 26 and 100 mm frames held at the label f slid along the boresight."""
-    from rpp.sfm.project import ZCAM_NO_MODEL_HIGH_RATIO, _split_by_focus
+    from rover_photogrammetry.sfm.project import ZCAM_NO_MODEL_HIGH_RATIO, _split_by_focus
     base = {"model": "FULL_OPENCV", "params": [3550.0, 3550.0, 824, 600, -0.02, 0.0, 0, 0, 0, 0, 0, 0],
             "source": "median label CAHVOR", "fixed_params": []}
     rows = [{"camera_group": "ZL026", "focus_count": 1000 + 5 * i, "label_f_px": 3550.0} for i in range(5)]

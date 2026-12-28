@@ -1,8 +1,8 @@
-"""rpp.ibr.sky_model (1.0.9): the trees in numpy, the land's top climbed from the ground, the cleaning fading in."""
+"""rover_photogrammetry.ibr.sky_model (1.0.9): the trees in numpy, the land's top climbed from the ground, the cleaning fading in."""
 import numpy as np
 import pytest
 
-from rpp.ibr import sky_model as SM
+from rover_photogrammetry.ibr import sky_model as SM
 
 
 def _stump_model(tmp_path, feature="L", threshold=-0.5):
@@ -51,11 +51,11 @@ def test_clean_weight_fades_in_above_the_land():
 
 
 def test_restore_puts_the_far_land_back(tmp_path, monkeypatch):
-    from rpp.ibr.raycast import LABEL_FAR
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR
     m = _stump_model(tmp_path, "L", -0.5)
     monkeypatch.setattr(SM, "load", lambda path=None: m)
     H, Wf = 2048, 4096                                                   # (at least MIN_WIDTH)
-    from rpp.ibr.sky_labels import strip_rows
+    from rover_photogrammetry.ibr.sky_labels import strip_rows
     r0, r1 = strip_rows(H)
     pre_rgb = np.full((r1 - r0, Wf, 3), 200.0, np.float32)               # sky
     land = np.zeros((r1 - r0, 1), bool); land[(r1 - r0) // 2:] = True   # far land (no depth), dark
@@ -73,7 +73,7 @@ def test_restore_puts_the_far_land_back(tmp_path, monkeypatch):
 
 
 def test_frames_between_picks_the_station_frames_by_clock(tmp_path):
-    from rpp.ibr.single_sites import frames_between
+    from rover_photogrammetry.ibr.single_sites import frames_between
     d = tmp_path / "colmap" / "images"
     d.mkdir(parents=True)
     names = ["NLF_1397_0790964251_897RAD_N0650802NCAM03397_0A0195J01.png", "NRF_1397_0790964251_897RAD_N0650802NCAM03397_0A0195J01.png",
@@ -90,7 +90,7 @@ def test_frames_between_picks_the_station_frames_by_clock(tmp_path):
 
 def test_terrain_texture_px_is_16k_for_mastcam_z_and_full_resolution_navcam():
     from types import SimpleNamespace as S
-    from rpp.ibr.ods import terrain_texture_px
+    from rover_photogrammetry.ibr.ods import terrain_texture_px
     half = S(name="NLF_x", W=2560, fill_only=False, context=False)
     full = S(name="NLF_y", W=5120, fill_only=False, context=False)
     z = S(name="ZL0_z", W=824, fill_only=False, context=False)
@@ -101,7 +101,7 @@ def test_terrain_texture_px_is_16k_for_mastcam_z_and_full_resolution_navcam():
 
 def test_remake_older_waits_for_the_block(tmp_path, monkeypatch):
     """1.0.9: a station of an older RPP is made again only once its block is aligned (the new small blocks)."""
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     work = tmp_path / "mars2020_sol_1922_groloy_zcam"
     out = tmp_path / "single_sites" / "Sol1932"
     out.mkdir(parents=True)
@@ -121,8 +121,8 @@ def test_remake_older_waits_for_the_block(tmp_path, monkeypatch):
 def _strip_eye(H=2048, Wf=4096):
     """An eye with far sky over a measured ground from 2 deg below the horizon, a pale slab of another frame in the sky
     (az columns 1000-2000, from the ground to 16 deg: a sharp step at its top and its sides), and the strip's snapshot."""
-    from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH
-    from rpp.ibr.sky_labels import strip_rows
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
+    from rover_photogrammetry.ibr.sky_labels import strip_rows
     el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
     rgb = np.full((H, Wf, 3), 200.0, np.float32)
     label = np.full((H, Wf), LABEL_FAR, np.uint8)
@@ -194,7 +194,7 @@ def test_sure_sky_grows_down_a_smooth_sky_and_stops_at_a_step():
 def test_a_seam_is_no_skyline_where_the_model_is_sure_of_sky():
     """1.1.1: even_sky took the top of another frame's slab for the skyline; with the model's sure sky the weight
     reaches down to the land."""
-    from rpp.ibr import ods
+    from rover_photogrammetry.ibr import ods
     rgb, label, rng, source, pre, el = _strip_eye()
     w0 = ods.even_sky(rgb.copy(), label)["weight"]
     sure = np.zeros(label.shape, bool)
@@ -251,7 +251,7 @@ def test_viewer_only_and_publish_passed(tmp_path):
     """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454 and show the
     recently updated versions if they pass quality tests")."""
     import json
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     web = tmp_path / "web"; web.mkdir()
     (web / "panos.json").write_text(json.dumps({"traverse": {"a": 1}, "panos": [{"id": k} for k in ("Sol0052", "Sol0474", "Sol1454", "Sol0009")]}), encoding="utf-8")
     r = S.viewer_only(web, ["Sol0052", "Sol0474", "Sol1965"])
@@ -276,7 +276,7 @@ def test_zcam_rovers_take_the_nearest_good_texture(tmp_path, monkeypatch):
     """1.1.2 (Christian, 5 Dec 2026: "the zcam Rover texture is ugly, so swap out with the nearest sites good texture
     until they are remade"): the donor nearest in sol; a station made again by 1.1.2 keeps its own rover."""
     import json
-    from rpp.ibr import rover_swap as RS, single_sites as S
+    from rover_photogrammetry.ibr import rover_swap as RS, single_sites as S
     assert RS.nearest_donor("Sol1968_Z34", ["Sol0052", "Sol1965", "Sol2022"]) == "Sol1965"
     assert RS.nearest_donor("Sol0090_Z34", ["Sol0052", "Sol0474"]) == "Sol0052"
     assert RS.nearest_donor("Sol0263_Z34", ["Sol0052", "Sol0474"]) == "Sol0474"     # 211 against 211: the later one
@@ -292,11 +292,11 @@ def test_zcam_rovers_take_the_nearest_good_texture(tmp_path, monkeypatch):
 
 
 def test_rover_swap_matches_the_same_model_turned_and_leaves_a_moved_part():
-    """rpp.ibr.rover_swap.match: the same triangles turned and shifted a little are found again; a part moved by
+    """rover_photogrammetry.ibr.rover_swap.match: the same triangles turned and shifted a little are found again; a part moved by
     10 cm (an arm elsewhere) is not."""
     import numpy as np
     from scipy.spatial.transform import Rotation
-    from rpp.ibr import rover_swap as RS
+    from rover_photogrammetry.ibr import rover_swap as RS
     rng = np.random.default_rng(1)
     n = 3000
     c = rng.uniform(-1, 1, (n, 3))
@@ -314,7 +314,7 @@ def test_restore_brings_the_frames_sky_over_a_far_ridge_to_the_cleaned_sky(tmp_p
     """Christian, 10 Dec 2026 (Sol2022): "the skyline still has a double appearance" - over a far ridge the mesh does not
     reach, the frames' own darker sky came back between the ridge and the sure sky: a second skyline.  The frames are
     brought to the cleaned sky before they come back; the ridge stays."""
-    from rpp.ibr.raycast import LABEL_FAR
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR
     m = _stump_model(tmp_path, "L", -0.5)
     m["feature_version"] = 2
     monkeypatch.setattr(SM, "load", lambda path=None: m)

@@ -2,8 +2,8 @@
 # products, see tests/conftest.py; some of them need the repository's docs as well), and the documents a reviewer looks
 # for. The notebooks, the paper and the documentation site stay in the git repository (https://github.com/ctate7163/RPP).
 include LICENSE NOTICE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md pyproject.toml
-graft src/rpp/data
-graft src/rpp/viewer
+graft src/rover_photogrammetry/data
+graft src/rover_photogrammetry/viewer
 recursive-include tests *.py
 graft tests/data
 global-exclude __pycache__ *.py[cod] .DS_Store

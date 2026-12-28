@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 pytest.importorskip("timm")
 
-from rpp.mask import sun_input as G  # noqa: E402
+from rover_photogrammetry.mask import sun_input as G  # noqa: E402
 
 
 def test_geometry_versions_and_names():

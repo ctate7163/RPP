@@ -1,7 +1,7 @@
-"""1.1.3: measured image checks (rpp.ibr.image_checks), moved from rpi."""
+"""1.1.3: measured image checks (rover_photogrammetry.ibr.image_checks), moved from rpi."""
 import numpy as np
 
-from rpp.ibr import image_checks as ic
+from rover_photogrammetry.ibr import image_checks as ic
 
 
 def _scene(blob=True, hill=True, W=1440, H=720):
@@ -52,7 +52,7 @@ def test_saturation_zones():
 
 def test_a_white_sky_is_flagged():
     """1.1.4.dev4 (Sol0369_Z34): the sky over display white, which the 16-bit check does not see."""
-    from rpp.ibr import image_checks as ic
+    from rover_photogrammetry.ibr import image_checks as ic
     h, w = 180, 360
     img = np.full((h, w, 3), 0.6, np.float32)
     sky = np.zeros((h, w), bool)

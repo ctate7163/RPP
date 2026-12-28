@@ -6,7 +6,7 @@ import numpy as np
 
 
 def _station(tmp_path, alpha_value=255):
-    from rpp.ibr import sky as S
+    from rover_photogrammetry.ibr import sky as S
     d = tmp_path / "Sol0797"
     d.mkdir()
     ah, aw = S.SKY_ALPHA_SHAPE
@@ -20,7 +20,7 @@ def _station(tmp_path, alpha_value=255):
 
 
 def test_clean_sky_fills_a_hole_left_at_zero(tmp_path):
-    from rpp.ibr import sky as S
+    from rover_photogrammetry.ibr import sky as S
     d = _station(tmp_path)
     H, W = 512, 1024
     eye = np.full((H, W, 3), 12000, np.uint16)
@@ -36,7 +36,7 @@ def test_clean_sky_fills_a_hole_left_at_zero(tmp_path):
 
 def test_clean_sky_leaves_an_eye_without_holes_as_before(tmp_path):
     """The rule is only for 0 pixels: a sky with none is cleaned exactly as before (half alpha: the blend)."""
-    from rpp.ibr import sky as S
+    from rover_photogrammetry.ibr import sky as S
     d = _station(tmp_path, alpha_value=128)
     eye = np.full((512, 1024, 3), 12000, np.uint16)
     S._SKY.clear()
@@ -55,8 +55,8 @@ def test_the_sky_fit_stays_within_the_sky_it_was_fitted_to():
     """Frames that see the sky to 56 deg in most azimuths but only to 30 deg over az 245-336, with darker top rows:
     with the bound the fit is nowhere darker than its samples' 1st percentile less 0.1 (log) nor brighter than their
     99.9th plus 0.1, in any channel; without it, the same scene leaves that range."""
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import LABEL_FAR, LABEL_MESH
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
 
     def scene():
         H, W = 360, 720
@@ -93,7 +93,7 @@ def test_dark_slab_on_the_ridge_is_cleaned_far_hills_are_not():
     """Belva Sol0797 az 280-310: a frame's gray, sky-colored, untextured slab standing 6 deg above the measured
     ridge is sky; a red far hill beside it, and a gray piece where the measured land does not reach the horizon
     (the rover hides it), are left alone."""
-    from rpp.ibr import sky as S
+    from rover_photogrammetry.ibr import sky as S
     ah, aw = 360, 720
     el = 90.0 - (np.arange(ah)[:, None] + 0.5) / ah * 180.0
     az = (np.arange(aw)[None, :] + 0.5) / aw * 360.0
@@ -121,7 +121,7 @@ def test_dark_slab_rule_leaves_hazy_far_hills():
     """SKY_VERSION 9 (Van Zyl Sol0052 az 150-240, Seitah Overlook Sol0116, 20 Dec 2026): far hills in the haze are
     sky-colored and smooth like a slab, but as dark as land and low over the measured land - they are not slabs, and a
     slab beside them does not grow into them; the slab itself is still cleaned."""
-    from rpp.ibr import sky as S
+    from rover_photogrammetry.ibr import sky as S
     ah, aw = 360, 720
     el = 90.0 - (np.arange(ah)[:, None] + 0.5) / ah * 180.0
     az = (np.arange(aw)[None, :] + 0.5) / aw * 360.0

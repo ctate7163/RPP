@@ -44,7 +44,7 @@ def _hit(V, F, o, d):
 
 
 def test_the_ledge_stays_open(monkeypatch):
-    from rpp.ibr import station_mesh as sm
+    from rover_photogrammetry.ibr import station_mesh as sm
     V, F = _scene()
     P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
     monkeypatch.setattr(sm, "TOP_FLOATERS", False)
@@ -76,7 +76,7 @@ def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(
     import json
     import numpy as np
     import pytest
-    from rpp.ibr import mesh as M, rover_model as RM
+    from rover_photogrammetry.ibr import mesh as M, rover_model as RM
     names = [s["name"] for s in RM.PART_REMOVE]
     assert names[:2] == ["deck cylinder by the mast", "deck cylinder, left"]   # (1.1.1 removes more: the bracket pin)
     assert not any("back" in n for n in names)
@@ -101,7 +101,7 @@ def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(
 def test_a_needle_under_the_ledge_stays_out(monkeypatch):
     """4 Dec 2026 (Sol0474's workspace rock): a mesh triangle hanging from the ledge into the air - its centroid near
     the ledge's fused points, its tip near none - is not put in by the carving (CARVE_VERTEX_SUPPORT)."""
-    from rpp.ibr import station_mesh as sm
+    from rover_photogrammetry.ibr import station_mesh as sm
     V, F = _scene()
     tip = np.array([3.3, 0.0, 0.30])                          # under the ledge, in the air (centroid within tol)
     nv = len(V)

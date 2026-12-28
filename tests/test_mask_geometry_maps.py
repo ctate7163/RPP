@@ -1,12 +1,12 @@
-"""1.1.4: the per-pixel geometry input of the mask network (rpp.mask.geometry_maps; ConvNeXtSeg geo_channels and
+"""1.1.4: the per-pixel geometry input of the mask network (rover_photogrammetry.mask.geometry_maps; ConvNeXtSeg geo_channels and
 camera_groups; the lookup prior by sequence fold; the trainer's splits)."""
 import math
 
 import numpy as np
 import pytest
 
-from rpp.cmod import CameraModel
-from rpp.mask import geometry_maps as G
+from rover_photogrammetry.cmod import CameraModel
+from rover_photogrammetry.mask import geometry_maps as G
 
 IX = {n: i for i, n in enumerate(G.BASE_NAMES)}
 NAV = "NLF_0461_0707870000_000RAD_N0260630NCAM03461_0A0195J01"
@@ -102,7 +102,7 @@ def test_a_view_of_a_crop_is_the_crops_own_geometry():
     xs = box[2] + (np.arange(80) + 0.5) * 4 - 0.5
     ys = box[0] + (np.arange(60) + 0.5) * 4 - 0.5
     X, Y = np.meshgrid(xs, ys)
-    from rpp.cmod import _rays_of
+    from rover_photogrammetry.cmod import _rays_of
     d = _rays_of(cm, np.stack([X.ravel(), Y.ravel()], 1)).reshape(60, 80, 3)
     assert np.abs(np.moveaxis(d, -1, 0) - v[1:4]).max() < 2e-3
     padded = G.view(full, (h, w), (240, 320), None, (256, 400))
@@ -151,8 +151,8 @@ def test_step_0_is_the_base_model_to_1e_5():
     """Christian, 11 Dec 2026: "A test must check that at step 0 the outputs equal the base model's to within 1e-5"."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
-    from rpp.mask import multiclass as mc
-    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    from rover_photogrammetry.mask import multiclass as mc
+    from rover_photogrammetry.mask.model import DEFAULT_CARD, ConvNeXtSeg
     torch.manual_seed(0)
     base = ConvNeXtSeg(stride4=True, num_outputs=5).eval()
     card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES))
@@ -190,9 +190,9 @@ def test_step_0_is_the_base_model_to_1e_5():
 def test_a_model_with_geometry_saves_loads_and_infers(tmp_path):
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
-    from rpp.mask import multiclass as mc
-    from rpp.mask.infer import predict_probability
-    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    from rover_photogrammetry.mask import multiclass as mc
+    from rover_photogrammetry.mask.infer import predict_probability
+    from rover_photogrammetry.mask.model import DEFAULT_CARD, ConvNeXtSeg
     torch.manual_seed(1)
     card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES),
                 input_size=160, canvas=[160, 128], quad_split_above=None)
@@ -213,8 +213,8 @@ def test_a_model_with_geometry_saves_loads_and_infers(tmp_path):
 
 
 def test_the_pipelines_call_carries_the_geometry_without_a_change_to_rpp_image():
-    """rpp.image is in the stations' code key: vector_for_card hands the maps over inside the vector it returned before."""
-    from rpp.mask.sun_input import FrameGeometry, vector_for_card
+    """rover_photogrammetry.image is in the stations' code key: vector_for_card hands the maps over inside the vector it returned before."""
+    from rover_photogrammetry.mask.sun_input import FrameGeometry, vector_for_card
     assert vector_for_card({"backbone": "convnext_tiny"}, {}) is None
     cm, _ = _camera()
     label = {"IMAGE": {"LINES": 240, "LINE_SAMPLES": 320},
@@ -239,9 +239,9 @@ def test_no_data_has_no_geometry():
 def test_the_trainer_and_inference_blank_the_padding(tmp_path):
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
-    from rpp.mask import multiclass as mc
-    from rpp.mask.infer import geometry_inputs
-    from rpp.mask.model import DEFAULT_CARD, ConvNeXtSeg
+    from rover_photogrammetry.mask import multiclass as mc
+    from rover_photogrammetry.mask.infer import geometry_inputs
+    from rover_photogrammetry.mask.model import DEFAULT_CARD, ConvNeXtSeg
     card = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False, classes=list(mc.CLASSES),
                 input_size=160, canvas=[160, 128], quad_split_above=None)
     model, card = mc.add_geometry(ConvNeXtSeg(stride4=True, num_outputs=5), card, ["rays"])
@@ -272,8 +272,8 @@ def test_mask_v6p5_starts_out_as_the_lookup_prior(tmp_path):
     prior added as a log-odds, the head at zero - at step 0 the side is the prior's, keep where there is no geometry."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
-    from rpp.mask import multiclass as mc
-    from rpp.mask.model import DEFAULT_CARD, PRIOR_CLIP
+    from rover_photogrammetry.mask import multiclass as mc
+    from rover_photogrammetry.mask.model import DEFAULT_CARD, PRIOR_CLIP
     template = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False,
                     classes=list(mc.CLASSES), input_size=160, canvas=[160, 128], quad_split_above=None,
                     init_from="v5.2", side_iou_at_init={"60": 0.97})
@@ -311,8 +311,8 @@ def test_stride2_and_two_spare_outputs_start_as_the_prior_too(tmp_path):
     to be defined later - both inert at the start: the side is still the prior's, the spares nearly impossible."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
-    from rpp.mask import multiclass as mc
-    from rpp.mask.model import DEFAULT_CARD, PRIOR_CLIP, ConvNeXtSeg
+    from rover_photogrammetry.mask import multiclass as mc
+    from rover_photogrammetry.mask.model import DEFAULT_CARD, PRIOR_CLIP, ConvNeXtSeg
     template = dict(DEFAULT_CARD, backbone="convnext_tiny", fpn_width=256, stride4=True, stride2=False,
                     classes=list(mc.CLASSES), codes={str(k): v for k, v in mc.CODES.items()}, input_size=160,
                     canvas=[160, 128], quad_split_above=None)
@@ -343,14 +343,14 @@ def test_stride2_and_two_spare_outputs_start_as_the_prior_too(tmp_path):
     lab = mc.labels_from_logits(np.random.default_rng(0).normal(size=(8, 8, 7)).astype(np.float32), 0.4)
     assert lab.min() >= 1 and lab.max() <= 5                    # labels never take a spare code
     binary = ConvNeXtSeg(stride4=True, stride2=True)            # a binary stride-2 checkpoint keeps its shapes
-    from rpp.mask.model import S2_CHANNELS, S2_WIDTH
+    from rover_photogrammetry.mask.model import S2_CHANNELS, S2_WIDTH
     assert binary.refine2[0].in_channels == S2_WIDTH + S2_CHANNELS + 1 and binary.refine2[-1].out_channels == 1
 
 
 def test_the_imagenet_weights_are_found_without_the_hub(tmp_path, monkeypatch):
     """12 Dec 2026: mask v6.5's first start failed - the hub download failed and the cache was never tried."""
     pytest.importorskip("torch")
-    from rpp.mask.model import find_pretrained_file
+    from rover_photogrammetry.mask.model import find_pretrained_file
     monkeypatch.delenv("RPP_IMAGENET_WEIGHTS", raising=False)
     monkeypatch.delenv("RPP_CHECKPOINTS", raising=False)
     snap = tmp_path / "hub" / "models--timm--convnext_tiny.fb_in22k" / "snapshots" / "abc"

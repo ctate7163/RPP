@@ -1,25 +1,25 @@
 # API reference
 
-Generated from the docstrings with mkdocstrings. The functions of `rpp.pipeline` are the entry points; the other
+Generated from the docstrings with mkdocstrings. The functions of `rover_photogrammetry.pipeline` are the entry points; the other
 modules are listed for the stages they implement. Docstrings use reStructuredText
 roles (for example `:func:`), which appear here as written.
 
-::: rpp.pipeline
+::: rover_photogrammetry.pipeline
 
-::: rpp.calib.models
+::: rover_photogrammetry.calib.models
 
-::: rpp.sfm.reconstruction
+::: rover_photogrammetry.sfm.reconstruction
 
-::: rpp.sfm.health
+::: rover_photogrammetry.sfm.health
 
-::: rpp.sfm.export
+::: rover_photogrammetry.sfm.export
 
-::: rpp.sfm.dense
+::: rover_photogrammetry.sfm.dense
 
-::: rpp.sfm.metashape
+::: rover_photogrammetry.sfm.metashape
 
-::: rpp.sfm.nerfstudio
+::: rover_photogrammetry.sfm.nerfstudio
 
-::: rpp.mask
+::: rover_photogrammetry.mask
 
-::: rpp.example
+::: rover_photogrammetry.example

@@ -1,4 +1,4 @@
-"""3 Dec 2026: the ground in the rover's shadow, given back by the frames and relit (rpp.ibr.shadow_fill)."""
+"""3 Dec 2026: the ground in the rover's shadow, given back by the frames and relit (rover_photogrammetry.ibr.shadow_fill)."""
 import numpy as np
 import pytest
 
@@ -14,7 +14,7 @@ def _scene(gain=(2.0, 2.5, 3.0), H=400, W=600):
 
 
 def test_the_gain_across_the_shadow_outline_is_recovered_per_channel():
-    from rpp.ibr.shadow_fill import shadow_gain
+    from rover_photogrammetry.ibr.shadow_fill import shadow_gain
     img, shadow = _scene()
     g, rec = shadow_gain(img, shadow, ~shadow, np.zeros_like(shadow), scale=0.25)
     assert g is not None and rec["tiles"] >= 6
@@ -22,7 +22,7 @@ def test_the_gain_across_the_shadow_outline_is_recovered_per_channel():
 
 
 def test_no_gain_without_enough_ground_on_both_sides():
-    from rpp.ibr.shadow_fill import shadow_gain
+    from rover_photogrammetry.ibr.shadow_fill import shadow_gain
     img, shadow = _scene()
     g, rec = shadow_gain(img, np.zeros_like(shadow), ~shadow, np.zeros_like(shadow), scale=0.25)
     assert g is None
@@ -44,8 +44,8 @@ class _Src:
 
 
 def test_a_relit_frame_gives_back_the_masked_shadow_but_not_the_rover():
-    from rpp.ibr import shadow_fill as SF
-    from rpp.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_ROVER, SURFACE_TERRAIN
+    from rover_photogrammetry.ibr import shadow_fill as SF
+    from rover_photogrammetry.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_ROVER, SURFACE_TERRAIN
     img, shadow = _scene()
     H, W = shadow.shape
     rover = np.zeros_like(shadow)
@@ -72,8 +72,8 @@ def test_a_relit_frame_gives_back_the_masked_shadow_but_not_the_rover():
 
 
 def test_the_smooth_phase_form_is_one_at_the_reference_smooth_and_defined_to_180():
-    """3 Dec 2026: rpp.phase.PHASE_MODEL_SMOOTH - no hold at 90 deg, smooth through it, finite to 180."""
-    from rpp.phase import PHASE_MODEL_SMOOTH as M, phase_function_smooth, phase_gain
+    """3 Dec 2026: rover_photogrammetry.phase.PHASE_MODEL_SMOOTH - no hold at 90 deg, smooth through it, finite to 180."""
+    from rover_photogrammetry.phase import PHASE_MODEL_SMOOTH as M, phase_function_smooth, phase_gain
     g = np.linspace(1.0, 180.0, 1791)
     f = phase_function_smooth(g, 0.34 * M["A0"][1], M["B"][1], M["h"], M["ref_deg"])
     assert phase_function_smooth(np.array([30.0]), 0.5, 0.2)[0] == pytest.approx(1.0)
@@ -86,14 +86,14 @@ def test_the_smooth_phase_form_is_one_at_the_reference_smooth_and_defined_to_180
 
 def test_the_image_step_keeps_the_default_configuration_keys():
     """A new default key would change every block's configuration and radiometry key: phase_form is not one."""
-    from rpp.config import default_config
+    from rover_photogrammetry.config import default_config
     assert "phase_form" not in default_config()["radiometry"]
 
 
 def test_a_fill_only_frame_with_no_weight_does_not_take_the_detail_band_away(monkeypatch):
     """3 Dec 2026: a fill-only Hazcam (better resolved, fill weight 0 where a Navcam sees the place) set res_max, and
     the Navcam's detail weight (res / res_max) ** 64 fell under 1e-6 - the texture was the low band alone (blur)."""
-    from rpp.ibr import ods
+    from rover_photogrammetry.ibr import ods
 
     class Src:
         short_side, sharpness, gain = 1000.0, 1.0, 1.0
@@ -132,7 +132,7 @@ def test_sources_over_the_memory_budget_take_context_frames_at_half_scale(monkey
     """3 Dec 2026 (Wildcat Ridge Sol0518_Z34: 342 sources in 52.5 GB of shared memory, WinError 1450): over the
     budget the context frames are taken at half scale first, then the other fill-only frames; own frames never."""
     from types import SimpleNamespace as NS
-    from rpp.ibr import ods
+    from rover_photogrammetry.ibr import ods
     cams = {1: NS(width=5120, height=3840), 2: NS(width=1648, height=1200)}
     names = [f"ZL0_{i}.png" for i in range(4)]
     ctx = [f"NLF_{i}.png" for i in range(3)]
@@ -155,7 +155,7 @@ def test_sources_over_the_memory_budget_take_context_frames_at_half_scale(monkey
 def _relight_scene(H=360, W=480, offset=4):
     """Lit ground with texture; the rover's shadow a rectangle whose depth varies across it (the sky it sees), its
     modeled outline ``offset`` px off the real one; the photometric cube's arrays."""
-    from rpp.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_TERRAIN
+    from rover_photogrammetry.ibr.photometry import SHADOW_LIT, SHADOW_SHADOW, SURFACE_TERRAIN
     rng = np.random.default_rng(3)
     albedo = 0.7 + 0.3 * rng.random((H, W, 1))
     lit = (np.array([170.0, 115.0, 80.0]) * albedo).astype(np.float32)
@@ -184,7 +184,7 @@ def test_relight_snaps_the_outline_and_follows_the_shadows_depth():
     """4 Dec 2026, evening (Sol0474's renders): the relit shadow meets the lit ground along the real outline - no
     bright rim where the model's outline is off, no dark penumbra line - and where the shadow is deeper the gain is
     higher (one gain per frame left patches lighter or darker than their lit neighbors)."""
-    from rpp.ibr import shadow_fill as SF
+    from rover_photogrammetry.ibr import shadow_fill as SF
     img, lit, real, pm = _relight_scene()
     usable = ~real                                              # the mask took the real shadow away
     keep = _small_relight_constants(SF)
@@ -208,7 +208,7 @@ def test_relight_snaps_the_outline_and_follows_the_shadows_depth():
 
 
 def test_relight_keeps_uint8_frames_uint8():
-    from rpp.ibr import shadow_fill as SF
+    from rover_photogrammetry.ibr import shadow_fill as SF
     img, lit, real, pm = _relight_scene()
     keep = _small_relight_constants(SF)
     try:
@@ -224,8 +224,8 @@ def test_a_source_relit_in_place_gives_its_shadow_back(tmp_path):
     shadow the mask took away as usable."""
     import cv2
     from types import SimpleNamespace
-    from rpp.ibr import shadow_fill as SF
-    from rpp.ibr.ods import SourceImage
+    from rover_photogrammetry.ibr import shadow_fill as SF
+    from rover_photogrammetry.ibr.ods import SourceImage
     img, lit, real, pm = _relight_scene()
     H, W = real.shape
     f_img, f_mask = tmp_path / "NLF_test.png", tmp_path / "NLF_test.png.png"
@@ -252,8 +252,8 @@ def test_a_source_relit_in_place_gives_its_shadow_back(tmp_path):
 def test_relight_sources_takes_the_stations_own_frames_not_the_context(tmp_path):
     import cv2
     from types import SimpleNamespace
-    from rpp.ibr import shadow_fill as SF
-    from rpp.ibr.ods import SourceImage
+    from rover_photogrammetry.ibr import shadow_fill as SF
+    from rover_photogrammetry.ibr.ods import SourceImage
     img, lit, real, pm = _relight_scene()
     H, W = real.shape
     phot = tmp_path / "photometry"
@@ -282,7 +282,7 @@ def test_the_phase_gain_is_rebuilt_from_its_record():
     map back with the camera model; stored x gain is the value before."""
     import numpy as np
     import pytest
-    from rpp import phase
+    from rover_photogrammetry import phase
     K = np.array([[600.0, 0, 320], [0, 600.0, 240], [0, 0, 1]])
     sun = np.array([0.1, -0.5, -0.86]); sun /= np.linalg.norm(sun)       # behind the camera: the surge is in the frame
     g = phase.phase_map(K, np.zeros(5), 640, 480, sun)

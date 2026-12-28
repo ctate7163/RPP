@@ -21,7 +21,7 @@ def test_release_workflow_publishes_the_github_release_and_checks_3p11():
     y = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "github-release:" in y and "gh release create" in y and "needs: pypi" in y
     assert 'python-version: "3.11"' in y and "parses on 3.11" in y
-    assert "import rpp" not in y.split("github-release:")[0].replace("import rpp.paths", "")   # rule 1: the build job never imports rpp
+    assert "import rover_photogrammetry" not in y.split("github-release:")[0].replace("import rover_photogrammetry.paths", "")   # rule 1: the build job never imports rpp
 
 
 def test_readme_cites_the_concept_doi_only():

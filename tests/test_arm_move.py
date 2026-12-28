@@ -1,7 +1,7 @@
 """1.1.0 (Christian, 1 Dec 2026): the stowed arm moved per station - a rigid move about its own centroid."""
 import numpy as np
 
-from rpp.ibr import rover_model as RM
+from rover_photogrammetry.ibr import rover_model as RM
 
 
 def test_arm_move_turns_and_moves_the_arm_alone():

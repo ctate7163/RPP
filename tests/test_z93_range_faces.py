@@ -1,7 +1,7 @@
 """1.1.2 z93: a rock's faces from the mast's range image in place of the sheet's drape columns."""
 import numpy as np
 
-from rpp.ibr import station_mesh as SM
+from rover_photogrammetry.ibr import station_mesh as SM
 
 
 def _sheet_with_block(step=0.05):

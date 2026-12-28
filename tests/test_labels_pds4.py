@@ -47,7 +47,7 @@ PDS4 = """<?xml version="1.0" encoding="UTF-8"?>
 
 @pytest.mark.parametrize("xml", [False, True])
 def test_a_product_reads_the_same_with_and_without_its_pds4_label_beside_it(tmp_path, xml):
-    from rpp.labels import has_attached_label, label_get, read_pds
+    from rover_photogrammetry.labels import has_attached_label, label_get, read_pds
     f, pixels = write_product(tmp_path)
     if xml:
         f.with_suffix(".xml").write_text(PDS4.format(name=f.name, offset=RECORD, lines=pixels.shape[0],
@@ -61,7 +61,7 @@ def test_a_product_reads_the_same_with_and_without_its_pds4_label_beside_it(tmp_
 
 
 def test_a_file_without_an_attached_label_is_left_to_the_reader(tmp_path):
-    from rpp.labels import has_attached_label
+    from rover_photogrammetry.labels import has_attached_label
     f = tmp_path / "x.IMG"
     f.write_bytes(bytes(64))
     assert not has_attached_label(f)

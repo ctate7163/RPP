@@ -1,9 +1,9 @@
-"""1.0.6: a station's full 3D models to Sketchfab as drafts (rpp.ibr.sketchfab) - with a stand-in for the network."""
+"""1.0.6: a station's full 3D models to Sketchfab as drafts (rover_photogrammetry.ibr.sketchfab) - with a stand-in for the network."""
 import json
 
 import numpy as np
 
-from rpp.ibr import sketchfab as SF, station_mesh as SM
+from rover_photogrammetry.ibr import sketchfab as SF, station_mesh as SM
 
 
 def _station(tmp_path):
@@ -53,7 +53,7 @@ def test_drafts_with_and_without_the_rover_and_a_station_made_again_replaces_the
     rec = json.loads((d / SF.RECORD).read_text())
     assert rec["models"]["with_rover"]["uid"] == "uid1" and "secret-token" not in (d / SF.RECORD).read_text()
     # the two files: with the rover part, and without it
-    from rpp.ibr import rover_surface as RS
+    from rover_photogrammetry.ibr import rover_surface as RS
     files = SF.station_files(d)
     names = {k: [m["name"] for m in RS.read_glb(f.read_bytes())[0]["meshes"]] for k, f in files.items()}
     assert names == {"with_rover": ["terrain", "horizon", "rover"], "terrain": ["terrain", "horizon"]}
@@ -69,5 +69,5 @@ def test_drafts_with_and_without_the_rover_and_a_station_made_again_replaces_the
 
 
 def test_sketchfab_is_not_in_the_panoramas_code_key():
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     assert "sketchfab.py" in SS.NOT_IN_CODE_KEY

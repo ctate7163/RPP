@@ -36,7 +36,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           # read __version__ as text: importing rpp needs numpy, which this job does not install
-          v=$(python -c "import re, pathlib; print(re.search(r'^__version__ = [\"\']([^\"\']+)', pathlib.Path('src/rpp/__init__.py').read_text(), re.M).group(1))")
+          v=$(python -c "import re, pathlib; print(re.search(r'^__version__ = [\"\']([^\"\']+)', pathlib.Path('src/rover_photogrammetry/__init__.py').read_text(), re.M).group(1))")
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} but __version__ $v"; exit 1; }
       - name: The default mask model is on Hugging Face (a final version only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -45,8 +45,8 @@ jobs:
           # default mask is not uploaded (read as JSON: rule 1, the package is never imported in this job)
           python - <<'PY'
           import json, re, sys, pathlib
-          v = re.search(r'^__version__ = ["\']([^"\']+)', pathlib.Path("src/rpp/__init__.py").read_text(), re.M).group(1)
-          reg = json.loads(pathlib.Path("src/rpp/data/models.json").read_text(encoding="utf-8"))
+          v = re.search(r'^__version__ = ["\']([^"\']+)', pathlib.Path("src/rover_photogrammetry/__init__.py").read_text(), re.M).group(1)
+          reg = json.loads(pathlib.Path("src/rover_photogrammetry/data/models.json").read_text(encoding="utf-8"))
           e = reg["models"][reg["default"]]
           final = not any(s in v for s in ("rc", "a", "b", "dev"))
           ready = len(str(e.get("sha256") or "")) == 64 and int(e.get("bytes") or 0) > 10 ** 8 and e.get("released", True) is not False
@@ -68,7 +68,7 @@ jobs:
           python -m venv /tmp/w && /tmp/w/bin/pip install dist/*.whl
           /tmp/w/bin/rpp --version
           /tmp/w/bin/rpp doctor || true          # reports what is missing (no torch / pycolmap here)
-          /tmp/w/bin/python -c "import rpp.paths as p; assert (p.data_dir() / 'sites.json').is_file()"
+          /tmp/w/bin/python -c "import rover_photogrammetry.paths as p; assert (p.data_dir() / 'sites.json').is_file()"
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -142,7 +142,7 @@ jobs:
           fi
 
   # 1.2.0: the copy of the example data that rpp example fetch falls back to when the PDS cannot be reached.  It had
-  # never been published.  rpp.example.EXAMPLE_TAG names the release that holds it; only that release gets it, once.
+  # never been published.  rover_photogrammetry.example.EXAMPLE_TAG names the release that holds it; only that release gets it, once.
   # An asset and not a release of its own: Zenodo archives every release as a version of RPP.  rpp downloads the 44
   # products from the PDS and checks them, zips them, and at the end reads the published copy back.  This job comes
   # last: when it fails, the version is out all the same and the job alone can be run again.
@@ -158,11 +158,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Attach the example data to the release that rpp.example names
+      - name: Attach the example data to the release that rover_photogrammetry.example names
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(python -c "import re, pathlib; print(re.search(r'^EXAMPLE_TAG = [\"\']([^\"\']+)', pathlib.Path('src/rpp/example.py').read_text(encoding='utf-8'), re.M).group(1))")
+          tag=$(python -c "import re, pathlib; print(re.search(r'^EXAMPLE_TAG = [\"\']([^\"\']+)', pathlib.Path('src/rover_photogrammetry/example.py').read_text(encoding='utf-8'), re.M).group(1))")
           if [ "$tag" != "$GITHUB_REF_NAME" ]; then echo "the example data belongs to the release $tag"; exit 0; fi
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q '\.zip$'; then echo "it is there already"; exit 0; fi
           python -m pip install --upgrade pip

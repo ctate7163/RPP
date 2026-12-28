@@ -6,7 +6,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from rpp.mask import infer as I                                    # noqa: E402
+from rover_photogrammetry.mask import infer as I                                    # noqa: E402
 
 CARD = {"classes": ["hardware", "boom", "rover_shadow", "terrain", "sky"], "input_size": 64, "canvas": [64, 48],
         "normalisation": {"mean": [0.0, 0.0, 0.0], "std": [1.0, 1.0, 1.0]}, "quad_split_above": None}
@@ -52,7 +52,7 @@ def test_sfm_keep_terrain_and_rover_shadow():
 
 def test_terrain_plus_sky_is_the_side_rule_exactly():
     z = torch.randn(1, 5, 8, 8)
-    from rpp.mask.multiclass import side_logit_torch
+    from rover_photogrammetry.mask.multiclass import side_logit_torch
     a = torch.sigmoid(side_logit_torch(z))
     b = I.keep_probability(z, [3, 4])
     assert torch.allclose(a, b, atol=1e-6)
@@ -66,13 +66,13 @@ def test_keep_classes_refused(bad):
 
 
 def test_config_default_and_validation():
-    import rpp
-    cfg = rpp.load_config({})
+    import rover_photogrammetry
+    cfg = rover_photogrammetry.load_config({})
     assert cfg["masking"]["keep_classes"] == ["terrain", "rover_shadow"] and cfg["export"]["write_mask_classes"]
-    assert rpp.load_config({"masking": {"keep_classes": None}})["masking"]["keep_classes"] is None
+    assert rover_photogrammetry.load_config({"masking": {"keep_classes": None}})["masking"]["keep_classes"] is None
     for bad in (["hardware"], "terrain", ["terrain", "grass"]):
         with pytest.raises(ValueError):
-            rpp.load_config({"masking": {"keep_classes": bad}})
+            rover_photogrammetry.load_config({"masking": {"keep_classes": bad}})
 
 
 def test_binary_model_ignores_keep():

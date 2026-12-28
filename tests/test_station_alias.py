@@ -1,10 +1,10 @@
 """1.0.1: the landing frames (site 1 drive 52) are placed at the S003D0000 waypoint and kept at Butler."""
-from rpp import load_waypoints
-from rpp.pipeline import load_settings
-from rpp.sfm.project import select_best_products
-from rpp.sfm.reconstruction import is_unsurveyed
-from rpp.waypoints import waypoint_for_site_drive
-from rpp.waypoints.table import has_station, station_alias
+from rover_photogrammetry import load_waypoints
+from rover_photogrammetry.pipeline import load_settings
+from rover_photogrammetry.sfm.project import select_best_products
+from rover_photogrammetry.sfm.reconstruction import is_unsurveyed
+from rover_photogrammetry.waypoints import waypoint_for_site_drive
+from rover_photogrammetry.waypoints.table import has_station, station_alias
 
 
 def test_alias_places_the_landing_station():
@@ -35,6 +35,6 @@ def test_butler_keeps_aut_sequences(tmp_path):
 
 
 def test_the_landing_frames_are_one_station():
-    from rpp.sfm.project import _station_of
+    from rover_photogrammetry.sfm.project import _station_of
     assert _station_of(1, 52) == "S003D0000" == _station_of(3, 0)          # sols 1-12 and the first waypoint: one place
     assert _station_of(3, 110) == "S003D0110" and _station_of("4", "48") == "S004D0048"

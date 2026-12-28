@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from rpp.ibr.web import rover_source
+from rover_photogrammetry.ibr.web import rover_source
 
 
 def _station(root: Path, label: str, copied_from=None, surface=True):
@@ -32,7 +32,7 @@ def test_own_rover_without_a_copy_or_without_the_navcam_surface(tmp_path):
 
 
 def test_viewer_leaves_a_station_with_rover_from_alone():
-    html = (Path(__file__).resolve().parents[1] / "src" / "rpp" / "viewer" / "index.html").read_text(encoding="utf-8")
+    html = (Path(__file__).resolve().parents[1] / "src" / "rover_photogrammetry" / "viewer" / "index.html").read_text(encoding="utf-8")
     assert "!p.map || p.rover_from) return null;" in html
     i = html.index("async function loadBackdrop()")
     assert "const names = views(p, cur.v);" in html[i:i + 400]

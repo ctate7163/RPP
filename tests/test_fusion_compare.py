@@ -1,4 +1,4 @@
-"""1.0: the depth filter before the fusion and the variant comparison (rpp.sfm.depth_filter, rpp.sfm.fusion_compare):
+"""1.0: the depth filter before the fusion and the variant comparison (rover_photogrammetry.sfm.depth_filter, rover_photogrammetry.sfm.fusion_compare):
 made apart from the station products, so nothing of them can get worse."""
 import json
 from pathlib import Path
@@ -27,7 +27,7 @@ def _ground_with_rock(h=200, w=300):
 
 
 def test_filter_depth_map_drops_edges_speckles_and_back_faces():
-    from rpp.sfm.depth_filter import camera_rays, filter_depth_map
+    from rover_photogrammetry.sfm.depth_filter import camera_rays, filter_depth_map
     D, N = _ground_with_rock()
     rays = camera_rays(D.shape[1], D.shape[0], 300.0, 300.0, 150.0, 100.0)
     keep, rep = filter_depth_map(D, N, rays, speckle_px=64)
@@ -45,9 +45,9 @@ def test_filter_depth_map_drops_edges_speckles_and_back_faces():
 
 def test_filter_workspace_leaves_the_workspace_maps_alone(tmp_path, monkeypatch):
     import test_ibr as T
-    from rpp.sfm.dense import read_colmap_array
-    from rpp.sfm.depth_filter import filter_workspace
-    from rpp.sfm.fusion_compare import fuse, score_mesh, variant_workspace, verdict
+    from rover_photogrammetry.sfm.dense import read_colmap_array
+    from rover_photogrammetry.sfm.depth_filter import filter_workspace
+    from rover_photogrammetry.sfm.fusion_compare import fuse, score_mesh, variant_workspace, verdict
     T.test_dense_subset_prepare_and_fusion_write_fused_ply(tmp_path, monkeypatch)
     ws = next(tmp_path.rglob("dense_S003D0010"))
     maps = sorted((ws / "stereo" / "depth_maps").glob("*.geometric.bin"))
@@ -71,7 +71,7 @@ def test_filter_workspace_leaves_the_workspace_maps_alone(tmp_path, monkeypatch)
     md = tmp_path / "mesh_plane"
     md.mkdir()
     import open3d as o3d
-    from rpp.ibr.mesh import write_mesh
+    from rover_photogrammetry.ibr.mesh import write_mesh
     g = np.linspace(-40, 40, 41)
     X, Y = np.meshgrid(g, g)
     V = np.stack([X.ravel(), Y.ravel(), np.zeros(X.size)], 1)
@@ -93,7 +93,7 @@ def test_filter_workspace_leaves_the_workspace_maps_alone(tmp_path, monkeypatch)
 
 
 def test_replace_and_the_mesh_argv_of_a_station():
-    from rpp.sfm.fusion_compare import _replace
+    from rover_photogrammetry.sfm.fusion_compare import _replace
     a = ["mesh", "W", "--station", "S", "--points", "old.ply", "--out", "o"]
     assert _replace(_replace(a, "--points", "new.ply"), "--out", "x") == ["mesh", "W", "--station", "S", "--points",
                                                                            "new.ply", "--out", "x"]
@@ -105,7 +105,7 @@ def test_the_comparison_runs_on_a_listed_station(tmp_path, monkeypatch):
     table; the block workspace's fused.ply and maps are not touched."""
     import subprocess
     import test_ibr as T
-    from rpp.sfm import fusion_compare as FC
+    from rover_photogrammetry.sfm import fusion_compare as FC
     T.test_dense_subset_prepare_and_fusion_write_fused_ply(tmp_path, monkeypatch)
     ws = next(tmp_path.rglob("dense_S003D0010"))
     (ws / "rpp_fusion.json").write_text(json.dumps({"fusion_options": {"min_num_pixels": 1}, "max_image_size": 400}))
@@ -116,7 +116,7 @@ def test_the_comparison_runs_on_a_listed_station(tmp_path, monkeypatch):
     def fake_mesh(cmd, **kw):                                  # a plane mesh where --out says, z = 0 as the scene's ground
         out = Path(cmd[cmd.index("--out") + 1])
         out.mkdir(parents=True, exist_ok=True)
-        from rpp.ibr.mesh import write_mesh
+        from rover_photogrammetry.ibr.mesh import write_mesh
         V = np.array([[-50, -50, 0], [50, -50, 0], [50, 50, 0], [-50, 50, 0]], float)
         write_mesh(out / "mesh.ply", V, np.array([[0, 1, 2], [0, 2, 3]]))
         (out / "mesh_report.json").write_text(json.dumps({"pivot_block_m": [0, 0, 2.0], "terrain_triangles": [0, 2]}))
@@ -143,7 +143,7 @@ def test_a_given_cloud_is_meshed_and_scored(tmp_path, monkeypatch):
     import shutil
     import subprocess
     import test_ibr as T
-    from rpp.sfm import fusion_compare as FC
+    from rover_photogrammetry.sfm import fusion_compare as FC
     T.test_dense_subset_prepare_and_fusion_write_fused_ply(tmp_path, monkeypatch)
     ws = next(tmp_path.rglob("dense_S003D0010"))
     z = tmp_path / "dense_S003D0010_NZ34"
@@ -156,7 +156,7 @@ def test_a_given_cloud_is_meshed_and_scored(tmp_path, monkeypatch):
         out = Path(cmd[cmd.index("--out") + 1])
         seen.append(cmd[cmd.index("--points") + 1])
         out.mkdir(parents=True, exist_ok=True)
-        from rpp.ibr.mesh import write_mesh
+        from rover_photogrammetry.ibr.mesh import write_mesh
         V = np.array([[-50, -50, 0], [50, -50, 0], [50, 50, 0], [-50, 50, 0]], float)
         write_mesh(out / "mesh.ply", V, np.array([[0, 1, 2], [0, 2, 3]]))
         spikes = 3 if "NZ34" in seen[-1] else 40
@@ -174,7 +174,7 @@ def test_a_given_cloud_is_meshed_and_scored(tmp_path, monkeypatch):
 
 
 def test_zcam_zoom_and_the_zoom_filter():
-    from rpp.sfm.dense import zcam_zoom
+    from rover_photogrammetry.sfm.dense import zcam_zoom
     assert zcam_zoom("ZL0_0502_0711508776_988RAD_N0261222ZCAM07101_0340LMA01.png") == 34
     assert zcam_zoom("ZR0_0502_0711508776_988RAD_N0261222ZCAM07101_1100LMA01.png") == 110
     assert zcam_zoom("ZL0_0003_0667217146_000RAD_N0010052AUT_04096_034085A01.IMG") == 34

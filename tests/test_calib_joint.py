@@ -2,7 +2,7 @@
 
 
 def test_sol_epochs():
-    from rpp.calib import sol_epochs
+    from rover_photogrammetry.calib import sol_epochs
     assert sol_epochs([91, 95, 101, 360, 371, 365]) == [(91, 101), (360, 371)]
     assert sol_epochs([652, 660, 674]) == [(652, 674)]
     assert sol_epochs([]) == []
@@ -10,8 +10,8 @@ def test_sol_epochs():
 
 
 def test_sol_epochs_cut_at_the_pitch_knot():
-    from rpp.calib.constrain import sol_epochs, RIG_EPOCH_BREAK_SOLS
-    from rpp.sfm.project import NAVCAM_RIG_EPOCH_GAP_SOLS, NAVCAM_RIG_EPOCH_BREAKS_SOLS
+    from rover_photogrammetry.calib.constrain import sol_epochs, RIG_EPOCH_BREAK_SOLS
+    from rover_photogrammetry.sfm.project import NAVCAM_RIG_EPOCH_GAP_SOLS, NAVCAM_RIG_EPOCH_BREAKS_SOLS
     assert NAVCAM_RIG_EPOCH_GAP_SOLS == 50.0 and tuple(NAVCAM_RIG_EPOCH_BREAKS_SOLS) == (300.0,) == RIG_EPOCH_BREAK_SOLS
     assert sol_epochs([280, 290, 305, 310], 50) == [(280, 310)]
     assert sol_epochs([280, 290, 305, 310], 50, (300,)) == [(280, 290), (305, 310)]
@@ -22,8 +22,8 @@ def test_sol_epochs_cut_at_the_pitch_knot():
 
 
 def test_rig_epochs_at_most_25_sols():
-    from rpp.calib.constrain import sol_epochs, RIG_EPOCH_MAX_SPAN_SOLS
-    from rpp.sfm.project import NAVCAM_RIG_EPOCH_MAX_SPAN_SOLS
+    from rover_photogrammetry.calib.constrain import sol_epochs, RIG_EPOCH_MAX_SPAN_SOLS
+    from rover_photogrammetry.sfm.project import NAVCAM_RIG_EPOCH_MAX_SPAN_SOLS
     assert RIG_EPOCH_MAX_SPAN_SOLS == NAVCAM_RIG_EPOCH_MAX_SPAN_SOLS == 25.0
     assert sol_epochs([652, 660, 680, 693], 50, (300,), 25) == [(652, 660), (680, 693)]      # split at the middle sol
     eps = sol_epochs(list(range(20, 100)) + [361, 378], 50, (300,), 25)

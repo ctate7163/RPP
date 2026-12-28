@@ -4,7 +4,7 @@ from importlib import resources
 
 
 def test_the_four_mis_registered_100_mm_right_frames_are_named():
-    d = json.loads(resources.files("rpp.data").joinpath("sites.json").read_text(encoding="utf-8"))["sites"]
+    d = json.loads(resources.files("rover_photogrammetry.data").joinpath("sites.json").read_text(encoding="utf-8"))["sites"]
     globs = {n: s.get("zcam_joint_exclude_images", {}).get("100", []) for n, s in d.items()}
     assert sum(len(g) for g in globs.values()) == 4
     assert all(g.startswith("ZR0_") for v in globs.values() for g in v)          # right eyes only: the left mates fit

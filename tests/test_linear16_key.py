@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from rpp.ibr import linear16 as L
+from rover_photogrammetry.ibr import linear16 as L
 
 
 def _project(tmp_path, radiometry=None):
@@ -53,8 +53,8 @@ def test_frames_carry_their_provenance_scales_and_position(tmp_path):
     """1.0.1: a 16-bit frame's PNG holds an XMP packet (source product, scales, radiometric key) and, where the
     block's manifest has the frame, the Mars position as EXIF GPS."""
     import cv2
-    from rpp.ibr.xmp import read_fields
-    from rpp.writers import read_png_chunks
+    from rover_photogrammetry.ibr.xmp import read_fields
+    from rover_photogrammetry.writers import read_png_chunks
     name = "NLF_0461_0707874229_177RAD_N0260630NCAM02461_0A0195J02.png"
     pds = tmp_path / "pds"
     pds.mkdir()
@@ -88,9 +88,9 @@ def test_station_frames_keep_their_scale_whatever_the_blocks_16_bit_scale(tmp_pa
     import json
     from types import SimpleNamespace
     import pytest
-    import rpp
-    from rpp.ibr import linear16 as L
-    for name, snap in (("new", rpp.default_config()),
+    import rover_photogrammetry
+    from rover_photogrammetry.ibr import linear16 as L
+    for name, snap in (("new", rover_photogrammetry.default_config()),
                        ("old", {"color": {"scale_rad_to_int16": 2e5, "scale_int8_to_int16": 64}, "radiometry": {"tau_reference": 0.3}})):
         blk = tmp_path / name
         (blk / "processed").mkdir(parents=True)
@@ -104,7 +104,7 @@ def test_publish_with_no_station_rebuilds_none(tmp_path):
     """1.0.1 (21 Nov 2026): an empty station list is "none".  Read as "every station", a run whose station was skipped
     listed every station of the output root with local paths and uploaded none."""
     import json
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import web
     out, w = tmp_path / "out", tmp_path / "web"
     (out / "Sol0009").mkdir(parents=True)
     (out / "Sol0009" / f"Sol0009{web.STACK}").write_bytes(b"jpg")

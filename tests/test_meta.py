@@ -7,11 +7,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_the_viewer_page_carries_the_release_and_installs_with_the_bundles_number(tmp_path):
-    from rpp import __version__
-    page = (ROOT / "src" / "rpp" / "viewer" / "index.html").read_text(encoding="utf-8")
+    from rover_photogrammetry import __version__
+    page = (ROOT / "src" / "rover_photogrammetry" / "viewer" / "index.html").read_text(encoding="utf-8")
     m = re.search(r"const RPV_VERSION = '([^']*)';", page)
     assert m and m.group(1) == __version__.split(".dev")[0], (m and m.group(1), __version__)
-    from rpp.ibr.web import stamp_viewer_version
+    from rover_photogrammetry.ibr.web import stamp_viewer_version
     p = tmp_path / "index.html"
     p.write_text(page, encoding="utf-8")
     assert stamp_viewer_version(p) and f"const RPV_VERSION = '{__version__}';" in p.read_text(encoding="utf-8")

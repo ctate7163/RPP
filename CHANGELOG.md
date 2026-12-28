@@ -9,7 +9,7 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
-## 1.2.2.dev1 - A smaller repository: the studies have left it (23 Dec 2026)
+## 1.2.2.dev1 - Its own name, and a smaller repository (23 Dec 2026)
 
 - **The authors' studies are not in this repository any more:** camera calibration, mask training, the
   reconstruction-error study, the site maps, the Curiosity block runner, the batch files and one-off scripts, and their
@@ -22,6 +22,10 @@ The development history before 1.0 is in
   them. "Camera models and calibration" says how the shipped models were measured. The roadmap page says what is ahead
   and no longer what was done.
 - `docs/architecture.md` and `tests/test_layers.py`: two layers, and what RPP uses and does not make.
+- **The package is imported as `rover_photogrammetry`,** the name it has on PyPI. Until 1.2 it was `rpp`, which is another project's
+  package there. The command stays `rpp`, and so do the environment variables (`RPP_...`), the loggers, the settings and
+  every name in a work folder. In your own code: `from rpp.pipeline import run_site` becomes
+  `from rover_photogrammetry.pipeline import run_site`. There is no alias, because an alias would be the other project's name again.
 - **Nothing is made again:** no algorithm, default, setting or model changed. Two functions of the command line that every
   station step passes through got a shorter text; the stations keep their keys (`rpp.code_trace.KEYED_AS`).
 

@@ -59,7 +59,7 @@ jobs:
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # together: a PyPI torchvision built for another torch has no torchvision::nms
           pip install -e ".[all]"
       - name: Static check
-        run: python -m flake8 --select F src/rpp
+        run: python -m flake8 --select F src/rover_photogrammetry
       - name: Keep the two PDS products of the tests between runs (the PDS server can be slow)
         uses: actions/cache@v4
         with:
@@ -115,20 +115,20 @@ jobs:
           if [ -x "$RUNNER_TEMP/w/bin/python" ]; then PY="$RUNNER_TEMP/w/bin/python"; else PY="$RUNNER_TEMP/w/Scripts/python.exe"; fi
           "$PY" -m pip install dist/*.whl
           cd "$RUNNER_TEMP"
-          "$PY" -m rpp --version
-          "$PY" -m rpp --help
-          "$PY" -m rpp sites list
-          "$PY" -m rpp cmod build --help
+          "$PY" -m rover_photogrammetry --version
+          "$PY" -m rover_photogrammetry --help
+          "$PY" -m rover_photogrammetry sites list
+          "$PY" -m rover_photogrammetry cmod build --help
           # 1.2.0.dev1: what a reader types first.  doctor exits 1 on the base install (the pipeline packages are
           # missing), so its text is checked, not its exit code; then the help of each command the README and the
           # quick start name (tests/test_docs_commands.py checks their arguments against the parser)
-          "$PY" -m rpp doctor > doctor.txt 2>&1 || true
+          "$PY" -m rover_photogrammetry doctor > doctor.txt 2>&1 || true
           cat doctor.txt
-          grep -q "^rpp $("$PY" -c "import rpp; print(rpp.__version__)")" doctor.txt
+          grep -q "^rpp $("$PY" -c "import rover_photogrammetry; print(rover_photogrammetry.__version__)")" doctor.txt
           grep -q "^next " doctor.txt
-          for c in "example fetch" "run" "process" "align" "pds fetch" "mask list" "single-sites" "view"; do "$PY" -m rpp $c --help > /dev/null; done
-          "$PY" -c "import sys, rpp.cmod_build as b; from rpp import calib; from rpp.cmod import fit_to_colmap; n, p, _ = calib.camera_at(calib.load_camera('N', 'L'), -20.0, 500); m, r = fit_to_colmap(n, p, 5120, 3840, 'CAHVORE', 2); assert r['rms_px'] < 0.5, r; assert not [x for x in ('torch', 'pycolmap', 'open3d') if x in sys.modules], 'rpp cmod build must not need the heavy packages'"
-          "$PY" -c "import rpp.viewer as v; assert (v.page_dir() / 'index.html').is_file() and (v.page_dir() / 'vendor' / 'three.module.min.js').is_file()"
+          for c in "example fetch" "run" "process" "align" "pds fetch" "mask list" "single-sites" "view"; do "$PY" -m rover_photogrammetry $c --help > /dev/null; done
+          "$PY" -c "import sys, rover_photogrammetry.cmod_build as b; from rover_photogrammetry import calib; from rover_photogrammetry.cmod import fit_to_colmap; n, p, _ = calib.camera_at(calib.load_camera('N', 'L'), -20.0, 500); m, r = fit_to_colmap(n, p, 5120, 3840, 'CAHVORE', 2); assert r['rms_px'] < 0.5, r; assert not [x for x in ('torch', 'pycolmap', 'open3d') if x in sys.modules], 'rpp cmod build must not need the heavy packages'"
+          "$PY" -c "import rover_photogrammetry.viewer as v; assert (v.page_dir() / 'index.html').is_file() and (v.page_dir() / 'vendor' / 'three.module.min.js').is_file()"
 
   paper:
     runs-on: ubuntu-latest

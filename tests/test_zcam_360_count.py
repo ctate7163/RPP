@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from rpp.waypoints import blocks as B
+from rover_photogrammetry.waypoints import blocks as B
 
 RECS = [{"sol": 10, "e": 0.0, "n": 0.0}, {"sol": 50, "e": 35.0, "n": 0.0}]
 
@@ -14,7 +14,7 @@ def test_one_per_place_and_only_on_the_sites_sols():
 
 
 def test_the_four_sites_have_one_360_each():
-    d = json.loads((Path(__file__).resolve().parents[1] / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
+    d = json.loads((Path(__file__).resolve().parents[1] / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
     by_site = {b["site"]: b for b in d["official_blocks"].values()}
     for s in ("butler_landing", "issole_seitah_south", "threeforks_north", "olifants"):
         assert len(by_site[s]["mastcam_z_360"]) == 1, s

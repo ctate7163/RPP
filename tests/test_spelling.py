@@ -1,6 +1,6 @@
 """0.99.2: American spelling (Christian, 16 Nov 2026: "scrub the code, text, and documentation for centre and colour and
 other British-specific spelling. Use center and color.").  British spelling stays only in names that files, run keys
-or other packages read (rpp.ondisk: SPELLING_KEPT_NAMES and the keys and file names listed there)."""
+or other packages read (rover_photogrammetry.ondisk: SPELLING_KEPT_NAMES and the keys and file names listed there)."""
 from __future__ import annotations
 
 import ast
@@ -23,11 +23,11 @@ BRITISH = ("colour colours coloured colouring colourful colourmap colourbar unco
            "quantisation regularisation parameterised vectorised characterise symmetrised harmonised neutralised "
            "marginalised capitalised parenthesised factorisation").split()
 WORD = re.compile(r"(?i)(?<![A-Za-z0-9_])(" + "|".join(sorted(BRITISH, key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
-SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rpp/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
+SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rover_photogrammetry/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
 TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cfg|in)$")
 # 1.1.5.dev24: "# Acknowledgements" is the JOSS template's heading (paper/paper.md, 15 Dec 2026)
 # 1.1.5.dev35: "to fix the grey rover" is Christian's own message of 17 Dec 2026, quoted in the station list
-# (src/rpp/data/single_sites.json, bundle e) and the CHANGELOG; the station list stays byte for byte as the RPV
+# (src/rover_photogrammetry/data/single_sites.json, bundle e) and the CHANGELOG; the station list stays byte for byte as the RPV
 # runners have it
 KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements", "to fix the grey rover")
 SPAN = re.compile(r"``[^`\n]+``|`[^`\n]+`|\"[A-Za-z0-9_.\-/:]+\"|'[A-Za-z0-9_.\-/:]+'|\\\"[A-Za-z0-9_.\-/:]+\\\"")
@@ -65,11 +65,11 @@ def test_text_and_code_use_american_spelling():
         for n, line in enumerate(text.splitlines(), 1):
             for w in _standalone(line):
                 bad.append(f"{f}:{n}: {w}")
-    assert not bad, "British spelling (0.99.2: American; keys and file names are in rpp.ondisk):\n" + "\n".join(bad[:40])
+    assert not bad, "British spelling (0.99.2: American; keys and file names are in rover_photogrammetry.ondisk):\n" + "\n".join(bad[:40])
 
 
 def test_british_names_in_the_code_are_only_the_kept_ones():
-    from rpp.ondisk import SPELLING_KEPT_NAMES
+    from rover_photogrammetry.ondisk import SPELLING_KEPT_NAMES
     stem = re.compile(r"(?i)colour|centre|grey|metre|neighbour|behaviour|normalis|optimis|summaris|quantis|labelled")
     found = {}
     for f in _files():
@@ -99,8 +99,8 @@ def test_british_names_in_the_code_are_only_the_kept_ones():
 
 def test_eyes_center_renders_the_pivot_file_of_before():
     import argparse
-    from rpp.ibr import cli
-    from rpp.ondisk import PIVOT_EYE
+    from rover_photogrammetry.ibr import cli
+    from rover_photogrammetry.ondisk import PIVOT_EYE
     p = argparse.ArgumentParser()
     cli.add_parsers(p.add_subparsers())
     for word in ("center", "centre"):

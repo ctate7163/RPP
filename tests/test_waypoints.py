@@ -1,8 +1,8 @@
-"""The waypoint snapshot, its table and the site blocks (rpp.waypoints.table, blocks)."""
+"""The waypoint snapshot, its table and the site blocks (rover_photogrammetry.waypoints.table, blocks)."""
 
 
 def test_order_by_first_sol():
-    from rpp.waypoints.blocks import order_by_first_sol
+    from rover_photogrammetry.waypoints.blocks import order_by_first_sol
     assert list(order_by_first_sol({"b": {"sols": [[5, 6], [1, 2]]}, "a": {"sols": [[3, 4]]}})) == ["b", "a"]
 
 
@@ -11,7 +11,7 @@ def test_load_waypoints_auto_refresh(tmp_path, monkeypatch):
     fresh one alone; a failed download warns and keeps the file."""
     import json, time, warnings
     import urllib.request
-    from rpp.waypoints import table as T
+    from rover_photogrammetry.waypoints import table as T
     calls = []
     body = json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"sol": 1, "site": 3, "drive": 0,
                        "easting": 0, "northing": 0, "elev_geoid": 0}, "geometry": {"type": "Point", "coordinates": [77.45, 18.44]}}]}).encode()

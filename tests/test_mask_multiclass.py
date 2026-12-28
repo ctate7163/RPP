@@ -1,10 +1,10 @@
-"""1.1.3: the six-class rover-image model in rpp.mask.multiclass (from rpi's mc_convnext.py)."""
+"""1.1.3: the six-class rover-image model in rover_photogrammetry.mask.multiclass (from rpi's mc_convnext.py)."""
 import json
 
 import numpy as np
 import pytest
 
-from rpp.mask import multiclass as mc
+from rover_photogrammetry.mask import multiclass as mc
 
 
 def test_split_head_keeps_the_binary_side_exactly():
@@ -50,7 +50,7 @@ pytest.importorskip("timm")
 
 @pytest.fixture(scope="module")
 def binary_ckpt(tmp_path_factory):
-    from rpp.mask.model import ConvNeXtSeg, DEFAULT_CARD
+    from rover_photogrammetry.mask.model import ConvNeXtSeg, DEFAULT_CARD
     d = tmp_path_factory.mktemp("m")
     m = ConvNeXtSeg(stride4=True).eval()
     p = d / "bin.pt"
@@ -61,8 +61,8 @@ def binary_ckpt(tmp_path_factory):
 
 
 def test_from_binary_save_load_and_the_binary_pipeline(binary_ckpt, tmp_path):
-    from rpp.mask.infer import predict_probability
-    from rpp.mask.model import load_model
+    from rover_photogrammetry.mask.infer import predict_probability
+    from rover_photogrammetry.mask.model import load_model
     model, card = mc.from_binary(binary_ckpt, noise=0.0)
     out = tmp_path / "mc.pt"
     mc.save(model, card, out)

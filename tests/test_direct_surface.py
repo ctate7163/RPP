@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 o3d = pytest.importorskip("open3d")
-from rpp.ibr import station_mesh as sm, surface_checks as sc
+from rover_photogrammetry.ibr import station_mesh as sm, surface_checks as sc
 
 
 def _ledge():

@@ -3,8 +3,8 @@ import json
 
 
 def test_workspace_station_warns_and_sites_of_0p97():
-    from rpp.sfm.health import DEFAULT_THRESHOLDS, _status, is_workspace_station, shift_spread_checks
-    from rpp.waypoints.sites import load_site_table
+    from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS, _status, is_workspace_station, shift_spread_checks
+    from rover_photogrammetry.waypoints.sites import load_site_table
     assert is_workspace_station("Sol1635-1640 S079D0732") and not is_workspace_station("Sol1606 S078D4826")
     st = {"a": {"label": "Sol1635-1640 S079D0732", "shift_spread_m": 0.65}, "b": {"label": "Sol1606 S078D4826", "shift_spread_m": 0.02}}
     sp = shift_spread_checks(st)
@@ -31,7 +31,7 @@ def test_workspace_station_warns_and_sites_of_0p97():
 def test_health_table_with_a_warn_only_check():
     """0.97.3: the workspace check has no fail limit; the table printed it with ``:g`` and every block with a
     several-sol station failed at its end (Wildcat Ridge, freeze of 12 Nov 2026)."""
-    from rpp.sfm.health import health_table
+    from rover_photogrammetry.sfm.health import health_table
     rep = {"verdict": "warn", "note": "x", "checks": [
         {"status": "warn", "section": "poses", "check": "workspace_station_shift_spread_m", "value": 0.65, "unit": "m",
          "warn": 0.1, "fail": None, "note": "arm workspace"},
@@ -45,9 +45,9 @@ def test_adjusted_on_disk_only_for_an_unfinished_run_of_the_same_key(tmp_path, m
     """0.97.3: a run that failed after its adjustment and export is finished from disk - only with the same run key,
     no run_done.json, a summary newer than run_settings.json and the same number of images."""
     import os
-    import rpp.pipeline as P
-    import rpp.sfm as S
-    import rpp.sfm.reconstruction as R
+    import rover_photogrammetry.pipeline as P
+    import rover_photogrammetry.sfm as S
+    import rover_photogrammetry.sfm.reconstruction as R
     root = tmp_path
     (root / "error_input").mkdir()
     rs, sm = root / P.RUN_SETTINGS, root / "error_input" / "summary.json"

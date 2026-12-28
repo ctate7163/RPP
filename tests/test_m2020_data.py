@@ -19,18 +19,18 @@ def _great_circle_deg(az1, el1, az2, el2):
 
 @pytest.fixture(scope="module")
 def nlf(cfg_nomask, waypoints):
-    from rpp import RPPImage
+    from rover_photogrammetry import RPPImage
     return RPPImage(NLF, cfg_nomask, waypoints)
 
 
 @pytest.fixture(scope="module")
 def zl0(cfg_nomask, waypoints):
-    from rpp import RPPImage
+    from rover_photogrammetry import RPPImage
     return RPPImage(ZL0, cfg_nomask, waypoints)
 
 
 def test_label_reading():
-    from rpp.labels import read_pds, label_float, label_get
+    from rover_photogrammetry.labels import read_pds, label_float, label_get
     label, img = read_pds(NLF)
     assert img.shape == (960, 2560, 3)                               # band-sequential -> HWC
     assert label_get(label, "ROVER_MOTION_COUNTER")[:2] == [26, 630]
@@ -52,7 +52,7 @@ def test_navcam_tile_is_padded_to_full_frame(nlf):
     assert lab.cx == pytest.approx(1297.112, abs=1e-2) and "PDS label" in nlf.intrinsics.source
     assert nlf.intrinsics.cx == pytest.approx(lab.cx) and nlf.intrinsics.cy == pytest.approx(lab.cy)
     # the COLMAP prior camera: the promoted NL model at the image's temperature and sol, at the frame's resolution
-    from rpp import calib
+    from rover_photogrammetry import calib
     c = nlf.colmap_camera
     s = nlf.width / 5120.0
     assert c["model"] == "THIN_PRISM_FISHEYE" and (c["width"], c["height"]) == (2560, 1920)
@@ -76,7 +76,7 @@ def test_zcam_is_demosaiced_and_keeps_label_model(zl0):
 
 
 def test_radiometry_matches_hand_calculation(zl0):
-    from rpp.labels import read_pds
+    from rover_photogrammetry.labels import read_pds
     _, dn = read_pds(ZL0)
     tau = zl0.tau_estimated                                          # from the L_s table (sol 464)
     assert 0.3 < tau < 2.0
@@ -111,7 +111,7 @@ def test_boresight_agrees_with_label_pointing(nlf, zl0):
 
 
 def test_camera_height_and_site_frame_position(cfg_nomask):
-    from rpp import RPPImage
+    from rover_photogrammetry import RPPImage
     im = RPPImage(ZL0, cfg_nomask, None)                            # no waypoints: own site frame
     assert im.pose.frame == "site26_enu" and im.geo["lat_deg"] is None
     n, e, d = 71.1481, -9.19205, -11.4931                            # the label's ROVER ORIGIN_OFFSET_VECTOR
@@ -139,7 +139,7 @@ def test_stereo_free_projection_consistency(zl0):
 
 
 def test_undistort_zeroes_distortion_and_keeps_size(waypoints):
-    from rpp import RPPImage
+    from rover_photogrammetry import RPPImage
     cfg = config_selection_off({"masking": {"infer_mask": False}, "resize": {"undistort": True}})
     im = RPPImage(ZL0, cfg, waypoints)
     assert im.undistorted and not any(im.intrinsics.dist.values())
@@ -150,8 +150,8 @@ def test_undistort_zeroes_distortion_and_keeps_size(waypoints):
 
 @needs_ckpt
 def test_mask_inference(waypoints):
-    from rpp import RPPImage
-    from rpp.mask import get_model, read_card
+    from rover_photogrammetry import RPPImage
+    from rover_photogrammetry.mask import get_model, read_card
     cfg = config_selection_off()
     cfg["masking"]["checkpoint"] = str(CKPT)            # the v0p10 default if present, else the 2025 model
     im = RPPImage(ZL0, cfg, waypoints)
@@ -167,8 +167,8 @@ def test_mask_inference(waypoints):
 
 
 def test_process_images_end_to_end(tmp_path, waypoints):
-    from rpp import process_images, VERSION_TAG
-    from rpp.writers import read_png_chunks
+    from rover_photogrammetry import process_images, VERSION_TAG
+    from rover_photogrammetry.writers import read_png_chunks
     cfg = config_selection_off({"masking": {"infer_mask": False},
                                 "export": {"formats": ["PNG16", "PNG8"], "write_mask_files": True}})
     man = process_images([NLF, ZL0, tmp_path / "missing_0000_0000000000_000RAD_N0000000XXXX00000_0000LLJ01.IMG"],
@@ -199,9 +199,9 @@ def test_two_positioning_routes_agree(cfg_nomask):
     (site 26, drive 0) waypoint + label ORIGIN_OFFSET_VECTOR.  They differ only by
     localization updates between the two (0.4 m E, 1.1 m N here).
     """
-    from rpp import RPPImage, load_waypoints
-    from rpp.waypoints import waypoint_for_site_drive
-    from rpp.waypoints import snapshot_path
+    from rover_photogrammetry import RPPImage, load_waypoints
+    from rover_photogrammetry.waypoints import waypoint_for_site_drive
+    from rover_photogrammetry.waypoints import snapshot_path
     wp = load_waypoints(snapshot_path())
     exact = RPPImage(ZL0, cfg_nomask, wp)
     assert exact.pose.position_source.endswith("(exact)")
@@ -218,7 +218,7 @@ def test_two_positioning_routes_agree(cfg_nomask):
 
 
 def test_zcam_optics_temperature():
-    from rpp.image import zcam_optics_temperature
+    from rover_photogrammetry.image import zcam_optics_temperature
     t = {"DEA": 34.7, "HEAD_FPA": -9.6, "HEAD_HTR_1": -13.8, "HEAD_HTR_2": -13.6}
     assert zcam_optics_temperature(t) == pytest.approx(-13.7)
     assert zcam_optics_temperature({"HEAD_FPA": -9.6}) is None
@@ -226,7 +226,7 @@ def test_zcam_optics_temperature():
 
 @needs_data
 def test_label_instrument_temperatures():
-    from rpp.labels import instrument_temperatures, read_pds
+    from rover_photogrammetry.labels import instrument_temperatures, read_pds
     t = instrument_temperatures(read_pds(ZL0, load_image=False)[0])
     assert set(t) >= {"DEA", "HEAD_FPA", "HEAD_HTR_1", "HEAD_HTR_2"}
     assert t["HEAD_HTR_1"] == pytest.approx(-20.538)

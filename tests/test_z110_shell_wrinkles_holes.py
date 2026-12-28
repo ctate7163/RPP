@@ -3,8 +3,8 @@ wiggles) are priority") and the 12 render workers of the station runner."""
 import json
 import numpy as np
 
-import rpp.ibr.shell as SH
-import rpp.ibr.single_sites as S
+import rover_photogrammetry.ibr.shell as SH
+import rover_photogrammetry.ibr.single_sites as S
 
 
 def test_slope_limited_raises_never_lowers_and_wraps():
@@ -86,7 +86,7 @@ def test_ktx2_on_in_the_station_runs_etc1s_only_and_stale_copies_redone(tmp_path
     than its KTX2 record (a remade model), but not when the record is newer (failures are not retried every pass)."""
     import os
     import time
-    from rpp.ibr import ktx2
+    from rover_photogrammetry.ibr import ktx2
     assert S.KTX2_IN_PASS is True and S.KTX2_PASS_MODES == "etc1s"
     monkeypatch.setattr(os, "environ", dict(os.environ))                     # _ktx2_modes_default writes os.environ
     monkeypatch.setenv("RPP_KTX2", "1")

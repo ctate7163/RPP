@@ -1,10 +1,10 @@
-"""rpp.phase: the opposition effect and its correction (1.1.0)."""
+"""rover_photogrammetry.phase: the opposition effect and its correction (1.1.0)."""
 import math
 
 import numpy as np
 import pytest
 
-from rpp import phase as P
+from rover_photogrammetry import phase as P
 
 
 def test_the_curve_is_one_at_the_reference_and_falls_with_phase():
@@ -43,7 +43,7 @@ def test_the_phase_map_is_zero_at_the_antisolar_pixel():
 
 
 def test_the_setting_is_off_by_default():
-    from rpp.config import default_config
+    from rover_photogrammetry.config import default_config
     r = default_config()["radiometry"]
     # 1.1.2 (Christian, 5 Dec 2026: "keeping the opposition out of the source 16 bit images and make it a post
     # correction"): off in the images a block is processed into; the strength stays for the display step
@@ -51,7 +51,7 @@ def test_the_setting_is_off_by_default():
 
 
 def test_watson_has_its_own_balance_and_level():
-    from rpp.config import default_config, validate_config
+    from rover_photogrammetry.config import default_config, validate_config
     c = default_config()
     assert c["color"]["white_balance_watson"] == [1.0, 1.08, 1.49] and c["color"]["brightness_by_family"]["S"] == 0.75
     assert c["color"]["white_balance_watson"][2] < c["color"]["white_balance_zcam"][2]      # WATSON is bluer before balance

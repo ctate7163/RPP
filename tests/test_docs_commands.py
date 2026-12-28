@@ -46,7 +46,7 @@ def documented_commands(text):
 def test_every_documented_command_is_one_the_command_line_accepts(page, capsys):
     """A pasted line must parse as it stands.  A command named in a sentence must exist with the options shown; it
     may lack its site, folder or file."""
-    from rpp import cli
+    from rover_photogrammetry import cli
     parser = cli.build_parser()
     cmds = documented_commands(_text(page))
     bad = []
@@ -73,20 +73,20 @@ def test_the_first_commands_of_the_readme_are_there():
 
 
 def test_readme_docs_and_citation_agree_on_the_released_version():
-    import rpp
+    import rover_photogrammetry
     released = re.search(r"^version:\s*(\S+)", _text("CITATION.cff"), re.M).group(1)
     # the version and its date are the first thing on the front page and on the documentation's home page
     y, m, d = map(int, re.search(r"^date-released:\s*(\d+)-(\d+)-(\d+)", _text("CITATION.cff"), re.M).groups())
     line = f"**Version {released}**, {d} {calendar.month_name[m]} {y} ("
     for page in ("README.md", "docs/index.md"):
         assert _text(page).splitlines()[2].startswith(line), f"{page}: its third line does not begin with {line!r}"
-    minor = ".".join(rpp.__version__.split(".")[:2])
+    minor = ".".join(rover_photogrammetry.__version__.split(".")[:2])
     for page in ("README.md", "docs/index.md"):
         assert f"Status in {minor} |" in _text(page), f"{page}: the camera table is not headed 'Status in {minor}'"
-    if ".dev" in rpp.__version__:
-        assert released != re.sub(r"\.dev\d+$", "", rpp.__version__), "CITATION.cff names a version that is not released"
+    if ".dev" in rover_photogrammetry.__version__:
+        assert released != re.sub(r"\.dev\d+$", "", rover_photogrammetry.__version__), "CITATION.cff names a version that is not released"
     else:
-        assert released == rpp.__version__                      # a release cites itself
+        assert released == rover_photogrammetry.__version__                      # a release cites itself
         for page in ("docs/installation.md", "docs/status.md"):
             assert f"RPP {released}" in _text(page), f"{page} does not say that it describes {released}"
     # the install is the release on PyPI (the README is also PyPI's page); the repository's newest state is the other way
@@ -103,7 +103,7 @@ def test_doctor_exits_0_when_a_run_can_work_and_names_the_next_step(capsys, monk
     """1.2.0.dev1: on a fresh install with everything in place ``rpp doctor`` exited 1, because RPP_PDS and
     RPP_SCAPES were not set (the example needs neither); with torch or pycolmap missing it exited 0."""
     import importlib.util
-    from rpp import cli
+    from rover_photogrammetry import cli
     for v in ("RPP_PDS", "RPP_SCAPES", "MPPP_PDS", "MPPP_SCAPES"):
         monkeypatch.delenv(v, raising=False)
     rc = cli.main(["doctor"])
@@ -117,7 +117,7 @@ def test_doctor_exits_0_when_a_run_can_work_and_names_the_next_step(capsys, monk
 
 def test_a_first_run_without_its_data_says_what_to_download(tmp_path):
     """1.2.0.dev1: ``rpp run rockytop_example`` before ``rpp example fetch`` ended with "no processed images"."""
-    from rpp.pipeline import Settings, process_site
+    from rover_photogrammetry.pipeline import Settings, process_site
     (tmp_path / "pds" / "datadrive").mkdir(parents=True)
     s = Settings(pds_dir=tmp_path / "pds", scapes_root=tmp_path / "scapes")
     with pytest.raises(ValueError) as err:

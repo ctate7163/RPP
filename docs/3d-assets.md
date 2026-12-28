@@ -16,7 +16,7 @@ reconstruction mesh  (mesh.ply, `rpp mesh`)            full 3D, untextured, 75 m
         |-- ray cast from the two ODS eye circles,
         |   each ray colored by blending the frames     -> ODS panoramas       (RPV modes 1-3)
         v
-viewer terrain mesh  (`<label>_station_mesh_terrain.*`, rpp.ibr.station_mesh)   mostly 2.5D, textured, 40 m
+viewer terrain mesh  (`<label>_station_mesh_terrain.*`, rover_photogrammetry.ibr.station_mesh)   mostly 2.5D, textured, 40 m
    + rover model (posed CAD, Navcam texture)            -> `<label>_station_mesh.glb`     (RPV mode 4)
    + far-field shell/disc to the horizon                -> `<label>_station_scape.glb`    (RPV modes 5-6)
 ```
@@ -77,8 +77,8 @@ shell/disc to the horizon and no panorama behind (modes 5 and 6).
 | Change in | Reaches | Needs |
 |---|---|---|
 | fusion, cameras, masks | everything | the dense step again |
-| `rpp/ibr/mesh.py` (reconstruction mesh) | panoramas, rendered depth maps, viewer terrain mesh | mesh + ods steps (a remake) |
-| `rpp/ibr/station_mesh.py` (viewer terrain mesh) | modes 4–6 only | the full-3D model again (the heavy pass does it by code stamp) |
+| `rover_photogrammetry/ibr/mesh.py` (reconstruction mesh) | panoramas, rendered depth maps, viewer terrain mesh | mesh + ods steps (a remake) |
+| `rover_photogrammetry/ibr/station_mesh.py` (viewer terrain mesh) | modes 4–6 only | the full-3D model again (the heavy pass does it by code stamp) |
 | ODS blending, sky, radiometry | panoramas and the textures of modes 4–6 | ods step |
 
 ## Words to avoid

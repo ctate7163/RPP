@@ -13,8 +13,8 @@ from conftest import NLF, ZL0, config_selection_off, needs_data, synthetic_waypo
 
 
 def _radiance_from_pds(path):
-    """(radiance, valid) straight from the PDS RAD product, as rpp.image reads it."""
-    from rpp.labels import label_float, read_pds
+    """(radiance, valid) straight from the PDS RAD product, as rover_photogrammetry.image reads it."""
+    from rover_photogrammetry.labels import label_float, read_pds
     L, dn = read_pds(path)
     scale = label_float(L, "DERIVED_IMAGE_PARMS.RADIANCE_SCALING_FACTOR", "IMAGE.SCALING_FACTOR")
     offset = label_float(L, "DERIVED_IMAGE_PARMS.RADIANCE_OFFSET", "IMAGE.OFFSET", default=0.0)
@@ -25,7 +25,7 @@ def _radiance_from_pds(path):
 
 def test_quantize_is_linear_and_invertible():
     """uint16 = round(rad x s16): slope s16, zero intercept, residual <= half a count, zero reserved for invalid."""
-    from rpp.radiometry import quantize
+    from rover_photogrammetry.radiometry import quantize
     rng = np.random.default_rng(1)
     rad = rng.uniform(0.0, 0.3, size=(40, 50, 3))
     valid = np.ones((40, 50), bool)
@@ -51,7 +51,7 @@ def test_png16_traces_back_to_pds_radiance(img):
     """With the color processing at unity (no tau correction, white balance 1, brightness 1) the 16-bit product is
     round(radiance x scale) of the PDS RAD values, pixel for pixel; with the default processing the recorded
     factors invert it back to the PDS radiance within one count."""
-    from rpp import RPPImage
+    from rover_photogrammetry import RPPImage
     s16 = 2e5
     unity = config_selection_off({"masking": {"infer_mask": False, "mask_invalid": True},
                                   "radiometry": {"apply_tau_correction": False},
@@ -66,7 +66,7 @@ def test_png16_traces_back_to_pds_radiance(img):
     m = (im.mask_valid > 0)
     assert im.image_int16.shape[:2] == rad.shape[:2] and m.shape == valid.shape
     if rad.ndim == 2:
-        from rpp.labels import label_get, read_pds
+        from rover_photogrammetry.labels import label_get, read_pds
         L, _ = read_pds(img, load_image=False)
         cfa = str(label_get(L, "INSTRUMENT_STATE_PARMS.CFA_TYPE", default="")).upper()
         bayer = str(label_get(L, "INSTRUMENT_STATE_PARMS.BAYER_METHOD", default="")).upper()
@@ -97,7 +97,7 @@ def test_png16_traces_back_to_pds_radiance(img):
 @needs_data
 def test_png16_file_round_trip(tmp_path):
     """The written PNG16 holds the uint16 product unchanged (lossless), with the mask in the alpha channel."""
-    from rpp import RPPImage, process_images
+    from rover_photogrammetry import RPPImage, process_images
     cfg = config_selection_off({"masking": {"infer_mask": False}, "export": {"formats": ["PNG16"],
                                                                             "store_mask_in_alpha": True},
                                 "resize": {"apply_padding": False}})

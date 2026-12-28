@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # ------------------------------------------------------------------------------------- fixed Mastcam-Z terms
 def test_zcam_fixed_terms_per_zoom():
-    from rpp.calib import forms
+    from rover_photogrammetry.calib import forms
     # 0.95.1 (Christian, 29 Oct): every zoom's k2 held at its last fit rounded down to the tenth
     assert forms.zcam_fixed_terms("ZL034") == {"k2": 0.5} and forms.zcam_fixed_terms("ZR034") == {"k2": 0.6}
     assert forms.zcam_fixed_terms("ZL048") == {"k2": 1.4} and forms.zcam_fixed_terms("ZR048_F02312_reg") == {"k2": 1.4}
@@ -25,7 +25,7 @@ def test_zcam_fixed_terms_per_zoom():
 
 
 def test_apply_zcam_fixed_terms_sets_and_holds():
-    from rpp.calib import forms
+    from rover_photogrammetry.calib import forms
     names = list(forms.FULL_OPENCV_PARAMS)
     cam = {"model": "FULL_OPENCV", "params": [6000, 6000, 800, 600, -0.4, 0.3, 1e-3, -2e-3, 0, 0, 0, 0],
            "fixed_params": ["k3"], "free_params": ["fx", "fy", "k1", "k2", "p1", "p2"]}
@@ -42,7 +42,7 @@ def test_apply_zcam_fixed_terms_sets_and_holds():
 def test_zcam_camera_at_keeps_the_promoted_model():
     """The per-image prior keeps the promoted model's own k1, k2 (they belong together); the fixed values are for the
     block BA and the joint."""
-    from rpp import calib
+    from rover_photogrammetry import calib
     zm = calib.load_zcam(34)
     if zm is None:
         pytest.skip("no Z34 focus model")
@@ -52,7 +52,7 @@ def test_zcam_camera_at_keeps_the_promoted_model():
 
 
 def test_groups_and_block_sites():
-    t = json.loads((ROOT / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
+    t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
     g = t["groups"]
     # 24 Oct (Christian): Chal Rocks instead of Chal Rocks Large, without Pico Turquino - a faster run;
     # 27 Oct: Pico Turquino back (a third 48 mm block); later on 27 Oct (Christian's new lists): Chal Rocks Large
@@ -103,7 +103,7 @@ def test_groups_and_block_sites():
 
 
 def test_shipped_exclusions_22_oct():
-    from rpp.pipeline import shipped_exclusions
+    from rover_photogrammetry.pipeline import shipped_exclusions
     ex = shipped_exclusions()
     assert {"seq:ZCAM05060", "seq:ZCAM05062", "seq:ZCAM03017", "*_0076_0673685057_000*", "seq:ZCAM05114",
             "seq:ZCAM05069", "seq:ZCAM05070", "seq:ZCAM05071"} <= set(ex)
@@ -114,7 +114,7 @@ def test_reset_cameras_to_start_and_backlash_hold():
     backlash split included (in a Navcam + Mastcam-Z + Hazcam block the eyes had drifted 1.2 %)."""
     import inspect
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.sfm import backlash, reconstruction as R
+    from rover_photogrammetry.sfm import backlash, reconstruction as R
 
     class P:
         settings = {"database": {"cameras": {"FL": 1, "FR": 2}}}
@@ -131,10 +131,10 @@ def test_reset_cameras_to_start_and_backlash_hold():
 
 
 def test_sites_duplicate_keys_are_errors(tmp_path):
-    from rpp.waypoints.sites import validate_site_table
-    t = json.loads((ROOT / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
+    from rover_photogrammetry.waypoints.sites import validate_site_table
+    t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
     assert "delta_front_huge" in t["sites"]
-    assert not validate_site_table(ROOT / "src" / "rpp" / "data" / "sites.json")[0]
+    assert not validate_site_table(ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json")[0]
     f = tmp_path / "sites.json"
     f.write_text('{"sites": {"a": {"sols": [[1, 2]]}, "a": {"sols": [[3, 4]]}}, "groups": {}}', encoding="utf-8")
     err, _ = validate_site_table(f)
@@ -144,10 +144,10 @@ def test_sites_duplicate_keys_are_errors(tmp_path):
 def test_excluded_station_is_not_selected_nor_an_anchor(tmp_path):
     """0.93.1 (Christian): rockytop without S026D0282 (sol 460, mid-drive) - its images are not selected and the two
     sol 456 waypoints within 10 m of it (S026D0218, S026D0160) are not added through it."""
-    from rpp import load_waypoints
-    from rpp.pipeline import load_settings
-    from rpp.select import find_imgs_near
-    from rpp.waypoints import blocks as B
+    from rover_photogrammetry import load_waypoints
+    from rover_photogrammetry.pipeline import load_settings
+    from rover_photogrammetry.select import find_imgs_near
+    from rover_photogrammetry.waypoints import blocks as B
     for sol, drive in ((460, 282), (461, 630), (456, 218)):
         for eye in ("NLF", "NRF"):
             (tmp_path / f"{eye}_{sol:04d}_0700000000_000RAD_N026{drive:04d}NCAM00200_0A0195J01.IMG").write_bytes(b"")
@@ -165,12 +165,12 @@ def test_excluded_station_is_not_selected_nor_an_anchor(tmp_path):
                                                       "seq:ZCAM05115", "seq:ZCAM05116",
                                                       "zoom:110 except seq:ZCAM08529,ZCAM07101,ZCAM08537,ZCAM08548,ZCAM08486,ZCAM08513"]
     st = B.site_waypoint_stats({"sols": [[460, 530]], "settings": {"EXCLUDE": ["S026D0282"]}},
-                               B.waypoint_points(ROOT / "src" / "rpp" / "data" / "M20_waypoints.json"))
+                               B.waypoint_points(ROOT / "src" / "rover_photogrammetry" / "data" / "M20_waypoints.json"))
     assert st["n_nearby"] == 0 and st["max_waypoint_separation_m"] < 30
 
 
 def test_rochette_excludes_s006d2594():
-    from rpp.pipeline import load_settings
+    from rover_photogrammetry.pipeline import load_settings
     s = load_settings(site="rochette")
     assert s.exclude == ["S006D2594", "*F_0180_0682923713*"] and s.nearby_from_first_sol   # 9 Nov: the sol 180 frame(s)
 
@@ -178,8 +178,8 @@ def test_rochette_excludes_s006d2594():
 def test_block_station_images_on_other_sols_are_selected(tmp_path):
     """0.93.3 (Christian): Chal Rocks' sol 102 Mastcam-Z sequence ZCAM08062 at S004D0218 - the block's own sol 99
     station, the rover not yet moved - comes in although sol 102 is outside the block's sols (91-101)."""
-    from rpp import load_waypoints
-    from rpp.select import find_imgs_near
+    from rover_photogrammetry import load_waypoints
+    from rover_photogrammetry.select import find_imgs_near
     for sol, drive, code, seq in ((99, 218, "NLF", "NCAM00599"), (102, 218, "ZL0", "ZCAM08062"),
                                   (102, 372, "ZL0", "ZCAM08070"), (102, 218, "NLF", "NCAM00502")):
         (tmp_path / f"{code}_{sol:04d}_0700000000_000RAD_N004{drive:04d}{seq}_034085A03.IMG").write_bytes(b"")
@@ -195,9 +195,9 @@ def test_block_station_images_on_other_sols_are_selected(tmp_path):
 
 def test_zcam00015_kept_and_origny_navcam_only():
     """22 Oct (Christian): ZCAM00015 is kept (not caught by seq:ZCAM00*); Origny has no Mastcam-Z 34 mm 360."""
-    from rpp.pipeline import shipped_exclusions
+    from rover_photogrammetry.pipeline import shipped_exclusions
     assert "!seq:ZCAM00015" in shipped_exclusions()
-    t = json.loads((ROOT / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
+    t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
     # 2 Dec 2026 (Christian: "any remaining blocks without any zcam focal lengths should at least have 110 mm"): no 34 mm
     assert t["sites"]["origny"]["zcam"] == [110] and t["sites"]["origny_large"]["zcam"] == [110]
     origny = next(b for b in t["official_blocks"].values() if b["site"] == "origny")   # block 36 since Curtis Ridge (9 Nov)
@@ -206,7 +206,7 @@ def test_zcam00015_kept_and_origny_navcam_only():
 
 def test_mask_inference_off_by_sequence():
     """0.93.8 (Christian, 23 Oct): no_mask_inference_at takes sequence ids as well as stations."""
-    from rpp.config import mask_inference_skipped, parse_sequences, parse_stations, sequence_of
+    from rover_photogrammetry.config import mask_inference_skipped, parse_sequences, parse_stations, sequence_of
     spec = ["S032D1184", "NCAM00699", "seq:ZCAM00034"]
     assert parse_stations(spec) == {(32, 1184)} and parse_sequences(spec) == {"NCAM00699", "ZCAM00034"}
     assert sequence_of("FLF_0681_0727400287_565RAD_N0320908FHAZ08111_0A0095J01") == "FHAZ08111"
@@ -214,7 +214,7 @@ def test_mask_inference_off_by_sequence():
     assert mask_inference_skipped(spec, 4, 100, sequence="NCAM00699")
     assert mask_inference_skipped(spec, 4, 100, name="NLF_0093_0675031997_228RAS_N0040100NCAM00699_01_295J01")
     assert not mask_inference_skipped(spec, 4, 100, name="NLF_0093_0675031997_228RAS_N0040100NCAM00700_01_295J01")
-    from rpp.waypoints.sites import validate_site_table
+    from rover_photogrammetry.waypoints.sites import validate_site_table
     err, _ = validate_site_table()
     assert not err, err
 
@@ -222,21 +222,21 @@ def test_mask_inference_off_by_sequence():
 def test_zcam01023_01025_kept_and_lightglue_prior_pairs():
     """0.93.8: ZCAM01025 kept despite seq:ZCAM01* (0.94.4: ZCAM01023 excluded again, and FHAZ00202/215/216; 27 Oct
     (Christian): ZCAM01025 excluded too); LightGlue on a big block gets the prior pairs."""
-    from rpp.pipeline import shipped_exclusions
-    from rpp.sfm.workdir import apply_exclusions
+    from rover_photogrammetry.pipeline import shipped_exclusions
+    from rover_photogrammetry.sfm.workdir import apply_exclusions
     metas = [{"stem": f"ZL0_0682_0727400000_000RAD_N0320908{q}_034085A01", "sequence": q, "sol": 682, "site": 32,
               "drive": 908} for q in ("ZCAM01023", "ZCAM01025", "ZCAM01024", "FHAZ00202", "FHAZ00215", "FHAZ00216",
                                      "FHAZ00207")]
     kept, dropped = apply_exclusions(metas, shipped_exclusions())
     assert sorted(m["sequence"] for m in kept) == ["FHAZ00207"]
     import inspect
-    from rpp import pipeline
+    from rover_photogrammetry import pipeline
     assert '("lightglue", "sift+lightglue") and big' in inspect.getsource(pipeline)
 
 
 def test_0940_exclusions_before_processing_and_exposure_mask_off():
     """0.94.0: the shipped exclusion list applies to the selected products; no_mask_inference_at by exposure."""
-    from rpp.pipeline import PROCESS_RULES, exclude_products, product_meta, shipped_exclusions
+    from rover_photogrammetry.pipeline import PROCESS_RULES, exclude_products, product_meta, shipped_exclusions
     assert PROCESS_RULES == 6
     ps = ["/x/ZL0_0091_0675031997_228RAD_N0040100ZCAM03017_034085A03.IMG",
           "/x/ZL0_0091_0675031997_228RAD_N0040100ZCAM00034_034085A03.IMG",
@@ -245,12 +245,12 @@ def test_0940_exclusions_before_processing_and_exposure_mask_off():
                                                "sequence": "ZCAM03017"}
     kept, ex = exclude_products(ps, shipped_exclusions())
     assert [Path(k).name for k in kept] == [Path(ps[1]).name, Path(ps[2]).name] and len(ex) == 1
-    from rpp.config import mask_inference_skipped, parse_stations
+    from rover_photogrammetry.config import mask_inference_skipped, parse_stations
     spec = ["0093_0675176765_000", "S032D1184"]
     assert parse_stations(spec) == {(32, 1184)}
     assert mask_inference_skipped(spec, 4, 100, name=Path(ps[2]).stem)
     assert not mask_inference_skipped(spec, 4, 100, name="NLF_0093_0675176999_000RAS_N0040100NCAM00699_01_295J01")
-    from rpp.waypoints.sites import load_site_table
+    from rover_photogrammetry.waypoints.sites import load_site_table
     t = load_site_table()["sites"]
     for s in ("chal_rocks", "chal_rocks_large", "chal_rocks_tiny"):
         assert t[s]["no_mask_inference_at"] == ["0093_0675176765_000", "0093_0675177115_000", "0360_0698912834_738", "ZCAM00034", "ZCAM08060",
@@ -260,18 +260,18 @@ def test_0940_exclusions_before_processing_and_exposure_mask_off():
 def test_0940_models_in_use_and_first_calibration_ratio():
     """0.94.0: Z63 and FL (athermal) in use; a 110 mm model needs no low-state lines; the start of a new zoom has the
     default high / low ratio."""
-    from rpp import calib
-    from rpp.calib import forms
+    from rover_photogrammetry import calib
+    from rover_photogrammetry.calib import forms
     z63 = calib.load_zcam(63)
     # 0.95.0: form, not values (the models in use are promoted outside git; a measured Z63 ratio is in range)
     assert z63 is not None and all(1.004 <= gm["regular_ratio"] <= 1.016 for gm in z63["cameras"].values())
-    fl = json.loads((ROOT / "src" / "rpp" / "data" / "cmods" / "M2020_FL.json").read_text())
+    fl = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "cmods" / "M2020_FL.json").read_text())
     assert "thermal" in fl and "fx_ppm_per_degC" in fl["thermal"] and "k1_per_degC" in fl["thermal"] and fl.get("source")
     m = {"cameras": {"ZL110": {"lines": {"backlash": {"fx": {"a": 1.0}, "fy": {"a": 1.0}}}, "pp0_px": [1, 2]}}}
     assert not forms.validate_zcam(m)
     m["cameras"]["ZL063"] = {"lines": {"backlash": {"fx": {"a": 1.0}, "fy": {"a": 1.0}}}, "pp0_px": [1, 2]}
     assert any("ZL063: no regular line" in x for x in forms.validate_zcam(m))
-    from rpp.pipeline import load_settings
+    from rover_photogrammetry.pipeline import load_settings
     assert load_settings(None, "chal_rocks_tiny").exclude == ["S004D0218", "seq:ZCAM08390"]
 
 
@@ -279,8 +279,8 @@ def test_zcam_include_keeps_only_listed_sequences_at_a_zoom():
     """0.95.1 (Christian, 29 Oct: "add some z110 into Rockytop, but not all of them"): a site's zcam_include
     {zoom: [sequences]} becomes the exclusion "zoom:110 except seq:..." - the other 110 mm frames are left out, every
     other zoom and the listed sequences kept; the Navcam keys do not see it."""
-    from rpp.pipeline import load_settings as run_settings, zcam_include_entries
-    from rpp.sfm.workdir import apply_exclusions, exclusion_matches
+    from rover_photogrammetry.pipeline import load_settings as run_settings, zcam_include_entries
+    from rover_photogrammetry.sfm.workdir import apply_exclusions, exclusion_matches
     e = zcam_include_entries({"110": ["ZCAM08529", "zcam07101"]})
     assert e == ["zoom:110 except seq:ZCAM08529,ZCAM07101"]
     mk = lambda seq, z: {"filename": {"stem": f"ZL0_0500_0700000000_000RAD_N0260000{seq}_{z:03d}0LMA01", "sol": 500,  # noqa: E731
@@ -301,8 +301,8 @@ def test_zcam_include_keeps_only_listed_sequences_at_a_zoom():
 def test_marble_mountain_leaves_out_zcam10008_at_110mm():
     """0.95.1 (Christian, 29 Oct): Marble Mountain without ZCAM10008's 110 mm frames; a Mastcam-Z pattern stays out
     of the Navcam keys."""
-    from rpp.pipeline import load_settings
-    from rpp.sfm.workdir import exclusion_matches
+    from rover_photogrammetry.pipeline import load_settings
+    from rover_photogrammetry.sfm.workdir import exclusion_matches
     s = load_settings(site="marble_mountain")
     assert s.exclude == ["*ZCAM10008_110*"]
     mk = lambda z: {"filename": {"stem": f"ZR0_1980_0900000000_000RAD_N0910852ZCAM10008_{z:03d}0LMA01"}}   # noqa: E731

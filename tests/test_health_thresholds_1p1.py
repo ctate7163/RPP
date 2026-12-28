@@ -1,6 +1,6 @@
 """1.1.0 (Christian, 1 Dec 2026): warn limits set so the good blocks of 30 Nov - 1 Dec pass; the fail limits that
 caught real problems stay (Bell Island Large's 2.82 deg pointing scatter)."""
-from rpp.sfm.health import DEFAULT_THRESHOLDS as T, _status, camera_model_key
+from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS as T, _status, camera_model_key
 
 
 def test_camera_model_keys():

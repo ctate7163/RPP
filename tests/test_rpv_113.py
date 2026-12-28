@@ -8,7 +8,7 @@ cv2 = pytest.importorskip("cv2")
 
 
 def test_station_overrides_are_laid_over_the_config(tmp_path):
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     cfg = S.load_config()
     lab = "Sol0474"
     before = list(cfg["stations"][lab].get("ods_exclude") or [])
@@ -27,14 +27,14 @@ def test_station_overrides_are_laid_over_the_config(tmp_path):
 
 
 def test_a_fix_changes_only_the_keys_of_the_steps_it_touches(tmp_path):
-    from rpp.ibr import single_sites as S
+    from rover_photogrammetry.ibr import single_sites as S
     a = S.step_key(["ods", "--x"], "meshkey", "code")
     assert S.step_key(["ods", "--x"], "meshkey", "code") == a and S.step_key(["ods", "--x", "--exclude", "F"], "meshkey", "code") != a
 
 
 def test_full_3d_model_in_obj_form(tmp_path, monkeypatch):
-    from rpp.ibr.obj import glb_to_obj, write_beside
-    from rpp.ibr.station_mesh import glb_bytes
+    from rover_photogrammetry.ibr.obj import glb_to_obj, write_beside
+    from rover_photogrammetry.ibr.station_mesh import glb_bytes
     jpg = cv2.imencode(".jpg", np.full((8, 8, 3), 128, np.uint8))[1].tobytes()
     V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], np.float32)
     F = np.array([[0, 1, 2], [1, 3, 2]], np.uint32)

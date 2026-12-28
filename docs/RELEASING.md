@@ -7,7 +7,7 @@ This covers four things:
 3. the documentation site, the Zenodo DOI and the JOSS submission (section 7);
 4. the package on **PyPI**, <https://pypi.org/project/rover-photogrammetry/> (section 8).
 
-RPP downloads the model from the URLs in `src/rpp/data/models.json` and checks the SHA-256 against the value stored there. From 0.31.2 the default model (`rpp_mask_v5` since 1.0, `rpp_mask_v3` before) has one URL, on Hugging Face (`ctate7163/rpp-mask`), and a registry name always means that released file: a cached copy with another SHA-256 is downloaded again, and a local checkpoint stands in only with `RPP_MASK_LOCAL_FALLBACK=1`. Older models (v1, v2) keep their Hugging Face and GitHub-release URLs. The model is not stored in git, for two reasons: GitHub rejects files over 100 MB, and a large file in history makes every clone slower forever.
+RPP downloads the model from the URLs in `src/rover_photogrammetry/data/models.json` and checks the SHA-256 against the value stored there. From 0.31.2 the default model (`rpp_mask_v5` since 1.0, `rpp_mask_v3` before) has one URL, on Hugging Face (`ctate7163/rpp-mask`), and a registry name always means that released file: a cached copy with another SHA-256 is downloaded again, and a local checkpoint stands in only with `RPP_MASK_LOCAL_FALLBACK=1`. Older models (v1, v2) keep their Hugging Face and GitHub-release URLs. The model is not stored in git, for two reasons: GitHub rejects files over 100 MB, and a large file in history makes every clone slower forever.
 
 Commands are for Windows (Anaconda Prompt or PowerShell). On Linux and macOS the same commands work with `/` paths.
 
@@ -19,14 +19,14 @@ Commands are for Windows (Anaconda Prompt or PowerShell). On Linux and macOS the
 has the commands.
 
 1. **Camera models.** After the third freeze run is reviewed and its models are promoted, copy the models in use
-   into the package: `rpp cmods ship`, then check `rpp cmods list` and commit `src/rpp/data/cmods/`. Fill the
+   into the package: `rpp cmods ship`, then check `rpp cmods list` and commit `src/rover_photogrammetry/data/cmods/`. Fill the
    freeze-3 numbers into `docs/status.md`.
 2. **Mask model.** `rpp_mask_v5` is the default, and its registry entry has no SHA-256 yet. Export and upload it
    (section 6: `upload_mask_models.bat`), then commit the `models.json` that the upload wrote (`sha256`, `bytes`,
    `"released": true`). The test `test_a_final_release_has_its_default_mask_on_hugging_face` fails for a final
    version until this is done.
-3. **Version.** Set `__version__ = "1.0.0"` in `src/rpp/__init__.py`, `RPV_VERSION` in
-   `src/rpp/viewer/index.html`, `version` and `date-released` in `CITATION.cff`, the version line under the title of
+3. **Version.** Set `__version__ = "1.0.0"` in `src/rover_photogrammetry/__init__.py`, `RPV_VERSION` in
+   `src/rover_photogrammetry/viewer/index.html`, `version` and `date-released` in `CITATION.cff`, the version line under the title of
    `README.md` and `docs/index.md` (a test compares it with `CITATION.cff`), and add `## 1.0.0` to
    `CHANGELOG.md`. Remove the release-candidate note in `docs/status.md`. Run `pytest -q` and
    `mkdocs build --strict`.
@@ -76,7 +76,7 @@ Later releases: commit, `git tag vX.Y.Z`, `git push && git push --tags`.
 A mask model is released by the authors' training code (not in this repository): it writes the safetensors file, uploads
 it with its card to `ctate7163/rpp-mask` on Hugging Face and checks the download. In this repository a release needs
 
-1. the model's entry in `src/rpp/data/models.json`: file name, size, SHA-256, URL, `"released": true`;
+1. the model's entry in `src/rover_photogrammetry/data/models.json`: file name, size, SHA-256, URL, `"released": true`;
 2. `"default": "<name>"` there, if it is to be the default. A new default is another configuration: every block is
    processed and aligned again;
 3. `rpp mask fetch --name <name>` with an empty `RPP_CACHE`: what a new user gets;
@@ -108,7 +108,7 @@ automated from the repository.
 
 ### Release 0.92.0 and get the DOI
 
-6. Check that `src/rpp/__init__.py` (`__version__`), `CITATION.cff` (`version`, `date-released`) and
+6. Check that `src/rover_photogrammetry/__init__.py` (`__version__`), `CITATION.cff` (`version`, `date-released`) and
    `CHANGELOG.md` all say 0.92.0. Commit and push to `main`.
 7. **Create the GitHub release** with the tag `v0.92.0`:
 
@@ -182,9 +182,9 @@ publishing**: GitHub proves to PyPI which repository and workflow is uploading, 
 ### Each release
 
 4. Before the release, the camera models in use must be committed: models promoted on the PC
-   (`src/rpp/data/cmods/`) are untracked files until they are added - `git status src/rpp/data/cmods`, then `git add`
+   (`src/rover_photogrammetry/data/cmods/`) are untracked files until they are added - `git status src/rover_photogrammetry/data/cmods`, then `git add`
    and commit them - otherwise the wheel ships without them.
-5. Check the version in `src/rpp/__init__.py`, `CITATION.cff` and `CHANGELOG.md`, then build locally once:
+5. Check the version in `src/rover_photogrammetry/__init__.py`, `CITATION.cff` and `CHANGELOG.md`, then build locally once:
 
    ```bat
    pip install build twine

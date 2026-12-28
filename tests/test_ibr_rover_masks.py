@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-from rpp.ibr.rover_masks import DIR, ensure_rover_masks, mask_file, model_input, skipped_frames
+from rover_photogrammetry.ibr.rover_masks import DIR, ensure_rover_masks, mask_file, model_input, skipped_frames
 
 
 def _block(tmp_path):
@@ -89,7 +89,7 @@ def test_model_input_undoes_the_gamma_of_the_8bit_product():
 def test_the_hazcam_sunshade_is_added_in_front_of_and_above_the_lenses():
     """3 Dec 2026: PART_ADD's curved sunshade joins the body; its front edge is 6-9 cm ahead of and 1-2 cm above the
     front Hazcams (Sol0052's FLF / FRF centers in RMECH), and the visor clears the lenses."""
-    from rpp.ibr import rover_model as RM
+    from rover_photogrammetry.ibr import rover_model as RM
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
     V, F, P, meta = RM.load_with_parts(None)
@@ -116,7 +116,7 @@ def test_the_measured_deck_hardware_joins_the_body_on_or_above_the_deck():
     are closed shapes of the body, each within its recorded bounds; those on the deck sit at or above its top
     (RMECH z <= 0 plus a little), and the base key follows the file."""
     import json
-    from rpp.ibr import rover_model as RM
+    from rover_photogrammetry.ibr import rover_model as RM
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
     V, F, P, meta = RM.load_with_parts(None)
@@ -147,7 +147,7 @@ def test_every_added_shape_is_wound_outward():
     """3 Dec 2026 (the triple check): the sunshade's sheet and the measured meshes came out wound inward, which the
     viewer (front faces only) would show inside out.  Every PART_ADD shape now has a positive signed volume, as
     NASA's parts do, and so do the measured meshes in the data file itself."""
-    from rpp.ibr import rover_model as RM
+    from rover_photogrammetry.ibr import rover_model as RM
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
 
@@ -168,7 +168,7 @@ def test_dark_hardware_touching_the_padding_is_not_no_data(tmp_path):
     """3 Dec 2026: near-black pixels count as padding only within NO_DATA_EDGE_REACH_PX of it (the JPEG's ringing),
     not a dark shade or tire that touches it."""
     import cv2
-    from rpp.ibr import raycast as RC
+    from rover_photogrammetry.ibr import raycast as RC
     im = np.full((200, 300, 3), 120, np.uint8)
     im[:60] = 0                                     # the padding of a subframe
     im[60:140, 200:300] = 12                        # dark hardware joined to it

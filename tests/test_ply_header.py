@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from rpp.sfm.dense import read_ply_header, read_ply_vertices, PLY_HEADER_MAX_BYTES
+from rover_photogrammetry.sfm.dense import read_ply_header, read_ply_vertices, PLY_HEADER_MAX_BYTES
 
 
 def _ply(path, eol, n=1000):

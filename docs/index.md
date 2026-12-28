@@ -86,4 +86,4 @@ NASA/JPL-Caltech/ASU/MSSS. The rover model is derived from NASA's Perseverance m
 [Rover model](rover-model.md)).
 
 Until version 0.98 the package was called MPPP (Mars Photogrammetry Preprocessing Pipeline). Work folders made by
-MPPP are read as they are; `rpp.ondisk` lists the file names that keep the old spelling.
+MPPP are read as they are; `rover_photogrammetry.ondisk` lists the file names that keep the old spelling.

@@ -7,7 +7,7 @@ to the station mesh at the rover's pose and the station's images are projected o
 | file | what |
 |---|---|
 | [`perseverance_rmech.glb`](rover/perseverance_rmech.glb) | glTF binary, one mesh per part, 197,539 triangles, 3.6 MB |
-| [`perseverance_rmech.npz`](https://github.com/ctate7163/RPP/raw/main/src/rpp/data/rover/perseverance_rmech.npz) | what `rpp.ibr.rover_model` loads: `vertices`, `faces`, `part`, `meta` |
+| [`perseverance_rmech.npz`](https://github.com/ctate7163/RPP/raw/main/src/rover_photogrammetry/data/rover/perseverance_rmech.npz) | what `rover_photogrammetry.ibr.rover_model` loads: `vertices`, `faces`, `part`, `meta` |
 
 ## Source and credit
 
@@ -58,7 +58,7 @@ camera model.
 The model is made in two places. Each change has one switch or list; nothing is edited by hand in the `.npz`.
 
 **1. The builder** (a script of the authors that is not in this repository; it writes
-`src/rpp/data/rover/perseverance_rmech.npz` from NASA's file). Its constants say what was changed:
+`src/rover_photogrammetry/data/rover/perseverance_rmech.npz` from NASA's file). Its constants say what was changed:
 
 | Change | Constant | To undo |
 |---|---|---|
@@ -71,7 +71,7 @@ The model is made in two places. Each change has one switch or list; nothing is 
 | UHF antenna can raised to its real rim, flat floor | `UHF_CAN_HEIGHT`, `UHF_CAN_RADIAL`, `UHF_CAN_FLAT_TOP` | 1.0, 1.0, `False` |
 | Mast, head and belly parts kept apart or left out | `MAST_PARTS`, `HEAD`, `BELLY` | edit the node lists |
 
-**2. At load time** (`src/rpp/ibr/rover_model.py`; no rebuild needed, the file on disk stays NASA's geometry plus
+**2. At load time** (`src/rover_photogrammetry/ibr/rover_model.py`; no rebuild needed, the file on disk stays NASA's geometry plus
 the builder's changes):
 
 | Change | List | To undo |
@@ -90,10 +90,10 @@ the mast, and carved by every station's sight lines to what it sees on the model
 Sol0477 and Sol1965; built without Sol0477 and checked on it, 65-87 % of its points in front of the model fall on the
 shapes at eight of the ten places, a third at the big harness on the left front.
 
-**To go back to an earlier model whole:** `git log -- src/rpp/data/rover/perseverance_rmech.npz` lists its versions;
-`git checkout <commit> -- src/rpp/data/rover/perseverance_rmech.npz` restores one.
+**To go back to an earlier model whole:** `git log -- src/rover_photogrammetry/data/rover/perseverance_rmech.npz` lists its versions;
+`git checkout <commit> -- src/rover_photogrammetry/data/rover/perseverance_rmech.npz` restores one.
 
-**What a change costs:** the rover's stamp (`rpp.ibr.rover_fit.model_stamp`) changes with the model, so every
+**What a change costs:** the rover's stamp (`rover_photogrammetry.ibr.rover_fit.model_stamp`) changes with the model, so every
 station's rover part is made again at its next pass; the terrain is not.
 
 **To find a piece:** a piece is a connected set of triangles. A box in RMECH (x forward, y right, z down, meters)
@@ -125,7 +125,7 @@ Every PDS image label records the rover's joint angles when the image was taken.
   reading the label again.
 - **Arm.** The label's five arm joint angles map to the model's joint angles as
   model = sign × label + offset, with signs (+, −, −, −, −) and offsets (0, 0, −90, +90, 0) degrees
-  (`rpp.ibr.rover_model.arm_model_angles_deg`). The stowed pose is the label angles
+  (`rover_photogrammetry.ibr.rover_model.arm_model_angles_deg`). The stowed pose is the label angles
   (90.09, −16.37, −161.66, 178.18, 278.52)°; over 443 stows it repeats to 7–29 mdeg, so one stowed model serves
   every station where the arm is stowed (`arm_is_stowed`).
 - **High-gain antenna.** The label azimuth and elevation of a checked frame (65°, −45°) match the model's neutral
@@ -154,7 +154,7 @@ VA01–VA63, from the deck-joint chain) and the surveyed targets tie the compari
 
 - **The cameras agree with each other on the rover**: 0.75–1.9 full-res px median (0.3–0.8 mm at 1.3 m).
 - **The placement** from the label poses was 0.3–6 mm off at the deck (Sol0474: the fiducials 5.0 mm off, 1.1 mm after
-  the fit below).  It is now made per station by `rpp.ibr.rover_fit` from the aligned attitudes and positions of the
+  the fit below).  It is now made per station by `rover_photogrammetry.ibr.rover_fit` from the aligned attitudes and positions of the
   station's primary frames (its own sol): the model moved rigidly onto the body's triangulated points with the
   fiducials weighted as much as twice the body; the fit is taken only if the fiducials do not get worse.  The label
   fit is kept as `rover_deck_label.json`; the fitted pose and the record are in `rover_deck.json` and `rover_fit.json`.
@@ -170,7 +170,7 @@ VA01–VA63, from the deck-joint chain) and the surveyed targets tie the compari
 
   Leaving one station out at a time, the held-out station's points in the refined regions moved from 5.2–6.7 mm
   (median) off the model to 2.2–2.8 mm (body) and from 3.1–4.9 to 1.4–2.3 mm (arm).
-- **The wheels** are in the model's level-ground pose; `rpp.ibr.rover_fit` moves each wheel (with the suspension
+- **The wheels** are in the model's level-ground pose; `rover_photogrammetry.ibr.rover_fit` moves each wheel (with the suspension
   faces at it) by a translation onto its triangulated points when that helps (`rover_deck.json` "moves",
   `rover_model.apply_moves`).  Only the wheels the mast sees well get points (mostly the middle and rear right).
   The labels' bogie and differential angles would pose the suspension properly; not done yet.
@@ -181,7 +181,7 @@ model is made again when the rover's stamp (`rover_fit.model_stamp`) changes.
 ## Use
 
 ```python
-from rpp.ibr import rover_model
+from rover_photogrammetry.ibr import rover_model
 V, F, meta = rover_model.load()                  # vertices (m, RMECH), triangles, metadata (source, parts, frame)
 V, F, meta = rover_model.load(parts=["body", "arm", "antenna"])     # some parts only
 Vh, Fh = rover_model.head_in_mech(az_deg=250.0, el_deg=70.0)       # the camera head at the label's mast angles

@@ -93,7 +93,7 @@ C, A, H, V, O, R = (g[f"MODEL_COMPONENT_{i}"] for i in range(1, 7))
 Or as an object that projects points:
 
 ```python
-from rpp.cmod_build import read_cahvor
+from rover_photogrammetry.cmod_build import read_cahvor
 cam = read_cahvor("ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor")
 pixels = cam.project(points_in_rover_nav_frame)          # (N, 3) meters -> (N, 2) pixels
 ```

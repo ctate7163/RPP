@@ -1,10 +1,10 @@
-"""rpp.ibr.station_mesh.layout_xatlas: a curved part becomes few charts, every texel maps onto its own triangle, the
+"""rover_photogrammetry.ibr.station_mesh.layout_xatlas: a curved part becomes few charts, every texel maps onto its own triangle, the
 reserved strip stays free."""
 import numpy as np
 import pytest
 
 xatlas = pytest.importorskip("xatlas")
-from rpp.ibr import station_mesh as SM  # noqa: E402
+from rover_photogrammetry.ibr import station_mesh as SM  # noqa: E402
 
 
 def _cylinder(n=48, h=6, r=0.05, length=0.6):

@@ -4,9 +4,9 @@ import json
 
 import numpy as np
 
-from rpp.ibr import shell as SH
-from rpp.ibr import single_sites as SS
-from rpp.ibr import station_mesh as SM
+from rover_photogrammetry.ibr import shell as SH
+from rover_photogrammetry.ibr import single_sites as SS
+from rover_photogrammetry.ibr import station_mesh as SM
 
 
 def _station(tmp_path, code="older"):

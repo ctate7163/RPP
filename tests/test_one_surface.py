@@ -40,7 +40,7 @@ def _crossings(V, F, radius, n=20000, seed=1):
 
 
 def test_one_poisson_gives_one_layer_on_rough_ground():
-    from rpp.ibr import mesh
+    from rover_photogrammetry.ibr import mesh
     P, N = _terrain()
     pivot = np.array([0.0, 0.0, 2.0])
     V, F, how, rep = mesh.one_surface_poisson(P, N, pivot, (0, 0, 1), 30.0)
@@ -57,7 +57,7 @@ def test_one_poisson_gives_one_layer_on_rough_ground():
 
 def test_zones_gave_more_than_one_layer():
     """What the test is for: the zones' overlap at the circles (documentation of the fault, not a requirement)."""
-    from rpp.ibr import mesh
+    from rover_photogrammetry.ibr import mesh
     P, N = _terrain(n=200_000)
     V, F, _, _ = mesh.zoned_poisson(P, N, np.array([0.0, 0.0, 2.0]), (0, 0, 1), 30.0, height_field=False)
     c = _crossings(V, F, 30.0)
@@ -65,7 +65,7 @@ def test_zones_gave_more_than_one_layer():
 
 
 def test_warp_and_back_and_normals():
-    from rpp.ibr import mesh
+    from rover_photogrammetry.ibr import mesh
     rng = np.random.default_rng(0)
     X = rng.normal(0, 30, (1000, 3))
     P = np.array([1.0, 2.0, 3.0])
@@ -84,7 +84,7 @@ def test_warp_and_back_and_normals():
 
 
 def test_layers_check_sees_a_second_sheet():
-    from rpp.ibr import model_check as mc
+    from rover_photogrammetry.ibr import model_check as mc
     g = np.linspace(-20, 20, 81)
     X, Z = np.meshgrid(g, g)
     V = np.stack([X.ravel(), np.full(X.size, -2.0), Z.ravel()], axis=1)          # y up: a floor 2 m under the pivot
@@ -106,7 +106,7 @@ def test_layers_check_sees_a_second_sheet():
 
 def test_a_measured_overhang_is_not_trimmed_as_underside():
     """dev6: a down-facing sheet under the surface goes; the same sheet stays where measured down-facing points lie on it."""
-    from rpp.ibr import mesh
+    from rover_photogrammetry.ibr import mesh
     g = np.linspace(-2, 2, 41)
     X, Y = np.meshgrid(g, g)
     i = np.arange(41 * 41).reshape(41, 41)

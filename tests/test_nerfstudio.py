@@ -9,7 +9,7 @@ import pytest
 pycolmap = pytest.importorskip("pycolmap")
 cv2 = pytest.importorskip("cv2")
 
-from rpp.sfm import nerfstudio as NS  # noqa: E402
+from rover_photogrammetry.sfm import nerfstudio as NS  # noqa: E402
 
 NL = [2948.943055, 2949.208628, 2573.477811, 1950.413699, 0.047527, -0.016316, 3e-05, -0.0002, 0.008977, -0.008065,
       0.0, 0.0]
@@ -29,7 +29,7 @@ def test_target_cameras():
 
 def _scene(tmp_path):
     from scipy.spatial.transform import Rotation
-    from rpp.sfm.project import SfmProject
+    from rover_photogrammetry.sfm.project import SfmProject
     rng = np.random.default_rng(5)
     rec = pycolmap.Reconstruction()
     cams = [("THIN_PRISM_FISHEYE", [v / 4 if i < 4 else v for i, v in enumerate(NL)], 1280, 960),

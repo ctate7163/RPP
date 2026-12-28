@@ -1,10 +1,10 @@
 """0.99.22: a unit with fewer tie rows than columns (one angle of a rig unit tied) in the exact-tie step and covariance
-(rpp.calib.tiecov.eliminate_unit) - the rig_T Navcam joint's diagnostic pass of 18 Nov stopped on it ("LinAlgError:
+(rover_photogrammetry.calib.tiecov.eliminate_unit) - the rig_T Navcam joint's diagnostic pass of 18 Nov stopped on it ("LinAlgError:
 Last 2 dimensions of the array must be square")."""
 import numpy as np
 import pytest
 
-from rpp.calib import tiecov as TC
+from rover_photogrammetry.calib import tiecov as TC
 
 
 def test_eliminate_unit_fully_tied_is_the_old_solution():
@@ -37,7 +37,7 @@ def test_eliminate_unit_under_tied_keeps_the_free_directions():
 
 def test_exact_tie_step_and_covariance_with_one_component_of_a_quaternion_tied():
     pyceres = pytest.importorskip("pyceres")
-    from rpp.calib import tiesolve as TS
+    from rover_photogrammetry.calib import tiesolve as TS
 
     class Pull(pyceres.CostFunction):
         def __init__(self, target, w):

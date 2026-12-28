@@ -1,6 +1,6 @@
-"""Site definitions and WORK folders (rpp.waypoints.sites, workdir). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
+"""Site definitions and WORK folders (rover_photogrammetry.waypoints.sites, workdir). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
 import json
-from rpp.waypoints.sites import check_sites, discover_scapes, load_sites, scan_scapes, site_label
+from rover_photogrammetry.waypoints.sites import check_sites, discover_scapes, load_sites, scan_scapes, site_label
 
 SITES = load_sites()
 import pytest
@@ -58,7 +58,7 @@ def _meta(stem, sol, site, drive, seq):
 
 
 def test_sites_json_is_the_site_list():
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     t = S.load_site_table()
     assert len(t["sites"]) >= 32 and load_sites()["rockytop"][1] == 534 and load_sites()["south_arm"] == (1359, 1412)
     for g, members in t["groups"].items():
@@ -82,7 +82,7 @@ def test_sites_json_is_the_site_list():
 
 
 def test_sites_file_override(tmp_path):
-    from rpp.waypoints.sites import load_sites
+    from rover_photogrammetry.waypoints.sites import load_sites
     f = tmp_path / "s.json"
     f.write_text(json.dumps({"sites": {"a": {"sols": [5, 9]}, "b": [1, 2]}}))
     assert load_sites(f) == {"a": (5, 9), "b": (1, 2)}
@@ -92,7 +92,7 @@ def test_sites_file_override(tmp_path):
 
 
 def test_exclusions_and_existing(tmp_path):
-    from rpp.sfm.workdir import apply_exclusions, keep_existing, read_exclusions
+    from rover_photogrammetry.sfm.workdir import apply_exclusions, keep_existing, read_exclusions
     ms = [_meta("NLF_0658_0725353794_270RAD_N0320274NCAM08111_0A0095J01", 658, 32, 274, "NCAM08111"),
           _meta("NRF_0658_0725353794_270RAD_N0320274NCAM08111_0A0095J01", 658, 32, 274, "NCAM08111"),
           _meta("ZR0_0690_0728197573_035RAD_N0321184ZCAM08692_0340LMA01", 690, 32, 1184, "ZCAM08692"),
@@ -114,7 +114,7 @@ def test_exclusions_and_existing(tmp_path):
 
 
 def test_project_dir_seed_and_settings(tmp_path):
-    from rpp.sfm.workdir import load_settings, project_dir, seed_variant
+    from rover_photogrammetry.sfm.workdir import load_settings, project_dir, seed_variant
     assert project_dir(tmp_path).name == "colmap" and project_dir(tmp_path, "rational").name == "colmap_rational"
     with pytest.raises(ValueError):
         project_dir(tmp_path, "a b")
@@ -137,7 +137,7 @@ def test_zcam_field_and_folder_names(tmp_path):
     """v0p53: "zcam": [34, 48, 63, 110] per site (the older "zcam34": true is read, with a warning); folders
     mars2020_sol_<first sol>_<site>_colmap[_zcam]."""
     import json
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     f = tmp_path / "s.json"
     f.write_text(json.dumps({"sites": {"a": {"sols": [1, 2], "zcam": [34, 110]}, "b": {"sols": [3, 4], "zcam34": "False"},
                                        "c": {"sols": [3, 4], "z34": "True"}, "d": {"sols": [5, 6], "zcam": [35]},
@@ -156,7 +156,7 @@ def test_zcam_field_and_folder_names(tmp_path):
 
 
 def test_discover_scapes_keeps_sites_with_the_same_label(tmp_path, monkeypatch):
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     rows = [{"label": "Bell Island", "site": "bell_island", "folder": str(tmp_path / "a"), "ok": True},
             {"label": "Bell Island", "site": "bell_island_large", "folder": str(tmp_path / "b"), "ok": True},
             {"label": "Van Zyl", "site": "van_zyl", "folder": str(tmp_path / "c"), "ok": True},
@@ -171,7 +171,7 @@ def test_discover_scapes_keeps_sites_with_the_same_label(tmp_path, monkeypatch):
 
 
 def test_sol_ranges_span_and_membership():
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     assert S.sol_ranges([1, 2]) == [(1, 2)]
     assert S.sol_ranges([[361, 378], [91, 101]]) == [(361, 378), (91, 101)]
     assert S.sol_span([[361, 378], [91, 101]]) == (91, 378)           # 27 Oct (Christian): the first sol of all names the folder
@@ -185,7 +185,7 @@ def test_sol_ranges_span_and_membership():
 
 
 def test_site_table_with_visits(tmp_path):
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     f = tmp_path / "sites.json"
     f.write_text(json.dumps({"sites": {
         "sid": {"sols": [[361, 378], [91, 101]], "zcam": [34], "settings": {}},
@@ -212,7 +212,7 @@ def test_site_table_with_visits(tmp_path):
 
 
 def test_scan_accepts_a_folder_of_the_second_visit(tmp_path):
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     w = tmp_path / "mars2020_sol_0361_sid_colmap"
     (w / "colmap" / "sparse" / "m").mkdir(parents=True)
     (w / "colmap" / "sparse" / "m" / "images.bin").write_bytes(b"")
@@ -225,7 +225,7 @@ def test_scan_accepts_a_folder_of_the_second_visit(tmp_path):
 
 
 def test_shipped_sites_v0p75():
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     t = S.load_site_table()
     r = S.load_site_ranges()
     assert r["chal_rocks"] == [(91, 101), (361, 378)] and r["threeforks_large"][0] == (652, 693)
@@ -247,15 +247,15 @@ def test_shipped_sites_v0p75():
 
 
 def test_zcam34_dev_group_sites_have_the_zoom():
-    from rpp.waypoints.sites import site_group
+    from rover_photogrammetry.waypoints.sites import site_group
     dev = site_group("zcam34_dev")
-    from rpp.waypoints.sites import load_site_table, site_zooms
+    from rover_photogrammetry.waypoints.sites import load_site_table, site_zooms
     t = load_site_table()                     # v0p82: Christian's dev group may use a smaller site of a consensus block
     assert len(dev) == 6 and all(34 in site_zooms(t["sites"][s]) for s in dev)
 
 
 def test_sites_block_record_and_groups():
-    from rpp.waypoints.sites import block_sites, check_block_record, load_site_table, site_block, site_group, validate_site_table
+    from rover_photogrammetry.waypoints.sites import block_sites, check_block_record, load_site_table, site_block, site_group, validate_site_table
     assert check_block_record({"number": 3, "half_size_m": 30, "centre": {"lon": 77.4, "lat": 18.4}}) == []
     assert check_block_record({"number": 0}) and check_block_record([1])
     t = load_site_table()
@@ -275,7 +275,7 @@ def test_sites_block_record_and_groups():
 
 
 def test_included_fraction_filter():
-    from rpp.sfm.workdir import MIN_INCLUDED_FRACTION, filter_included_fraction
+    from rover_photogrammetry.sfm.workdir import MIN_INCLUDED_FRACTION, filter_included_fraction
     assert MIN_INCLUDED_FRACTION is None                     # v0p85: off (1/3 in v0p82)
     ims = [{"source_product": "a", "mask": {"included_fraction": 0.30}},
            {"source_product": "b", "mask": {"included_fraction": 0.34}}, {"source_product": "c"}]
@@ -286,7 +286,7 @@ def test_included_fraction_filter():
 
 
 def test_sites_in_order_of_first_visit():
-    from rpp.waypoints.sites import load_site_table
+    from rover_photogrammetry.waypoints.sites import load_site_table
     t = load_site_table()
     first = [min(a for a, _ in v["sols"]) for v in t["sites"].values()]
     assert first == sorted(first)
@@ -296,7 +296,7 @@ def test_sites_in_order_of_first_visit():
 
 
 def test_folder_names_and_old_names():
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     assert S.folder_name("south_arm", 1408) == "mars2020_sol_1408_south_arm"
     assert S.folder_name("south_arm", 1408, True) == "mars2020_sol_1408_south_arm_zcam"
     for n, want in [("mars2020_sol_1408_south_arm", ("south_arm", False)),
@@ -309,7 +309,7 @@ def test_folder_names_and_old_names():
 
 
 def test_scan_scapes_reads_new_and_old_names(tmp_path):
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     for n in ("mars2020_sol_1408_south_arm", "mars2020_sol_1408_south_arm_colmap_zcam", "camera_analysis"):
         (tmp_path / n).mkdir()
     rows = S.scan_scapes(tmp_path, {"south_arm": [[1408, 1412]]})
@@ -317,7 +317,7 @@ def test_scan_scapes_reads_new_and_old_names(tmp_path):
 
 
 def test_site_fixes_19_oct():
-    t = json.loads((ROOT / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))["sites"]
+    t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))["sites"]
     assert t["chal_rocks_large"]["sols"][0] == [72, 100]
     assert t["chal_rocks_large"]["settings"]["NEARBY_FROM_FIRST_SOL"] is True
     assert [421, 423] in t["enchanted_lake"]["sols"]     # 27 Oct (Christian): the sol 421 and 555 end-of-drive stations back
@@ -330,7 +330,7 @@ def test_sites_19_oct_afternoon():
     """Christian (19 Oct): notes last; Issole 201 + 286-339; Seitah North Large in the Navcam consensus and the
     baseline; seven more consensus blocks; Seitah Overlook 113-125; Butler Landing 1-14 + 32-44; Butler Landing
     Large gone; Van Zyl Overlook Huge 15-99 + 361-378 replaces Van Zyl Overlook Large."""
-    t = json.loads((ROOT / "src" / "rpp" / "data" / "sites.json").read_text(encoding="utf-8"))
+    t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
     S, G = t["sites"], t["groups"]
     assert all(list(v)[-1] == "notes" for v in S.values() if "notes" in v)
     assert S["issole_seitah_south"]["sols"] == [[201, 201], [286, 339]]
@@ -360,7 +360,7 @@ def test_sites_19_oct_afternoon():
 
 def test_ecam_consensus_and_the_old_group_name():
     """0.94.4 (Christian): navcam_consensus is ecam_consensus (Navcam + both Hazcam pairs); the old name still works."""
-    from rpp.waypoints import sites as S
+    from rover_photogrammetry.waypoints import sites as S
     t = S.load_site_table()
     assert "ecam_consensus" in t["groups"] and S.GROUP_ALIASES == {"navcam_consensus": "ecam_consensus"}
     assert S.site_group("navcam_consensus") == S.site_group("ecam_consensus") and "hippo_pools_huge" in S.site_group("ecam_consensus")   # 18 Dec 2026: the huge block
@@ -372,7 +372,7 @@ def test_site_fixes_24_oct():
     """Christian 24 Oct: Enchanted Lake's second visit starts at sol 422 (sol 421's station, 4.3 m away, stays out:
     NEARBY_FROM_FIRST_SOL); Knob Mountain Large includes sols 440-459 and 535-537.  The work folders keep their
     names (first sol 556, 437)."""
-    from rpp.waypoints.sites import load_site_table, work_folder
+    from rover_photogrammetry.waypoints.sites import load_site_table, work_folder
     t = load_site_table()["sites"]
     e, k = t["enchanted_lake"], t["knob_mountain_large"]
     assert e["sols"] == [[555, 590], [421, 423]] and e["settings"]["NEARBY_FROM_FIRST_SOL"] is True   # 27 Oct
@@ -387,8 +387,8 @@ def test_zcam_hold_keeps_chal_rocks_regular_and_large_out_of_a_filtered_run():
     tiny to get the first z100 and Z26 alignment"): a site's "zcam_hold" zooms stay out of a run with a zoom filter,
     so with 26 and 100 mm let through the filter the two sites align the zooms they did before (and keep their run
     keys), while Chal Rocks tiny and Seitah Overlook gain 26 and 100 mm."""
-    from rpp import pipeline as P
-    from rpp.waypoints.sites import load_site_table
+    from rover_photogrammetry import pipeline as P
+    from rover_photogrammetry.waypoints.sites import load_site_table
     t = load_site_table()["sites"]
     # 0.98.23 (Christian, 16 Nov 2026: "rerun chal rocks large ... so that we get the first good models for z26 and
     # z100"): Chal Rocks large holds nothing any more; Chal Rocks still holds 100 mm
@@ -407,7 +407,7 @@ def test_rockytop_is_one_mastcam_z_block_again():
     """0.99.28 (Christian, 18 Nov 2026: "For the zcam consensus, combine skinner and wildcat ridge so that all the zcam
     images align in rockytop instead" ... "Start with aligning rockytop"): Rockytop takes both ridges' places in every
     Mastcam-Z group, first in zcam_consensus, with every zoom and both ridges' 110 mm sequences."""
-    from rpp.waypoints.sites import load_site_table
+    from rover_photogrammetry.waypoints.sites import load_site_table
     t = load_site_table()
     g, r = t["groups"], t["sites"]["rockytop"]
     for name, grp in g.items():

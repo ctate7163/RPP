@@ -27,7 +27,7 @@ pytestmark = needs_data
 
 @pytest.mark.parametrize("name,img", [("ZL0", ZL0), ("NLF", NLF)], ids=["ZL0", "NLF"])
 def test_matches_legacy(name, img):
-    from rpp import RPPImage, load_config
+    from rover_photogrammetry import RPPImage, load_config
     from scipy.spatial.transform import Rotation
     f = FIXTURES / (f"legacy_expected_ZL0_{zl0_calibration()}.npz" if name == "ZL0" else f"legacy_expected_{name}.npz")
     if not f.is_file():
@@ -59,6 +59,6 @@ def test_matches_legacy(name, img):
     assert np.degrees(turn.magnitude()) < 0.012                                   # attitude, degrees
     if name == "NLF":
         # the legacy Navcam K came from the Metashape XML calibration, which 0.90 no longer ships; the Navcam
-        # intrinsics now come from the promoted model (rpp.calib) and are compared in tests/test_calib.py
+        # intrinsics now come from the promoted model (rover_photogrammetry.calib) and are compared in tests/test_calib.py
         return
     assert np.allclose(old["K_cam"], new.intrinsics.K, rtol=2e-5, atol=2e-2)

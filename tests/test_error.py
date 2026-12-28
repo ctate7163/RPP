@@ -6,7 +6,7 @@ import numpy as np
 
 def test_error_projection_matches_pycolmap_with_distortion():
     pycolmap = pytest.importorskip("pycolmap")
-    from rpp.colmap import project_camera
+    from rover_photogrammetry.colmap import project_camera
     rng = np.random.default_rng(3)
     for model, params in [("FULL_OPENCV", [2950, 2951, 2594, 1942, -0.27, 0.1, 1e-4, -2e-4, -0.02, 0.01, 0.002, 0.001]),
                           ("OPENCV", [1000, 1001, 640, 480, -0.1, 0.02, 1e-3, -1e-3]),

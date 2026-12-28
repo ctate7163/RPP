@@ -26,9 +26,9 @@ The COLMAP workspace is preloaded from the alignment. It holds:
 The steps:
 
 ```bat
-python -m rpp dense D:\rover_blocks\<site>\WORK                       & rem the workspace only
-python -m rpp dense D:\rover_blocks\<site>\WORK --stereo --fusion     & rem patch-match stereo (CUDA) and fusion
-python -m rpp dense D:\rover_blocks\<site>\WORK --maps png            & rem depth and normal maps as images
+python -m rover_photogrammetry dense D:\rover_blocks\<site>\WORK                       & rem the workspace only
+python -m rover_photogrammetry dense D:\rover_blocks\<site>\WORK --stereo --fusion     & rem patch-match stereo (CUDA) and fusion
+python -m rover_photogrammetry dense D:\rover_blocks\<site>\WORK --maps png            & rem depth and normal maps as images
 ```
 
 `dense_reconstruct.bat`, next to `open_in_colmap.bat` in every project, runs the same steps with the COLMAP

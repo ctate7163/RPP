@@ -4,17 +4,17 @@ from pathlib import Path
 
 
 def test_single_version_source():
-    import rpp
-    assert rpp.VERSION_TAG == "v%sp%s" % tuple(rpp.__version__.split(".")[:2])
+    import rover_photogrammetry
+    assert rover_photogrammetry.VERSION_TAG == "v%sp%s" % tuple(rover_photogrammetry.__version__.split(".")[:2])
     txt = (ROOT / "pyproject.toml").read_text()
     import re
     project = txt.split("[project]")[1].split("\n[")[0]
     assert 'dynamic = ["version"]' in project and not re.search(r"^version\s*=", project, re.M)
-    assert 'version = { attr = "rpp.__version__" }' in txt
+    assert 'version = { attr = "rover_photogrammetry.__version__" }' in txt
 
 
 def test_package_data_and_cache(tmp_path, monkeypatch):
-    from rpp import paths
+    from rover_photogrammetry import paths
     d = paths.data_dir()
     for f in ("M20_waypoints.json", "M2020_taus_versus_L_s.csv", "models.json",
               "sites.json", "cmods/M2020_NL_fisheye_tangential.json", "cmods/M2020_ZCAM034_focus_model.json"):
@@ -33,7 +33,7 @@ def test_package_data_and_cache(tmp_path, monkeypatch):
 
 def test_only_the_package_is_here():
     """1.2.2: the studies, the batch files and the one-off scripts have a repository of their own."""
-    pkg = ROOT / "src" / "rpp"
+    pkg = ROOT / "src" / "rover_photogrammetry"
     assert not (ROOT / "scripts").exists() and not (ROOT / "studies").exists() and not (ROOT / "notebooks" / "studies").exists()
     for gone in ("batch.py", "scapes.py", "maps", "waypoints/terrain.py", "data/M2020_occlusion_profiles.csv"):
         assert not (pkg / gone).exists(), gone
@@ -48,17 +48,17 @@ def test_methods_doc_holds_no_site_results():
 
 
 def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
-    from rpp.paths import REPO_ROOT, cmods_dir, data_dir, package_cmods_dir
-    from rpp.sfm.project import NAVCAM_PACKAGE_CONSENSUS_DIR, navcam_consensus_dir, zcam_focus_model_path
+    from rover_photogrammetry.paths import REPO_ROOT, cmods_dir, data_dir, package_cmods_dir
+    from rover_photogrammetry.sfm.project import NAVCAM_PACKAGE_CONSENSUS_DIR, navcam_consensus_dir, zcam_focus_model_path
     monkeypatch.delenv("RPP_CMODS", raising=False)
     monkeypatch.delenv("MPPP_CMODS", raising=False)          # 0.99.14: the old name is read too (the PC has it set)
-    from rpp import paths as _P                                # 0.99.38: and not the tree's scripts/windows/rpp_cmods.txt
+    from rover_photogrammetry import paths as _P                                # 0.99.38: and not the tree's scripts/windows/rpp_cmods.txt
     monkeypatch.setattr(_P, "source_root", lambda: tmp_path)  # (the PC's points at D:\scapes\cmods: the sync's one failure)
     # v0p50: one camera-model folder in the package data; params/ is gone
-    # 1.1.0 (1 Dec 2026, the sync's failure again): NAVCAM_PACKAGE_CONSENSUS_DIR is set when rpp.sfm.project is first
+    # 1.1.0 (1 Dec 2026, the sync's failure again): NAVCAM_PACKAGE_CONSENSUS_DIR is set when rover_photogrammetry.sfm.project is first
     # imported - under the PC's RPP_CMODS / rpp_cmods.txt that is D:\\scapes\\cmods - so it is compared with the folder
     # in use now through the function it was made by, not with the package folder
-    from rpp import calib as _calib
+    from rover_photogrammetry import calib as _calib
     assert cmods_dir() == package_cmods_dir() == data_dir() / "cmods" == _calib.models._folder(None)
     assert NAVCAM_PACKAGE_CONSENSUS_DIR.name == "cmods"
     assert navcam_consensus_dir() == cmods_dir()
@@ -73,7 +73,7 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
     for f in ("M20_waypoints.json", "M2020_taus_versus_L_s.csv"):
         assert (data_dir() / f).is_file(), f
     # RPP_CMODS elsewhere: a model missing there falls back to the package copy
-    from rpp.calib.models import camera_file, zcam_file
+    from rover_photogrammetry.calib.models import camera_file, zcam_file
     monkeypatch.setenv("RPP_CMODS", str(tmp_path))
     assert cmods_dir() == tmp_path and navcam_consensus_dir() == tmp_path
     assert camera_file("N", "L") == package_cmods_dir() / "M2020_NL_fisheye_tangential.json"
@@ -82,20 +82,20 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
 
 
 def test_version():
-    import rpp
+    import rover_photogrammetry
     # 1.1.4.dev14 (code audit, 13 Dec 2026: the "1.1.3" literal broke CI at every minor bump): the form, and the tag
     # from the number, not a number written here
     import re as _re
-    m = _re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(\.dev\d+)?", rpp.__version__)
-    assert m, rpp.__version__
-    assert rpp.VERSION_TAG == f"v{m.group(1)}p{m.group(2)}", rpp.VERSION_TAG
+    m = _re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(\.dev\d+)?", rover_photogrammetry.__version__)
+    assert m, rover_photogrammetry.__version__
+    assert rover_photogrammetry.VERSION_TAG == f"v{m.group(1)}p{m.group(2)}", rover_photogrammetry.VERSION_TAG
     # 1.1.3: every bundle has its own number (1.1.3.dev1, .dev2, ...); the changelog has one section for the release,
     # and CITATION.cff names a development version only once it is released
     import re
-    release = re.sub(r"\.dev\d+$", "", rpp.__version__)
+    release = re.sub(r"\.dev\d+$", "", rover_photogrammetry.__version__)
     cff = (ROOT / "CITATION.cff").read_text()
-    if release == rpp.__version__:
-        assert f"version: {rpp.__version__}" in cff
+    if release == rover_photogrammetry.__version__:
+        assert f"version: {rover_photogrammetry.__version__}" in cff
     assert f"## {release}" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
 
@@ -115,7 +115,7 @@ def test_notebooks_compile_and_have_a_parameters_cell():
         cells = nb["cells"]
         assert any("parameters" in c.get("metadata", {}).get("tags", []) for c in cells), f.name
         code = [c for c in cells if c["cell_type"] == "code"]
-        assert "rpp.__version__" in "".join(code[0]["source"]), f.name
+        assert "rover_photogrammetry.__version__" in "".join(code[0]["source"]), f.name
         for c in code:
             src = "".join(c["source"])
             ast.parse("\n".join(ln for ln in src.splitlines() if not re.match(r"\s*(%|!(?!=))", ln)))    # magics
@@ -123,7 +123,7 @@ def test_notebooks_compile_and_have_a_parameters_cell():
                 assert bad not in src, (f.name, bad)
     nb2 = json.loads((ROOT / "notebooks" / "pipeline_example.ipynb").read_text(encoding="utf-8"))
     src2 = "".join("".join(c["source"]) for c in nb2["cells"] if c["cell_type"] == "code")
-    for need in ("process_site", "from rpp.pipeline import align", "health_table", "plot_camera_shifts", "run_dense",
+    for need in ("process_site", "from rover_photogrammetry.pipeline import align", "health_table", "plot_camera_shifts", "run_dense",
                  "build_station_mesh", "cast_station", "photometric_cube", "render_station", "write_nerfstudio"):
         assert need in src2, need
     assert "rpp_studies" not in src2                   # the pipeline example is the core alone; the studies have their own
@@ -133,7 +133,7 @@ def test_no_logger_call_with_flush():
     """print -> logging leftovers: Logger.info(..., flush=True) raises TypeError at run time (Chal Rocks, 20 Oct,
     1.6 h into the block, after the pose-guided matching)."""
     import re
-    src = ROOT / "src" / "rpp"
+    src = ROOT / "src" / "rover_photogrammetry"
     bad = []
     for f in src.rglob("*.py"):
         t = f.read_text(encoding="utf-8")
@@ -163,19 +163,19 @@ def test_pypi_packaging():
     assert {"Homepage", "Documentation", "Repository", "Source", "Viewer", "Issues", "Changelog"} <= set(pr["urls"])
     assert pr["optional-dependencies"]["all"][0].startswith("rover-photogrammetry[")
     assert not any(p.endswith((".pt", ".safetensors")) or "checkpoint" in p or "runs" in p
-                   for p in pp["tool"]["setuptools"]["package-data"]["rpp"])     # no model weights or run folders in the wheel
-    assert pr["scripts"] == {"rpp": "rpp.cli:main"}                               # 1.0: the old command is gone
+                   for p in pp["tool"]["setuptools"]["package-data"]["rover_photogrammetry"])     # no model weights or run folders in the wheel
+    assert pr["scripts"] == {"rpp": "rover_photogrammetry.cli:main"}                               # 1.0: the old command is gone
     # the wheel is the pipeline and the viewer page
-    assert pp["tool"]["setuptools"]["packages"]["find"]["include"] == ["rpp", "rpp.*"]
-    assert {"viewer/*.html", "viewer/vendor/*"} <= set(pp["tool"]["setuptools"]["package-data"]["rpp"])
-    assert (root / "src" / "rpp" / "viewer" / "index.html").is_file() and not (root / "docs" / "ods" / "vendor").exists()
+    assert pp["tool"]["setuptools"]["packages"]["find"]["include"] == ["rover_photogrammetry", "rover_photogrammetry.*"]
+    assert {"viewer/*.html", "viewer/vendor/*"} <= set(pp["tool"]["setuptools"]["package-data"]["rover_photogrammetry"])
+    assert (root / "src" / "rover_photogrammetry" / "viewer" / "index.html").is_file() and not (root / "docs" / "ods" / "vendor").exists()
     extras = pr["optional-dependencies"]
     assert extras["pipeline"] == ["rover-photogrammetry[mask,sfm,plots]"] and extras["ibr"] == ["rover-photogrammetry[stations]"]
     assert "Development Status :: 5 - Production/Stable" in pr["classifiers"]
     # every data file is in the wheel's package data
     import fnmatch
-    pats = pp["tool"]["setuptools"]["package-data"]["rpp"]
-    data = root / "src" / "rpp" / "data"
+    pats = pp["tool"]["setuptools"]["package-data"]["rover_photogrammetry"]
+    data = root / "src" / "rover_photogrammetry" / "data"
     for f in data.rglob("*"):
         if f.is_file() and "__pycache__" not in f.parts:
             rel = "data/" + f.relative_to(data).as_posix()
@@ -187,8 +187,8 @@ def test_pypi_packaging():
     assert "pypa/gh-action-pypi-publish@release/v1" in wf and "id-token: write" in wf and "environment:" in wf
     assert 'tags: ["v*"]' in wf and "twine check --strict" in wf and "https://test.pypi.org/legacy/" in wf
     assert "startsWith(github.ref, 'refs/tags/v')" in wf and ".safetensors" in wf
-    # 1.2.0: the example data's copy is attached to the release that rpp.example names, by the job that comes last
-    from rpp import example
+    # 1.2.0: the example data's copy is attached to the release that rover_photogrammetry.example names, by the job that comes last
+    from rover_photogrammetry import example
     job = wf[wf.index("\n  example-data:"):]
     assert "needs: github-release" in job and "gh release upload" in job and "example-data" not in wf[:wf.index("\n  example-data:")]
     if shutil.which("bash"):                               # the tag as the job itself reads it
@@ -211,15 +211,15 @@ def test_pypi_packaging():
         assert "#" not in block, block                    # 0.99.38: no comments in the commands (cmd passes them to pip)
     import re
     assert not re.findall(r"\]\((?!https?://|#|mailto:)[^)]+\)", readme)       # relative links break on PyPI
-    r = subprocess.run([sys.executable, "-m", "rpp", "--version"], capture_output=True, text=True, timeout=120)
-    import rpp
-    assert r.returncode == 0 and r.stdout.strip() == f"rpp {rpp.__version__}"
+    r = subprocess.run([sys.executable, "-m", "rover_photogrammetry", "--version"], capture_output=True, text=True, timeout=120)
+    import rover_photogrammetry
+    assert r.returncode == 0 and r.stdout.strip() == f"rpp {rover_photogrammetry.__version__}"
 
 
 def test_cmods_dir_reads_rpp_cmods_txt_like_the_batch_files(monkeypatch, tmp_path):
     """0.95.1 (29 Oct): without RPP_CMODS a prompt took the package copy while the batch files took
     scripts/windows/rpp_cmods.txt - a promotion from the prompt went where no run looked.  Now both read the file."""
-    from rpp import paths as P
+    from rover_photogrammetry import paths as P
     root = tmp_path / "RPP"
     (root / "scripts" / "windows").mkdir(parents=True)
     use = tmp_path / "cmods"
@@ -261,7 +261,7 @@ def test_sources_parse_on_this_python():
 def test_the_tests_see_the_package_not_the_machine():
     """1.1.5.dev24 (14 Dec 2026: 8 tests failed on the PC snapshot because they read D:\\scapes\\cmods and the PC's GPU
     environment): conftest takes these away before rpp is imported."""
-    from rpp import env as rpp_env
-    from rpp.pipeline import Settings
+    from rover_photogrammetry import env as rpp_env
+    from rover_photogrammetry.pipeline import Settings
     assert not rpp_env.is_set("RPP_CMODS") and not rpp_env.is_set("RPP_GPU_PY")
     assert Settings().gpu_python is None

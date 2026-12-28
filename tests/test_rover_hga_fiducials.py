@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from rpp.ibr import rover_model as RM
+from rover_photogrammetry.ibr import rover_model as RM
 
 pytestmark = pytest.mark.skipif(not RM.available(), reason="no rover model file")
 
@@ -68,7 +68,7 @@ def test_antenna_at_the_parked_label_is_the_model_and_turns_with_another():
 
 
 def test_frame_state_reads_the_antenna():
-    from rpp.ibr.frame_state import state_from_label
+    from rover_photogrammetry.ibr.frame_state import state_from_label
     lab = {"HGA_ARTICULATION_STATE": {"ARTICULATION_DEVICE_ANGLE_NAME": ["AZIMUTH", "ELEVATION"],
                                       "ARTICULATION_DEVICE_ANGLE": [1.13444, -0.784997]}}
     st = state_from_label(lab)

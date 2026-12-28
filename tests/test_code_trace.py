@@ -1,4 +1,4 @@
-"""1.1.4.dev22: a station step is keyed on the code it ran (rpp.code_trace)."""
+"""1.1.4.dev22: a station step is keyed on the code it ran (rover_photogrammetry.code_trace)."""
 import os
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from rpp import code_trace as CT
+from rover_photogrammetry import code_trace as CT
 
 SRC = '''\
 """doc"""
@@ -60,8 +60,8 @@ def test_key_follows_only_the_code_that_ran(tmp_path):
 def test_a_step_and_its_spawned_workers_record_their_code(tmp_path):
     code = textwrap.dedent("""
         import multiprocessing as mp
-        import rpp.ibr.parallel as P
-        from rpp.code_trace import _outer
+        import rover_photogrammetry.ibr.parallel as P
+        from rover_photogrammetry.code_trace import _outer
         if __name__ == "__main__":
             with mp.get_context("spawn").Pool(1) as pool:
                 print(pool.map(_outer, ["a.<locals>.b"]))
@@ -85,7 +85,7 @@ def test_the_terrain_part_copies_the_scape_texture_byte_for_byte(tmp_path):
     """1.1.4.dev22 (#3): the terrain part's .jpg and _16.png copied from the scape's are the bytes encoding gives."""
     from types import SimpleNamespace
     import numpy as np
-    from rpp.ibr import station_mesh as SM
+    from rover_photogrammetry.ibr import station_mesh as SM
     rng = np.random.default_rng(1)
     tex = rng.random((64, 96, 3)).astype(np.float32)
     white = np.zeros((64, 96), bool); white[:5] = True

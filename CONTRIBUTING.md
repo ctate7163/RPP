@@ -16,7 +16,7 @@ git clone https://github.com/ctate7163/RPP.git
 cd RPP
 pip install -e ".[all]"
 pytest -q
-python -m flake8 --select F src/rpp
+python -m flake8 --select F src/rover_photogrammetry
 ```
 
 The quick tests (`pytest -q -m "not slow"`) take about half an hour on a laptop; `pytest -q tests/test_<module>.py`
@@ -25,7 +25,7 @@ downloaded from the PDS into the user cache (they are not in the repository; wit
 
 **Pull requests**: one change per request, with a test in the module's test file (`tests/test_<module>.py`) and a
 line in `CHANGELOG.md`. Library code logs through `logging.getLogger("rpp.<module>")`, never `print`; no
-machine-specific paths; no camera-model files outside `src/rpp/data/cmods/`. Research code that uses the package belongs
+machine-specific paths; no camera-model files outside `src/rover_photogrammetry/data/cmods/`. Research code that uses the package belongs
 in a repository of its own. RPP has [two layers](https://ctate7163.github.io/RPP/architecture/); `tests/test_layers.py`
 holds the rule.
 

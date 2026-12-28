@@ -1,5 +1,5 @@
 """1.1.5.dev24 (Christian, 15 Dec 2026): mars2020_stations.json - written at every publish beside panos.json, with
-each station's waypoint, block and product versions, indented, without the old version key (rpp.ondisk.VERSION_KEY)."""
+each station's waypoint, block and product versions, indented, without the old version key (rover_photogrammetry.ondisk.VERSION_KEY)."""
 import json
 
 import numpy as np
@@ -17,8 +17,8 @@ def _station(root, label, site, drive, block="mars2020_sol_0461_rockytop"):
 
 
 def test_publish_writes_the_stations_file(tmp_path):
-    from rpp.ibr import stations_file as SF
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import stations_file as SF
+    from rover_photogrammetry.ibr import web
     r, w = tmp_path / "out", tmp_path / "web"
     _station(r, "Sol0461", 26, 630)                 # Rockytop: an exact waypoint of the packaged table
     _station(r, "Sol9999", 999, 1, block="nothing")  # no waypoint, no block
@@ -32,7 +32,7 @@ def test_publish_writes_the_stations_file(tmp_path):
     assert e["waypoint"]["match"] == "exact" and e["waypoint"]["site"] == 26 and "lon" in e["waypoint"]
     assert e["block"]["name"] == "mars2020_sol_0461_rockytop"
     assert e["products"]["steps"]["mesh"]["rpp_version"] == "1.1.5.dev24" and e["products"]["rpp_version"]
-    from rpp.ondisk import VERSION_KEY
+    from rover_photogrammetry.ondisk import VERSION_KEY
     assert "missing" not in e and VERSION_KEY not in e and VERSION_KEY in next(p for p in old["panos"] if p["id"] == "Sol0461")
     bad = next(p for p in st["panos"] if p["id"] == "Sol9999")
     assert bad["missing"] == ["waypoint", "block"]
@@ -41,8 +41,8 @@ def test_publish_writes_the_stations_file(tmp_path):
 
 
 def test_every_writer_keeps_the_two_lists_the_same(tmp_path):
-    from rpp.ibr import stations_file as SF
-    from rpp.ibr.single_sites import unpublish
+    from rover_photogrammetry.ibr import stations_file as SF
+    from rover_photogrammetry.ibr.single_sites import unpublish
     (tmp_path / "panos.json").write_text(json.dumps({"panos": [{"id": "Sol0001", "rpp": "1.0"}, {"id": "Sol0002"}]}))
     unpublish(tmp_path, ["Sol0001"])
     a = json.loads((tmp_path / "panos.json").read_text())
@@ -51,13 +51,13 @@ def test_every_writer_keeps_the_two_lists_the_same(tmp_path):
 
 
 def test_short_lists_stay_on_one_line():
-    from rpp.ibr.stations_file import dumps
+    from rover_photogrammetry.ibr.stations_file import dumps
     t = dumps({"map": [1.5, -2.0], "panos": [{"id": "x", "sols": [1, 2, 3]}]})
     assert '"map": [1.5, -2.0]' in t and '"sols": [1, 2, 3]' in t and json.loads(t)["panos"][0]["id"] == "x"
 
 
 def test_the_page_reads_the_stations_file_first():
     from pathlib import Path
-    import rpp.ibr.web as web
+    import rover_photogrammetry.ibr.web as web
     page = (Path(web.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     assert "'mars2020_stations.json'" in page and "new URL('panos.json', location.href)" in page

@@ -2,7 +2,7 @@
 
 From a finished block RPP makes the products of one **station** (one stop of the rover): a cleaned mesh, per-image
 depth and photometric maps, and an omnidirectional stereo panorama that can be looked at in a headset. The code is
-`rpp.ibr` (the `[stations]` extra: open3d). The commands and every option are in [Command line](cli.md).
+`rover_photogrammetry.ibr` (the `[stations]` extra: open3d). The commands and every option are in [Command line](cli.md).
 
 **See the result:** the [stereo panorama viewer](ods/index.html){target="_blank" rel="noopener"} (a prototype, below).
 
@@ -15,7 +15,7 @@ depth and photometric maps, and an omnidirectional stereo panorama that can be l
 | depthmaps | `rpp depthmaps WORK --station S --photometry` | per image: depth, range, normal, incidence, emission, phase, cast shadow (also from the rover's mast, booms and camera head) |
 | ods | `rpp ods WORK --station S` | the stereo panorama and its companions |
 
-`rpp single-sites` runs all four for the stations listed in `src/rpp/data/single_sites.json`, each in two variants:
+`rpp single-sites` runs all four for the stations listed in `src/rover_photogrammetry/data/single_sites.json`, each in two variants:
 **with the rover** (the rover model in the mesh, the images unmasked) and **terrain only** (the rover masked out and
 the ground under it filled in). The second variant reuses the first one's terrain mesh. A step whose command, code
 and inputs have not changed since its last good run is skipped (`--force` runs everything);
@@ -27,7 +27,7 @@ the minutes per step.
 - The terrain is a Poisson surface over the fused points within 75 m of the mast axis (`--mesh-radius`), cleaned of
   small components, of surface no point supports, and of surface floating above the ground.
 - Before the surface is built, two filters drop fused points. One-place points (1.0.9): points within 25 m fused from
-  one place only, with no triangulated point near them. Free space (1.1.3, `rpp.ibr.free_space`): a point within 45 m
+  one place only, with no triangulated point near them. Free space (1.1.3, `rover_photogrammetry.ibr.free_space`): a point within 45 m
   of the mast that at least two block cameras within 120 m see through - their depth map is farther along the same
   ray, over a 5 x 5 pixel window, by more than 3 % + 5 cm - and fewer cameras see, is in empty space and goes. The
   dropped points are written to `fused_dropped.npy` beside `mesh_report.json`, and the full 3D model's support tests
@@ -61,7 +61,7 @@ block's tie points.
 | `filtered_two_pass` | both |
 | `delaunay`, `filtered_delaunay` | COLMAP's Delaunay mesher, which uses which cameras saw each point (needs `--colmap EXE`) |
 
-The depth filter (`rpp.sfm.depth_filter`) works on copies of the maps and drops:
+The depth filter (`rover_photogrammetry.sfm.depth_filter`) works on copies of the maps and drops:
 
 - pixels at a depth step of more than 5 % between neighbors, plus 1 pixel around them: the flying pixels at a
   rock's outline that become skins in the mesh;
@@ -137,7 +137,7 @@ full-resolution Navcam (0.33 mrad) - and 8192 otherwise: 2x-binned Navcam (0.65 
 `run_single_site_ibr.bat <station>` publishes and uploads each station when it is done (0.97.24: by default;
 `--no-upload` skips it; `--publish-only` does it without rendering; `--all` takes the experimental stations too).
 Since 0.99.3 the pictures go to the public Hugging Face dataset `ctate7163/rpp-rpv` (`RPP_HF_DATASET`), one
-commit per station (`rpp.ibr.hf`):
+commit per station (`rover_photogrammetry.ibr.hf`):
 
 - `<station>/viewer/`: what the viewer loads - the 8K stereo JPEGs of every view and variant, the nadir mark, the
   rover model;
@@ -160,7 +160,7 @@ lays it on the ground as a real surface (`ground_mark` in `panos.json`: its dept
 in a headset it has the disparity of a thing on the ground.
 
 Each picture carries its scale as JSON in its XMP metadata (`rpp:Scale`), `photometry_jpg/scales.json` lists them
-all, and `rpp.ibr.scales.decode(path)` returns the values as floats with their units. Read back from a JPEG, a
+all, and `rover_photogrammetry.ibr.scales.decode(path)` returns the values as floats with their units. Read back from a JPEG, a
 value is good to about 0.2 degrees (incidence, emission), 0.4 degrees (phase), 0.15 m (linear range), 1 % (log
 range) and 0.5 degrees (normal) on smooth surfaces, and worse at edges; for photometry use the `.npz` files.
 
@@ -214,7 +214,7 @@ the place alone (`dense_S003D2046`), and `--station` takes either form.
 | `<prefix>_raw_360_3DTD.jpg` | raw color (0.99.37; RPV calls it "original color" from 0.99.39): the standard view of the 16-bit values with the white balance divided out (`ods.json` linear16.white_balance) - the color of the RAD products |
 | `<prefix>_enhtone_360_3DTD.jpg` | enhanced tone (0.99.37): base / detail tone mapping - the local brightness (a guided filter, 1 deg) compressed, the detail x 1.8, each pixel's color ratios kept |
 | `<prefix>_dcs_360_3DTD.jpg` | dcs color (0.99.37; RPV calls it "decorrelation stretch" from 0.99.39): a decorrelation stretch fitted to the sunlit terrain; the sky white, the rover and its shadow black, the nadir disc as in the standard view |
-| `<prefix>_color_products.json` | the parameters of the three (`rpp.ibr.color_products`; one set per station, from the left eye, in `tone_levels.json`) |
+| `<prefix>_color_products.json` | the parameters of the three (`rover_photogrammetry.ibr.color_products`; one set per station, from the left eye, in `tone_levels.json`) |
 | `<prefix>_ods_sky_weight.png` | small map of the sky above the skyline: where the enhanced views smooth |
 | `<prefix>_ods_left`, `_right` `.png` / `_16.png` | the eyes apart (`--eyes left right center` adds the view from the pivot, a third more time) |
 | `<prefix>_ods_centre_depth.npz`, `_depth_16.png`, `_depth_*.jpg` | the range from the pivot for every pixel; from rays alone, seconds |
@@ -240,7 +240,7 @@ one line of sight is seen 1 / cos(elevation) farther - the rover and the terrain
 stay in proportion. Flat ground h below the eyes is seen h / cos(elevation) below them: 1.15 h at -30 degrees,
 1.41 h at -45, 2 h at -60. The ground appears to dip toward the rover. `rpp ods --pole-merge START END` and
 `--pole-merge-down START END` set where the fall starts and ends on each side (`0 90` is the cosine; `90 90`
-none); the constants are at the top of `rpp/ibr/ods.py`, and `ods.json` records what was used.
+none); the constants are at the top of `rover_photogrammetry/ibr/ods.py`, and `ods.json` records what was used.
 
 ### The mark at the nadir
 
@@ -279,7 +279,7 @@ between a station's two variants.
 
 ## The viewer
 
-The viewer is one static page (`rpp.viewer`: `src/rpp/viewer/index.html`; three.js, WebXR). [RPV: the Rover Photogrammetry Viewer](viewer.md) is its user guide; this section has the details. The page it shows the `_360_3DTD` squares on a sphere per eye,
+The viewer is one static page (`rover_photogrammetry.viewer`: `src/rover_photogrammetry/viewer/index.html`; three.js, WebXR). [RPV: the Rover Photogrammetry Viewer](viewer.md) is its user guide; this section has the details. The page it shows the `_360_3DTD` squares on a sphere per eye,
 with menus for station, variant and view, a link per view (`#<station>/<variant>/<view>`), drag and wheel on a
 screen and a choice of the eye shown there (left, right, or the center where there is one; the L key), the space bar for
 the next view (0.99.37; Shift+space back), R for the rover on and off (as the rover button, 0.99.37), and in a headset: right / left trigger = next / previous station, grip = variant,
@@ -293,7 +293,7 @@ the device can show (maximum texture size, compressed-texture formats).
 - To add stations: `rpp single-sites Sol0052 --publish D:\code\RPV --upload --publish-only` puts the stereo JPEGs
   (reduced to 8192) on Hugging Face (`--host hf`, the default) and lists them in the viewer checkout's `panos.json`, then
   commits and pushes that checkout (`--host github`: the pictures into its `panos/`, as before 0.99.3). Since 0.99.10 the
-  pipeline's repository holds the page and `vendor/` only (`src/rpp/viewer` since 1.0): the panoramas and their list live in `ctate7163/rpv`.
+  pipeline's repository holds the page and `vendor/` only (`src/rover_photogrammetry/viewer` since 1.0): the panoramas and their list live in `ctate7163/rpv`.
 - Another image list: `.../ods/?index=URL` (same origin, or a host that allows cross-origin requests).
 - One build's stations only (1.1.3): `?build=latest` lists the stations published by the newest RPP version in the list
   (to see what a run made and whether a fix took), `?build=1.1.3.dev6` that version, `?build=1.1.3` every build of
@@ -355,7 +355,7 @@ rover where the next station has them (else the full 3D terrain falls back to th
 | 3D terrain to the horizon and rover | `scape3d` | one surface from under the rover to the far field and a sky dome at 3 km, no panorama | head motion everywhere; true to the far field |
 | Drive the rover (simulation) | `drive3d` | the `scape3d` file, the rover moved over the terrain | as `scape3d` |
 
-The station mesh (`rpp.ibr.station_mesh`, made by the `ods` step with `--station-mesh`, the single-sites default) is
+The station mesh (`rover_photogrammetry.ibr.station_mesh`, made by the `ods` step with `--station-mesh`, the single-sites default) is
 textured from a point 0.5 m above the pivot: one 8192 x 8192 texture whose center is straight down and whose radius
 grows evenly with the angle from straight down, so every texel covers the same angle seen from there and the near
 ground gets the most texels per square meter. Triangles that point cannot see get cells of their own in the corners,
@@ -417,12 +417,12 @@ from any viewpoint and its edges are the model's. `<prefix>_rover_surface.json` 
 seen from the pivot. To build it again from a folder that already has the center panorama:
 
 ```
-python -m rpp.ibr.rover_surface D:\rover_blocks\single_sites\Sol0052\with_rover
+python -m rover_photogrammetry.ibr.rover_surface D:\rover_blocks\single_sites\Sol0052\with_rover
 ```
 
 **The rover in the 3D terrain modes** (the station mesh's rover part, `station_mesh_rover`) has its own 4096² texture.
 Since 1.0 connected triangles that face within 35° of each other share one chart of that texture, up to 0.6 m across
-(`rpp.ibr.station_mesh.layout_charts`). Before, every triangle had a cell of its own with a 4-texel gutter. On a
+(`rover_photogrammetry.ibr.station_mesh.layout_charts`). Before, every triangle had a cell of its own with a 4-texel gutter. On a
 120,000-triangle test mesh the texels are about 5 times finer in the same texture (0.5 mm against 2.5 mm), and the
 seams are only at the charts' edges. A chart that would fold over itself is split into single triangles.
 
@@ -440,7 +440,7 @@ model's parallax. (0.98.2-0.98.13: a grid mesh cut from the panorama's depth, wi
 
 ## Experimental: a Mastcam-Z panorama on the Navcam terrain (0.98.2)
 
-`python -m rpp single-sites Sol0690_Z34` renders the 34 mm frames of sol 690 at Three Forks onto the
+`python -m rover_photogrammetry single-sites Sol0690_Z34` renders the 34 mm frames of sol 690 at Three Forks onto the
 terrain made from the station's Navcam frames. Stations marked `"experimental": true` in `single_sites.json` run only
 when named.
 

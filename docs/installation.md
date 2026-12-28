@@ -21,7 +21,7 @@ pip install "rover-photogrammetry[pipeline]"
 rpp doctor
 ```
 
-- The distribution is `rover-photogrammetry`. The import name and the command are `rpp`.
+- The distribution is `rover-photogrammetry`, the import name `rover_photogrammetry`, and the command `rpp`.
 - `[pipeline]` is what `rpp run` needs: torch and timm (masks), pycolmap 4.2, pyceres 2.6 and kornia (the
   alignment), matplotlib (plots). Without `[pipeline]`, the same command installs the part that reads and processes
   PDS products and writes camera models.
@@ -32,8 +32,8 @@ rpp doctor
 - [PyPI's page](https://pypi.org/project/rover-photogrammetry/) shows which release is the newest. For the newest state
   of the repository, which can be ahead of it: `pip install "rover-photogrammetry[pipeline] @ git+https://github.com/ctate7163/RPP.git"`,
   or without git, with `https://github.com/ctate7163/RPP/archive/refs/heads/main.zip` as the address.
-- The PyPI package named `rpp` is a different project (a REAPER file parser) that uses the same import name. Do not
-  install both in one environment.
+- Until version 1.2.0 the import name was `rpp`, which is also the name of another project on PyPI (a REAPER file
+  parser). Since 1.2.2 both can be installed. In code written for earlier versions, `rpp` becomes `rover_photogrammetry` in the imports.
 
 **GPU.** PyTorch is the largest download. For a CUDA build, install torch first with the command
 <https://pytorch.org> gives for your system; pip then keeps the torch that is there. See also

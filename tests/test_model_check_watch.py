@@ -1,11 +1,11 @@
-"""1.1.2 z83: the model check's records beside its flags - provenance and watch (rpp.ibr.model_check)."""
+"""1.1.2 z83: the model check's records beside its flags - provenance and watch (rover_photogrammetry.ibr.model_check)."""
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from rpp.ibr import model_check as M
+from rover_photogrammetry.ibr import model_check as M
 
 
 def _eye(sun_enu, surge=1.0, H=360, W=720, az0=0.0):
@@ -91,12 +91,12 @@ def test_git_commit_of_a_worktree(tmp_path):
     (wt / "HEAD").write_text("ref: refs/heads/v1p10\n")
     (wt / "commondir").write_text("../..\n")
     co = tmp_path / "RPP_photo"
-    (co / "src" / "rpp").mkdir(parents=True)
+    (co / "src" / "rover_photogrammetry").mkdir(parents=True)
     (co / ".git").write_text(f"gitdir: {wt}\n")
-    g = M._git_commit(co / "src" / "rpp")
+    g = M._git_commit(co / "src" / "rover_photogrammetry")
     assert g["commit"] == "0b9531828ebb" and g["ref"] == "refs/heads/v1p10"
     (wt / "HEAD").write_text("13ecfa3aaaabbbbccccddddeeeeffff000011112\n")
-    assert M._git_commit(co / "src" / "rpp")["ref"] == "detached"
+    assert M._git_commit(co / "src" / "rover_photogrammetry")["ref"] == "detached"
 
 
 def test_provenance_hashes_the_camera_models(tmp_path, monkeypatch):

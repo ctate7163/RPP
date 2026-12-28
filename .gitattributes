@@ -9,5 +9,5 @@
 *.png binary
 *.jpg binary
 # package data: stored byte-for-byte (checksums of these files are recorded in run manifests)
-src/rpp/data/** -text
+src/rover_photogrammetry/data/** -text
 tests/data/** binary

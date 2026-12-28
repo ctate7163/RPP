@@ -86,7 +86,7 @@ rpp doctor
 
 This page describes RPP 1.2.0; `rpp --version` prints the version you have.
 
-The distribution is `rover-photogrammetry`; the import name and the command are `rpp`. `rpp doctor` reports what is
+The package is imported as `rover_photogrammetry`; the command is `rpp`. `rpp doctor` reports what is
 installed and what is missing, and its last line names the next step.
 
 To work on the code, or to run the notebooks, install from the repository instead:
@@ -110,7 +110,8 @@ Notes:
   matcher weights when it first needs them.
 - **The newest state of the repository**, which can be ahead of the release:
   `pip install "rover-photogrammetry[pipeline] @ git+https://github.com/ctate7163/RPP.git"`.
-- The PyPI package named `rpp` is a different project that uses the same import name. Do not install both.
+- Until version 1.2.0 the package was imported as `rpp`. Code written for it needs one change: `rpp` becomes
+  `rover_photogrammetry` in its imports. The PyPI package named `rpp` is a different project.
 
 [Installation](https://ctate7163.github.io/RPP/installation/) covers the environment variables, offline use and the
 GPU setup on Windows.
@@ -144,7 +145,7 @@ camera models and a finished mask model; the authors' code that makes them is no
 
 | Path | Content |
 |---|---|
-| `src/rpp/` | the installed package: the pipeline, the camera models, the station products, the viewer page |
+| `src/rover_photogrammetry/` | the installed package: the pipeline, the camera models, the station products, the viewer page |
 | `notebooks/` | the tutorial, and the pipeline from Python |
 | `docs/` | the documentation site |
 | `paper/` | the software paper |

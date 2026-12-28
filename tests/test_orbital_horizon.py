@@ -1,10 +1,10 @@
-"""1.1.0: the orbital horizon cast through a terrain model (rpp.ibr.orbital_horizon) - synthetic terrain."""
+"""1.1.0: the orbital horizon cast through a terrain model (rover_photogrammetry.ibr.orbital_horizon) - synthetic terrain."""
 import math
 
 import numpy as np
 import pytest
 
-from rpp.ibr import orbital_horizon as oh
+from rover_photogrammetry.ibr import orbital_horizon as oh
 
 LAT, LON = 18.44463, 77.45089
 R = oh.MARS_SPHERE_M

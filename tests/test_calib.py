@@ -1,4 +1,4 @@
-"""rpp.calib: the frozen forms, the promoted models and their constraint to an image."""
+"""rover_photogrammetry.calib: the frozen forms, the promoted models and their constraint to an image."""
 import copy
 import json
 
@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from conftest import config_selection_off
 
-from rpp import calib
-from rpp.calib import forms, models as M
+from rover_photogrammetry import calib
+from rover_photogrammetry.calib import forms, models as M
 
 
 def _nl():
@@ -136,7 +136,7 @@ def test_hazcam_start_model_and_loader_warning(caplog, tmp_path, monkeypatch):
     cm = tmp_path / "cmods"
     shutil.copytree(M._folder(None), cm)
     (cm / "M2020_RL.json").unlink()
-    with caplog.at_level(logging.WARNING, logger="rpp.calib"):
+    with caplog.at_level(logging.WARNING, logger="rover_photogrammetry.calib"):
         m = calib.load_camera("R", "L", folder=cm)
     assert m["file"] is None and "start model" in caplog.text
     name, p, applied = calib.camera_at(m, -30.0, sol=10)
@@ -211,10 +211,10 @@ def test_label_fallback_for_a_zoom_without_a_file():
     from conftest import ZL0
     if not ZL0.is_file():
         pytest.skip("example IMGs not present")
-    import rpp
-    from rpp.image import RPPImage
+    import rover_photogrammetry
+    from rover_photogrammetry.image import RPPImage
     cfg = config_selection_off({"masking": {"infer_mask": False}})
-    im = RPPImage(ZL0, cfg, rpp.load_waypoints())
+    im = RPPImage(ZL0, cfg, rover_photogrammetry.load_waypoints())
     meta = im.meta
     name, p, src = calib.label_camera(meta)
     K = np.asarray(meta["intrinsics_label"]["K"])
@@ -243,10 +243,10 @@ def test_navcam_label_fallback_is_the_cahvore_fisheye():
     from conftest import NLF
     if not NLF.is_file():
         pytest.skip("example IMGs not present")
-    import rpp
-    from rpp.image import RPPImage
+    import rover_photogrammetry
+    from rover_photogrammetry.image import RPPImage
     cfg = config_selection_off({"masking": {"infer_mask": False}})
-    im = RPPImage(NLF, cfg, rpp.load_waypoints())
+    im = RPPImage(NLF, cfg, rover_photogrammetry.load_waypoints())
     meta = im.meta
     name, p, src = calib.label_camera(meta)
     R = meta["camera_model_label"]["MODEL_COMPONENT_6"]
@@ -326,7 +326,7 @@ def test_cmods_folder_outside_git_init_status_ship(tmp_path, monkeypatch):
     """0.95.0 (Christian, 27 Oct): the models in use live in RPP_CMODS - `init` seeds the folder with the package
     set, `status` compares it with the package copy, a promotion into it keeps it complete, and `ship` copies the
     models in use into the package folder (here a scratch copy) for a release."""
-    import rpp.paths as P
+    import rover_photogrammetry.paths as P
     pkg = tmp_path / "pkg"
     pkg.mkdir()
     for f in M._folder(None).iterdir():

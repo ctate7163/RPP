@@ -1,4 +1,4 @@
-"""1.0.9: the rover placed on the station's own frames (rpp.ibr.rover_fit), the refined model, the wheel moves, and
+"""1.0.9: the rover placed on the station's own frames (rover_photogrammetry.ibr.rover_fit), the refined model, the wheel moves, and
 the finishing pass making the rover part again when the rover's stamp changes."""
 import json
 from pathlib import Path
@@ -29,7 +29,7 @@ def _surface_points(V, F, n, rng):
 def test_the_rigid_fit_finds_the_model_s_placement_error():
     """The model placed 4 mm and 0.15 deg off the points: the fit moves it back, within the noise."""
     pytest.importorskip("open3d", exc_type=ImportError)
-    from rpp.ibr import rover_fit as rf
+    from rover_photogrammetry.ibr import rover_fit as rf
     rng = np.random.default_rng(1)
     V, F = _box()
     a = np.radians(0.15)
@@ -49,7 +49,7 @@ def test_the_rigid_fit_finds_the_model_s_placement_error():
 def test_the_fiducials_hold_the_fit_where_the_body_is_wrong():
     """A body whose model is off on one face pulls the fit; the fiducials (planes that move with the model) hold it."""
     pytest.importorskip("open3d", exc_type=ImportError)
-    from rpp.ibr import rover_fit as rf
+    from rover_photogrammetry.ibr import rover_fit as rf
     rng = np.random.default_rng(2)
     V, F = _box()
     real = V.copy()
@@ -64,7 +64,7 @@ def test_the_fiducials_hold_the_fit_where_the_body_is_wrong():
 
 
 def test_the_primary_frames_are_the_station_s_own_sol():
-    from rpp.ibr.rover_fit import primary_frames
+    from rover_photogrammetry.ibr.rover_fit import primary_frames
     st = {"station": "Sol0052_S003D2046", "sols": [52, 54, 64],
           "images": ["NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png",
                      "NLF_0058_0672086934_000RAD_N0032046NCAM00603_0A00LLJ03.png", "FLF_0052_0671563995_536RAD_N0032046FHAZ02003_0M0195J01.png"]}
@@ -75,14 +75,14 @@ def test_the_primary_frames_are_the_station_s_own_sol():
 
 
 def test_hazcam_points_count_for_the_arm_and_wheels_not_the_body():
-    from rpp.ibr import rover_fit as rf
+    from rover_photogrammetry.ibr import rover_fit as rf
     assert rf._is_hazcam("FLF_0052_x.png") and not rf._is_hazcam("NLF_0052_x.png")
     assert rf._hazcam_point({"frames": ["NLF_a.png", "FRF_b.png"], "res_px": {}})
     assert not rf._hazcam_point({"frames": ["NLF_a.png", "NRF_b.png"], "res_px": {}})
 
 
 def test_the_wheels_and_their_moves():
-    from rpp.ibr import rover_model as RM
+    from rover_photogrammetry.ibr import rover_model as RM
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
     V, F, P, meta = RM.load_with_parts(None)
@@ -104,7 +104,7 @@ def test_the_wheels_and_their_moves():
 
 
 def test_the_refined_model_is_taken_only_from_its_own_base(monkeypatch, tmp_path):
-    from rpp.ibr import rover_model as RM
+    from rover_photogrammetry.ibr import rover_model as RM
     if not RM.available():
         pytest.skip("the rover model file is not in this installation")
     RM._cache.clear()
@@ -132,13 +132,13 @@ def test_the_refined_model_is_taken_only_from_its_own_base(monkeypatch, tmp_path
 def test_the_fit_keeps_the_label_placement_as_its_start(tmp_path):
     """The first fit keeps the mesh step's label fit as rover_deck_label.json; a fit made again starts from it; a new
     label fit (the mesh step made again) replaces it."""
-    from rpp.ibr import rover_fit as rf
+    from rover_photogrammetry.ibr import rover_fit as rf
     pose = {"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [1.0, 2.0, 3.0], "frames": 22}
     (tmp_path / "rover_deck.json").write_text(json.dumps(pose))
     rec = rf.fit_station(None, tmp_path, frames=[])
     assert rec["result"].startswith("too few frames")
     assert json.loads((tmp_path / rf.LABEL_DECK_JSON).read_text())["t_block_from_rnav"] == [1.0, 2.0, 3.0]
-    fitted = dict(pose, t_block_from_rnav=[1.01, 2.0, 3.0], fit={"by": "rpp.ibr.rover_fit"})
+    fitted = dict(pose, t_block_from_rnav=[1.01, 2.0, 3.0], fit={"by": "rover_photogrammetry.ibr.rover_fit"})
     (tmp_path / "rover_deck.json").write_text(json.dumps(fitted))
     rf.fit_station(None, tmp_path, frames=[])
     assert json.loads((tmp_path / rf.LABEL_DECK_JSON).read_text())["t_block_from_rnav"] == [1.0, 2.0, 3.0]
@@ -148,9 +148,9 @@ def test_the_fit_keeps_the_label_placement_as_its_start(tmp_path):
 
 
 def test_a_rover_part_of_another_rover_stamp_is_made_again_rover_only(tmp_path):
-    from rpp.ibr import single_sites as SS
-    from rpp.ibr import station_mesh as SM
-    from rpp.ibr.rover_fit import model_stamp
+    from rover_photogrammetry.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import station_mesh as SM
+    from rover_photogrammetry.ibr.rover_fit import model_stamp
     base = tmp_path / "Sol0003"
     (base / "with_rover").mkdir(parents=True)
     cmds = [{"variant": v, "step": "ods", "argv": ["ods", "work", "--out", str(d), "--station-mesh"]}
@@ -177,7 +177,7 @@ def test_a_rover_part_of_another_rover_stamp_is_made_again_rover_only(tmp_path):
     assert rec[SS.ROVER_STAMP_KEY] == model_stamp() and rec["rover_fit"]["result"] == "placed on the frames"
     assert SS.stale_models(run) == []
     # a Mastcam-Z version copies its rover: not placed, not stamped by itself
-    from rpp.ibr.station_mesh import PART
+    from rover_photogrammetry.ibr.station_mesh import PART
     (tmp_path / "nav").mkdir()
     (tmp_path / "nav" / f"Sol0001_{PART['rover']}.json").write_text("{}")
     cmds[1]["argv"] = cmds[1]["argv"] + ["--rover-part-from", str(tmp_path / "nav")]
@@ -188,12 +188,12 @@ def test_a_rover_part_of_another_rover_stamp_is_made_again_rover_only(tmp_path):
 
 def test_run_all_places_and_stamps_the_rover_around_its_panorama(tmp_path, monkeypatch):
     """place_rover: the fitter runs only where the mesh step left a rover pose, and only for a rover that is not copied."""
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     calls = []
     monkeypatch.setattr(SS, "ROVER_FIT_RUNNER", lambda argv, fh: calls.append(argv) or 1)
     c = {"step": "ods", "argv": ["ods", "blk", "--out", str(tmp_path), "--station-mesh"]}
     assert SS._rover_places(c, "rover") and not SS._rover_places(c, "masked")
-    from rpp.ibr.station_mesh import PART
+    from rover_photogrammetry.ibr.station_mesh import PART
     src = tmp_path / "navcam_with_rover"
     src.mkdir()
     copy = dict(c, argv=c["argv"] + ["--rover-part-from", str(src)])
@@ -210,8 +210,8 @@ def test_on_the_rover_one_frame_colors_each_place(tmp_path, monkeypatch):
     ray midway: blended as terrain the place is their mean; on the rover the better-resolved frame takes it."""
     import cv2
     import pycolmap
-    from rpp.ibr import ods as O
-    from rpp.ibr.raycast import Scene
+    from rover_photogrammetry.ibr import ods as O
+    from rover_photogrammetry.ibr.raycast import Scene
     Vg = np.array([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, 5, 0]], float)
     Vb = np.array([[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]], float)
     F2 = np.array([[0, 1, 2], [0, 2, 3]])
@@ -240,7 +240,7 @@ def test_on_the_rover_one_frame_colors_each_place(tmp_path, monkeypatch):
 
 def test_the_station_table(tmp_path):
     """1.0.9: one row per station from its records; a station made in an older block alignment is named."""
-    from rpp.ibr.station_table import COLUMNS, write_table
+    from rover_photogrammetry.ibr.station_table import COLUMNS, write_table
     d = tmp_path / "Sol0474"
     (d / "with_rover").mkdir(parents=True)
     R = np.eye(3).tolist()
@@ -281,7 +281,7 @@ def _mast_frames(tilt_deg, n_az=8, els=(0.0, -35.0), d=(0.21, -0.06, 0.125)):
 def test_the_pivot_is_on_the_mast_s_axis_on_a_slope():
     """Rule 2: the mast tipped 16 deg - the axis from the frames, the pivot moved along it (rule 1 moved it along
     the world's vertical and left it 17 mm off the axis)."""
-    from rpp.ibr.station import ZCAM_HEIGHT_M, fit_pivot, mast_axis, mastcamz_height_pivot
+    from rover_photogrammetry.ibr.station import ZCAM_HEIGHT_M, fit_pivot, mast_axis, mastcamz_height_pivot
     P, axis, C, R = _mast_frames(16.0)
     G = ["NL"] * len(C)
     a = mast_axis(R, [0, 0, 1.0])
@@ -297,8 +297,8 @@ def test_the_pivot_is_on_the_mast_s_axis_on_a_slope():
 
 
 def test_a_panorama_of_an_older_pivot_rule_is_rendered_again_not_made_whole(tmp_path):
-    from rpp.ibr import single_sites as SS
-    from rpp.ibr.station import PIVOT_RULE
+    from rover_photogrammetry.ibr import single_sites as SS
+    from rover_photogrammetry.ibr.station import PIVOT_RULE
     R = np.eye(3).tolist()
     run = {"label": "Sol0003", "out": str(tmp_path), "variants": ["masked"],
            "commands": [{"variant": "masked", "step": "ods", "argv": ["ods", "blk", "--out", str(tmp_path), "--station-mesh"]}]}
@@ -320,7 +320,7 @@ def test_a_panorama_of_an_older_pivot_rule_is_rendered_again_not_made_whole(tmp_
 def test_a_quadrant_target_is_found_to_a_fraction_of_a_pixel():
     """The surveyed targets' detector: a blurred quadrant pattern centered at (60.3, 52.6), sought from 5 px away."""
     import cv2
-    from rpp.ibr.rover_fit import detect_target
+    from rover_photogrammetry.ibr.rover_fit import detect_target
     yy, xx = np.mgrid[0:120, 0:120].astype(np.float32)
     cx, cy = 60.3, 52.6
     img = 60 + 140 * (((xx - cx) > 0) ^ ((yy - cy) > 0)).astype(np.float32)
@@ -334,7 +334,7 @@ def test_a_quadrant_target_is_found_to_a_fraction_of_a_pixel():
 
 def test_the_station_s_front_hazcam_frames_come_from_the_block(tmp_path):
     """4 Dec 2026: station.json lists Navcam frames only, so the remakes' rover fits had no Hazcam frame."""
-    from rpp.ibr.rover_fit import station_hazcam_frames
+    from rover_photogrammetry.ibr.rover_fit import station_hazcam_frames
     d = tmp_path / "colmap" / "images"
     d.mkdir(parents=True)
     for n in ("FLF_0474_0709026001_287RAD_N0260850FHAZ02008_0A1095J01.png",     # the station's: taken
@@ -354,8 +354,8 @@ def test_arm_joints_fit_both_sides_of_the_mask(monkeypatch):
     """1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502): the arm's joint fit also pulls the model out where the mask
     shows arm hardware the model does not cover; on a mask drawn with a known joint error the uncovered share falls."""
     import pycolmap
-    from rpp.ibr import rover_fit as RF, rover_model as RM
-    from rpp.ibr.rover_deck import mech_to_block
+    from rover_photogrammetry.ibr import rover_fit as RF, rover_model as RM
+    from rover_photogrammetry.ibr.rover_deck import mech_to_block
     if not (RM.available() and RM.arm_chain_available()):
         pytest.skip("no rover model")
     pose = {"R_block_from_rnav": np.eye(3).tolist(), "t_block_from_rnav": [0.0, 0.0, 0.0]}

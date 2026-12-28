@@ -3,7 +3,7 @@ and sky brighter than the smooth sky over no surface is cleaned (Sol1968_Z34's s
 import cv2
 import numpy as np
 
-from rpp.ibr import sky
+from rover_photogrammetry.ibr import sky
 
 
 def _station(tmp_path, H=1024, W=2048):

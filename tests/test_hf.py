@@ -1,4 +1,4 @@
-"""0.99.3: the panoramas on Hugging Face (rpp.ibr.hf) - Christian, 16 Nov 2026: "v0p99 should upload rpv products to
+"""0.99.3: the panoramas on Hugging Face (rover_photogrammetry.ibr.hf) - Christian, 16 Nov 2026: "v0p99 should upload rpv products to
 hugging face near to where the mask CNN are" and "Prepare ibr run to reprocess everything and upload to hugging face"."""
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _station(root: Path, label: str):
 
 
 def test_stations_go_to_the_dataset_and_panos_json_points_at_their_commit(tmp_path):
-    from rpp.ibr import hf, web
+    from rover_photogrammetry.ibr import hf, web
     out, w = tmp_path / "single_sites", tmp_path / "RPV"
     _station(out, "Sol0001_S001D0001")
     _station(out, "Sol0002_S001D0002")
@@ -90,7 +90,7 @@ def test_stations_go_to_the_dataset_and_panos_json_points_at_their_commit(tmp_pa
 
 def test_card_check_and_the_single_sites_options(tmp_path, monkeypatch):
     import argparse
-    from rpp.ibr import hf, single_sites as SS
+    from rover_photogrammetry.ibr import hf, single_sites as SS
     monkeypatch.setenv("RPP_HF_DATASET", "someone/panos")
     monkeypatch.setenv("RPP_HF_LICENSE", "cc0-1.0")
     assert hf.dataset() == "someone/panos" and "license: cc0-1.0" in hf.card("someone/panos")
@@ -126,8 +126,8 @@ class MovingApi(FakeApi):
 def test_the_rpp_rpv_dataset_takes_over_the_earlier_one(monkeypatch):
     """Christian, 17 Nov 2026: "there should be a separate rpp-rpv repository" - the morning's rpv-panoramas is renamed,
     once; another dataset named by RPP_HF_DATASET is left alone; panos.json's old addresses follow."""
-    from rpp.ibr import hf
-    from rpp import env as rpp_env
+    from rover_photogrammetry.ibr import hf
+    from rover_photogrammetry import env as rpp_env
     for n in rpp_env.names("HF_DATASET"):                        # the new name and the old one
         monkeypatch.delenv(n, raising=False)
     assert hf.dataset() == "ctate7163/rpp-rpv"

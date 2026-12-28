@@ -3,7 +3,7 @@ meaning restore the approximate clipping in the red and green"): where the detec
 a brighter blue, the pixel is found within the rover's pixels and made white; the sky is not touched."""
 import numpy as np
 
-from rpp.ibr import linear16 as L
+from rover_photogrammetry.ibr import linear16 as L
 
 
 def _frame():

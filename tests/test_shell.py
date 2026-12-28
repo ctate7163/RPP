@@ -1,4 +1,4 @@
-"""1.0.7: the full 3D model's shell from the finished panorama (rpp.ibr.shell) and the finishing pass."""
+"""1.0.7: the full 3D model's shell from the finished panorama (rover_photogrammetry.ibr.shell) and the finishing pass."""
 import json
 from pathlib import Path
 
@@ -21,7 +21,7 @@ def _depth(H=1024, W=2048, h=2.0, wall=None):
 
 
 def test_shell_of_level_ground_is_one_layer_and_colored_by_direction():
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     sh = shell.build_shell(_depth())
     rec = sh["record"]
     assert rec["version"] == shell.SHELL_VERSION and rec["triangles"] > 10000
@@ -38,7 +38,7 @@ def test_shell_of_level_ground_is_one_layer_and_colored_by_direction():
 
 
 def test_a_wall_gets_a_back_layer_behind_it_and_no_curtain():
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     sh = shell.build_shell(_depth(wall=(100.0, 140.0, 6.0, 25.0)))
     rec = sh["record"]
     assert rec["step_quads"] > 50 and rec["back_quads"] > rec["step_quads"]      # the skirt behind the wall
@@ -58,7 +58,7 @@ def test_a_wall_gets_a_back_layer_behind_it_and_no_curtain():
 
 def test_texture_cut_follows_the_eye_and_the_folder_files(tmp_path):
     import cv2
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     H, W = 1024, 2048
     eye = np.zeros((H, W, 3), np.uint8)
     eye[..., 0] = (np.arange(H) * 255 // H)[:, None]             # the row in blue
@@ -85,7 +85,7 @@ def test_texture_cut_follows_the_eye_and_the_folder_files(tmp_path):
 
 
 def test_made_since_and_post_stamp(tmp_path):
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     base = tmp_path / "Sol0001"
     (base / "with_rover").mkdir(parents=True)
     run = {"label": "Sol0001", "out": str(base), "variants": ["rover", "masked"], "commands": []}
@@ -116,8 +116,8 @@ def test_made_since_and_post_stamp(tmp_path):
 def test_finishing_pass_makes_a_stale_model_first(tmp_path, monkeypatch):
     """1.0.8: a station whose full 3D model is of other code gets the model alone (--station-mesh-only) before the post
     steps - also when its post steps are current; a model step that fails is not tried again by the same code."""
-    from rpp.ibr import single_sites as SS
-    from rpp.ibr import station_mesh as SM
+    from rover_photogrammetry.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import station_mesh as SM
     base = tmp_path / "Sol0002"
     (base / "with_rover").mkdir(parents=True)
     cmds = [{"variant": v, "step": "ods", "argv": ["ods", "work", "--out", str(d), "--station-mesh"]}
@@ -169,7 +169,7 @@ def test_finishing_pass_makes_a_stale_model_first(tmp_path, monkeypatch):
 def test_regain_textures(tmp_path):
     """1.0.8: the model made alone writes its 8-bit texture without the station's display gain; this puts it in."""
     import cv2
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     a = np.full((8, 8, 3), 2000, np.uint16)
     a[0, 0] = 65535
     cv2.imwrite(str(tmp_path / "S_station_scape_terrain_16.png"), a)
@@ -186,7 +186,7 @@ def test_regain_textures(tmp_path):
 def test_the_finishing_pass_ends_after_a_station_when_newer_code_waits(tmp_path):
     """1.0.8: after every station the pass asks whether a newer run file or a newer code bundle is there, and ends."""
     import os
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     runs = []
     for lab in ("A", "B", "C"):
         base = tmp_path / lab
@@ -218,7 +218,7 @@ def test_the_finishing_pass_ends_after_a_station_when_newer_code_waits(tmp_path)
 
 def test_context_frames_are_the_blocks_own(tmp_path):
     """1.0.8: a context name or pattern without a frame in the block's images is left out of the station's plan."""
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     d = tmp_path / "blk" / "colmap" / "images"
     d.mkdir(parents=True)
     (d / "NLF_0001_A.png").write_bytes(b"")
@@ -231,7 +231,7 @@ def test_context_frames_are_the_blocks_own(tmp_path):
 
 def test_the_finishing_pass_remakes_a_named_station_once(tmp_path):
     """1.0.8: --remake - the named station is made again by a normal run when the pass reaches it, once for this code."""
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     runs = []
     for lab in ("A", "B"):
         base = tmp_path / lab
@@ -256,7 +256,7 @@ def test_one_finishing_pass_of_an_instance_at_a_time_and_its_log(tmp_path, caplo
     """1.0.8 (26 Nov 2026): a second pass of the same instance does nothing (exit 75); a station another run holds is
     said in the log and left; the pass says what it does in the log file."""
     import logging
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     runs = []
     for lab in ("A", "B"):
         out = tmp_path / lab
@@ -293,8 +293,8 @@ def test_one_finishing_pass_of_an_instance_at_a_time_and_its_log(tmp_path, caplo
 def test_a_named_frame_is_taken_in_the_blocks_newer_product_version(tmp_path):
     """1.0.8 (26 Nov 2026): Van Zyl's remake from the freeze-3 block stopped at "not in the project" - the block
     holds ..._0A0195J02.png, the station list names ..._0A0195J01.png."""
-    from rpp.sfm.dense import same_product
-    from rpp.ibr.single_sites import context_in_block
+    from rover_photogrammetry.sfm.dense import same_product
+    from rover_photogrammetry.ibr.single_sites import context_in_block
     have = {"NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J02.png", "NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J03.png",
             "NRF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png"}
     assert same_product("NLF_0052_0671564132_350RAD_N0032046NCAM00303_0A0195J01.png", have).endswith("J03.png")
@@ -313,7 +313,7 @@ def test_post_steps_are_due_again_when_another_run_rewrote_the_3d_files(tmp_path
     """1.0.9 (27 Nov 2026): the 1.0.6 run rewrote Van Zyl's full 3D file without the shell after 1.0.8 had finished it."""
     import os
     import time
-    from rpp.ibr import single_sites as SS
+    from rover_photogrammetry.ibr import single_sites as SS
     run = {"label": "A", "out": str(tmp_path), "variants": ["masked"]}
     monkeypatch.setattr(SS, "_ods_stamps", lambda r: ["masked:t:1.0.8"])
     g = tmp_path / "A_station_scape.glb"
@@ -331,7 +331,7 @@ def _disc_folder(tmp_path, S=1024, skyline_deg=5.0):
     """A full 3D terrain on the old disc (circle at ``skyline_deg``) whose texels say their direction (blue: angle
     from straight down, red: azimuth), a panorama that says the same, a wall to 20 deg at az 90 - 110 beyond 300 m."""
     import cv2
-    from rpp.ibr.station_mesh import GUTTER_PX
+    from rover_photogrammetry.ibr.station_mesh import GUTTER_PX
     H, W = 1024, 2048
     rpx, fr, tk = S / 2.0 - GUTTER_PX - 2, 0.97, np.radians(90.0 + skyline_deg)
     yy, xx = np.mgrid[0:S, 0:S]
@@ -371,7 +371,7 @@ def test_the_shell_on_the_disc(tmp_path, monkeypatch):
     """1.0.9: the shell on the terrain's disc - the disc resampled with a higher circle, the terrain's coordinates
     moved with the picture, the shell's its directions; one texture in the file and in the page."""
     import cv2
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     old, eye, V, uv, rpx, fr, tk = _disc_folder(tmp_path)
     rec = shell.write_shell(tmp_path, "S")
     assert rec["texture_kind"] == "disc" and shell.shell_current(tmp_path, "S")
@@ -407,7 +407,7 @@ def test_the_shell_on_the_disc(tmp_path, monkeypatch):
     monkeypatch.setattr(shell, "SHELL_IN_MODEL", True)
     g = shell.assemble_scape(tmp_path)
     assert g["one_texture"]
-    from rpp.ibr import web
+    from rover_photogrammetry.ibr import web
     w = tmp_path / "web"
     (w / "panos").mkdir(parents=True)
     e = web.station_scape(tmp_path, w)
@@ -416,7 +416,7 @@ def test_the_shell_on_the_disc(tmp_path, monkeypatch):
 
 
 def test_the_disc_mapping_round_trip():
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     table = np.radians(90.0 + 12.0 + 5.0 * np.sin(np.linspace(0, 2 * np.pi, shell.DISC_KNEE_SAMPLES, endpoint=False)))
     th = np.radians(np.random.default_rng(1).uniform(0, 179, 5000))
     ph = np.random.default_rng(2).uniform(0, 2 * np.pi, 5000)
@@ -426,7 +426,7 @@ def test_the_disc_mapping_round_trip():
 
 def test_a_station_whose_block_frame_moved_is_made_again(tmp_path):
     """1.0.9 (Sol1635, Sol0361, Sol0686): station.json against the station of the panorama."""
-    from rpp.ibr.single_sites import station_moved
+    from rover_photogrammetry.ibr.single_sites import station_moved
     R = np.eye(3).tolist()
     (tmp_path / "ods.json").write_text(json.dumps({"station": {"pivot_block_m": [0, 0, 0], "R_block_from_enu": R}}))
     (tmp_path / "station.json").write_text(json.dumps({"pivot_block_m": [0.001, 0, 0], "R_block_from_enu": R}))
@@ -439,7 +439,7 @@ def test_a_station_whose_block_frame_moved_is_made_again(tmp_path):
 
 def test_the_shell_stands_at_the_far_field(tmp_path):
     """1.0.9: no surface - the panorama's far field distance, not the 3 km dome (the hills' scale in a headset)."""
-    from rpp.ibr import shell
+    from rover_photogrammetry.ibr import shell
     H, W = 256, 512
     r = _depth(H, W)
     inv = np.full((64, 256), 1 / 300.0, np.float32)
@@ -452,7 +452,7 @@ def test_the_shell_stands_at_the_far_field(tmp_path):
 def test_the_shell_keeps_within_its_share_of_the_model():
     """1.1.0 (Christian, 1 Dec 2026: "700k trianlges for the whole terrain from near to the horizon and sky mesh"): the
     near terrain gets MODEL_TRIANGLES less the shell's share; a shell over its share takes a coarser azimuth step."""
-    from rpp.ibr import shell, station_mesh as SM
+    from rover_photogrammetry.ibr import shell, station_mesh as SM
     assert SM.TARGET_TRIANGLES + SM.SHELL_TRIANGLES == SM.MODEL_TRIANGLES == 700_000
     H, W = 360, 720
     el = 90.0 - (np.arange(H) + 0.5) / H * 180.0

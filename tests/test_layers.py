@@ -1,7 +1,7 @@
 """The two layers of the package, and the only places where the core reaches further.
 
-    core              src/rpp, without the two folders below        PDS products to an aligned block
-    station products  src/rpp/ibr and src/rpp/viewer                experimental, in the same package (the "stations" extra)
+    core              src/rover_photogrammetry, without the two folders below        PDS products to an aligned block
+    station products  src/rover_photogrammetry/ibr and src/rover_photogrammetry/viewer                experimental, in the same package (the "stations" extra)
 
 Station products may use the core.  The other way round is allowed only in the files listed here, each with its reason.
 The authors' studies (``rpp_studies``: the code that makes the camera models and the mask) are a package of their own that is
@@ -12,7 +12,7 @@ import ast
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-PKG = "rpp"
+PKG = "rover_photogrammetry"
 
 ALLOWED = {
     ("core", "stations"): {
@@ -67,7 +67,7 @@ def crossings():
         package = f.relative_to(SRC).as_posix().split("/")[:-1]
         mods = list(imports(ast.parse(text), package))
         if rel == "cli.py":                                  # it imports the studies' modules by name, from a table
-            from rpp.cli import STUDY_COMMANDS
+            from rover_photogrammetry.cli import STUDY_COMMANDS
             mods += [(m, False) for m in STUDY_COMMANDS.values()]
         for mod, at_import in mods:
             pair = (layer_of(f"{PKG}/{rel}"), layer_of(mod))
@@ -91,7 +91,7 @@ def test_only_the_package_is_in_this_repository():
 
 def test_the_commands_of_the_studies_are_there_only_with_the_studies():
     import importlib.util
-    from rpp.cli import STUDY_COMMANDS, build_parser
+    from rover_photogrammetry.cli import STUDY_COMMANDS, build_parser
     sub = next(a for a in build_parser()._actions if hasattr(a, "choices") and isinstance(a.choices, dict))
     try:
         there = importlib.util.find_spec("rpp_studies.calibration.cli") is not None

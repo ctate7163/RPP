@@ -3,7 +3,7 @@ sharper image"): a soft Mastcam-Z frame is rated below its sharp neighbors, what
 import cv2
 import numpy as np
 
-from rpp.ibr import ods
+from rover_photogrammetry.ibr import ods
 
 
 class _Src:

@@ -14,8 +14,8 @@ IOF_Z = "ZL0_0464_0708130229_159IOF_N0260630ZCAM03381_0340LMA01.IMG"
 
 
 def test_the_addresses_are_the_ones_the_pds_serves():
-    from rpp import pds
-    from rpp.example import EXAMPLE_FILES
+    from rover_photogrammetry import pds
+    from rover_photogrammetry.example import EXAMPLE_FILES
     for n in list(EXAMPLE_FILES) + [JPL_Z, IOF_Z, "RLF_0052_0671560000_000RAD_N0032046RHAZ00000_0A0195J01.IMG"]:
         assert pds.product_folder_url(n) == real_pds_folder(n), n
     z = EXAMPLE_FILES[-1]
@@ -27,7 +27,7 @@ def test_the_addresses_are_the_ones_the_pds_serves():
 
 
 def test_the_example_downloads_whole_from_a_server_that_behaves_like_the_pds(tmp_path):
-    from rpp import example as E
+    from rover_photogrammetry import example as E
     server = FakePDS(E.EXAMPLE_FILES)
     d = E.fetch_example(tmp_path / "ex", get=server.get)
     assert server.welcomed == []                                 # no address that the server does not have
@@ -38,8 +38,8 @@ def test_the_example_downloads_whole_from_a_server_that_behaves_like_the_pds(tmp
 
 
 def test_a_web_page_is_never_saved_as_a_product(tmp_path):
-    from rpp import pds
-    from rpp.example import EXAMPLE_FILES
+    from rover_photogrammetry import pds
+    from rover_photogrammetry.example import EXAMPLE_FILES
     gone = EXAMPLE_FILES[-1]
     server = FakePDS(EXAMPLE_FILES, without=(gone,))
     rep = pds.fetch_products([EXAMPLE_FILES[0], gone], tmp_path, get=server.get)
@@ -60,7 +60,7 @@ def test_a_web_page_is_never_saved_as_a_product(tmp_path):
 def test_web_pages_left_on_disk_by_older_versions_are_downloaded_again(tmp_path, caplog):
     """The state the practice run left, and every user of ``rpp example fetch`` before 1.1.5 has: real Navcam and
     Hazcam files, and sixteen web pages under the Mastcam-Z names."""
-    from rpp import example as E, pds
+    from rover_photogrammetry import example as E, pds
     server = FakePDS(E.EXAMPLE_FILES)
     d = tmp_path / "ex"
     for n in E.EXAMPLE_FILES:
@@ -83,7 +83,7 @@ def test_web_pages_left_on_disk_by_older_versions_are_downloaded_again(tmp_path,
 def test_example_fetch_fails_aloud_when_the_set_is_not_whole(tmp_path, monkeypatch):
     import urllib.error
     import urllib.request
-    from rpp import example as E
+    from rover_photogrammetry import example as E
     server = FakePDS(E.EXAMPLE_FILES, without=tuple(n for n in E.EXAMPLE_FILES if n[0] == "Z"))
 
     def no_release(url, timeout=None):
@@ -96,7 +96,7 @@ def test_example_fetch_fails_aloud_when_the_set_is_not_whole(tmp_path, monkeypat
 
 
 def test_example_fetch_says_what_it_checked(tmp_path, monkeypatch, capsys):
-    from rpp import cli, example as E
+    from rover_photogrammetry import cli, example as E
     server = FakePDS(E.EXAMPLE_FILES)
     real = E.fetch_example
     monkeypatch.setattr(E, "fetch_example", lambda dest, **k: real(dest, get=server.get))
@@ -106,8 +106,8 @@ def test_example_fetch_says_what_it_checked(tmp_path, monkeypatch, capsys):
 
 
 def test_pds_fetch_zcam_lists_the_instrument_teams_collection(tmp_path):
-    from rpp import pds
-    from rpp.example import EXAMPLE_FILES
+    from rover_photogrammetry import pds
+    from rover_photogrammetry.example import EXAMPLE_FILES
     server = FakePDS(EXAMPLE_FILES)
     rep = pds.fetch_sols(tmp_path, [464], ["zcam"], match="ZCAM03381", get=server.get)
     assert len(rep["names"]) == 8 and rep["downloaded"] == 16 and not rep["failed"] and server.welcomed == []
@@ -116,7 +116,7 @@ def test_pds_fetch_zcam_lists_the_instrument_teams_collection(tmp_path):
 
 
 def test_a_zip_of_web_pages_is_not_built(tmp_path):
-    from rpp import example as E, pds
+    from rover_photogrammetry import example as E, pds
     d = tmp_path / "ex"
     for n in E.EXAMPLE_FILES:
         f = pds.local_folder(d, pds.camera_of(n), pds.sol_of(n)) / n
@@ -129,7 +129,7 @@ def test_a_zip_of_web_pages_is_not_built(tmp_path):
 
 def test_reading_a_web_page_saved_as_a_product_says_what_it_is(tmp_path):
     pytest.importorskip("pdr")
-    from rpp.labels import holds_web_page, read_pds
+    from rover_photogrammetry.labels import holds_web_page, read_pds
     f = tmp_path / "ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG"
     f.write_bytes(PDS_WELCOME)
     f.with_suffix(".xml").write_bytes(PDS_WELCOME)

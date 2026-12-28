@@ -4,7 +4,7 @@ the clean frames; clean frames, however colorful or textured, are left alone."""
 import cv2
 import numpy as np
 
-from rpp.ibr import ods
+from rover_photogrammetry.ibr import ods
 
 
 class _Src:

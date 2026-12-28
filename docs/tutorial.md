@@ -38,7 +38,7 @@ In a Windows Anaconda Prompt, write `%USERPROFILE%` in place of `~`.
 ## In a notebook of your own
 
 ```python
-%load_ext rpp.notebook
+%load_ext rover_photogrammetry.notebook
 %rpp doctor
 ```
 

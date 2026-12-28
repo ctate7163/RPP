@@ -1,8 +1,8 @@
-"""1.1.4: the block mesh's zone circles (rpp.ibr.mesh.MESH_ZONES) stitched in the direct surface
-(rpp.ibr.station_mesh.stitch_zone_seams)."""
+"""1.1.4: the block mesh's zone circles (rover_photogrammetry.ibr.mesh.MESH_ZONES) stitched in the direct surface
+(rover_photogrammetry.ibr.station_mesh.stitch_zone_seams)."""
 import numpy as np
 
-from rpp.ibr import station_mesh as sm
+from rover_photogrammetry.ibr import station_mesh as sm
 
 
 def _sheet(r0, r1, z, step=0.05, n_az=None):

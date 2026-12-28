@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rpp.ibr import single_sites as SS
+from rover_photogrammetry.ibr import single_sites as SS
 
 
 def _dense(run):
@@ -25,7 +25,7 @@ def _belva_as_before(monkeypatch):
     """1.0.9 widened the site belva_crater to sol 817 (its Z34 360); these tests are of Sol0816 with no regular block
     that holds it, as belva_crater (784-815) was."""
     import copy
-    from rpp.waypoints import sites as WS
+    from rover_photogrammetry.waypoints import sites as WS
     real = WS.load_site_table
 
     def table(*a, **k):
@@ -98,10 +98,10 @@ def test_dense_block_images_takes_patterns(tmp_path, monkeypatch):
     station's own frames recorded beside it as before; a pattern set that matches nothing stops (exit 2), it does not
     fall back to the whole block."""
     pycolmap = pytest.importorskip("pycolmap")
-    import rpp.pipeline as PL
-    import rpp.sfm.gpu as G
-    from rpp.cli import main as rpp_main
-    from rpp.sfm.project import SfmProject
+    import rover_photogrammetry.pipeline as PL
+    import rover_photogrammetry.sfm.gpu as G
+    from rover_photogrammetry.cli import main as rpp_main
+    from rover_photogrammetry.sfm.project import SfmProject
     from test_ibr import _station_scene
     proj0, rec, st, scene, P, colors = _station_scene(tmp_path)
     root = proj0.root
@@ -175,8 +175,8 @@ def test_single_sites_runs_through_with_the_regular_terrain(tmp_path, monkeypatc
 def test_page_only_puts_the_viewer_page_up_and_touches_no_station(tmp_path, monkeypatch):
     """1.0.5: rpp single-sites --page-only - the page of this installation into the viewer checkout, committed and
     pushed with no station (the page that hides the stations without a full 3D model need not wait for one)."""
-    from rpp.cli import main as rpp_main
-    from rpp.ibr import web
+    from rover_photogrammetry.cli import main as rpp_main
+    from rover_photogrammetry.ibr import web
     calls = []
     monkeypatch.setattr(web, "upload", lambda d, stations=(), **kw: calls.append((Path(d), list(stations))) or {"ok": True, "message": "pushed"})
     monkeypatch.setattr(SS, "plan", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no station is planned")))
@@ -194,7 +194,7 @@ def test_check_done_says_whether_the_run_would_make_anything(tmp_path, monkeypat
     """1.0.5: single-sites --check-done - nothing run; exit 0 when every station of the run is made as these arguments
     would make it (the batch file runs Van Zyl again from its own frames only when the regular terrain did not make
     it, not when only its upload failed)."""
-    from rpp.cli import main as rpp_main
+    from rover_photogrammetry.cli import main as rpp_main
     work = tmp_path / "mars2020_sol_0015_van_zyl_overlook_huge"
     (work / "colmap").mkdir(parents=True)
     (work / "colmap" / "project.json").write_text('{"images": []}')
@@ -215,7 +215,7 @@ def test_check_done_says_whether_the_run_would_make_anything(tmp_path, monkeypat
             out.mkdir(parents=True, exist_ok=True)
             (out / SS.STEP_OUTPUT[argv[0]]).write_text("{}")
             if argv[0] == "ods" and "--station-mesh" in argv:
-                from rpp.ibr import station_mesh as SM
+                from rover_photogrammetry.ibr import station_mesh as SM
                 for kind in (("rover",) if "--rover" in argv else ("scape", "terrain")):
                     (out / f"Sol0052_{SM.PART[kind]}.json").write_text(json.dumps({"model_code": SM.model_code()}))
         if argv[0] == "dense":

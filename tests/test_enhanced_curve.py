@@ -1,7 +1,7 @@
-"""1.1.0: the enhanced views' brightness curve (rpp.ibr.linear16.enhanced_levels4)."""
+"""1.1.0: the enhanced views' brightness curve (rover_photogrammetry.ibr.linear16.enhanced_levels4)."""
 import numpy as np
 
-from rpp.ibr import linear16 as L
+from rover_photogrammetry.ibr import linear16 as L
 
 
 def _pano(seed=0, dark=1.0):

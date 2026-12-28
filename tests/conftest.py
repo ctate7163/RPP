@@ -11,17 +11,17 @@ sys.path.insert(0, str(ROOT / "src"))
 # 1.1.5.dev24 (14 Dec 2026: 8 of 1614 tests failed on the PC snapshot, all from the machine, none from the code): the
 # tests see the package's own models and settings, never the PC's.  rpp_env.bat sets RPP_CMODS (the pf3 models in
 # D:\scapes\cmods) and RPP_GPU_PY; they are taken away here, before any rpp module is imported, because some take a
-# folder when they are first imported (rpp.sfm.project's NAVCAM_PACKAGE_CONSENSUS_DIR).  %LOCALAPPDATA% (its
+# folder when they are first imported (rover_photogrammetry.sfm.project's NAVCAM_PACKAGE_CONSENSUS_DIR).  %LOCALAPPDATA% (its
 # gpu_python.txt) moves to a scratch folder, with RPP_CACHE pinned to the user cache first so the mask models and
 # the PDS test products are still found; the conda envs folder's GPU environment is hidden by _no_gpu_env_of_the_pc.
 # Only the tests change: the code the stations run is the same, so no station step is keyed again.
-from rpp import env as rpp_env  # noqa: E402  (rpp.env imports nothing of rpp's)
+from rover_photogrammetry import env as rpp_env  # noqa: E402  (rover_photogrammetry.env imports nothing of rpp's)
 
 for _name in ("RPP_CMODS", "RPP_GPU_PY", "RPP_GPU_PYTHON", "RPP_IMAGENET_WEIGHTS"):
     for _k in rpp_env.names(_name):                     # the RPP_ and the old spelling
         os.environ.pop(_k, None)
 
-from rpp import paths as _rpp_paths  # noqa: E402
+from rover_photogrammetry import paths as _rpp_paths  # noqa: E402
 
 if not rpp_env.is_set("RPP_CACHE"):
     os.environ["RPP_CACHE"] = str(_rpp_paths.cache_dir(create=False))
@@ -32,7 +32,7 @@ if os.environ.get("LOCALAPPDATA"):
     _scratch = _tempfile.mkdtemp(prefix="rpp_tests_localappdata_")
     os.environ["LOCALAPPDATA"] = _scratch
     _atexit.register(_shutil.rmtree, _scratch, True)    # removed when the test run ends
-from rpp.paths import checkpoints_dir  # noqa: E402
+from rover_photogrammetry.paths import checkpoints_dir  # noqa: E402
 
 # 0.91: Rockytop, the waypoint of sols 461-464 (site 26 drive 630) - a Navcam tile of sol 461 and a full 34 mm Mastcam-Z
 # frame of ZCAM03381 (sol 464).
@@ -42,7 +42,7 @@ from rpp.paths import checkpoints_dir  # noqa: E402
 # 0.99.37 (Christian, 19 Nov 2026: "Does that include any PDS data? we should remove that now. That data should be
 # fetched from the PDS when needed"): the two products are no longer in the repository.  They are looked for in
 # RPP_TEST_DATA, tests/data/m20 (a copy put there by hand) and the user cache (<cache>/test_data/m20); with
-# RPP_TEST_FETCH=1 they are downloaded from the PDS Imaging Node into the cache first (rpp.pds, 19 MB).  Without them
+# RPP_TEST_FETCH=1 they are downloaded from the PDS Imaging Node into the cache first (rover_photogrammetry.pds, 19 MB).  Without them
 # the tests that need them are skipped.
 NLF_NAME = "NLF_0461_0707875150_237RAD_N0260630NCAM13461_0A0195J01.IMG"
 ZL0_NAME = "ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG"
@@ -61,7 +61,7 @@ def _good_product(f: Path) -> bool:
 
 
 def _test_data_dir() -> Path:
-    from rpp.paths import cache_dir
+    from rover_photogrammetry.paths import cache_dir
     names = (NLF_NAME, ZL0_NAME)
     cache = cache_dir(create=False) / "test_data" / "m20"
     env = rpp_env.get("RPP_TEST_DATA")
@@ -71,7 +71,7 @@ def _test_data_dir() -> Path:
             return d
     if str(rpp_env.get("RPP_TEST_FETCH") or "").lower() in ("1", "true", "yes"):
         import shutil
-        from rpp.pds import fetch_products
+        from rover_photogrammetry.pds import fetch_products
         arch = cache.parent / "pds"
         import time
         cache.mkdir(parents=True, exist_ok=True)
@@ -104,7 +104,7 @@ def zl0_calibration() -> str:
     Imaging Node serves V3.0 (28 Sep 2022, release 0003), an archive filled later has V6.0 (3 Aug 2024, release 0006;
     another sky flat and bias, about 1 % in radiance).  The tests that hold pixel values hold them for both.  A third
     one is reported as it is, and those tests are skipped and say so."""
-    from rpp.labels import label_get, read_pds
+    from rover_photogrammetry.labels import label_get, read_pds
     v = str(label_get(read_pds(ZL0)[0], "PRODUCT_VERSION_ID") or "").strip()
     return v.split(".")[0] if v[:1] == "V" else v or "?"
 
@@ -115,7 +115,7 @@ def _find_ckpt():
     if env:
         return Path(env)
     try:
-        from rpp.mask.hub import default_model_name, model_path
+        from rover_photogrammetry.mask.hub import default_model_name, model_path
         p = model_path(default_model_name())
         if p.is_file():
             return p
@@ -159,13 +159,13 @@ def synthetic_waypoints():
 
 @pytest.fixture(scope="session")
 def waypoints():
-    from rpp.waypoints import load_waypoints, snapshot_path
+    from rover_photogrammetry.waypoints import load_waypoints, snapshot_path
     return load_waypoints(snapshot_path())                                     # the packaged snapshot
 
 
 def config_selection_off(over=None):
-    """``rpp.load_config`` with the three selection rules off (the test products), plus ``over``."""
-    from rpp import load_config
+    """``rover_photogrammetry.load_config`` with the three selection rules off (the test products), plus ``over``."""
+    from rover_photogrammetry import load_config
     cfg = {"selection": dict(SELECTION_OFF["selection"])}
     for k, v in (over or {}).items():
         cfg[k] = {**cfg.get(k, {}), **v} if isinstance(v, dict) else v
@@ -180,7 +180,7 @@ def cfg_nomask():
 @pytest.fixture(autouse=True)
 def _no_old_rpp_variables(monkeypatch):
     """0.99.0: an MPPP_* variable set on the machine (setx MPPP_SCAPES ...) would stand in for the RPP_* one a test
-    leaves unset (rpp.env falls back to it); the tests that check the fallback set it themselves."""
+    leaves unset (rover_photogrammetry.env falls back to it); the tests that check the fallback set it themselves."""
     for k in [k for k in os.environ if k.startswith("MPPP_")]:
         monkeypatch.delenv(k, raising=False)
 
@@ -192,7 +192,7 @@ def _no_gpu_env_of_the_pc(request, monkeypatch):
     if request.module.__name__.endswith("test_gpu_default"):
         return
     try:
-        from rpp.sfm import gpu
+        from rover_photogrammetry.sfm import gpu
     except Exception:                                            # noqa: BLE001
         return
     monkeypatch.setattr(gpu, "conda_env_python", lambda name="rpp_gpu": None)
@@ -203,7 +203,7 @@ def _coarse_top_sheet(monkeypatch):
     """1.0.5: the viewer's terrain is sampled on a 10 cm grid in the tests (2.5 cm in use: four million triangles to
     simplify in every test that makes a station's model).  A test of the sheet itself gives its own step."""
     try:
-        from rpp.ibr import station_mesh
+        from rover_photogrammetry.ibr import station_mesh
     except Exception:                                            # noqa: BLE001 - a test without the ibr package's needs
         return
     monkeypatch.setattr(station_mesh, "TOP_STEP_M", 0.1)
@@ -211,7 +211,7 @@ def _coarse_top_sheet(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_ktx2_unless_asked(monkeypatch):
-    """1.0.9: the KTX2 step (rpp.ibr.ktx2) would find the encoder of the package in tests that finish stations."""
+    """1.0.9: the KTX2 step (rover_photogrammetry.ibr.ktx2) would find the encoder of the package in tests that finish stations."""
     monkeypatch.setenv("RPP_KTX2", "0")
 
 

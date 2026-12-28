@@ -2,7 +2,7 @@
 problems"): the holes the fan leaves open are closed as the mast sees them, with rim vertices only."""
 import numpy as np
 
-from rpp.ibr import station_mesh as sm
+from rover_photogrammetry.ibr import station_mesh as sm
 
 
 def _sheet(holes, n=201, half=20.0, y=-2.0):
