@@ -49,7 +49,7 @@ In this order within each part. Each item says what it is for.
 
 **Station products**
 
-- **Provenance and quality for every part of a surface** (Christian, 11 Dec 2026). Each texel of the terrain (out to
+- **Provenance and quality for every part of a surface**. Each texel of the terrain (out to
   the sky dome, from 1.1.4) and the rover (or each triangle, with a texel map where it varies) records the image that colored it at the
   best resolution, the best stereo pair that measured its point, and the quantities that say how good both are: the
   image-to-surface pixel scale (mm per source pixel on the surface), the viewing angle to the surface, the stereo
@@ -77,7 +77,7 @@ In this order within each part. Each item says what it is for.
   the parts and cables on the rockers sit where the frames show them.
 - The corrected rover, textured from good Navcam frames, as a download (GLB) for others to use, and as the version
   RPP fetches.
-- **The arm and the wheels fitted to the frames, together, after the fourth freeze** (Christian, 15 Dec 2026). The
+- **The arm and the wheels fitted to the frames, together, after the fourth freeze**. The
   arm's joints fitted to both sides of the rover mask (built in 1.1.4.dev19 to dev21, off by default:
   `rover_fit.ARM_FILL`), with the wheel fit: the mask outline, the suspension's kinematics and the hubcap targets.
   One change of the rover's pose per station, one remake, on the fourth freeze's cameras. Until then the stations,
@@ -139,7 +139,7 @@ edges. Neither becomes the default by itself: a new default means that every blo
 - Add `open_in_nerfstudio.bat`, the same for Nerfstudio.
 - The covariance of the CAHVOR(E) models that `rpp cmod build` writes.
 - Time estimates from the last run's logs, not from guesses.
-- The info map as a 2.5D map (Christian, 9 Dec 2026): a circular relief model of the traverse, turned to the station's
+- The info map as a 2.5D map: a circular relief model of the traverse, turned to the station's
   local north, from the same full-resolution HiRISE DTMs as the 9 Dec info map - a square mesh at 4096 px centered on
   the current map, its color the 4096 px map image, its height from a 1024 px displacement texture beneath it, cut to
   a circle in the viewer.

@@ -28,7 +28,7 @@ checks its SHA-256 against `src/rover_photogrammetry/data/models.json` and keeps
 | `rpp_mask_v2`, `rpp_mask_v1` | v7 mask set | 0.977, 0.971 | kept for reproducibility |
 
 The held-out IoUs come from different splits of different sets, so they are not a comparison. The fair one is
-`validation_set_v1` (`D:\masks\validation_set_v1`, made by the authors' training code): 100 frames
+`validation_set_v1` (made by the authors' training code): 100 frames
 of the aligned blocks that are in no training set, 90 of them cleaned by hand. On it the exclusion IoU is 0.974 for
 `rpp_mask_v5` and 0.973 for `rpp_mask_v3` (+0.0017, 95 % interval -0.0063 to +0.0091: no difference overall); on the
 Curiosity cameras v5 is higher (Navcam 0.983 against 0.971, front Hazcam 0.968 against 0.934).
