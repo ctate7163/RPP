@@ -11,7 +11,7 @@ def test_the_four_mis_registered_100_mm_right_frames_are_named():
 
 
 def test_zcam03022_excluded_everywhere():
-    """0.99.31 (Christian, 18 Nov 2026: "add ZCAM03022 to the exclude list. Those z100 images are not usable")."""
+    """0.99.31: ZCAM03022 is on the list, its 100 mm images cannot be used."""
     from pathlib import Path
     import rover_photogrammetry
     txt = (Path(rover_photogrammetry.__file__).parent / "data" / "exclude_images.txt").read_text(encoding="utf-8")

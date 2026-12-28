@@ -71,8 +71,8 @@ def test_the_ledge_stays_open(monkeypatch):
 
 
 def test_the_model_step_takes_the_rover_model_again_and_the_back_cylinder_is_in(tmp_path):
-    """1.0.8 (Christian, 26 Nov 2026): the two deck cylinders at the front stay out of the rover model, the one at the
-    back on the center line is real and is in; the model step replaces the rover triangles an earlier mesh step left."""
+    """1.0.8: the two deck cylinders at the front stay out of the rover model, the one at the back on the center line is
+    real and is in; the model step replaces the rover triangles an earlier mesh step left."""
     import json
     import numpy as np
     import pytest

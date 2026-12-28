@@ -1,7 +1,7 @@
-"""0.99.11 (Christian, 17 Nov 2026): the rig_T Navcam form - the stereo temperature change on the rig (pitch, yaw, roll
-mdeg/degC), the principal points constant in temperature - and the Mastcam-Z bar test.  The rig at a sol and
-temperature, the form checks, the temperature bins' rigs, the tied joint's temperature rates, the deck joint's
-candidate, the focus bins of a zoom without a model (Seitah Overlook sol 121) and the bar test's fits."""
+"""0.99.11: the rig_T Navcam form - the stereo temperature change on the rig (pitch, yaw, roll mdeg/degC), the
+principal points constant in temperature - and the Mastcam-Z bar test.  The rig at a sol and temperature, the form
+checks, the temperature bins' rigs, the tied joint's temperature rates, the deck joint's candidate, the focus bins of a
+zoom without a model (Seitah Overlook sol 121) and the bar test's fits."""
 import json
 import shutil
 

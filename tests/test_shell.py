@@ -450,8 +450,8 @@ def test_the_shell_stands_at_the_far_field(tmp_path):
 
 
 def test_the_shell_keeps_within_its_share_of_the_model():
-    """1.1.0 (Christian, 1 Dec 2026: "700k trianlges for the whole terrain from near to the horizon and sky mesh"): the
-    near terrain gets MODEL_TRIANGLES less the shell's share; a shell over its share takes a coarser azimuth step."""
+    """1.1.0: the near terrain gets MODEL_TRIANGLES less the shell's share; a shell over its share takes a coarser
+    azimuth step."""
     from rover_photogrammetry.ibr import shell, station_mesh as SM
     assert SM.TARGET_TRIANGLES + SM.SHELL_TRIANGLES == SM.MODEL_TRIANGLES == 700_000
     H, W = 360, 720

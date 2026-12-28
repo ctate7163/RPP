@@ -1,5 +1,5 @@
-"""The quadrant tests of the mask experiment's run 2 (1.1.0; Christian, 2 Dec 2026): the arithmetic of the comparison
-and the experiment's stage list."""
+"""The quadrant tests of the mask experiment's run 2 (1.1.0): the arithmetic of the comparison and the experiment's
+stage list."""
 
 
 def test_the_sun_vector_and_its_table(tmp_path):

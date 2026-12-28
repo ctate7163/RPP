@@ -1,5 +1,5 @@
-"""0.94.4 (Christian, 25 Oct): the found list is always read (with "-" lines taking frames off), a states run gives
-every Mastcam-Z image its own camera, and `rpp zcam-states` tells which frames are in the low backlash state."""
+"""0.94.4: the found list is always read (with "-" lines taking frames off), a states run gives every Mastcam-Z
+image its own camera, and `rpp zcam-states` tells which frames are in the low backlash state."""
 import pytest
 
 
@@ -82,8 +82,8 @@ def test_cameras_per_image_and_per_sequence():
 
 
 def test_focus_from_below_list_and_motor_moves(tmp_path):
-    """0.94.4 (Christian, 26 Oct: two backlash effects superimposed): the focus-approach list is separate from the
-    zoom (low / high) list and applies at every zoom; the motor moves come from the previous frame of the eye."""
+    """0.94.4 (two backlash effects superimposed): the focus-approach list is separate from the zoom (low / high)
+    list and applies at every zoom; the motor moves come from the previous frame of the eye."""
     from rover_photogrammetry.sfm.backlash import is_focus_from_below, is_low_backlash, load_focus_below, load_low_backlash, motor_moves
     fb = tmp_path / "zcam_focus_from_below.csv"
     fb.write_text("92:ZCAM00033\n0121_0677678900\n-0121_0677678707\n", encoding="utf-8")
@@ -111,9 +111,9 @@ def test_focus_from_below_list_and_motor_moves(tmp_path):
 
 
 def test_state_threshold_follows_the_focus_slope_and_the_three_skinner_ridge_sequences_are_low():
-    """0.97.23 (Christian, 13 Nov 2026: "Do both of those things"): the left 34 mm low state follows the high state's
-    focus slope (Three Forks South ZCAM08667: 1.0083 at focus 180, 1.0020 at 1212), so the threshold is half the
-    measured gap below the high line; a block with too few high groups for its own line takes the reference slope."""
+    """0.97.23: the left 34 mm low state follows the high state's focus slope (Three Forks South ZCAM08667: 1.0083 at
+    focus 180, 1.0020 at 1212), so the threshold is half the measured gap below the high line; a block with too few
+    high groups for its own line takes the reference slope."""
     from rover_photogrammetry.sfm import backlash as B
     rows = [dict(camera_group="ZL034", focus_count=f, ratio_fit=r, fitted_unlisted=1, state=None)
             for f, r in ((288, 1.0132), (894, 1.0096), (1068, 1.0087), (1002, 1.0070))]

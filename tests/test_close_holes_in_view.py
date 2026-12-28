@@ -1,5 +1,5 @@
-"""1.1.5.dev24 bundle d (Christian, 16 Dec 2026: "build the fix to the holes ... without adding spikes or other
-problems"): the holes the fan leaves open are closed as the mast sees them, with rim vertices only."""
+"""1.1.5.dev24 bundle d: the holes the fan leaves open are closed as the mast sees them, with rim vertices
+only."""
 import numpy as np
 
 from rover_photogrammetry.ibr import station_mesh as sm

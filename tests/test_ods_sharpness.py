@@ -1,5 +1,4 @@
-"""1.1.0 (Christian, 1 Dec 2026: "Some z34 images are out of focus, so make sure that the rpv mosaicking prefers the
-sharper image"): a soft Mastcam-Z frame is rated below its sharp neighbors, whatever the scene's contrast."""
+"""1.1.0: a soft Mastcam-Z frame is rated below its sharp neighbors, whatever the scene's contrast."""
 import cv2
 import numpy as np
 

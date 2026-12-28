@@ -1,5 +1,5 @@
-"""1.1.5.dev26 / dev24 bundle e (Christian, 17 Dec 2026, Belva Sol0797: a black ellipse high in the sky): the render's
-sky fit fell through 0 where the frames saw only a low band of sky, and the clean-sky step left the 0 pixels black."""
+"""1.1.5.dev26 / dev24 bundle e (Belva Sol0797: a black ellipse high in the sky): the render's sky fit fell through 0
+where the frames saw only a low band of sky, and the clean-sky step left the 0 pixels black."""
 import json
 
 import numpy as np

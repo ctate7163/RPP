@@ -1,5 +1,5 @@
-"""1.1.4.dev4 (Christian, 11 Dec 2026, Sol0369_Z34): the sky model's fill over a thin band of imaged sky fades toward the
-band's dark part instead of carrying the band's brightness to the pole (rover_photogrammetry.ibr.sky._thin_band)."""
+"""1.1.4.dev4 (Sol0369_Z34): the sky model's fill over a thin band of imaged sky fades toward the band's dark part
+instead of carrying the band's brightness to the pole (rover_photogrammetry.ibr.sky._thin_band)."""
 import numpy as np
 
 from rover_photogrammetry.ibr import sky

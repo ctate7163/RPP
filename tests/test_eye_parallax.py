@@ -1,4 +1,4 @@
-"""1.1.0 (Christian, 2 Dec 2026: "discrepancies are a gold mine"): the left ODS eye looks from beside the pivot."""
+"""1.1.0: the left ODS eye looks from beside the pivot."""
 import numpy as np
 import pytest
 

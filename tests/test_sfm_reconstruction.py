@@ -412,10 +412,10 @@ def test_find_outlier_frames_drops_a_weakly_tied_hazcam_pair_off_its_station(tmp
 
 
 def test_find_mistied_bins_focal_and_station_shift(tmp_path):
-    """0.95.0 (Christian, 27 Oct; Marble Mountain ZCAM04469: 63 mm at the horizon from a station 2 m off - f +7.9 %,
-    1.7 m shift): a Mastcam-Z bin is a far-field mis-tie only when both its focal length is off the model by more than
-    2 % and its frames sit more than 0.5 m from where the station's Navcam shift puts them; either alone passes, a bin
-    held at the model is not judged, and the frames' station shift is taken off before the test."""
+    """0.95.0 (Marble Mountain ZCAM04469: 63 mm at the horizon from a station 2 m off - f +7.9 %, 1.7 m shift): a
+    Mastcam-Z bin is a far-field mis-tie only when both its focal length is off the model by more than 2 % and its
+    frames sit more than 0.5 m from where the station's Navcam shift puts them; either alone passes, a bin held at the
+    model is not judged, and the frames' station shift is taken off before the test."""
     from rover_photogrammetry.sfm.reconstruction import ZCAM_MISTIE_FOCAL_PCT, ZCAM_MISTIE_SHIFT_M, find_mistied_bins
     assert ZCAM_MISTIE_FOCAL_PCT == 2.0 and ZCAM_MISTIE_SHIFT_M == 0.5
     proj, rec, _ = _solved(tmp_path)
@@ -449,7 +449,7 @@ def test_find_mistied_bins_focal_and_station_shift(tmp_path):
     cam.params = p0 * np.r_[1.01, 1.01, np.ones(len(p0) - 2)]             # a 1 % focal change is a focus offset, not a mis-tie
     assert find_mistied_bins(rec, proj) == []
     cam.params = p0 * np.r_[1.08, 1.08, np.ones(len(p0) - 2)]
-    # 0.95.3 (Christian, 1 Nov): a small sequence (<= 3 frames by default) needs only the focal change
+    # 0.95.3: a small sequence (<= 3 frames by default) needs only the focal change
     for r in proj.images:
         if r["name"] in names:
             r.pop("prior_C_label", None)                                   # the frames where the priors say again
@@ -1623,7 +1623,7 @@ def test_drop_isolated_points():
     left = np.array([p.xyz for p in rec.points3D.values()])
     assert out["deleted"] >= 18 and out["deleted"] <= 40 and np.abs(left[:, 2]).max() < 1.0
     assert drop_isolated_points(rec, 0)["deleted"] == 0                  # off
-    # 14:36 (Christian): far ground is sparser; it is judged against the points at its range, not the near ones
+    # far ground is sparser; it is judged against the points at its range, not the near ones
     far = np.c_[rng.uniform(-60, 60, (300, 1)), rng.uniform(80, 120, (300, 1)), rng.normal(0, 0.05, 300)]
     n0 = 5000
     for n, xyz in enumerate(far):
@@ -1700,9 +1700,9 @@ def test_outlier_test_hazcam_frames_against_the_label_prior(tmp_path):
 
 
 def test_thin_points_keeps_every_tie_and_caps_the_two_view_points(tmp_path):
-    """0.95.0 (Christian, 28 Oct; study S2): thin_points leaves out of the adjustment the two-view same-family
-    same-station points beyond a per-image cap, spread over a grid, and keeps every tie (three or more views,
-    two stations or two families); bundle_adjust(thin_cap=...) skips them and reports it; 0 keeps all."""
+    """0.95.0 (study S2): thin_points leaves out of the adjustment the two-view same-family same-station
+    points beyond a per-image cap, spread over a grid, and keeps every tie (three or more views, two stations
+    or two families); bundle_adjust(thin_cap=...) skips them and reports it; 0 keeps all."""
     pytest.importorskip("pyceres")
     from rover_photogrammetry.sfm.reconstruction import bundle_adjust, thin_points
     proj, rec, _ = _solved(tmp_path)

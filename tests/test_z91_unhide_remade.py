@@ -41,9 +41,8 @@ def test_rear_hazcams_fill_only():
 
 
 def test_a_station_remade_by_a_plain_run_counts_as_remade(tmp_path):
-    """1.1.4.dev14 (Christian, 13 Dec 2026: "Why isn't Bell island live on RPV?"): Sol1454 was taken down 9 Dec "until it
-    is rebuilt"; the RPV runner remade it 13 Dec without --remake, so no remade.json was written and it stayed down.
-    Its panorama steps' own times count now."""
+    """1.1.4.dev14: Sol1454 was taken down 9 Dec "until it is rebuilt"; the RPV runner remade it 13 Dec without --remake,
+    so no remade.json was written and it stayed down. Its panorama steps' own times count now."""
     import json
     from rover_photogrammetry.ibr import single_sites as SS
     out = tmp_path / "Sol1454"

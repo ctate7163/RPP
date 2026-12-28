@@ -781,10 +781,10 @@ def test_ods_on_the_plane_and_sky_scene_the_sky_has_no_disparity(tmp_path):
 
 
 def test_two_view_terrain_is_fused_with_the_station_options(tmp_path):
-    """Christian, 10 Nov: "Many parts of the terrain will only be seen by two images, so make sure those get good
-    depth coverage."  A Navcam-like stereo pair (0.424 m apart, both looking north, 20 deg down) over textured
-    ground: every ground point is seen by exactly two images.  COLMAP's default fusion (5 images a point) fuses
-    nothing; the station options (2) fuse the pair's ground out to 20 m and beyond, on the ground to a few mm."""
+    """Many parts of the terrain are seen by two images only, and those need good depths too.  A Navcam-like
+    stereo pair (0.424 m apart, both looking north, 20 deg down) over textured ground: every ground point is seen
+    by exactly two images.  COLMAP's default fusion (5 images a point) fuses nothing; the station options (2)
+    fuse the pair's ground out to 20 m and beyond, on the ground to a few mm."""
     import cv2
     from rover_photogrammetry.sfm.dense import STATION_FUSION_OPTIONS, prepare_dense, run_dense
     from rover_photogrammetry.sfm.project import SfmProject
@@ -951,9 +951,9 @@ def _ring_station(tmp_path, n=8, darken=0.7):
 
 
 def test_blend_has_no_seams_between_exposures(tmp_path):
-    """Christian, 10 Nov: "the mosaic should be blended together to avoid jagged borders".  Six frames, every other
-    one 30 % darker: the gain pass finds the ratio, and around the horizon band the brightness has no steps; without
-    the gains the frames' levels show; the detail band keeps the texture sharp (not averaged away)."""
+    """Six frames, every other one 30 % darker: the gain pass finds the ratio, and around the horizon band the
+    brightness has no steps; without the gains the frames' levels show; the detail band keeps the texture sharp (not
+    averaged away)."""
     import cv2
     proj, rec, st, scene = _ring_station(tmp_path, n=6)                     # 30 deg overlaps, the frames' middles alone
     out_g, out_n = tmp_path / "with_gains", tmp_path / "no_gains"
@@ -999,9 +999,9 @@ def test_edge_distance_counts_from_the_mask_and_the_border(tmp_path):
 
 # ----------------------------------------------------------------------------- 10 Nov: zones, normals, cracks
 def test_zoned_poisson_is_finer_near_the_mast_and_uses_the_given_normals():
-    """Christian, 10 Nov: "The near and mid terrain needs a little more detail and higher polygon count".  Each zone
-    has its own octree box, so the near field's triangles are several times smaller than the outer zone's; the
-    fused normals are used as given (COLMAP orients them), else estimated and turned to the mast head."""
+    """Each zone has its own octree box, so the near field's triangles are several times smaller than the outer
+    zone's; the fused normals are used as given (COLMAP orients them), else estimated and turned to the mast
+    head."""
     rng = np.random.default_rng(7)
     P = np.array([0.0, 0.0, 2.0])
     r = np.sqrt(rng.uniform(0, 20.5 ** 2, 400_000))
@@ -1092,8 +1092,7 @@ def test_black_padding_is_not_image_content(tmp_path):
 
 
 def test_sky_fill_carries_the_sky_up_without_black_or_sawtooth():
-    """Christian, 10 Nov: "extrapolate and blur the light blue sky upwards so that there isn't a shape boundary
-    there" - "make sure not to extrapolate black pixel areas"."""
+    """The light sky goes on upwards with no sharp boundary, and no black area is carried up."""
     from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
     H, W = 400, 800
     rgb = np.zeros((H, W, 3), np.uint8)
@@ -1137,10 +1136,10 @@ def test_mast_head_hardware_is_what_stays_put_across_the_tier():
 
 # ----------------------------------------------------------------------------- 10 Nov: the single sites from a config file
 def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
-    """Christian, 10 Nov: "the single sites should come from a config file" and one update_and_run_single_sites.bat.
-    The shipped config has the three test stations; the plan resolves each block from sites.json and builds the
-    commands of both variants; a failed dense step stops that station; the summary has a line per variant; the
-    installed batch file names no version."""
+    """The stations come from a config file, with one update_and_run_single_sites.bat. The shipped config has the
+    three test stations; the plan resolves each block from sites.json and builds the commands of both variants; a
+    failed dense step stops that station; the summary has a line per variant; the installed batch file names no
+    version."""
     from rover_photogrammetry.ibr import single_sites as SS
     cfg = SS.load_config()
     assert cfg["stations"]["Sol0690_Z34"]["experimental"] is True      # 0.98.2: runs only when named
@@ -1152,10 +1151,30 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     z = SS.plan(cfg, tmp_path, labels=["Sol0690_Z34"])[0]["commands"]
     zm = [c for c in z if c["variant"] == "masked"]                              # 0.98.22: + the rover variant
     assert len(zm) == 4 and {c["variant"] for c in z} == {"masked", "rover"}
-    assert "--context-images" in zm[-1]["argv"] and zm[-1]["argv"][-11:] == ["--cameras", "Z", "--sols", "690", "692", "--zcam-scale", "0.5", "--fill-cameras", "NFR", "--no-gains", "--rover-zcam"]   # 1.1.3: + R (Christian: "Include rear hazcams only for context"); 0.98.30: + the sol 692 deck pan; 0.99.13: no gains; 0.99.46: its deck pan colors the rover
+    assert "--context-images" in zm[-1]["argv"] and zm[-1]["argv"][-11:] == ["--cameras", "Z", "--sols", "690", "692", "--zcam-scale", "0.5", "--fill-cameras", "NFR", "--no-gains", "--rover-zcam"]   # 1.1.3:
+                                                                                                                                                                                                       # +
+                                                                                                                                                                                                       # R;
+                                                                                                                                                                                                       # 0.98.30:
+                                                                                                                                                                                                       # +
+                                                                                                                                                                                                       # the
+                                                                                                                                                                                                       # sol
+                                                                                                                                                                                                       # 692
+                                                                                                                                                                                                       # deck
+                                                                                                                                                                                                       # pan;
+                                                                                                                                                                                                       # 0.99.13:
+                                                                                                                                                                                                       # no
+                                                                                                                                                                                                       # gains;
+                                                                                                                                                                                                       # 0.99.46:
+                                                                                                                                                                                                       # its
+                                                                                                                                                                                                       # deck
+                                                                                                                                                                                                       # pan
+                                                                                                                                                                                                       # colors
+                                                                                                                                                                                                       # the
+                                                                                                                                                                                                       # rover
     rs = [c for c in SS.plan(cfg, tmp_path, labels=["Sol0052"], rover_surface=True)[0]["commands"] if c["step"] == "ods"]
     assert [c["argv"][-4:] == ["--eyes", "left", "right", "center"] for c in rs] == [c["variant"] == "rover" for c in rs]
-    new98p6 = {"Sol0009", "Sol0180", "Sol0204", "Sol0248", "Sol0361", "Sol0565", "Sol1955", "Sol1965", "Sol1189"}      # 0.98.6, 0.98.7: eight more stations (Christian, 14 Nov 2026)
+    new98p6 = {"Sol0009", "Sol0180", "Sol0204", "Sol0248", "Sol0361", "Sol0565", "Sol1955", "Sol1965", "Sol1189"}      # 0.98.6, 0.98.7: eight more
+                                                                                                                       # stations
     assert new98p6 <= set(cfg["stations"]) and all(cfg["stations"][k]["frames"]["images"] and cfg["stations"][k]["context"] for k in new98p6)
     assert len(cfg["stations"]["Sol0474"]["context"]) == 68   # 0.98.19
     new98p30 = {"Sol0073", "Sol0449", "Sol0670", "Sol0784", "Sol0816",
@@ -1164,7 +1183,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     new99p46 = {"Sol0011_Z34", "Sol0086", "Sol0362", "Sol0422", "Sol0797",
                 "Sol0960", "Sol1154", "Sol1155_Z48"}    # 0.99.46: a Navcam station at every Z 360
     assert all(cfg["stations"][k]["work"].endswith("_zcam") and cfg["stations"][k]["frames"]["images"] for k in new99p46)
-    new99p47 = {"Sol0072"}                     # 0.99.47: "Add sol 72 to the site list"
+    new99p47 = {"Sol0072"}                     # 0.99.47
     assert cfg["stations"]["Sol0072"]["work"].endswith("_zcam") and cfg["stations"]["Sol0072"]["context"]
     new109 = {"Sol0210", "Sol0286", "Sol0298_Z34", "Sol0320_Z34", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63"}   # 1.0.9: Village, Shallow Bay, Broom Point, Falbreen, Groloy, Bright Angel Z63
     assert cfg["stations"]["Sol0210"]["name"] == "Village" and len(cfg["stations"]["Sol0210"]["frames"]["images"]) == 10
@@ -1209,7 +1228,26 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
     assert block_name("van_zyl_overlook_huge") == "Van Zyl Overlook" and block_name("witch_hazel_large") == "Witch Hazel Hill"
     assert block_name("taylorfjellet_large") == "Taylorfjellet" and block_name("rockytop") == "Rockytop"
     assert block_name("not_a_site_tiny") == "Not A Site" and block_name(None) is None
-    assert all("name" not in v for k, v in cfg["stations"].items() if k not in ("Sol0477", "Sol0502", "Sol0686", "Sol0690_Z34", "Sol0670_Z34", "Sol0116", "Sol0011_Z34", "Sol1155_Z48", "Sol0204", "Sol0210", "Sol0248", "Sol1411", "Sol1601", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63", "Sol0286", "Sol0298_Z34", "Sol0320_Z34"))   # 1.0.9: the stations Christian named; 0.98.19: these two are not "Rockytop"; 0.98.31: the Z34 station has no site to name it
+    assert all("name" not in v for k, v in cfg["stations"].items() if k not in ("Sol0477", "Sol0502", "Sol0686", "Sol0690_Z34", "Sol0670_Z34", "Sol0116", "Sol0011_Z34", "Sol1155_Z48", "Sol0204", "Sol0210", "Sol0248", "Sol1411", "Sol1601", "Sol1399", "Sol1438", "Sol1516", "Sol1932", "Sol1178_Z63", "Sol0286", "Sol0298_Z34", "Sol0320_Z34"))   # 1.0.9:
+                                                                                                                                                                                                                                                                                                                                                      # the
+                                                                                                                                                                                                                                                                                                                                                      # named
+                                                                                                                                                                                                                                                                                                                                                      # stations;
+                                                                                                                                                                                                                                                                                                                                                      # 0.98.19:
+                                                                                                                                                                                                                                                                                                                                                      # these
+                                                                                                                                                                                                                                                                                                                                                      # two
+                                                                                                                                                                                                                                                                                                                                                      # are
+                                                                                                                                                                                                                                                                                                                                                      # not
+                                                                                                                                                                                                                                                                                                                                                      # "Rockytop";
+                                                                                                                                                                                                                                                                                                                                                      # 0.98.31:
+                                                                                                                                                                                                                                                                                                                                                      # the
+                                                                                                                                                                                                                                                                                                                                                      # Z34
+                                                                                                                                                                                                                                                                                                                                                      # station
+                                                                                                                                                                                                                                                                                                                                                      # has
+                                                                                                                                                                                                                                                                                                                                                      # no
+                                                                                                                                                                                                                                                                                                                                                      # site
+                                                                                                                                                                                                                                                                                                                                                      # to
+                                                                                                                                                                                                                                                                                                                                                      # name
+                                                                                                                                                                                                                                                                                                                                                      # it
     names = {k: next(c["argv"][c["argv"].index("--site-name") + 1] for c in r["commands"] if c["step"] == "ods") for k, r in
              ((r["label"], r) for r in runs)}
     assert names["Sol0474"] == "Rockytop" and names["Sol1411"] == "South Arm"
@@ -1260,8 +1298,7 @@ def test_single_sites_config_plan_run_and_installed_bat(tmp_path, monkeypatch):
 
 
 def test_ods_first_column_azimuth():
-    """Christian, 10 Nov: "provide an option to rotate the sphere so that the first column is North" - north is the
-    first column by default; --azimuth0 / --north-center turn the panorama."""
+    """North is the first column by default; --azimuth0 / --north-center turn the panorama."""
     P = np.zeros(3)
     _, d0 = O.ods_rays(360, 180, (90, 91), P, 0.064, "centre")
     assert np.allclose(d0[0], [0, 1, 0], atol=0.02) and np.allclose(d0[90], [1, 0, 0], atol=0.02)       # N, then E
@@ -1272,10 +1309,9 @@ def test_ods_first_column_azimuth():
 
 
 def test_full_fov_undistortion_keeps_the_fisheye_corners(tmp_path):
-    """Christian, 10 Nov: "the undistorted images throw away the edges of the fov leading to less deck coverage".
-    The default undistortion crops a Navcam fisheye to the rectangle of valid pixels (the corners go); --full-fov
-    keeps them, at a size scaled so the center keeps the default's focal length; a change of the setting redoes
-    the workspace, and the stereo record carries it (old maps cleared)."""
+    """The default undistortion crops a Navcam fisheye to the rectangle of valid pixels (the corners go);
+    --full-fov keeps them, at a size scaled so the center keeps the default's focal length; a change of the
+    setting redoes the workspace, and the stereo record carries it (old maps cleared)."""
     import cv2
     from rover_photogrammetry.sfm.dense import prepare_dense, stereo_outputs_ready
     from rover_photogrammetry.sfm.project import SfmProject
@@ -1555,8 +1591,8 @@ def test_ods_16bit_keeps_what_8bit_clips(tmp_path):
     sq = cv2.imread(str(out / "Sol0091_S003D0010_360_3DTD_16.png"), cv2.IMREAD_UNCHANGED)
     assert sq.dtype == np.uint16 and sq.shape == (256, 256, 3) and np.array_equal(sq[:128], L16[..., ::-1])
     assert (out / "Sol0091_S003D0010_360_3DTD.jpg").is_file()
-    # 0.99.41 (Christian: "the texture and ods projections should only be made from projections of the 16-bit images"):
-    # a frame without its 16-bit image is left out and the panorama stays 16-bit; without any, the 8-bit panorama
+    # 0.99.41: a frame without its 16-bit image is left out and the panorama stays 16-bit; without any, the 8-bit
+    # panorama
     (d16 / st.images[1]).unlink()
     r8 = O.render_station(proj, rec, st, scene, tmp_path / "o8", width=128, scale=0.5, rows_per_chunk=32, bits=16, gains=False)
     assert r8["bits"] == 16 and r8["linear16"]["left_out_without_16bit"] == [st.images[1]] and not r8["linear16"]["missing"]
@@ -1675,9 +1711,9 @@ def test_mast_mask_from_the_rover_model():
 
 
 def test_pivot_at_mastcamz_height_and_shared_tone_levels(tmp_path):
-    """0.97.0 (Christian, 12 Nov 2026): the pivot on the azimuth axis at the Mastcam-Z height whatever cameras are
-    rendered; one 16-to-8-bit scaling for the rover-shown and the rover-masked panorama; the center depth files; the
-    jpg pictures with linear and log depth."""
+    """0.97.0: the pivot on the azimuth axis at the Mastcam-Z height whatever cameras are rendered; one 16-to-8-bit
+    scaling for the rover-shown and the rover-masked panorama; the center depth files; the jpg pictures with linear
+    and log depth."""
     from rover_photogrammetry.ibr import linear16 as L16
     from rover_photogrammetry.ibr import station as S
     up = np.array([0.0, 0.0, 1.0])
@@ -1746,10 +1782,9 @@ def test_floating_rule_keeps_far_terrain_above_the_plane():
 
 
 def test_fill_terrain_closes_holes_and_flattens_under_the_rover():
-    """0.97.0 (Christian, 12 Nov 2026: "interpolate terrain under the rover so that it is flattish terrain without
-    holes. The far field should interpolate over hole in the terrain"): a sloped terrain with a far hole and junk
-    under the rover - after the fill every downward ray from the pivot within the radius meets a surface, the ground
-    under the rover follows the slope, and the far hole is bridged at the terrain's height."""
+    """0.97.0: a sloped terrain with a far hole and junk under the rover - after the fill every downward ray from
+    the pivot within the radius meets a surface, the ground under the rover follows the slope, and the far hole is
+    bridged at the terrain's height."""
     from rover_photogrammetry.ibr import mesh as M
     n = 161
     g = np.linspace(-20, 20, n)
@@ -1788,9 +1823,8 @@ def test_fill_terrain_closes_holes_and_flattens_under_the_rover():
 
 
 def test_surface_check_keeps_rover_pixels_on_the_rover_and_terrain_on_terrain(tmp_path):
-    """0.97.0 (Christian, 12 Nov 2026: "nothing from the rover mask lands on the terrain and nothing from the terrain
-    mask lands on the rover ... where the disagreement is too much ... leave that a brown fill color"): a box (the
-    'rover model') on a ground mesh, one camera looking down; its mask calls a patch larger than the box 'rover'."""
+    """0.97.0: a box (the 'rover model') on a ground mesh, one camera looking down; its mask calls a patch larger
+    than the box 'rover'."""
     import cv2
     import pycolmap
     from rover_photogrammetry.ibr import ods as O
@@ -2129,12 +2163,12 @@ def test_web_publish_lists_the_stereo_jpegs_and_reduces_them(tmp_path):
     assert not (tmp_path / "web2" / "panos" / "S1_enhlocal_360_3DTD.jpg").exists()
     page = (Path(web.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     assert 'id="eye"' in page and "sessionstart" in page and "setEye" in page                  # the eye shown on a screen
-    # 0.99.36 (Christian, 19 Nov 2026: "include center with the left and right eye if center is available")
+    # 0.99.36: the center beside the two eyes where there is one
     cv2.imwrite(str(r / "S1" / "with_rover" / "S1_rover_ods_center.png"), np.full((128, 256, 3), 70, np.uint8))
     cen = web.publish(r, tmp_path / "web5", width=128)["panos"][0]
     assert cen["variants"][1]["center"] == {"standard": "panos/S1_rover_360_center.jpg"} and "center" not in cen["variants"][0]
     assert cv2.imread(str(tmp_path / "web5" / "panos" / "S1_rover_360_center.jpg")).shape == (64, 128, 3)
-    # 0.99.36 ("the 2d rpv should show the 16k center panorama if the viewer's platform can handle it"): the full one too
+    # 0.99.36: the full 16k center panorama too, for a page whose GPU takes it
     assert cen["variants"][1]["center_full"] == {"standard": "panos/S1_rover_360_center_16k.jpg"}
     assert cv2.imread(str(tmp_path / "web5" / "panos" / "S1_rover_360_center_16k.jpg")).shape == (128, 256, 3)
     assert web.CENTER_FULL_WIDTH == 16384 and "center_full" in page and "maxTex >= 16384" in page
@@ -2623,8 +2657,7 @@ def test_nadir_mark_lies_on_the_ground_and_its_first_row_is_larger(tmp_path, mon
 
 
 def test_the_eye_panoramas_carry_no_nadir_mark(tmp_path):
-    """1.0 (Christian, 20 Nov 2026: "Do not include the blue circle and text in the 360 images. That should only enter
-    as the nadir_mark disk"; 0.99.53 nadir.MARK_IN_PANORAMA): the eyes are the same pixels as a render without the mark; the mark is its picture alone
+    """1.0 (0.99.53 nadir.MARK_IN_PANORAMA): the eyes are the same pixels as a render without the mark; the mark is its picture alone
     (``<prefix>_nadir_mark.png``), recorded for the viewer's disc."""
     import cv2
     from rover_photogrammetry.ibr import nadir
@@ -2826,13 +2859,13 @@ def test_context_frames_are_masked_fill_only_and_stay_off_the_rover(tmp_path):
     assert d2[d2.index("--add-images") + 1:d2.index("--add-images") + 1 + len(cfg["stations"]["Sol0461"]["context"])] == cfg["stations"]["Sol0461"]["context"]
     assert cfg["stations"]["Sol0052"]["context"][:2] == ["NLF_0052_0671561864_884RAD_N0032016NCAM00301_0A0295J01.png",
                                                                    "NRF_0052_0671561864_884RAD_N0032016NCAM00301_0A0295J01.png"]
-    # 1.0.9 h (Christian, 30 Nov 2026): the sol 52 mid-drive pair alone - the sol 49 frames of 1.0 / 1.0.1 are out
+    # 1.0.9 h: the sol 52 mid-drive pair alone - the sol 49 frames of 1.0 / 1.0.1 are out
     assert len(cfg["stations"]["Sol0052"]["context"]) == 2
 
 
 def test_geometry_panoramas_masked_black_and_image_copies(tmp_path):
-    """0.97.20 (Christian, 13 Nov 2026): the range and normal panoramas of the model through the panorama's rays;
-    masked pixels black in the depth pictures; the frame's copy next to them."""
+    """0.97.20: the range and normal panoramas of the model through the panorama's rays; masked pixels black in
+    the depth pictures; the frame's copy next to them."""
     import cv2
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     out = tmp_path / "ods"
@@ -2866,8 +2899,8 @@ def test_geometry_panoramas_masked_black_and_image_copies(tmp_path):
 
 
 def test_web_upload_commits_the_panoramas_only_and_pushes(tmp_path):
-    """0.97.21 (Christian, 13 Nov 2026): `rpp single-sites --upload` - the viewer's panoramas committed, the branch
-    pushed; other changes stay out of the commit; a remote that is ahead is merged in, nothing forced."""
+    """0.97.21: `rpp single-sites --upload` - the viewer's panoramas committed, the branch pushed; other changes
+    stay out of the commit; a remote that is ahead is merged in, nothing forced."""
     import subprocess
     from rover_photogrammetry.ibr import web
 
@@ -2907,9 +2940,9 @@ def test_web_upload_commits_the_panoramas_only_and_pushes(tmp_path):
 
 
 def test_ground_mark_published_and_upload_keeps_a_failed_push_for_the_next_one(tmp_path):
-    """0.97.24 (Christian, 14 Nov 2026): the nadir mark goes to the page as a surface for the ground (its picture
-    from above, the depth below the eyes, a radius a little over the mark's own); the upload is the batch file's
-    default, never waits at a prompt, tries a failed push again and leaves a marker when it did not go through."""
+    """0.97.24: the nadir mark goes to the page as a surface for the ground (its picture from above, the depth
+    below the eyes, a radius a little over the mark's own); the upload is the batch file's default, never waits at
+    a prompt, tries a failed push again and leaves a marker when it did not go through."""
     import subprocess
     from rover_photogrammetry.ibr import web, single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
@@ -2949,9 +2982,9 @@ def test_ground_mark_published_and_upload_keeps_a_failed_push_for_the_next_one(t
 
 
 def test_color_0p98_pipeline_view_enhanced_without_clipping_radiance_record_and_frames_worth(tmp_path):
-    """0.98.0 (Christian, 14 Nov 2026): the standard 8-bit view is the 16-bit image on the pipeline's 8-bit scale; the
-    enhanced curve clips at neither end; the 16-bit scale is one for every station and ods.json says how to get back
-    to radiance; the blend records how many frames' worth each terrain pixel has."""
+    """0.98.0: the standard 8-bit view is the 16-bit image on the pipeline's 8-bit scale; the enhanced curve clips at
+    neither end; the 16-bit scale is one for every station and ods.json says how to get back to radiance; the blend
+    records how many frames' worth each terrain pixel has."""
     from rover_photogrammetry.ibr import linear16 as L
     x = np.linspace(0.0, 1023.0, 2048, dtype=np.float32)[:, None] * np.ones((1, 3), np.float32)
     y = L.tone_pipeline(x)
@@ -2988,10 +3021,9 @@ def test_color_0p98_pipeline_view_enhanced_without_clipping_radiance_record_and_
     want = np.rint(L.tone_pipeline(L16[band].astype(np.float32) / 64.0))
     assert np.abs(want - L8[band].astype(np.float32)).max() <= 1.0   # the view is the 16-bit image / 64, rolled off
 def test_rover_surface_is_the_model_colored_from_the_pivot(tmp_path):
-    """0.98.14 (Christian, 15 Nov 2026: "The 3d model of the rover still has many occluded surfaces ... the edges look
-    pixelated. the rover should not have a hole visible from any where within the 0.15 m radius"): the surface is the
-    rover model of mesh.ply with all its triangles; the panorama from the pivot and its range go with it, and a point
-    of the model is colored when it is the surface the pivot sees - a hidden one is gray."""
+    """0.98.14: the surface is the rover model of mesh.ply with all its triangles; the panorama from the pivot and its
+    range go with it, and a point of the model is colored when it is the surface the pivot sees - a hidden one is
+    gray."""
     import json, numpy as np, cv2, open3d as o3d
     from rover_photogrammetry.ibr import rover_surface as RS, web
     from rover_photogrammetry.ibr.mesh import write_mesh
@@ -3097,9 +3129,8 @@ def test_rover_surface_bias_on_the_perseverance_model():
 
 
 def test_heal_sky_replaces_a_frame_shaped_patch_and_leaves_a_clean_sky():
-    """0.98.4 (Christian, 14 Nov 2026: "The sky needs an extra check at the end to heal over any dark bands or other
-    artifacts"): a brighter rectangle in a sky that brightens toward the horizon is brought to the sky around it,
-    the horizon's own gradient stays, and a clean sky is not touched."""
+    """0.98.4: a brighter rectangle in a sky that brightens toward the horizon is brought to the sky around it, the
+    horizon's own gradient stays, and a clean sky is not touched."""
     import numpy as np
     from rover_photogrammetry.ibr import ods
     H, W = 512, 1024
@@ -3124,8 +3155,7 @@ def test_heal_sky_replaces_a_frame_shaped_patch_and_leaves_a_clean_sky():
 
 
 def test_normal_panorama_leaves_out_the_ground_plane(tmp_path):
-    """0.98.12 (Christian, 15 Nov 2026: "The normal map should not include the flat plane"): plane pixels are black
-    in the normal panorama and keep their colors in the range one."""
+    """0.98.12: plane pixels are black in the normal panorama and keep their colors in the range one."""
     import cv2
     from types import SimpleNamespace
 
@@ -3143,13 +3173,12 @@ def test_normal_panorama_leaves_out_the_ground_plane(tmp_path):
 
 
 def test_block_terrain_station_plan():
-    """0.98.14 (Christian, 15 Nov 2026: "for rockytop use a model made from the full ncam block alignment"): a station
-    with "terrain": "block" - the dense step on the whole block, the mesh from the block's cloud, the ground under the
-    rover kept; the shipped Rockytop stations ask for it."""
+    """0.98.14: a station with "terrain": "block" - the dense step on the whole block, the mesh from the block's
+    cloud, the ground under the rover kept; the shipped Rockytop stations ask for it."""
     from rover_photogrammetry.ibr import single_sites as SS
     cfg = SS.load_config()
-    # 0.98.19 (Christian, 16 Nov 2026): the four Rockytop stations share the terrain set "rockytop" - the half-res
-    # end-of-drive 360s and the quarter-res mid-drive pairs
+    # 0.98.19: the four Rockytop stations share the terrain set "rockytop" - the half-res end-of-drive 360s and
+    # the quarter-res mid-drive pairs
     rt = ("Sol0461", "Sol0474", "Sol0477", "Sol0502")
     assert all(cfg["stations"][k]["terrain"] == "block:rockytop" for k in rt)
     tset = cfg["terrain_sets"]["rockytop"]["images"]
@@ -3169,9 +3198,7 @@ def test_block_terrain_station_plan():
             assert p.parts[-3:] == ("colmap", SS.block_workspace("rockytop"), "fused.ply") and "--keep-under-rover" in c["argv"]
         if c["step"] == "ods":
             assert "--context-images" in c["argv"] and "--points" not in c["argv"]
-    # 0.99.20 (Christian, 17 Nov 2026: "The 3d model should come from the whole block of eod and mid drive images" -
-    # "Whole-block terrain to 75 m"): the block terrain is the default of every station; "terrain": "own" asks for the
-    # station's own frames
+    # 0.99.20: the block terrain is the default of every station; "terrain": "own" asks for the station's own frames
     assert cfg["terrain"] == "block"
     other = SS.plan(cfg, "R", labels=["Sol0052"])[0]["commands"]
     assert any("--whole-block" in c["argv"] for c in other) and any("--points" in c["argv"] for c in other)
@@ -3196,8 +3223,7 @@ def test_block_terrain_station_plan():
 
 
 def test_welcome_picture_keeps_its_color_and_the_map_gets_an_orthomosaic(tmp_path, monkeypatch):
-    """0.98.14 (Christian, 15 Nov 2026: "the welcome screen should have color, just be a little more muted" and "Add low
-    res ortho to the info map")."""
+    """0.98.14: the welcome view in muted color; an orthomosaic under the info map."""
     import cv2
     from rover_photogrammetry.ibr import web
     w = tmp_path / "web"; (w / "panos").mkdir(parents=True)
@@ -3205,8 +3231,7 @@ def test_welcome_picture_keeps_its_color_and_the_map_gets_an_orthomosaic(tmp_pat
     cv2.imwrite(str(w / "panos" / "S_360_3DTD.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 98])
     (w / "panos" / f"{web.WELCOME_ID}{web.STACK}").write_bytes(b"old gray one")
     e = web.welcome_pano(w, {"variants": [{"views": {"standard": "panos/S_360_3DTD.jpg"}}]})
-    # 1.0.1 (Christian, 21 Nov 2026: "remove the gray tone of the welcome screen version of vanzyl. Instead, use the Raw
-    # color as the first skin"): Van Zyl's own pictures - no muted copy, the copies of before removed, raw color first
+    # 1.0.1: Van Zyl's own pictures - no muted copy, the copies of before removed, raw color first
     assert e["variants"][0]["views"] == {"standard": "panos/S_360_3DTD.jpg"}
     assert not (w / "panos" / f"{web.WELCOME_ID}{web.STACK}").exists()
     (w / "panos" / f"{web.WELCOME_ID}_muted{web.STACK}").write_bytes(b"the muted one of 1.0")
@@ -3254,10 +3279,10 @@ def test_welcome_picture_keeps_its_color_and_the_map_gets_an_orthomosaic(tmp_pat
 
 
 def test_rover_variant_gets_a_turning_disc_and_the_page_faces(tmp_path):
-    """0.98.19 (Christian, 16 Nov 2026): "the blue disk in the projected rover ods does not spin" - a rover panorama
-    run with the pivot's eye last wrote no mark texture, so the page drew no disc; now the texture is written whatever
-    the last eye, and on publishing a rover variant without one takes the terrain-only variant's disc.  The welcome
-    view opens west under its new title; the page has the N E S W O cross and its keys."""
+    """0.98.19: a rover panorama run with the pivot's eye last wrote no mark texture, so the page drew no disc; now
+    the texture is written whatever the last eye, and on publishing a rover variant without one takes the terrain-only
+    variant's disc.  The welcome view opens west under its new title; the page has the N E S W O cross and its
+    keys."""
     from rover_photogrammetry.ibr import web, single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     base = tmp_path / "sites" / "Sol0091_S003D0010"
@@ -3279,12 +3304,10 @@ def test_rover_variant_gets_a_turning_disc_and_the_page_faces(tmp_path):
 
 
 def test_o_looks_along_the_rover_x_and_y_b_home_buttons(tmp_path):
-    """0.98.28 (Christian, 16 Nov 2026): "the N,E,S,W,O should be in the upper right. O should take you to the looking
-    straight ahead of where the rover it (the +x direction in rover frame) ... Button Y should take you to the welcome
-    screen facing West. In the desktop version, add a home icon for the same. Button B should take you to the terrain
-    only view. ... make the Enter VR button a little larger if supported" and "In the info box, capitalize Sol".
-    The station's ods.json records the rover's +x azimuth; publish passes it on; an older record gives it as the
-    text's middle less 135 deg (the page took the text's middle itself until 0.98.27: 135 deg off)."""
+    """0.98.28: N, E, S, W and O in the upper right, O looking along the rover's +x; button Y and the home icon lead
+    to the welcome view, facing west; a larger Enter VR button.  The station's ods.json records the rover's +x
+    azimuth; publish passes it on; an older record gives it as the text's middle less 135 deg (the page took the
+    text's middle itself until 0.98.27: 135 deg off)."""
     from rover_photogrammetry.ibr import web, nadir, single_sites as SS
     proj, rec, st, scene, P, colors = _station_scene(tmp_path)
     base = tmp_path / "sites" / "Sol0091_S003D0010"
@@ -3311,10 +3334,9 @@ def test_o_looks_along_the_rover_x_and_y_b_home_buttons(tmp_path):
 
 
 def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
-    """0.98.29 (Christian, 16 Nov 2026: "I renamed the github repo. change https://ctate7163.github.io/RPP/ods/ to
-    https://ctate7163.github.io/RPV/"): --upload publishes into RPP_VIEWER_DIR or the RPV checkout beside this one;
-    the pipeline's own docs/ods page sends visitors on GitHub to the RPV site with the station link; the code link
-    names the renamed repository."""
+    """0.98.29: --upload publishes into RPP_VIEWER_DIR or the RPV checkout beside this one; the pipeline's own
+    docs/ods page sends visitors on GitHub to the RPV site with the station link; the code link names the renamed
+    repository."""
     from rover_photogrammetry.ibr import web, single_sites as SS
     monkeypatch.setenv("RPP_VIEWER_DIR", str(tmp_path / "RPV"))
     assert web.viewer_dir() == tmp_path / "RPV"
@@ -3327,7 +3349,7 @@ def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
     assert "location.replace('https://ctate7163.github.io/rpv/' + location.search + location.hash)" in head
     assert "/^\\/RPV(\\/|$)/.test(location.pathname)" in head      # 0.99.13: a copy still served at /RPV/ sends on too
     assert "location.hostname === 'ctate7163.github.io'" in head and "(RPP|MPPP)" in head
-    # 0.99.39 (Christian: "remove the code: ... text from the welcome screen")
+    # 0.99.39: no line with the code on the welcome screen
     assert "CODE_URL" not in page and "'Code: '" not in page and ". Code: " not in page
     # installed into another folder (the RPV checkout), the page is the same file - the redirect only fires on /RPP/ods/
     import re as _re                                            # 1.1.4.dev13: the installed page carries the bundle's number
@@ -3336,11 +3358,10 @@ def test_viewer_moves_to_its_own_repository(tmp_path, monkeypatch):
 
 
 def test_info_map_is_the_blank_panel_d_and_the_menu_says_sol_then_name(tmp_path, monkeypatch):
-    """0.98.19 (Christian, 16 Nov 2026): "The drop down list of ods should start with Sol 0xxx then have the site name
-    ... put the site and drive numbers in the info window.  The map in the info tab should be the same background as
-    m20_mars_to_rover_sites_dtm figure D ... with the traverse and 2 km scale bar.  Put an orange x over the ods'
-    particular location" - mapplot3 figure 8 is that picture (its extent beside it); publish takes the newest, puts its
-    extent into the traverse map's meters, and the page draws the x on it."""
+    """0.98.19: an entry of the list starts with the sol, then the site's name; site and drive stand in the info
+    window, on a map with the traverse, a 2 km scale bar and an x at the station - mapplot3 figure 8 is that picture
+    (its extent beside it); publish takes the newest, puts its extent into the traverse map's meters, and the page
+    draws the x on it."""
     import cv2
     from rover_photogrammetry.ibr import web, single_sites as SS
     wp, tr = web.traverse_map()
@@ -3377,9 +3398,9 @@ def test_info_map_is_the_blank_panel_d_and_the_menu_says_sol_then_name(tmp_path,
 
 
 def test_stations_of_16_nov_and_context_patterns(tmp_path):
-    """0.98.19 (Christian, 16 Nov 2026): sol 1177 with its mid-drive pair, sol 1183 with sols 1182 and 1185, sol 1308 with
-    the sol 1307-1308 mid-drive pairs and the sol 1307 360, sol 609 with sol 606 (a pattern: the block was not made yet),
-    and sol 33 as context at the first station."""
+    """0.98.19: sol 1177 with its mid-drive pair, sol 1183 with sols 1182 and 1185, sol 1308 with the sol 1307-1308
+    mid-drive pairs and the sol 1307 360, sol 609 with sol 606 (a pattern: the block was not made yet), and sol 33 as
+    context at the first station."""
     from rover_photogrammetry.ibr import single_sites as SS
     from rover_photogrammetry.ibr.ods import expand_names
     cfg = SS.load_config()
@@ -3390,7 +3411,7 @@ def test_stations_of_16_nov_and_context_patterns(tmp_path):
     c = st["Sol1308"]["context"]
     assert {n.split("_")[1] for n in c} == {"1307", "1308"} and sum("NCAM00301" in n for n in c) == 4 and len(c) == 22
     assert st["Sol0609"]["site"] == "hidden_harbor" and st["Sol0609"]["context"] == ["N?F_0606_*RAD_N0301096NCAM*"]
-    # 1.0.9 h (Christian, 30 Nov 2026): Van Zyl's context is the sol 52 mid-drive pair NCAM00301 alone
+    # 1.0.9 h: Van Zyl's context is the sol 52 mid-drive pair NCAM00301 alone
     assert sorted(n.split("_")[0] for n in st["Sol0052"]["context"]) == ["NLF", "NRF"] and \
         all("_0052_0671561864_" in n and "NCAM00301" in n for n in st["Sol0052"]["context"])
     have = {"NLF_0606_0001_222RAD_N0301096NCAM03606_0A0195J01.png", "NLF_0609_0002_222RAD_N0301172NCAM03609_0A0195J01.png"}
@@ -3400,8 +3421,7 @@ def test_stations_of_16_nov_and_context_patterns(tmp_path):
 
 
 def test_frames_whose_mask_left_the_rover_in_take_the_models_silhouette(tmp_path, monkeypatch):
-    """0.98.22 (Christian, 16 Nov 2026: "for the z34 ods, somehow the z34 frames are not projecting on to the rover very
-    well"): Three Forks north's Z34 360 is processed without the mask model (deck-fiducial work), so its rover was
+    """0.98.22: Three Forks north's Z34 360 is processed without the mask model (deck-fiducial work), so its rover was
     painted on the ground (rover masked) and kept off the rover model (rover shown).  Such a frame takes the rover
     model's silhouette; a frame whose mask does mask the rover keeps its mask."""
     import cv2
@@ -3441,8 +3461,7 @@ def test_frames_whose_mask_left_the_rover_in_take_the_models_silhouette(tmp_path
 
 
 def test_16bit_sources_are_looked_for_in_the_zcam_archive_beside_the_navcam_one(tmp_path, monkeypatch):
-    """0.98.24 (Christian, 16 Nov 2026: "for the z34 ods ... 214 of 214 frames have no 16-bit image ... it should
-    generate them"): the Mastcam-Z products sit in <archive>/zcam/<sol>, beside <archive>/datadrive/<sol>; a root
+    """0.98.24: the Mastcam-Z products sit in <archive>/zcam/<sol>, beside <archive>/datadrive/<sol>; a root
     naming either finds both."""
     from rover_photogrammetry.ibr import linear16 as L
     dd = tmp_path / "m2020" / "datadrive" / "00690" / "ids" / "rdr" / "ncam"
@@ -3463,24 +3482,20 @@ def test_16bit_sources_are_looked_for_in_the_zcam_archive_beside_the_navcam_one(
 
 
 def test_z34_station_has_a_name_for_the_menu():
-    """0.98.31 (Christian, 16 Nov 2026: "how does the z34 show up in the list of ods?"): without a name its menu entry
-    read "Sol 0690 Sol0690_Z34"; now "Sol 0690 Three Forks (Mastcam-Z 34 mm)", beside the Navcam station's
-    "Sol 0686 Three Forks"."""
+    """0.98.31: without a name its menu entry read "Sol 0690 Sol0690_Z34"; now "Sol 0690 Three Forks (Mastcam-Z 34
+    mm)", beside the Navcam station's "Sol 0686 Three Forks"."""
     import json
     from rover_photogrammetry.ibr import single_sites as SS
     cfg = json.loads((Path(SS.__file__).resolve().parent.parent / "data" / "single_sites.json").read_text(encoding="utf-8"))
     st = cfg.get("stations", cfg)
-    # Christian, 14:52: "Make both Three Forks North and the zcam one should have an extra (Z34) after it"
+    # both are Three Forks North, the Mastcam-Z one with (Z34) after it
     assert st["Sol0686"]["name"] == "Three Forks North"
     assert st["Sol0690_Z34"]["name"] == "Three Forks North (Z34)"
 
 
 def test_viewer_station_arrows_rover_button_and_title():
-    """0.99.13 (Christian, 17 Nov 2026: "left arrow and right arrow buttons on the lower right to take the scene to the
-    previous and next station. In between those two arrows, put a little rover icon to toggle the rover deck view on and
-    off", "replace the graphic with a curiosity rover", 'The title on the rpv website should be "Mars rover panorama
-    viewer (RPV)" instead of" the old list title'); the disc of a Mastcam-Z station named as its Navcam one; the
-    Z34 panorama blended without per-image gains."""
+    """0.99.13: the arrows to the previous and the next station with the rover button between them, and the page's
+    title; the disc of a Mastcam-Z station named as its Navcam one; the Z34 panorama blended without per-image gains."""
     from rover_photogrammetry.ibr import web, single_sites as SS
     page = (Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     nav = page[page.index('<div id="nav">'):page.index('<div id="msg">')]
@@ -3501,25 +3516,22 @@ def test_viewer_station_arrows_rover_button_and_title():
 
 
 def test_viewer_keeps_north_across_stations_and_its_name_in_the_bar():
-    """0.99.15 (Christian, 17 Nov 2026: "the north direction should be preserved when moving from site to site" and "its
-    the top banner that still says Mars rover panorama viewer (RPV)"): the start heading is set once (the first panorama),
-    a station change leaves the world's rotation alone; the bar and tab carry the viewer's name, which a list title of the
-    viewer's own names does not replace."""
+    """0.99.15: the start heading is set once (the first panorama), a station change leaves the world's rotation alone;
+    the bar and tab carry the viewer's name, which a list title of the viewer's own names does not replace."""
     page = (Path(__file__).resolve().parents[1] / "src" / "rover_photogrammetry" / "viewer" / "index.html").read_text(encoding="utf-8")
     show = page[page.index("async function show()"):page.index("function color(k)")]
     assert "if (!headingSet) {" in show and "headingSet = true;" in show
     assert show.count("world.rotation.y = yaw0 + turn;") == 1                       # inside the once-only block
     assert show.index("if (!headingSet) {") < show.index("world.rotation.y = yaw0 + turn;")
     assert "<title>Rover Photogrammetry Viewer (RPV)</title>" in page
-    assert '<span id="title">Rover Photogrammetry Viewer</span>' in page            # 0.99.40 (Christian: in full, white)
+    assert '<span id="title">Rover Photogrammetry Viewer</span>' in page            # 0.99.40: in full, white
     assert "!/stereo panoramas|panorama viewer|photogrammetry viewer/i.test(j.title)" in page
 
 
 def test_support_rule_keeps_a_tall_rock_and_drops_a_floater():
-    """0.99.20 (Christian, 17 Nov 2026: "the rockytop 3d model did not capture the tall rocks to the north very well and the
-    sky had many floating artifacts behind it" - "Replace the height rule with a connectivity rule"): a rock 6 m tall
-    standing on the ground 20 m away stays whole (the height rule cut it at the cameras' height less 1 m); a cluster
-    hanging 4 m up with nothing under it goes, as does one low over the far ground but apart from it."""
+    """0.99.20: a rock 6 m tall standing on the ground 20 m away stays whole (the height rule cut it at the cameras' height
+    less 1 m); a cluster hanging 4 m up with nothing under it goes, as does one low over the far ground but apart from
+    it."""
     from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(3)
     pivot, up = np.array([0.0, 0.0, 1.9]), (0, 0, 1)
@@ -3543,7 +3555,7 @@ def test_support_rule_keeps_a_tall_rock_and_drops_a_floater():
 
 
 def test_sky_mask_follows_the_skyline_and_spares_smooth_ground(tmp_path):
-    """0.99.20 ("Keep sky out of the dense cloud"): a bright smooth sky above a textured skyline is masked up to the
+    """0.99.20 (no sky in the dense cloud): a bright smooth sky above a textured skyline is masked up to the
     skyline; a smooth dark sand slope below the horizon and a frame that looks at the ground are not; black padding
     (an undistorted full-view frame) is never sky; the fusion masks are the rover masks without the sky."""
     import cv2
@@ -3571,7 +3583,7 @@ def test_sky_mask_follows_the_skyline_and_spares_smooth_ground(tmp_path):
 
 
 def test_fill_is_smooth_fine_and_ends_at_the_mesh():
-    """0.99.20 ("remove the flat extension out to 75 m" - "smoother hole filling on a finer grid"): the fill's grid is
+    """0.99.20 (no flat extension; holes filled smoothly on a finer grid): the fill's grid is
     1 degree by 3 % rings; a hole in sloping ground is closed on the slope (not on a flat step); nothing is built past
     the mesh radius; the plane the rays use ends there too, so the far field starts at the rim."""
     from rover_photogrammetry.ibr import mesh as M, ods as O
@@ -3614,9 +3626,8 @@ def test_fill_is_smooth_fine_and_ends_at_the_mesh():
 
 
 def test_height_field_near_the_mast_fill_under_the_rim_and_dimmed_fill_normals():
-    """0.99.32 (Christian, 18 Nov 2026: "Mesh the 0-4 m zone as a height field seen from the mast, which cannot curl or
-    leave patches. Stitch the fill to the hole edges instead of overlapping its neighbors. Draw fill in the normal map
-    with its real normal, dimmed, instead of black")."""
+    """0.99.32: the 0-4 m zone as a height field seen from the mast, which cannot curl or leave patches; the fill
+    stitched to the edges of the holes; the fill in the normal map with its real normal, dimmed."""
     from rover_photogrammetry.ibr import ods as O
     rng = np.random.default_rng(3)
     xy = rng.uniform(-4.5, 4.5, (300_000, 2))
@@ -3646,8 +3657,8 @@ def test_height_field_near_the_mast_fill_under_the_rim_and_dimmed_fill_normals()
 
 
 def test_viewer_names_three_forks_and_zcam():
-    """0.99.36 (Christian, 19 Nov 2026): "the three forks name in rpv should have a North or South if it is not the whole
-    three forks area. The z34 sites should have a (zcam) after the site name"; a Mastcam-Z station's one sol."""
+    """0.99.36: Three Forks North or South where a station is not of the whole area, (zcam) after the name of a Mastcam-Z
+    one; a Mastcam-Z station's one sol."""
     import json as _json
     from rover_photogrammetry.ibr import single_sites as ss
     cfg = _json.loads((Path(ss.__file__).resolve().parents[1] / "data" / "single_sites.json").read_text(encoding="utf-8"))
@@ -3664,9 +3675,9 @@ def test_viewer_names_three_forks_and_zcam():
 
 
 def test_color_products_raw_tone_dcs(tmp_path, monkeypatch):
-    """0.99.37 (Christian, 19 Nov 2026): raw color (the white balance divided out), enhanced tone (base / detail) and
-    dcs color (sunlit terrain stretched; the sky white, the rover and its shadow black) from the 16-bit eyes.
-    4 Dec 2026: the enhanced tone is no longer made by default (MAKE_ENHTONE) - made here with its tag put back."""
+    """0.99.37: raw color (the white balance divided out), enhanced tone (base / detail) and dcs color (sunlit
+    terrain stretched; the sky white, the rover and its shadow black) from the 16-bit eyes. 4 Dec 2026: the enhanced
+    tone is no longer made by default (MAKE_ENHTONE) - made here with its tag put back."""
     import cv2
     from rover_photogrammetry.ibr import color_products as CP, linear16 as L
     assert "enhtone" not in CP.TAGS and "enhtone" not in CP.SKIN_TAGS and not L.MAKE_GLOBAL_ENH
@@ -3726,9 +3737,9 @@ def test_color_products_raw_tone_dcs(tmp_path, monkeypatch):
 
 
 def test_height_field_drops_spikes_fills_sparse_cells_and_leaves_rock_faces_to_poisson():
-    """0.99.38 (Christian, 19 Nov 2026: "the rockytop mesh has some spiky artifacts. remove the spikes"; the dark normal
-    patches; the boulder's walls): two-point cells no longer take their higher point, a sparse cell far from the 4x
-    grid's median goes, empty cells take the coarser grids' heights, and a rock's faces are meshed by Poisson."""
+    """0.99.38 (the dark normal patches; the boulder's walls): two-point cells no longer take their higher point, a
+    sparse cell far from the 4x grid's median goes, empty cells take the coarser grids' heights, and a rock's faces are
+    meshed by Poisson."""
     from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(5)
     r = np.sqrt(rng.uniform(0, 16, 400_000))                       # denser near the mast, as a cloud is
@@ -3772,9 +3783,8 @@ def test_height_field_drops_spikes_fills_sparse_cells_and_leaves_rock_faces_to_p
 
 
 def test_height_field_no_poisson_squares_on_flat_ground_and_no_crack():
-    """0.99.51 (Christian, 20 Nov 2026: "why does the mesh have these squares of low res triangles?"; "the normal map also
-    has these strange square artifacts"): a lone cell off its neighbors is smoothed instead of making a Poisson square;
-    a real face still goes to Poisson, and the patch's ring is put on the height field."""
+    """0.99.51: a lone cell off its neighbors is smoothed instead of making a Poisson square; a real face still goes to
+    Poisson, and the patch's ring is put on the height field."""
     from rover_photogrammetry.ibr import mesh as M
     rng = np.random.default_rng(7)
     g = np.mgrid[-2:2:0.005, -2:2:0.005].reshape(2, -1).T
@@ -3802,8 +3812,7 @@ def test_height_field_no_poisson_squares_on_flat_ground_and_no_crack():
 
 
 def test_ods_width_from_the_stations_own_frames():
-    """0.99.40 (Christian, 19 Nov 2026: "ncam medium res station can be at 8k. Only ncam highres and z34 sites need to be
-    16k"): without --width, 16384 for a Mastcam-Z station and for frames finer than 0.5 mrad a pixel, else 8192."""
+    """0.99.40: without --width, 16384 for a Mastcam-Z station and for frames finer than 0.5 mrad a pixel, else 8192."""
     from types import SimpleNamespace as NS
     from rover_photogrammetry.ibr import ods as O
 
@@ -3849,8 +3858,7 @@ def test_frames_fall_back_to_the_stations_own_frames_of_the_sols(tmp_path):
 
 
 def test_blend_pole_one_color_at_the_zenith():
-    """0.99.52 (Christian, 20 Nov 2026: "the top pole in the ods and full 3d models are visible as a convergent
-    discolored point. Make sure that the sky at the pole is blended")."""
+    """0.99.52: the sky at the pole is blended (it stood there as a discolored point)."""
     from rover_photogrammetry.ibr import ods as O
     H, W = 180, 360
     rgb = np.zeros((H, W, 3), np.float32)
@@ -3910,9 +3918,9 @@ def test_dense_add_images_takes_patterns(tmp_path, monkeypatch):
 
 
 def test_one_skyline_and_a_smooth_sky():
-    """1.0 (Christian, 20 Nov 2026, Van Zyl: "the van zyl sky still has artifacts"): an eye's sky is one smooth fit above
-    one skyline - the frames' brighter and darker footprints and a dark edge in the sky go, a sky speck between the hills
-    takes the hills' colors, a lone dark floater above the hills is sky, the terrain is not touched."""
+    """1.0 (Van Zyl): an eye's sky is one smooth fit above one skyline - the frames' brighter and darker footprints and a
+    dark edge in the sky go, a sky speck between the hills takes the hills' colors, a lone dark floater above the hills
+    is sky, the terrain is not touched."""
     from rover_photogrammetry.ibr import ods as O
     from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
     H, W = 360, 720
@@ -3946,9 +3954,9 @@ def test_one_skyline_and_a_smooth_sky():
 
 
 def test_the_sky_fit_is_held_above_the_frames_and_islands_take_their_rim():
-    """1.0.6 (Christian, 22 Nov 2026): the sky fit is not extrapolated above the sky the frames saw ("the top pole has
-    artifacts in the sky" - Rockytop's dark red patch at 50-75 deg); and a small island that only a frame of another
-    place or time colors takes its rim's colors ("the white disc at Van Zyl's rock")."""
+    """1.0.6: the sky fit is not extrapolated above the sky the frames saw (Rockytop's dark
+    red patch at 50-75 deg); and a small island that only a frame of another place or time colors
+    takes its rim's colors (a white disc at Van Zyl's rock)."""
     from rover_photogrammetry.ibr import ods as O
     from rover_photogrammetry.ibr.raycast import LABEL_FAR, LABEL_MESH
     H, W = 360, 720

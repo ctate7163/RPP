@@ -1,5 +1,4 @@
-"""1.2.1 (Christian, 24 Dec 2026: "How can GitHub make a macos job that will pass?"): the workflows parse, the macOS check
-stands alone, and only a job that never got a machine is run again."""
+"""1.2.1: the workflows parse, the macOS check stands alone, and only a job that never got a machine is run again."""
 import json
 import re
 import shutil

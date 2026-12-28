@@ -128,8 +128,8 @@ def test_epsilon_from_residuals_splits_intra_and_cross_station_points():
 
 
 def test_stations_csv_records_the_sun_and_the_block_frame(tmp_path):
-    """0.95.0 (Christian, 27 Oct): stations.csv carries the Sun-Mars distance, the label sun vector in ENU and the
-    same vector in the block frame; block_frame.json the block's rotation from the label ENU frame."""
+    """0.95.0: stations.csv carries the Sun-Mars distance, the label sun vector in ENU and the same vector in the
+    block frame; block_frame.json the block's rotation from the label ENU frame."""
     pytest.importorskip("pyceres")
     import csv
     import json
@@ -154,10 +154,10 @@ def test_stations_csv_records_the_sun_and_the_block_frame(tmp_path):
 
 
 def test_dense_workspace_preloaded_from_the_native_model(tmp_path, monkeypatch):
-    """0.95.0 (Christian, 28 Oct): prepare_dense undistorts the images with the native-pixel model into
-    <project>/dense (pinhole cameras, COLMAP's stereo configs), undistorts the rover masks the same way for the
-    fusion (binary again), records it; dense_reconstruct.bat next to open_in_colmap.bat runs the steps with a CUDA
-    COLMAP; write_gui_project writes the batch file; rpp dense --prepare does the workspace."""
+    """0.95.0: prepare_dense undistorts the images with the native-pixel model into <project>/dense (pinhole
+    cameras, COLMAP's stereo configs), undistorts the rover masks the same way for the fusion (binary again),
+    records it; dense_reconstruct.bat next to open_in_colmap.bat runs the steps with a CUDA COLMAP;
+    write_gui_project writes the batch file; rpp dense --prepare does the workspace."""
     pytest.importorskip("pyceres")
     import cv2
     import json
@@ -230,9 +230,9 @@ def test_dense_workspace_preloaded_from_the_native_model(tmp_path, monkeypatch):
 
 
 def test_dense_maps_as_images_and_the_bat_prepares_the_masks(tmp_path):
-    """0.95.1 (Christian, 29 Oct): COLMAP's depth / normal maps (text header w&h&c&, float32 column-major) as PNG or
-    JPEG in dense/stereo/maps_png; dense_reconstruct.bat prepares the workspace with RPP's Python (the masks) before
-    falling back to COLMAP's undistorter, and does not rewrite itself."""
+    """0.95.1: COLMAP's depth / normal maps (text header w&h&c&, float32 column-major) as PNG or JPEG in
+    dense/stereo/maps_png; dense_reconstruct.bat prepares the workspace with RPP's Python (the masks) before falling
+    back to COLMAP's undistorter, and does not rewrite itself."""
     import numpy as np
     from PIL import Image
     from rover_photogrammetry.sfm.dense import export_dense_maps, read_colmap_array

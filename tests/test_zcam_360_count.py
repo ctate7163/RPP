@@ -1,4 +1,4 @@
-"""1.1.0 (Christian, 1 Dec 2026): two Mastcam-Z 360s at one place count once; a 360 off the site's sols does not count."""
+"""1.1.0: two Mastcam-Z 360s at one place count once; a 360 off the site's sols does not count."""
 import json
 from pathlib import Path
 

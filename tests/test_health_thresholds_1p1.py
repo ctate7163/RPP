@@ -1,6 +1,5 @@
-"""1.1.0 (Christian, 1 Dec 2026): warn limits set so the good blocks of 30 Nov - 1 Dec pass; the fail limits stay.
-1.2.1 (Christian, 23 Dec 2026, "Accept La Orotava and Bell Island and raise the limits"): two fail limits wider, so
-these two blocks warn."""
+"""1.1.0: warn limits set so the good blocks of 30 Nov - 1 Dec pass; the fail limits stay. 1.2.1: two fail limits
+wider, so these two blocks warn."""
 from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS as T, _status, camera_model_key
 
 

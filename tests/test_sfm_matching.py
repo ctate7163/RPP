@@ -19,8 +19,8 @@ def test_feature_and_matching_defaults():
     assert D._feature_settings(32768, 5120, False, num_octaves=5)["num_octaves"] == 5
     from rover_photogrammetry.pipeline import Settings
     s = Settings()
-    # 0.95.0 (Christian, 27 Oct): twice the features on the Navcam frames; the rest as before
-    # 0.95.2 (Christian, 30 Oct): 16384 at 63 and 79 mm, 8192 at 110 mm
+    # 0.95.0: twice the features on the Navcam frames; the rest as before
+    # 0.95.2: 16384 at 63 and 79 mm, 8192 at 110 mm
     assert s.max_num_features == {"N": 65536, "Z063": 16384, "Z079": 16384, "Z110": 8192, "*": 32768}
     assert "num_octaves" in s.sift and s.match["guided_matching"] is False
     assert D.feature_count_for(s.max_num_features, "N") == 65536 and D.feature_count_for(s.max_num_features, "Z") == 32768
@@ -85,8 +85,8 @@ def test_staged_reconstruct_runs_pose_guided_matching(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "initial_reconstruction", lambda project: copy.deepcopy(new))
     kw = dict(sigma_px=0.3, schedule=((24.0, 10.0, 8.0), (8.0, 3.0, 4.0)), max_iterations=5, verbose=False,
               navcam_intrinsics="refine", staged=True, out_name="cahv_ba", zcam_focus_line=False)
-    # 0.95.0 (Christian, 28 Oct): the default scope "weak" matches only the Mastcam-Z frames short of anchor ties
-    # (every one here: no Navcam - Mastcam-Z matches at all), in the exclusion round, before the exclusion
+    # 0.95.0: the default scope "weak" matches only the Mastcam-Z frames short of anchor ties (every one here: no
+    # Navcam - Mastcam-Z matches at all), in the exclusion round, before the exclusion
     rec = R.reconstruct(proj, **kw)
     pg = proj.settings["pose_guided_weak"]
     assert pg["new_matches"] > 0 and pg["after"]["navcam_zcam_points"] > pg["before"]["navcam_zcam_points"]
@@ -240,10 +240,10 @@ def test_set_prior_focal(tmp_path):
 
 
 def test_mastcam_z_pairs_verified_uncalibrated_from_the_start(tmp_path, monkeypatch):
-    """0.95.0 (Christian, 28 Oct): with uncalibrated_families=("Z",) the Mastcam-Z database cameras have no prior
-    focal length while the matcher runs (a fundamental-matrix verification, no calibrated pass to abort and lose),
-    get it back after, and the matches record says so (a rematch when the setting changes); the pipeline passes
-    it for a Mastcam-Z run only, and the Navcam run keys stay what they were."""
+    """0.95.0: with uncalibrated_families=("Z",) the Mastcam-Z database cameras have no prior focal length while
+    the matcher runs (a fundamental-matrix verification, no calibrated pass to abort and lose), get it back after,
+    and the matches record says so (a rematch when the setting changes); the pipeline passes it for a Mastcam-Z
+    run only, and the Navcam run keys stay what they were."""
     import pycolmap
     from rover_photogrammetry.sfm import matching as M
     db_path = tmp_path / "database.db"

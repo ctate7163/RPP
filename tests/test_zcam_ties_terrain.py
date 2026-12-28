@@ -77,8 +77,8 @@ def _zname(eye, zoom, k):
 
 
 def test_zoom_ladder_63_to_110_tie_through_wider_zooms():
-    """21 Oct (Christian): 34 and 48 mm need 10 ties with Navcam; 63-110 mm need 10 ties with Navcam or with a
-    Mastcam-Z image at a wider zoom."""
+    """21 Oct: 34 and 48 mm need 10 ties with Navcam; 63-110 mm need 10 ties with Navcam or with a Mastcam-Z
+    image at a wider zoom."""
     from rover_photogrammetry.sfm.reconstruction import _zoom_of, navcam_tie_counts
     images = {1: _Image("NLF_a", [0, 0, 1.9]), 2: _Image("NRF_a", [0.42, 0, 1.9]),
               20: _Image(_zname("L", 34, 1), [0, 0, 2]), 21: _Image(_zname("R", 34, 1), [0, 0, 2]),
@@ -97,8 +97,8 @@ def test_zoom_ladder_63_to_110_tie_through_wider_zooms():
 
 
 def test_long_zoom_ties_with_two_looks_and_through_its_mosaic():
-    """0.94.4 (Christian, 24 Oct; Chal Rocks 79 mm): a tie with a wider zoom counts with two looks, and a long-zoom
-    frame with fewer direct ties is anchored through the frames of its own mosaic that are anchored."""
+    """0.94.4 (Chal Rocks 79 mm): a tie with a wider zoom counts with two looks, and a long-zoom frame with fewer
+    direct ties is anchored through the frames of its own mosaic that are anchored."""
     from rover_photogrammetry.sfm.reconstruction import (ZCAM_MIN_NAVCAM_TIES, ZCAM_MOSAIC_TIES, mosaic_anchored, navcam_tie_counts,
                                          zcam_anchor_ties)
     images = {1: _Image("NLF_a", [0, 0, 1.9]),

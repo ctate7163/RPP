@@ -1,6 +1,6 @@
-"""0.99.9 (Christian, 16 Nov 2026, for the next mask run): no dilation, small islands removed by connected components,
-the label-edge band out of the loss (or a Lovasz term), and the probability map on disk so that each step takes its own
-threshold (rover_photogrammetry.mask_levels)."""
+"""0.99.9 (for the next mask run): no dilation, small islands removed by connected components, the label-edge band out
+of the loss (or a Lovasz term), and the probability map on disk so that each step takes its own threshold
+(rover_photogrammetry.mask_levels)."""
 import json
 import os
 

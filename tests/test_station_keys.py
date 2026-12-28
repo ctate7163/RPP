@@ -62,13 +62,26 @@ def test_no_code_that_a_station_step_ran_has_changed():
 def test_no_cloud_and_no_model_is_made_again():
     """Beside the keys of its steps a station has three stamps, each a hash of source files.  A cloud that other fusion code made is
     fused again, and with it the mesh, the depth maps and the panoramas; the full 3D model and the rover in it are made again by the
-    next run.  These are the stamps of 1.2.0.  The new name of the package had changed one of them, in its comments alone.
+    next run.  These are the stamps of 1.2.0.  The new name of the package and the new notes of 1.2.2 changed their bytes and no code;
+    ``code_trace.SAME_CODE`` says which new stamp counts as which of these.
 
-    When this test fails and the products stay the same: put the change where no stamp reads it.  Otherwise write the new stamp here
-    and say in the changelog what is made again."""
+    When this test fails after a change of notes alone, the stamp it prints takes the place of the left one in ``SAME_CODE``, and in
+    ``single_sites.SAME_PRODUCTS`` for the test above.  After a change of code that makes other products write the new stamp here and
+    say in the changelog what is made again."""
+    import hashlib
     import os
+    import rover_photogrammetry
     from rover_photogrammetry import cli
+    from rover_photogrammetry.code_trace import same_code
     from rover_photogrammetry.ibr import rover_fit, station_mesh
     assert {"cloud": cli.fusion_code(), "model": station_mesh.model_code(), "rover": rover_fit.model_stamp()} == {
         "cloud": "427539270f02bfad", "model": "83e2f5e7c6a247af",
         "rover": "f93b8a8643d40635" if os.name == "nt" else "e129fe11af6ecac9"}       # the same files: Windows sorts README.md to another place
+    # the rover's stamp of both systems, on either: Windows compares names without their case
+    here = Path(rover_photogrammetry.__file__).parent
+    for key, want in ((lambda p: p.name, "e129fe11af6ecac9"), (lambda p: p.name.lower(), "f93b8a8643d40635")):
+        h = hashlib.sha1()
+        for f in [here / "ibr" / n for n in ("rover_fit.py", "rover_model.py", "rover_deck.py")] + sorted((here / "data" / "rover").glob("*"), key=key):
+            if f.is_file():
+                h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
+        assert same_code(h.hexdigest()[:16]) == want

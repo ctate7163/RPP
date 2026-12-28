@@ -1,5 +1,5 @@
-"""1.1.0 (Christian, 2 Dec 2026): the left-right sway of a stereo pair - a looping MP4 whose camera swings from the left
-frame to the right frame and back, simple harmonic, the camera's parameters interpolated."""
+"""1.1.0: the left-right sway of a stereo pair - a looping MP4 whose camera swings from the left frame to the right
+frame and back, simple harmonic, the camera's parameters interpolated."""
 import numpy as np
 import pytest
 
@@ -155,8 +155,7 @@ def test_a_diagonal_padding_edge_moves_as_one_straight_line():
 
 
 def test_the_padding_is_drawn_from_the_model_by_default():
-    """3 Dec 2026 (Christian: "for the videos, render and fill the non-valid pixels. Make this option easy to turn
-    off"): the padding is the model's picture, at the ends and between."""
+    """3 Dec 2026: the padding is the model's picture, at the ends and between."""
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
     from rover_photogrammetry.ibr import lr_sway as LS

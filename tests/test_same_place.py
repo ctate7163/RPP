@@ -148,7 +148,7 @@ def test_lent_land_is_in_both_eyes_under_the_smooth_sky(navcam):
 
 
 def test_the_credit_names_the_mastcamz_when_its_land_is_in_the_views(navcam, monkeypatch):
-    """Christian, 13 Nov 2026: NASA/JPL-Caltech/MSSS for a Navcam station, with /ASU when Mastcam-Z frames are in."""
+    """The image credit: NASA/JPL-Caltech/MSSS for a Navcam station, with /ASU when Mastcam-Z frames are in."""
     from rover_photogrammetry.ibr import nadir, web
     d, b = navcam[0], the_other(navcam)
 

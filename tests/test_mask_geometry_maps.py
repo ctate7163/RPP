@@ -148,7 +148,7 @@ def test_the_prior_table_never_shows_a_frame_its_own_sequence(tmp_path):
 
 
 def test_step_0_is_the_base_model_to_1e_5():
-    """Christian, 11 Dec 2026: "A test must check that at step 0 the outputs equal the base model's to within 1e-5"."""
+    """At step 0 the outputs equal the base model's to within 1e-5."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
     from rover_photogrammetry.mask import multiclass as mc
@@ -227,7 +227,7 @@ def test_the_pipelines_call_carries_the_geometry_without_a_change_to_rpp_image()
 
 
 def test_no_data_has_no_geometry():
-    """Christian, 11 Dec 2026, 16:35: the geometry must leave out the no-data pixels (the padding to the detector frame)."""
+    """The geometry must leave out the no-data pixels (the padding to the detector frame)."""
     m = np.ones((4, 8, 10), np.float32)
     nd = np.zeros((32, 40), bool)
     nd[:, 20:] = True                                            # the right half is padding
@@ -268,8 +268,8 @@ def test_a_rear_hazcam_cahvore_with_pupil_terms_keeps_its_rays():
 
 
 def test_mask_v6p5_starts_out_as_the_lookup_prior(tmp_path):
-    """Christian, 11 Dec 2026, 19:19: v6.5 on a fresh ConvNeXt, "start knowing the ... rover pointing info": the lookup
-    prior added as a log-odds, the head at zero - at step 0 the side is the prior's, keep where there is no geometry."""
+    """v6.5 on a fresh ConvNeXt starts with what the pointing says: the lookup prior added as a log-odds, the head at
+    zero - at step 0 the side is the prior's, keep where there is no geometry."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
     from rover_photogrammetry.mask import multiclass as mc
@@ -307,8 +307,8 @@ def test_mask_v6p5_starts_out_as_the_lookup_prior(tmp_path):
 
 
 def test_stride2_and_two_spare_outputs_start_as_the_prior_too(tmp_path):
-    """Christian, 11 Dec 2026, 19:48: the stride-2 refinement for the multi-class head, and a seventh and an eighth class
-    to be defined later - both inert at the start: the side is still the prior's, the spares nearly impossible."""
+    """The stride-2 refinement for the multi-class head, and a seventh and an eighth class to be defined later - both
+    inert at the start: the side is still the prior's, the spares nearly impossible."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("timm")
     from rover_photogrammetry.mask import multiclass as mc

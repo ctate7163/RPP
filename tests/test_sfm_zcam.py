@@ -370,12 +370,12 @@ def test_low_backlash_list_shipped_and_matching(tmp_path):
     assert is_low_backlash(row("ZLF_0005_0600000000_000EBY_N0000000ZCAM00002_034085J01", "ZL034"), own)
     assert is_low_backlash(row("ZRF_0010_0610000000_000EBY_N0000000ZCAM01234_063085J01", "ZR063"), own)
     assert low_backlash_fingerprint(tmp_path / "none.csv") is None
-    # 0.95.0 (Christian, 28 Oct): sols at one zoom - Overlook Mountain's 48 mm frames (sols 1150-1155) are low-state
+    # 0.95.0: sols at one zoom - Overlook Mountain's 48 mm frames (sols 1150-1155) are low-state
     assert (1150, 1155, 48) in lst["sol_zooms"]
     assert is_low_backlash(row("ZLF_1152_0769000000_000EBY_N0520000ZCAM03014_048085J01", "ZL048"), lst)
-    # 0.96 (Christian, 9 Nov): the shipped list's new entries - Chal Rocks sol 90 ZCAM08051 and Enchanted Lake sol 586
-    # ZCAM08602 at 34 mm, Enchanted Lake sol 556 ZCAM08577 at 63 mm (both eyes); Chal Rocks sol 78 ZCAM08038 LEFT eye
-    # only (ZL:78:ZCAM08038); Rockytop sols 507 / 513 ZCAM08530 / ZCAM08538 OFF the list, whatever the found list says
+    # 0.96: the shipped list's new entries - Chal Rocks sol 90 ZCAM08051 and Enchanted Lake sol 586 ZCAM08602 at 34
+    # mm, Enchanted Lake sol 556 ZCAM08577 at 63 mm (both eyes); Chal Rocks sol 78 ZCAM08038 LEFT eye only
+    # (ZL:78:ZCAM08038); Rockytop sols 507 / 513 ZCAM08530 / ZCAM08538 OFF the list, whatever the found list says
     assert (90, "ZCAM08051") in lst["sol_sequences"] and (586, "ZCAM08602") in lst["sol_sequences"] and (556, "ZCAM08577") in lst["sol_sequences"]
     assert ("ZL", 78, "ZCAM08038") in lst["eye_sol_sequences"]
     assert is_low_backlash(row("ZLF_0078_0673880000_000EBY_N0032430ZCAM08038_063085J01", "ZL063"), lst)
@@ -696,8 +696,8 @@ def test_staged_nz_reconstruct_v0p74(tmp_path, monkeypatch):
 
 
 def test_stage_2_skips_its_last_round_when_the_focus_lines_settle(tmp_path, monkeypatch):
-    """0.95.0 (Christian, 28 Oct): with zcam_line_settle_px the remaining rounds are skipped once a refit moves the
-    bins by less than it (two rounds instead of three); 0 never skips."""
+    """0.95.0: with zcam_line_settle_px the remaining rounds are skipped once a refit moves the bins by less than
+    it (two rounds instead of three); 0 never skips."""
     pytest.importorskip("pyceres")
     import copy
     from rover_photogrammetry.sfm import reconstruction as R
@@ -805,10 +805,10 @@ def test_refit_lines_on_the_v0p75_form(monkeypatch):
 
 
 def test_refit_lines_with_sequence_offsets(monkeypatch):
-    """0.95.0 (Christian, 27 Oct: different sequences sit at different linear offsets with the same slope): on sequence
-    bins the backlash-state fx, fy lines get one intercept per sequence - two sequences +12 / -12 px off the block's
-    line are recovered, a thin one (4 frames) is held at 0, the slope is the common one, the bins are set on their
-    sequence's line; the k1 line and the pinned center are untouched."""
+    """0.95.0 (different sequences sit at different linear offsets with the same slope): on sequence bins the
+    backlash-state fx, fy lines get one intercept per sequence - two sequences +12 / -12 px off the block's line are
+    recovered, a thin one (4 frames) is held at 0, the slope is the common one, the bins are set on their sequence's
+    line; the k1 line and the pinned center are untouched."""
     import pycolmap
     from rover_photogrammetry.sfm import zcam
     from rover_photogrammetry.sfm.zcam import refit_focus_lines
@@ -852,8 +852,8 @@ def test_refit_lines_with_sequence_offsets(monkeypatch):
 
 
 def test_refit_lines_only_for_the_zooms_with_real_models(monkeypatch):
-    """0.95.0 (Christian, 28 Oct): the bins of 79 and 110 mm stay off the focus lines (their refined values kept) until
-    those zooms have real models; zcam_line_zooms in the project settings says which zooms go on lines."""
+    """0.95.0: the bins of 79 and 110 mm stay off the focus lines (their refined values kept) until those zooms have
+    real models; zcam_line_zooms in the project settings says which zooms go on lines."""
     import pycolmap
     from rover_photogrammetry.sfm import zcam
     from rover_photogrammetry.sfm.zcam import LINE_ZOOMS, refit_focus_lines
@@ -893,9 +893,9 @@ def test_run_key_unchanged_without_line_skip():
 
 
 def test_refit_lines_pin_the_regular_state_at_its_own_principal_point(monkeypatch):
-    """0.95.0 (Christian, 27 Oct: the right eye's regular principal-point offset): a ZR regular-state line with its own
-    bins is pinned at pp0 plus the model's regular_pp_offset_px, as the no-own-line path already added it (0.93.5) -
-    before, the two paths disagreed and the low-state bins were set back to the high state's center."""
+    """0.95.0 (the right eye's regular principal-point offset): a ZR regular-state line with its own bins is pinned at
+    pp0 plus the model's regular_pp_offset_px, as the no-own-line path already added it (0.93.5) - before, the two
+    paths disagreed and the low-state bins were set back to the high state's center."""
     from rover_photogrammetry.sfm.zcam import refit_focus_lines
     rec, proj, model, db = _bins(monkeypatch)
     model["cameras"]["ZR034"]["regular_pp_offset_px"] = [-5.0, 3.0]

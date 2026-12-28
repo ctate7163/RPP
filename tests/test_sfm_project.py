@@ -461,8 +461,8 @@ def test_navcam_consensus_shipped_with_rpp():
         assert cam["model"] == "THIN_PRISM_FISHEYE" and len(cam["params"]) == 12
         j = json.loads(f.read_text())
         th = j["thermal"]
-        # 0.95.0 (Christian, 27 Oct): form and provenance, not the values - the models in use are promoted outside
-        # git (RPP_CMODS) and shipped at a release; a tied joint's per-axis thermal terms are tens of ppm/degC
+        # 0.95.0: form and provenance, not the values - the models in use are promoted outside git (RPP_CMODS) and
+        # shipped at a release; a tied joint's per-axis thermal terms are tens of ppm/degC
         assert 10.0 < th["fx_ppm_per_degC"] < 80.0 and 10.0 < th["fy_ppm_per_degC"] < 80.0 and th["T0_degC"] == -20
         assert "ppm_per_degC" not in th                                          # the per-axis terms are the model
         assert "tied" in str(j.get("source", "")).lower() or "joint" in str(j.get("source", "")).lower()
@@ -588,9 +588,9 @@ def test_split_by_focus_regular_state_bins():
 
 
 def test_split_by_focus_holds_a_zoom_with_too_few_images():
-    """0.95.0 (Christian, 27 Oct; Taylorfjellet's one 48 mm pair: the bin held f but ZR's free principal point went
-    +90 px and failed the block): an eye and zoom with fewer than min_zoom_images images at the site keeps every bin
-    at the model - all parameters fixed, held_at_model set, the sequence recorded; a zoom with enough is as before."""
+    """0.95.0 (Taylorfjellet's one 48 mm pair: the bin held f but ZR's free principal point went +90 px and failed the
+    block): an eye and zoom with fewer than min_zoom_images images at the site keeps every bin at the model - all
+    parameters fixed, held_at_model set, the sequence recorded; a zoom with enough is as before."""
     from rover_photogrammetry.sfm.project import ZCAM_MIN_ZOOM_IMAGES, _split_by_focus
     from rover_photogrammetry.calib.forms import FULL_OPENCV_PARAMS
     assert ZCAM_MIN_ZOOM_IMAGES == 6
@@ -617,9 +617,9 @@ def test_split_by_focus_holds_a_zoom_with_too_few_images():
 
 
 def test_free_f_zooms_refines_the_focal_length_of_a_zoom_with_few_images():
-    """1.2.1.dev18 (Christian, 25 Dec 2026: "The 26 mm really is that variable, so let its focal length move by that amount"):
-    the bins of a zoom in free_f_zooms refine f, even with one image, from the model's value at their own focus; the principal
-    point and the distortion stay at the model; the other zooms are as without it, and so is everything when it is not set."""
+    """1.2.1.dev18: the bins of a zoom in free_f_zooms refine f, even with one image, from the model's value at their own
+    focus; the principal point and the distortion stay at the model; the other zooms are as without it, and so is everything
+    when it is not set."""
     from rover_photogrammetry.pipeline import Settings
     from rover_photogrammetry.sfm.project import _split_by_focus
     from rover_photogrammetry.calib.forms import FULL_OPENCV_PARAMS
@@ -851,8 +851,8 @@ def test_navcam_rig_epochs_small_epoch_joined():
 
 
 def test_zcam_rig_epochs_span_at_most_100_sols():
-    """0.97.0 (Christian, 12 Nov 2026: "the sol span of one z34 rig in a block is not longer than 100 sols"): Chal
-    Rocks large's two visits get a rig each; the bundle adjustment's key falls back to the zoom's rig in a joint."""
+    """0.97.0: Chal Rocks large's two visits get a rig each; the bundle adjustment's key falls back to the zoom's
+    rig in a joint."""
     from rover_photogrammetry.sfm.project import zcam_epoch_ranges, zcam_rig_epochs, zcam_rig_key
     assert zcam_epoch_ranges([72] * 6 + [100] * 5 + [361] * 8 + [378] * 4) == [(72, 100), (361, 378)]
     assert zcam_epoch_ranges([10] * 5 + [90] * 5) == [(10, 90)]                         # 80 sols: one rig

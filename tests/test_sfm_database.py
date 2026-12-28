@@ -463,8 +463,8 @@ def test_other_matchers_matches_kept_for_an_ab(tmp_path):
 
 
 def test_feature_count_per_family(tmp_path):
-    """0.95.0 (Christian, 27 Oct): {"N": 2 x, "*": x} - the Navcam copy of one image gets more features than the
-    other two copies (one pass per count into one features.db); an int is every family's count."""
+    """0.95.0: {"N": 2 x, "*": x} - the Navcam copy of one image gets more features than the other two copies
+    (one pass per count into one features.db); an int is every family's count."""
     import cv2
     from rover_photogrammetry.sfm import SfmProject, extract_features
     rng = np.random.default_rng(5)
@@ -484,8 +484,8 @@ def test_feature_count_per_family(tmp_path):
 
 
 def test_copy_database_without_descriptors(tmp_path):
-    """0.95.0 (Christian, 27 Oct: the thermal and guided copies take 5-20 GB per site): a copy keeps every table
-    but the descriptors (the largest), with the indices; with descriptors=True it is a full copy."""
+    """0.95.0 (the thermal and guided copies take 5-20 GB per site): a copy keeps every table but the
+    descriptors (the largest), with the indices; with descriptors=True it is a full copy."""
     from rover_photogrammetry.sfm.database import copy_database
     src = tmp_path / "database.db"
     db = pycolmap.Database.open(str(src))

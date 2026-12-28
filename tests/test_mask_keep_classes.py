@@ -1,5 +1,4 @@
-"""1.1.5.dev25 (Christian, 17 Dec 2026: "Include rover shadows in the SfM alignments so that it has more terrain to
-work with"; 16 Dec: the SfM masking excludes the sky): a multi-class model's include probability is the summed
+"""1.1.5.dev25 (16 Dec: the SfM masking excludes the sky): a multi-class model's include probability is the summed
 softmax of masking.keep_classes, and its class map is kept."""
 import numpy as np
 import pytest

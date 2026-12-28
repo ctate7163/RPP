@@ -6,9 +6,8 @@ from test_ibr import _ring_station, _station_scene
 
 
 def test_render_processes_give_the_same_picture_bit_for_bit(tmp_path, caplog):
-    """0.99.25 (Christian, 18 Nov 2026: "rewrite the ibr ods pipeline to use multiple cores. Share memory between the
-    workers"): the bands rendered by worker processes from the sources in shared memory are the picture of the loop in
-    one process, bit for bit - every array of an eye and the files of a station."""
+    """0.99.25: the bands rendered by worker processes from the sources in shared memory are the picture of the loop
+    in one process, bit for bit - every array of an eye and the files of a station."""
     from rover_photogrammetry.ibr import ods as O
     from rover_photogrammetry.ibr.parallel import RenderPool
     proj, rec, st, scene = _ring_station(tmp_path)

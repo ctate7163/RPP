@@ -102,7 +102,7 @@ def test_resolve_site(tmp_path, clean_env):
     assert st.work.name == "mars2020_sol_0460_rockytop_zcam" and st.zooms == [34, 63, 79, 100, 110] and s2.sift["num_octaves"] == 6
     st, s2 = resolve_site(tmp_path / "mars2020_sol_0460_rockytop_zcam", s.replace(zcam_zooms="all"))
     assert st.zooms == [26, 34, 48, 63, 79, 100, 110] and s2.include_zcam is True   # 0.97.0: 26 and 100 mm
-    # 0.95.0 (Christian, 28 Oct): the freeze runs keep the zooms being calibrated (run_pipeline --zooms)
+    # 0.95.0: the freeze runs keep the zooms being calibrated (run_pipeline --zooms)
     st, _ = resolve_site("rockytop", s.replace(include_zcam=True, zcam_zooms_only=[34, 48, 63]))
     assert st.zooms == [34, 63]
     st, _ = resolve_site("rockytop", s.replace(include_zcam=True, zcam_zooms_only=(34, 48, 63), zcam_zooms="all"))
@@ -309,8 +309,8 @@ def test_pipeline_carries_the_v0p82_settings(tmp_path):
 
 
 def test_one_third_rule_is_about_subframes():
-    """Christian (19 Oct): the 1/3 rule leaves out sub-frames covering less than 1/3 of the frame - not images whose
-    mask keeps less than 1/3 (v0p82's reading, now off)."""
+    """The 1/3 rule leaves out sub-frames covering less than 1/3 of the frame - not images whose mask keeps less
+    than 1/3 (v0p82's reading, now off)."""
     from rover_photogrammetry.pipeline import ALIGN_RULES, Settings
     from rover_photogrammetry.sfm.project import NAVCAM_MIN_FRAME_FRACTION
     from rover_photogrammetry.sfm.workdir import MIN_INCLUDED_FRACTION

@@ -1,5 +1,4 @@
-"""0.99.13 (Christian, 17 Nov 2026: "what is the approximate color conversion between zcam and ncam? estimate the white
-balances and apply it to ncam and hazcams"): rover_photogrammetry.ibr.nzcolor on synthetic samples."""
+"""0.99.13: rover_photogrammetry.ibr.nzcolor on synthetic samples."""
 from __future__ import annotations
 
 import numpy as np

@@ -146,10 +146,9 @@ def test_no_logger_call_with_flush():
 
 
 def test_pypi_packaging():
-    """0.94.4 (Christian: https://pypi.org/project/mppp/ for the JOSS submission): the metadata PyPI shows, the
-    sdist contents, the trusted-publishing workflow and `rpp --version`.  0.99.0: the distribution is
-    rover-photogrammetry-pipeline (Christian, 16 Nov: "I like rover-photogrammetry-pipeline name for PyPI").  0.99.46:
-    rover-photogrammetry (Christian, 19 Nov: "I like rover-photogrammetry because it is shorter"), release.yml on tags."""
+    """0.94.4 (https://pypi.org/project/mppp/ for the JOSS submission): the metadata PyPI shows, the sdist contents, the
+    trusted-publishing workflow and `rpp --version`.  0.99.0: the distribution is rover-photogrammetry-pipeline.  0.99.46:
+    rover-photogrammetry, release.yml on tags."""
     import os
     import shutil
     import subprocess

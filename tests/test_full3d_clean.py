@@ -1,6 +1,5 @@
-"""1.0.9 (Christian, 29 Nov 2026: "remake the Terrain blending, posts and pits, curtains, shell. Build so that own full 3d
-will cover everything"): the deep pits raised, the carving held under the cleaned sheet, the textures' detail from one
-frame, the shell's back layer colored by its far side, the model checked from the viewer's own eyes and the drive."""
+"""1.0.9: the deep pits raised, the carving held under the cleaned sheet, the textures' detail from one frame, the shell's
+back layer colored by its far side, the model checked from the viewer's own eyes and the drive."""
 import numpy as np
 import pytest
 

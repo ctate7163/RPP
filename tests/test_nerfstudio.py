@@ -1,6 +1,5 @@
-"""RPP -> Nerfstudio (0.95.2, Christian 30 Oct): one pinhole size (2048 x 1536), the frames resampled through
-COLMAP's exact model, Mastcam-Z clipped 22 / 16 columns, OpenGL camera-to-world matrices that reproject COLMAP's
-points."""
+"""RPP -> Nerfstudio (0.95.2): one pinhole size (2048 x 1536), the frames resampled through COLMAP's exact
+model, Mastcam-Z clipped 22 / 16 columns, OpenGL camera-to-world matrices that reproject COLMAP's points."""
 import json
 
 import numpy as np
@@ -117,8 +116,8 @@ def test_the_export_resamples_exactly_and_the_poses_reproject(tmp_path):
 
 
 def test_half_size_frames_and_the_training_batch_file(tmp_path):
-    """0.95.2 (Christian, 30 Oct): images_2/ and masks_2/ for --downscale-factor 2, and train-ns.bat - a small run from
-    the sparse points with floaters pruned."""
+    """0.95.2: images_2/ and masks_2/ for --downscale-factor 2, and train-ns.bat - a small run from the sparse points
+    with floaters pruned."""
     proj, rec = _scene(tmp_path)
     res = NS.write_nerfstudio(proj, threads=2)
     out = proj.root / "nerfstudio"

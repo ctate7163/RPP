@@ -56,7 +56,7 @@ def test_site_settings_and_keys():
     sols = sorted(a for a, _ in rec["sols"])
     assert sols == [9, 11, 12, 26, 51, 56, 107, 135, 166, 237, 278, 298, 364, 368, 458, 480, 692, 965, 1155, 1178, 1357, 1932]
     assert rec["sols"][0] == [237, 237] and rec["zcam"] == [26, 34, 48, 63, 79, 100, 110]
-    g = load_site_table()["sites"]["groloy"]                       # Christian, 8 Dec 2026
+    g = load_site_table()["sites"]["groloy"]                       # 8 Dec 2026
     assert g["settings"]["exclude"] == ["S089D4026"] and g["no_mask_inference_at"] == ["ZCAM05211", "ZCAM09979"]
 
 

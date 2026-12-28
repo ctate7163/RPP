@@ -1,6 +1,5 @@
-"""0.99.2: American spelling (Christian, 16 Nov 2026: "scrub the code, text, and documentation for centre and colour and
-other British-specific spelling. Use center and color.").  British spelling stays only in names that files, run keys
-or other packages read (rover_photogrammetry.ondisk: SPELLING_KEPT_NAMES and the keys and file names listed there)."""
+"""0.99.2: American spelling.  British spelling stays only in names that files, run keys or other packages read
+(rover_photogrammetry.ondisk: SPELLING_KEPT_NAMES and the keys and file names listed there)."""
 from __future__ import annotations
 
 import ast
@@ -26,11 +25,8 @@ WORD = re.compile(r"(?i)(?<![A-Za-z0-9_])(" + "|".join(sorted(BRITISH, key=len, 
 SKIP = re.compile(r"^(LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rover_photogrammetry/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
 TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cfg|in)$")
 # 1.1.5.dev24: "# Acknowledgements" is the JOSS template's heading (paper/paper.md, 15 Dec 2026)
-# 1.1.5.dev35: "to fix the grey rover" is Christian's own message of 17 Dec 2026, quoted in the station list
-# (src/rover_photogrammetry/data/single_sites.json, bundle e) and the CHANGELOG; the station list stays byte for byte as the RPV
-# runners have it
 # 27 Dec 2026: "center,centre}" is the old spelling that `rpp ods --eyes` still takes, on the page that prints its --help (docs/cli.md)
-KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements", "to fix the grey rover", "center,centre}")
+KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements", "center,centre}")
 SPAN = re.compile(r"``[^`\n]+``|`[^`\n]+`|\"[A-Za-z0-9_.\-/:]+\"|'[A-Za-z0-9_.\-/:]+'|\\\"[A-Za-z0-9_.\-/:]+\\\"")
 
 

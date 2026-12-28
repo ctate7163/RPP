@@ -1,5 +1,5 @@
-"""1.1.0 (Christian, 2 Dec 2026): the shadow picture without the rover mask, the rover posed for the frame (arm and
-mast from the label), and the full 3D model through a frame's camera."""
+"""1.1.0: the shadow picture without the rover mask, the rover posed for the frame (arm and mast from the label),
+and the full 3D model through a frame's camera."""
 import math
 
 import numpy as np
@@ -120,8 +120,8 @@ def test_pair_picture_puts_the_frames_over_the_model(tmp_path):
 
 
 def test_a_jpeg_frames_padding_takes_its_ringing_edge(tmp_path):
-    """1.1.0 (Christian, 2 Dec 2026): invalid pixels drawn at the padding's edge of the _render pictures - the JPEG
-    rings there, near-black pixels a few levels over the padding's threshold."""
+    """1.1.0: invalid pixels drawn at the padding's edge of the _render pictures - the JPEG rings there, near-black
+    pixels a few levels over the padding's threshold."""
     import cv2
     from rover_photogrammetry.ibr.raycast import no_data_mask
     H, W = 240, 320
@@ -142,11 +142,9 @@ def test_a_jpeg_frames_padding_takes_its_ringing_edge(tmp_path):
 
 
 def test_maps_of_every_surface_hold_the_rover_and_a_white_sky(tmp_path):
-    """3 Dec 2026 (Christian: "include rover geometry in the range, normal, incidences, emission, phase, and other maps.
-    Include a another map for the rover mask. The the black should only be for the invalid pixels. The shadow mask
-    should have a white sky like the others"): the box (the rover) has range, normals and angles; the pictures show
-    it, the sky white (shadow too), black only where the camera has no ray; the rover-mask picture marks the frame's
-    hardware white and the model's outline red."""
+    """3 Dec 2026: the box (the rover) has range, normals and angles; the pictures show it, the sky white (shadow too),
+    black only where the camera has no ray; the rover-mask picture marks the frame's hardware white and the model's
+    outline red."""
     pytest.importorskip("open3d")
     pycolmap = pytest.importorskip("pycolmap")
     cv2 = pytest.importorskip("cv2")

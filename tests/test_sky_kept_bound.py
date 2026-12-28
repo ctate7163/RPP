@@ -1,5 +1,5 @@
-"""1.1.0 (Christian, 1 Dec 2026): a frame's sky that touches the ridge is no longer kept as a hill far above the land,
-and sky brighter than the smooth sky over no surface is cleaned (Sol1968_Z34's slabs and arcs)."""
+"""1.1.0: a frame's sky that touches the ridge is no longer kept as a hill far above the land, and sky brighter than
+the smooth sky over no surface is cleaned (Sol1968_Z34's slabs and arcs)."""
 import cv2
 import numpy as np
 

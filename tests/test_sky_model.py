@@ -230,8 +230,8 @@ def test_restore_takes_the_cleaned_sky_for_a_slab_at_the_horizon(tmp_path, monke
 
 
 def test_the_model_of_1_dec_has_no_sure_sky(tmp_path, monkeypatch):
-    """The sure sky is only for a model trained on features 2; 1.1.2: the model in use is the one of 5 Dec
-    (Christian: "Sky model v2: promote because it looks better"), the one of 1 Dec with RPP_SKY_MODEL=1."""
+    """The sure sky is only for a model trained on features 2; 1.1.2: the model in use is the one of 5 Dec,
+    the one of 1 Dec with RPP_SKY_MODEL=1."""
     m = _stump_model(tmp_path, "L", -0.5)
     monkeypatch.setattr(SM, "load", lambda path=None: m)
     rgb, label, rng, source, pre, el = _strip_eye()
@@ -248,8 +248,7 @@ def test_the_model_of_1_dec_has_no_sure_sky(tmp_path, monkeypatch):
 
 
 def test_viewer_only_and_publish_passed(tmp_path):
-    """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454 and show the
-    recently updated versions if they pass quality tests")."""
+    """1.1.2: the viewer shows a chosen few, and the updated versions when they pass."""
     import json
     from rover_photogrammetry.ibr import single_sites as S
     web = tmp_path / "web"; web.mkdir()
@@ -273,8 +272,7 @@ def test_viewer_only_and_publish_passed(tmp_path):
 
 
 def test_zcam_rovers_take_the_nearest_good_texture(tmp_path, monkeypatch):
-    """1.1.2 (Christian, 5 Dec 2026: "the zcam Rover texture is ugly, so swap out with the nearest sites good texture
-    until they are remade"): the donor nearest in sol; a station made again by 1.1.2 keeps its own rover."""
+    """1.1.2: the donor nearest in sol; a station made again by 1.1.2 keeps its own rover."""
     import json
     from rover_photogrammetry.ibr import rover_swap as RS, single_sites as S
     assert RS.nearest_donor("Sol1968_Z34", ["Sol0052", "Sol1965", "Sol2022"]) == "Sol1965"
@@ -311,9 +309,9 @@ def test_rover_swap_matches_the_same_model_turned_and_leaves_a_moved_part():
 
 
 def test_restore_brings_the_frames_sky_over_a_far_ridge_to_the_cleaned_sky(tmp_path, monkeypatch):
-    """Christian, 10 Dec 2026 (Sol2022): "the skyline still has a double appearance" - over a far ridge the mesh does not
-    reach, the frames' own darker sky came back between the ridge and the sure sky: a second skyline.  The frames are
-    brought to the cleaned sky before they come back; the ridge stays."""
+    """Sol2022 had a double skyline: over a far ridge the mesh does not reach, the frames' own darker sky came back
+    between the ridge and the sure sky: a second skyline.  The frames are brought to the cleaned sky before they come
+    back; the ridge stays."""
     from rover_photogrammetry.ibr.raycast import LABEL_FAR
     m = _stump_model(tmp_path, "L", -0.5)
     m["feature_version"] = 2

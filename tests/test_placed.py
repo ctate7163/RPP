@@ -1,4 +1,4 @@
-"""rover_photogrammetry.ibr.placed: the Mastcam-Z frames the alignment dropped, placed at their station (Christian, 25 Dec 2026)."""
+"""rover_photogrammetry.ibr.placed: the Mastcam-Z frames the alignment dropped, placed at their station."""
 import json
 from types import SimpleNamespace as NS
 

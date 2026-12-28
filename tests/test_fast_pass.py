@@ -1,5 +1,5 @@
-"""1.1.0 (Christian, 1 Dec 2026): the two-pass rerun - the fast first pass finishes what each station has (no remake,
-no model made again), and the shell follows the station's own terrain part (its radius, its share of 700,000)."""
+"""1.1.0: the two-pass rerun - the fast first pass finishes what each station has (no remake, no model made again),
+and the shell follows the station's own terrain part (its radius, its share of 700,000)."""
 import json
 
 import numpy as np

@@ -1,6 +1,5 @@
-"""1.1.0 (pf3 - Christian, 1 Dec 2026: "free enough parameters so that the points at the edge of their fovs fit well"):
-the Mastcam-Z joint can fit terms the zoom holds; the candidate lists them and the blocks then hold them at the
-model's value."""
+"""1.1.0 (pf3): the Mastcam-Z joint can fit terms the zoom holds; the candidate lists them and the blocks then hold
+them at the model's value."""
 import json
 
 from rover_photogrammetry.calib import forms

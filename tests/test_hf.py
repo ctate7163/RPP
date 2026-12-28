@@ -1,5 +1,4 @@
-"""0.99.3: the panoramas on Hugging Face (rover_photogrammetry.ibr.hf) - Christian, 16 Nov 2026: "v0p99 should upload rpv products to
-hugging face near to where the mask CNN are" and "Prepare ibr run to reprocess everything and upload to hugging face"."""
+"""0.99.3: the panoramas on Hugging Face, next to the mask model (rover_photogrammetry.ibr.hf)."""
 from __future__ import annotations
 
 import json
@@ -124,8 +123,8 @@ class MovingApi(FakeApi):
 
 
 def test_the_rpp_rpv_dataset_takes_over_the_earlier_one(monkeypatch):
-    """Christian, 17 Nov 2026: "there should be a separate rpp-rpv repository" - the morning's rpv-panoramas is renamed,
-    once; another dataset named by RPP_HF_DATASET is left alone; panos.json's old addresses follow."""
+    """The dataset is rpp-rpv: the older rpv-panoramas is renamed, once; another dataset named by RPP_HF_DATASET is left
+    alone; panos.json's old addresses follow."""
     from rover_photogrammetry.ibr import hf
     from rover_photogrammetry import env as rpp_env
     for n in rpp_env.names("HF_DATASET"):                        # the new name and the old one

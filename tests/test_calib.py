@@ -303,10 +303,10 @@ def test_promote_replaces_the_file_and_logs_it(tmp_path, monkeypatch):
 
 
 def test_shipped_navcam_models_are_the_tied_joint():
-    """Shipped from 1.1.3 (Christian, 8 Dec 2026: "we should ship pf3 models"): the pf3 tied joint of 2 Dec in the
-    rig_T form - the principal points constant in temperature, the stereo temperature change on the rig (yaw -1.04
-    mdeg/degC), k1(T) on both eyes, the early-mission offsets 0 and held, the yaw knee at sol 250, and the baseline
-    of the deck-target scale promoted on 5 Dec (423.731 mm); it passes the form check."""
+    """Shipped from 1.1.3: the pf3 tied joint of 2 Dec in the rig_T form - the principal points constant in
+    temperature, the stereo temperature change on the rig (yaw -1.04 mdeg/degC), k1(T) on both eyes, the
+    early-mission offsets 0 and held, the yaw knee at sol 250, and the baseline of the deck-target scale promoted
+    on 5 Dec (423.731 mm); it passes the form check."""
     nr = M._read(M._folder(None) / M.CAMERA_FILE[("N", "R")])
     nl = M._read(M._folder(None) / M.CAMERA_FILE[("N", "L")])
     rig = M._read(M._folder(None) / M.RIG_FILE["N"])
@@ -323,9 +323,9 @@ def test_shipped_navcam_models_are_the_tied_joint():
 
 
 def test_cmods_folder_outside_git_init_status_ship(tmp_path, monkeypatch):
-    """0.95.0 (Christian, 27 Oct): the models in use live in RPP_CMODS - `init` seeds the folder with the package
-    set, `status` compares it with the package copy, a promotion into it keeps it complete, and `ship` copies the
-    models in use into the package folder (here a scratch copy) for a release."""
+    """0.95.0: the models in use live in RPP_CMODS - `init` seeds the folder with the package set, `status`
+    compares it with the package copy, a promotion into it keeps it complete, and `ship` copies the models in use
+    into the package folder (here a scratch copy) for a release."""
     import rover_photogrammetry.paths as P
     pkg = tmp_path / "pkg"
     pkg.mkdir()

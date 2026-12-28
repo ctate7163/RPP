@@ -1,9 +1,8 @@
-"""0.99.0, the rename MPPP -> RPP (Christian, 16 Nov 2026: "replace every mppp with rpp throughout the code and
-documentation. make sure it doesn't break the code anywhere").
+"""0.99.0, the rename MPPP -> RPP.
 
 Everything new says RPP; what a PC or a block already has keeps working: the old environment variables, the old mask
-names, the WORK-folder file names and the run keys.  1.0 (Christian, 20 Nov 2026: "Drop the mppp, mppp_studies
-alias"): the alias packages, the mppp command, MPPPImage and mppp_env.bat are gone.
+names, the WORK-folder file names and the run keys.  1.0: the alias packages, the mppp command, MPPPImage and
+mppp_env.bat are gone.
 """
 import json
 import os
@@ -42,7 +41,7 @@ KEPT = [
     r"MPPP, Mars Photogrammetry Preprocessing Pipeline", r"made by MPPP", r"pypi\.org/project/mppp/",
     # 1.1.0: the deck joint's own package (D:\code\MPPP_eod), run in its own environment by pf3
     r"(?i)mppp_eod", r"\bmppp_(?:home|env)\b", r"--mppp-(?:home|env)",
-    # Christian's own words
+    # quoted in older texts
     r"other MPPP users", r"the MPPP directory", r"I will stop MPPP", r"the standard mppp pipeline",
     r"the MPPP/scripts/windows/ folder", r"the mppp metashape and nerfstudio commands",
 ]
@@ -94,7 +93,7 @@ def test_no_file_name_says_mppp_outside_the_kept_ones():
 
 # --- 1.0: the alias packages are gone -----------------------------------------------------------------------------
 def test_the_mppp_aliases_are_gone():
-    """1.0 (Christian, 20 Nov 2026: "Drop the mppp, mppp_studies alias")."""
+    """1.0."""
     import importlib.util
     # on a PC that had 0.99, git leaves src/mppp behind with only __pycache__ in it: gone means no source file
     for name in ("mppp", "mppp_studies"):
@@ -231,12 +230,12 @@ def test_run_keys_did_not_change_with_the_rename():
         pytest.skip("RPP_CMODS points at other camera models: the keys differ by design")
     # 0.99.22: the colors changed (the Navcam brightness comes from the configuration, navcam_brightness None), so
     # every block processes and aligns again - by design.  With the old setting the keys are 0.98.29's still.
-    # 1.0: the default mask is rpp_mask_v5 (Christian, 20 Nov 2026), and a key now says which model made the masks -
-    # by design a block made with the old default (rpp_mask_v3, unnamed in its key) is not this default's block.
-    # Naming rpp_mask_v3 gives the keys of 0.99 and earlier, so those blocks are reused on request.
-    # 1.1.3: the package ships the pf3 camera models (Christian, 8 Dec 2026), and the models are part of a run key:
-    # the run keys below are those of the package set (078faba160de6bc4 and bca04ab04c5df34d with the set of 1.1.2);
-    # the processing keys did not change.  A block aligned with a folder named by RPP_CMODS keeps its key.
+    # 1.0: the default mask is rpp_mask_v5, and a key now says which model made the masks - by design a block made
+    # with the old default (rpp_mask_v3, unnamed in its key) is not this default's block. Naming rpp_mask_v3 gives
+    # the keys of 0.99 and earlier, so those blocks are reused on request.
+    # 1.1.3: the package ships the pf3 camera models, and the models are part of a run key: the run keys below are
+    # those of the package set (078faba160de6bc4 and bca04ab04c5df34d with the set of 1.1.2); the processing keys
+    # did not change.  A block aligned with a folder named by RPP_CMODS keeps its key.
     old = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), navcam_brightness=0.9, mask_checkpoint="rpp_mask_v3")
     assert (P.run_key(old), P.process_key(old)) == ("f651e6e04a4ccb87", "873a5aef563fc306")
     for v3 in ("rpp_mask_v3", "mppp_mask_v3"):
@@ -244,8 +243,8 @@ def test_run_keys_did_not_change_with_the_rename():
         assert (P.run_key(s3), P.process_key(s3)) == ("37a441bd15c66257", "c583d0b67eada6ad"), v3
     s5 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint="rpp_mask_v5")
     assert (P.run_key(s5), P.process_key(s5)) == ("176c743d43c4ef3c", "bdd120c4b45307b4")
-    # 1.1.3: the default is rpp_mask_v6 (Christian, 8 Dec 2026) - by design a block made with rpp_mask_v5 as the
-    # default is not this default's block; naming rpp_mask_v5 gives its keys, so it is reused on request
+    # 1.1.3: the default is rpp_mask_v6 - by design a block made with rpp_mask_v5 as the default is not this
+    # default's block; naming rpp_mask_v5 gives its keys, so it is reused on request
     s6 = P.Settings(scapes_root=Path("/nowhere"), pds_dir=Path("/nowhere"), mask_checkpoint="rpp_mask_v6")
     # 1.1.5.dev25: rpp_mask_v6 is v6.6b and hashes as rpp_mask_v6p6b - not the keys of a block aligned with v6.4
     # under the name rpp_mask_v6 (d8338f9c8a4151dc / 1b83e754da018d7e); it is the default again
@@ -283,8 +282,8 @@ def test_nothing_starts_the_package_by_its_old_name():
     step's batch file had kept it and left the rover masks out).  Every module that a file of the package names after ``-m`` is there."""
     import rover_photogrammetry
     root, seen = Path(rover_photogrammetry.__file__).resolve().parent, 0
-    AS_IT_WAS = ("CHANGES.md", "rover_fit.py", "rover_model.py", "rover_deck.py", "station_mesh.py")      # a history; and four files whose bytes
-    top_ = Path(__file__).resolve().parents[1]                                  # are a stamp (test_station_keys.py): their comments keep the old name
+    AS_IT_WAS = ("CHANGES.md",)                                                  # a history
+    top_ = Path(__file__).resolve().parents[1]
     for f in sorted(root.rglob("*")) + sorted((top_ / "docs").glob("*.md")) + [q for q in (top_ / "README.md", top_ / "CONTRIBUTING.md") if q.is_file()]:
         if f.suffix not in (".py", ".json", ".md", ".txt", ".html") or "vendor" in f.parts or f.name in AS_IT_WAS:
             continue

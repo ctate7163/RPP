@@ -1,5 +1,5 @@
-"""1.1.0 (Christian, 1 Dec 2026, Marble Mountain's dark ring): a fill frame's gain grows toward its edge where the
-points it shares with the regular frames say so."""
+"""1.1.0 (Marble Mountain's dark ring): a fill frame's gain grows toward its edge where the points it shares with
+the regular frames say so."""
 import numpy as np
 
 from rover_photogrammetry.ibr import ods

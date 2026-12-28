@@ -70,7 +70,7 @@ def test_health_lists_weak_images_with_advice(tmp_path):
     from helpers import _build_rec, _synthetic
     from rover_photogrammetry.sfm.health import DEFAULT_THRESHOLDS, assess_alignment, health_table
     assert DEFAULT_THRESHOLDS["rig_rotation_change_deg"][:2] == (0.06, 0.3)            # 22 Oct 2026 (0.2 before)
-    assert DEFAULT_THRESHOLDS["excluded_fraction"][:2] == (0.10, 0.33)          # 24 Oct (Christian); warn 0.10 in 1.1.0
+    assert DEFAULT_THRESHOLDS["excluded_fraction"][:2] == (0.10, 0.33)          # 24 Oct; warn 0.10 in 1.1.0
     assert DEFAULT_THRESHOLDS["outlier_image_fraction"][:2] == (0.08, 0.20)    # warn 0.08 in 1.1.0
     assert DEFAULT_THRESHOLDS["ray_displacement_max_px"][:2] == (20.0, 60.0)
     proj, truth, P, cams_d, rigT, noise, rng = _synthetic(tmp_path)

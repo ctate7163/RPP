@@ -21,7 +21,7 @@ def test_target_discs_sit_on_the_surveyed_positions():
     assert set(rec) == {"AFT1", "RPFA1", "RPFA2", "TDF1", "TDF2", "TDF3", "TDF4"}
     assert np.allclose(rec["RPFA2"]["moved_mm"][1], 13.7, atol=0.2) and rec["RPFA2"]["moved_mm"][0] < -11.0   # the two that were off
     assert np.allclose(rec["RPFA1"]["moved_mm"], [0.0, 3.6, 7.5], atol=0.2)
-    assert 8.0 < rec["AFT1"]["moved_mm"][0] < 12.0               # Christian: "~4 mm toward the front", then "another 5mm"
+    assert 8.0 < rec["AFT1"]["moved_mm"][0] < 12.0               # about 4 mm toward the front, then another 5 mm
     X = V[np.unique(F[P == meta["parts"].index("body")])]
     eye = np.asarray(RM.FIDUCIAL_EYE_M)
     for name, t in _targets().items():                           # from the mast the disc's center lies on its target

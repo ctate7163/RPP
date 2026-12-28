@@ -1,5 +1,5 @@
-"""RPP -> Metashape (0.95.2, Christian 30 Oct): the camera models translate exactly, the frames and the Bundler tie
-points line up with COLMAP's observations."""
+"""RPP -> Metashape (0.95.2): the camera models translate exactly, the frames and the Bundler tie points line up
+with COLMAP's observations."""
 import json
 
 import numpy as np
@@ -220,8 +220,8 @@ def test_a_track_that_sees_an_image_twice_keeps_one_observation(tmp_path):
 
 
 def test_open_in_metashape_bat_and_the_gui_files(tmp_path, monkeypatch):
-    """0.98.18 (Christian, 16 Nov): open_in_metashape.bat replaces open_in_colmap_fullres.bat; open_in_metashape
-    converts and builds only when the job / .psx are missing or older than the model, then starts Metashape."""
+    """0.98.18: open_in_metashape.bat replaces open_in_colmap_fullres.bat; open_in_metashape converts and builds
+    only when the job / .psx are missing or older than the model, then starts Metashape."""
     import json
     import os
     import subprocess

@@ -1,6 +1,4 @@
-"""1.0.5 (Christian, 22 Nov 2026: "Run van zyl from the large or huge block, but limit the depth maps just to the
-sites in the van zyl regular block. Do this for the others too ... Test this to make sure it doesn't break the
-process"): single-sites --terrain regular and the patterns of rpp dense --block-images."""
+"""1.0.5: single-sites --terrain regular and the patterns of rpp dense --block-images."""
 import json
 import types
 from pathlib import Path

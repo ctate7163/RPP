@@ -277,9 +277,8 @@ def test_relight_sources_takes_the_stations_own_frames_not_the_context(tmp_path)
 
 
 def test_the_phase_gain_is_rebuilt_from_its_record():
-    """5 Dec 2026 (Christian: the correction "tracked, tracible through the chain and reversable when needed"): the
-    record an image keeps - the Sun in the camera frame, the direct share, the strength, the model - gives the gain
-    map back with the camera model; stored x gain is the value before."""
+    """5 Dec 2026 (the correction): the record an image keeps - the Sun in the camera frame, the direct share, the
+    strength, the model - gives the gain map back with the camera model; stored x gain is the value before."""
     import numpy as np
     import pytest
     from rover_photogrammetry import phase

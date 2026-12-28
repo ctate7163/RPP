@@ -90,7 +90,7 @@ def test_off_terrain_takes_the_wall_and_keeps_the_ground():
 
 
 def test_clean_sky_takes_a_free_patch_and_keeps_a_distant_hill(tmp_path):
-    """Christian, 24 Nov 2026: "cleaning the sky without removing distant hill, Mt, and valleys"."""
+    """The sky is cleaned, and distant hills, mountains and valleys stay."""
     import json
     from rover_photogrammetry.ibr import sky
     H, W = 512, 1024
@@ -123,8 +123,8 @@ def test_clean_sky_takes_a_free_patch_and_keeps_a_distant_hill(tmp_path):
 
 
 def test_the_pole_takes_the_imaged_sky_not_the_renders_flat_fill():
-    """1.0.8 (Christian, 26 Nov 2026: "Sometimes the top pole has a dark color"): the clean sky's model is made from
-    the sky the frames saw; the render's flat fill above them (dark under a bright sky) and a dark blot are left out."""
+    """1.0.8: the clean sky's model is made from the sky the frames saw; the render's flat fill above them (dark under a
+    bright sky) and a dark blot are left out."""
     import numpy as np
     from rover_photogrammetry.ibr import sky
     H, W = 720, 1440
@@ -144,10 +144,9 @@ def test_the_pole_takes_the_imaged_sky_not_the_renders_flat_fill():
 
 
 def test_the_frames_darker_sky_over_the_skyline_is_brought_to_the_smooth_sky(tmp_path):
-    """Christian, 10 Dec 2026 (Hippo Pools): "a dark outline around the sky-terrain boundary ... shorten this so that it
-    is less noticeable.  Make sure that shortening this buffer does not make it worse" - the frames' own sky, darker than
-    the smooth sky, showed in the margin over the skyline; its offset is taken out before the blend, the far hill in it
-    keeps its contrast against its sky, the measured ground stays, and no new step is made."""
+    """Hippo Pools had a dark outline between sky and terrain: the frames' own sky, darker than the smooth sky, showed in
+    the margin over the skyline; its offset is taken out before the blend, the far hill in it keeps its contrast against
+    its sky, the measured ground stays, and no new step is made."""
     import json
     from rover_photogrammetry.ibr import sky
     H, W = 512, 1024

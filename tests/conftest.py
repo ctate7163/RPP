@@ -52,11 +52,9 @@ def pytest_runtest_call(item):
 # 1.1.5 (23 Dec 2026): the Navcam product is one the PDS has.  The one before it (NLF_0461_0707870987 ..._0A0195J02) was a
 # copy from the mission's own server; the PDS never got it (it holds that exposure as ..._0A1195J01, 28 MB), so nobody
 # but the PC could have it.  This one is in the example set: rpp example fetch downloads it, too.
-# 0.99.37 (Christian, 19 Nov 2026: "Does that include any PDS data? we should remove that now. That data should be
-# fetched from the PDS when needed"): the two products are no longer in the repository.  They are looked for in
-# RPP_TEST_DATA, tests/data/m20 (a copy put there by hand) and the user cache (<cache>/test_data/m20); with
-# RPP_TEST_FETCH=1 they are downloaded from the PDS Imaging Node into the cache first (rover_photogrammetry.pds, 19 MB).  Without them
-# the tests that need them are skipped.
+# 0.99.37: the two products are no longer in the repository.  They are looked for in RPP_TEST_DATA, tests/data/m20 (a copy put there
+# by hand) and the user cache (<cache>/test_data/m20); with RPP_TEST_FETCH=1 they are downloaded from the PDS Imaging Node into the
+# cache first (rover_photogrammetry.pds, 19 MB).  Without them the tests that need them are skipped.
 NLF_NAME = "NLF_0461_0707875150_237RAD_N0260630NCAM13461_0A0195J01.IMG"
 ZL0_NAME = "ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG"
 

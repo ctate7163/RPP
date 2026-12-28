@@ -125,7 +125,7 @@ def _cmod_read(text):
 
 @pytest.mark.parametrize("product,kind", [(ZNAME, None), (NNAME, None), (NNAME, "cahvor")])
 def test_jpls_reader_mrcal_and_a_pds_reader_take_the_same_file(tmp_path, product, kind):
-    """27 Dec 2026 (Christian: "Fix this."): mrcal could not open RPP's files, which held the PDS group alone."""
+    """27 Dec 2026: mrcal could not open RPP's files, which held the PDS group alone."""
     import pvl
     label = _zcam_label()[0] if product == ZNAME else _navcam_label()
     res = CB.build(label, product, kind=kind)
@@ -236,9 +236,8 @@ def _rsm(az_deg, el_deg):
 
 
 def test_navcam_pose_is_rpps_own_from_the_mast_angles_and_the_rig():
-    """1.1.3 (Christian, 8 Dec 2026: "rpp cmod build should use rpp's intrinsic and extrinsic values calculated from the
-    rsm angles"): the left Navcam through the mast chain, the right through the Navcam rig; the label's own pose,
-    turned 30 arcmin away here, does not enter."""
+    """1.1.3: the left Navcam through the mast chain, the right through the Navcam rig; the label's own pose, turned 30
+    arcmin away here, does not enter."""
     from rover_photogrammetry import mast as MM
     mast = MM.load_mast()
     assert mast and mast["form"] == "mast-v1" and set(mast["hazcam"]) == {"F", "R"}
@@ -271,8 +270,7 @@ def test_navcam_pose_is_rpps_own_from_the_mast_angles_and_the_rig():
 
 
 # ------------------------------------------------------------------------------------ what a freeze puts into the camera files
-# 27 Dec 2026 (Christian: "Make sure the pupil and other recent effects in using the soon to be promoted f4 values are faithfully
-# interpreted in the rpp cmod build tool"): one test for each term, on the package's files with freeze 4's terms written into them
+# 27 Dec 2026: one test for each term, on the package's files with freeze 4's terms written into them
 SUN = {"height0": 0.75, "lmst0_h": 14.0, "dT0_degC": -1.3, "yaw_height_mdeg": 7.0, "yaw_ahead_mdeg": -2.1, "yaw_dT_mdeg": 0.9,
        "roll_height_mdeg": -19.8, "roll_hour_mdeg": 1.5, "roll_side_mdeg": 0.9}
 E_NAVCAM = {"L": [0.0141, 0.0, 0.0], "R": [0.0125, 0.001, -0.002]}
@@ -313,7 +311,7 @@ def _axes(res):
 
 
 def test_the_navcams_get_the_general_type_which_follows_them_into_the_corners():
-    """Christian, 27 Dec 2026, on A: the general type.  The labels' type misses the far corners by 4.8 px."""
+    """The general type.  The labels' type misses the far corners by 4.8 px."""
     name, p, _ = calib.camera_at(calib.load_camera("N", "L"), -15.0, 464)
     lab = _label(name, p, 5120, 3840, "CAHVORE", T=-15.0)
     r = CB.build(lab, NNAME.replace("0A0295J01", "0A0095J01"))

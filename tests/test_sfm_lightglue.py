@@ -211,7 +211,7 @@ def test_keypoint_selection_keeps_old_run_keys_and_records():
 
 
 def test_lightglue_budget_is_three_hours():
-    """0.94.4 (Christian): a block's LightGlue matching may take up to 3 h (projected) before the SIFT fallback."""
+    """0.94.4: a block's LightGlue matching may take up to 3 h (projected) before the SIFT fallback."""
     import inspect
     from rover_photogrammetry.sfm.matching import match
     assert inspect.signature(match).parameters["max_hours"].default == 3.0

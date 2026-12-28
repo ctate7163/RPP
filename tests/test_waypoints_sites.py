@@ -174,7 +174,7 @@ def test_sol_ranges_span_and_membership():
     from rover_photogrammetry.waypoints import sites as S
     assert S.sol_ranges([1, 2]) == [(1, 2)]
     assert S.sol_ranges([[361, 378], [91, 101]]) == [(361, 378), (91, 101)]
-    assert S.sol_span([[361, 378], [91, 101]]) == (91, 378)           # 27 Oct (Christian): the first sol of all names the folder
+    assert S.sol_span([[361, 378], [91, 101]]) == (91, 378)           # 27 Oct: the first sol of all names the folder
     assert S.legacy_first_sol([[361, 378], [91, 101]]) == 361         # (before: the first range listed)
     assert S.sol_span([[91, 101], [361, 378]]) == (91, 378)
     assert S.in_sol_ranges(95, [[361, 378], [91, 101]]) and not S.in_sol_ranges(200, [[361, 378], [91, 101]])
@@ -231,10 +231,10 @@ def test_shipped_sites_v0p75():
     assert r["chal_rocks"] == [(91, 101), (361, 378)] and r["threeforks_large"][0] == (652, 693)
     assert r["enchanted_lake"] == [(555, 590), (421, 423)] and S.load_sites()["chal_rocks"] == (91, 378)
     g = t["groups"]
-    # 9 Nov 2026 (Christian): the ecam consensus is the nine large blocks; 0.99.5 (16 Nov, the rig knee): three blocks
-    # in sols 174-385 after Seitah North
-    # 18 Dec 2026 (Christian, freeze 4): the huge blocks in place of the large ones, olifants_huge added; pf3's twelve
-    # blocks stay as ecam_consensus_pf3 (paper 2 is on pf3)
+    # 9 Nov 2026: the ecam consensus is the nine large blocks; 0.99.5 (16 Nov, the rig knee): three blocks in sols
+    # 174-385 after Seitah North
+    # 18 Dec 2026 (freeze 4): the huge blocks in place of the large ones, olifants_huge added; pf3's twelve blocks
+    # stay as ecam_consensus_pf3 (paper 2 is on pf3)
     assert g["ecam_consensus"] == ["van_zyl_overlook_huge", "seitah_huge", "la_orotava_crater", "delta_front_huge",
                                    "belva_crater_large", "bright_angle_large", "pico_turquino_large", "bell_island_large", "taylorfjellet_large", "origny_large",
                                    "olifants_huge", "hippo_pools_huge"]
@@ -243,14 +243,31 @@ def test_shipped_sites_v0p75():
                                        "bell_island_large", "taylorfjellet_large", "origny_large", "hippo_pools"]
     assert "threeforks_north" not in g["ecam_consensus"] and "zcam34_consensus_v0p82" not in g and "threeforks_large" not in g["zcam34_consensus"]
     assert "navcam_consensus_v0p82" not in g
-    assert len(g["zcam34_consensus"]) == 15 and g["zcam34_consensus"][-1] == "artuby_ridge" and "rockytop" in g["zcam34_consensus"] and "wildcat_ridge" not in g["zcam34_consensus"] and "olifants" in g["zcam34_consensus"] and "issole_seitah_south" in g["zcam34_consensus"] and g["zcam34_consensus"][:3] == ["butler_landing", "chal_rocks_large", "rochette"]   # 9 Nov: butler_landing; 22 Oct: chal_rocks_large back; 21 Oct (Christian): Issole back without its video sequence ZCAM05093, olifants back
+    assert len(g["zcam34_consensus"]) == 15 and g["zcam34_consensus"][-1] == "artuby_ridge" and "rockytop" in g["zcam34_consensus"] and "wildcat_ridge" not in g["zcam34_consensus"] and "olifants" in g["zcam34_consensus"] and "issole_seitah_south" in g["zcam34_consensus"] and g["zcam34_consensus"][:3] == ["butler_landing", "chal_rocks_large", "rochette"]   # 9
+                                                                                                                                                                                                                                                                                                                                                                      # Nov:
+                                                                                                                                                                                                                                                                                                                                                                      # butler_landing;
+                                                                                                                                                                                                                                                                                                                                                                      # 22
+                                                                                                                                                                                                                                                                                                                                                                      # Oct:
+                                                                                                                                                                                                                                                                                                                                                                      # chal_rocks_large
+                                                                                                                                                                                                                                                                                                                                                                      # back;
+                                                                                                                                                                                                                                                                                                                                                                      # 21
+                                                                                                                                                                                                                                                                                                                                                                      # Oct:
+                                                                                                                                                                                                                                                                                                                                                                      # Issole
+                                                                                                                                                                                                                                                                                                                                                                      # back
+                                                                                                                                                                                                                                                                                                                                                                      # without
+                                                                                                                                                                                                                                                                                                                                                                      # its
+                                                                                                                                                                                                                                                                                                                                                                      # video
+                                                                                                                                                                                                                                                                                                                                                                      # sequence
+                                                                                                                                                                                                                                                                                                                                                                      # ZCAM05093,
+                                                                                                                                                                                                                                                                                                                                                                      # olifants
+                                                                                                                                                                                                                                                                                                                                                                      # back
 
 
 def test_zcam34_dev_group_sites_have_the_zoom():
     from rover_photogrammetry.waypoints.sites import site_group
     dev = site_group("zcam34_dev")
     from rover_photogrammetry.waypoints.sites import load_site_table, site_zooms
-    t = load_site_table()                     # v0p82: Christian's dev group may use a smaller site of a consensus block
+    t = load_site_table()                     # v0p82: the dev group may use a smaller site of a consensus block
     assert len(dev) == 6 and all(34 in site_zooms(t["sites"][s]) for s in dev)
 
 
@@ -320,14 +337,14 @@ def test_site_fixes_19_oct():
     t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))["sites"]
     assert t["chal_rocks_large"]["sols"][0] == [72, 100]
     assert t["chal_rocks_large"]["settings"]["NEARBY_FROM_FIRST_SOL"] is True
-    assert [421, 423] in t["enchanted_lake"]["sols"]     # 27 Oct (Christian): the sol 421 and 555 end-of-drive stations back
+    assert [421, 423] in t["enchanted_lake"]["sols"]     # 27 Oct: the sol 421 and 555 end-of-drive stations back
     assert t["bell_island_large"]["sols"][0][0] == 1431
     assert t["rochette"]["sols"][0][0] == 178 and t["rochette"]["settings"]["NEARBY_FROM_FIRST_SOL"] is True
     assert t["hippo_pools"]["sols"][0][0] == 1948 and "NEARBY_FROM_FIRST_SOL" not in t["hippo_pools"]["settings"]   # 30 Oct: sol 1947 EOD in
 
 
 def test_sites_19_oct_afternoon():
-    """Christian (19 Oct): notes last; Issole 201 + 286-339; Seitah North Large in the Navcam consensus and the
+    """As of 19 Oct: notes last; Issole 201 + 286-339; Seitah North Large in the Navcam consensus and the
     baseline; seven more consensus blocks; Seitah Overlook 113-125; Butler Landing 1-14 + 32-44; Butler Landing
     Large gone; Van Zyl Overlook Huge 15-99 + 361-378 replaces Van Zyl Overlook Large."""
     t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
@@ -340,10 +357,10 @@ def test_sites_19_oct_afternoon():
     assert "butler_landing_large" not in S and "van_zyl_overlook_large" not in S
     assert S["van_zyl_overlook_huge"]["sols"] == [[9, 128], [0, 8], [355, 380]]      # 18 Dec 2026: landing to sol 128, 355-380 (4 Dec: OEB in)
     nc = set(G["ecam_consensus"])
-    # 9 Nov 2026 (Christian): nine large blocks (2 Nov: 21 - the large and huge ones in place of the small ones)
-    # 0.99.5 (16 Nov, Christian: "add some deck station and blocks in the 250-400 range"): three more
-    # 18 Dec 2026 (Christian): seitah_huge for Seitah North large, Issole and Artuby Ridge; delta_front_huge for Three
-    # Forks large and the delta front ascent; olifants_huge (sols 1815-1889) added
+    # 9 Nov 2026: nine large blocks (2 Nov: 21 - the large and huge ones in place of the small ones)
+    # 0.99.5: three more
+    # 18 Dec 2026: seitah_huge for Seitah North large, Issole and Artuby Ridge; delta_front_huge for Three Forks large
+    # and the delta front ascent; olifants_huge (sols 1815-1889) added
     assert nc == {"van_zyl_overlook_huge", "seitah_huge", "delta_front_huge", "belva_crater_large",
                   "bell_island_large", "taylorfjellet_large", "origny_large", "olifants_huge", "hippo_pools_huge", "la_orotava_crater",
                   "pico_turquino_large", "bright_angle_large"}
@@ -359,7 +376,7 @@ def test_sites_19_oct_afternoon():
 
 
 def test_ecam_consensus_and_the_old_group_name():
-    """0.94.4 (Christian): navcam_consensus is ecam_consensus (Navcam + both Hazcam pairs); the old name still works."""
+    """0.94.4: navcam_consensus is ecam_consensus (Navcam + both Hazcam pairs); the old name still works."""
     from rover_photogrammetry.waypoints import sites as S
     t = S.load_site_table()
     assert "ecam_consensus" in t["groups"] and S.GROUP_ALIASES == {"navcam_consensus": "ecam_consensus"}
@@ -369,7 +386,7 @@ def test_ecam_consensus_and_the_old_group_name():
 
 
 def test_site_fixes_24_oct():
-    """Christian 24 Oct: Enchanted Lake's second visit starts at sol 422 (sol 421's station, 4.3 m away, stays out:
+    """Enchanted Lake's second visit starts at sol 422 (sol 421's station, 4.3 m away, stays out:
     NEARBY_FROM_FIRST_SOL); Knob Mountain Large includes sols 440-459 and 535-537.  The work folders keep their
     names (first sol 556, 437)."""
     from rover_photogrammetry.waypoints.sites import load_site_table, work_folder
@@ -383,15 +400,13 @@ def test_site_fixes_24_oct():
 
 
 def test_zcam_hold_keeps_chal_rocks_regular_and_large_out_of_a_filtered_run():
-    """0.98.4 (Christian, 14 Nov 2026: "Remove chal rocks reg and large from the rerun list. Only rerun chal rocks
-    tiny to get the first z100 and Z26 alignment"): a site's "zcam_hold" zooms stay out of a run with a zoom filter,
-    so with 26 and 100 mm let through the filter the two sites align the zooms they did before (and keep their run
-    keys), while Chal Rocks tiny and Seitah Overlook gain 26 and 100 mm."""
+    """0.98.4: a site's "zcam_hold" zooms stay out of a run with a zoom filter, so with 26 and 100 mm let through
+    the filter the two sites align the zooms they did before (and keep their run keys), while Chal Rocks tiny and
+    Seitah Overlook gain 26 and 100 mm."""
     from rover_photogrammetry import pipeline as P
     from rover_photogrammetry.waypoints.sites import load_site_table
     t = load_site_table()["sites"]
-    # 0.98.23 (Christian, 16 Nov 2026: "rerun chal rocks large ... so that we get the first good models for z26 and
-    # z100"): Chal Rocks large holds nothing any more; Chal Rocks still holds 100 mm
+    # 0.98.23: Chal Rocks large holds nothing any more; Chal Rocks still holds 100 mm
     assert t["chal_rocks"]["zcam_hold"] == [100] and not t["chal_rocks_large"].get("zcam_hold")
     only = [26, 34, 48, 63, 79, 100, 110]
     z = lambda site, o: P.zcam_zooms(P.Settings(include_zcam=True, zcam_zooms_only=o), t[site])
@@ -404,9 +419,8 @@ def test_zcam_hold_keeps_chal_rocks_regular_and_large_out_of_a_filtered_run():
 
 
 def test_rockytop_is_one_mastcam_z_block_again():
-    """0.99.28 (Christian, 18 Nov 2026: "For the zcam consensus, combine skinner and wildcat ridge so that all the zcam
-    images align in rockytop instead" ... "Start with aligning rockytop"): Rockytop takes both ridges' places in every
-    Mastcam-Z group, first in zcam_consensus, with every zoom and both ridges' 110 mm sequences."""
+    """0.99.28: Rockytop takes both ridges' places in every Mastcam-Z group, first in zcam_consensus, with every zoom
+    and both ridges' 110 mm sequences."""
     from rover_photogrammetry.waypoints.sites import load_site_table
     t = load_site_table()
     g, r = t["groups"], t["sites"]["rockytop"]

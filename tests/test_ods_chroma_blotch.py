@@ -1,6 +1,6 @@
-"""1.1.1 (Octavia E. Butler Landing, Sol0009, Christian 3 Dec 2026: the workspace "discoloration"): a Navcam frame with
-purple and green chroma blotches (NLF/NRF_0009_0667756428) is made one color at its own brightness and ranked after
-the clean frames; clean frames, however colorful or textured, are left alone."""
+"""1.1.1 (Octavia E. Butler Landing, Sol0009, the workspace "discoloration"): a Navcam frame with purple and green
+chroma blotches (NLF/NRF_0009_0667756428) is made one color at its own brightness and ranked after the clean frames;
+clean frames, however colorful or textured, are left alone."""
 import cv2
 import numpy as np
 

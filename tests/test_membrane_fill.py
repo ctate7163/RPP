@@ -1,5 +1,5 @@
-"""4 Dec 2026 (Christian, the volume behind Betty's Rock): an unseen pocket behind a rock is pushed down to a membrane
-from its ground rim; the rock's rim is no support of it; measured cells are not changed."""
+"""4 Dec 2026 (the volume behind Betty's Rock): an unseen pocket behind a rock is pushed down to a membrane from its
+ground rim; the rock's rim is no support of it; measured cells are not changed."""
 import numpy as np
 
 from rover_photogrammetry.ibr import station_mesh as sm

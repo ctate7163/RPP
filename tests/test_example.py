@@ -60,8 +60,8 @@ def test_missing_files_are_named(tmp_path):
 
 
 def test_the_example_runs_with_nothing_set(tmp_path, monkeypatch):
-    """0.99.5 (Christian: "make that as easy as possible for someone testing out the software for the first time"):
-    after ``rpp example fetch``, ``rpp run rockytop_example`` finds ~/rpp_example and writes to ~/rpp_scapes."""
+    """0.99.5: after ``rpp example fetch``, ``rpp run rockytop_example`` finds ~/rpp_example and writes to
+    ~/rpp_scapes."""
     from rover_photogrammetry import example as E
     monkeypatch.setattr(E.Path, "home", classmethod(lambda cls: tmp_path))
     assert E.example_defaults("rockytop_example", None, None) == {}               # not fetched yet

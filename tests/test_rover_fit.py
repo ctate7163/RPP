@@ -351,8 +351,8 @@ def test_the_station_s_front_hazcam_frames_come_from_the_block(tmp_path):
 
 
 def test_arm_joints_fit_both_sides_of_the_mask(monkeypatch):
-    """1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502): the arm's joint fit also pulls the model out where the mask
-    shows arm hardware the model does not cover; on a mask drawn with a known joint error the uncovered share falls."""
+    """1.1.4.dev19 (NLF_0502): the arm's joint fit also pulls the model out where the mask shows arm hardware the model
+    does not cover; on a mask drawn with a known joint error the uncovered share falls."""
     import pycolmap
     from rover_photogrammetry.ibr import rover_fit as RF, rover_model as RM
     from rover_photogrammetry.ibr.rover_deck import mech_to_block

@@ -1,5 +1,4 @@
-"""z110: the shell's two fixes for Full 3D (Christian, 7 Dec 2026: "the black surfaces and vertical wrinkles (not
-wiggles) are priority") and the 12 render workers of the station runner."""
+"""z110: the shell's two fixes for Full 3D and the 12 render workers of the station runner."""
 import json
 import numpy as np
 
@@ -81,9 +80,9 @@ def test_the_shell_and_runner_stay_outside_the_station_code_key():
 
 
 def test_ktx2_on_in_the_station_runs_etc1s_only_and_stale_copies_redone(tmp_path, monkeypatch):
-    """z113 turned the KTX2 copies off; z115 (Christian, 8 Dec 2026: "let's build KTX2 models and display them by
-    default in the headset viewer") turns them on, ETC1S only, and finishes a station again when its 3D file is newer
-    than its KTX2 record (a remade model), but not when the record is newer (failures are not retried every pass)."""
+    """z113 turned the KTX2 copies off; z115 turns them on, ETC1S only, and finishes a station again when its 3D file
+    is newer than its KTX2 record (a remade model), but not when the record is newer (failures are not retried every
+    pass)."""
     import os
     import time
     from rover_photogrammetry.ibr import ktx2

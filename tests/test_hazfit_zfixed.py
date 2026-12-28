@@ -11,13 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 # ------------------------------------------------------------------------------------- fixed Mastcam-Z terms
 def test_zcam_fixed_terms_per_zoom():
     from rover_photogrammetry.calib import forms
-    # 0.95.1 (Christian, 29 Oct): every zoom's k2 held at its last fit rounded down to the tenth
+    # 0.95.1: every zoom's k2 held at its last fit rounded down to the tenth
     assert forms.zcam_fixed_terms("ZL034") == {"k2": 0.5} and forms.zcam_fixed_terms("ZR034") == {"k2": 0.6}
     assert forms.zcam_fixed_terms("ZL048") == {"k2": 1.4} and forms.zcam_fixed_terms("ZR048_F02312_reg") == {"k2": 1.4}
     for z in (63, 79, 110):
         for e in ("ZL", "ZR"):
             want = {"k2": 0.0, "p1": 0.0, "p2": 0.0}
-            if z == 110:                         # 1 Nov (Christian): 110 mm k1 held at 0 too
+            if z == 110:                         # 1 Nov: 110 mm k1 held at 0 too
                 want["k1"] = 0.0
             assert forms.zcam_fixed_terms(f"{e}{z:03d}_F01234") == want
     assert forms.zcam_fixed_terms("NL") == {} and forms.zcam_fixed_terms("FL") == {} and forms.zcam_fixed_terms("Zx") == {}
@@ -53,15 +53,15 @@ def test_zcam_camera_at_keeps_the_promoted_model():
 def test_groups_and_block_sites():
     t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
     g = t["groups"]
-    # 24 Oct (Christian): Chal Rocks instead of Chal Rocks Large, without Pico Turquino - a faster run;
-    # 27 Oct: Pico Turquino back (a third 48 mm block); later on 27 Oct (Christian's new lists): Chal Rocks Large
-    # again, Bright Angel; the Hazcam consensus without Three Forks North; a list per zoom
-    # (10:30: Chal Rocks again, not Chal Rocks Large); 28 Oct: Airey Hill in the ecam and zcam consensus lists
-    # 0.95.1: Rockytop; Taylorfjellet first (Christian, 29 Oct: the longest block starts first)
-    # 1 Nov (Christian): Chal Rocks Large instead of Chal Rocks (its second 34 mm 360), with 79 and 110 mm
-    # 2 Nov (Christian): Belva Crater Large instead of Belva Crater, with 110 mm
-    # 2 Nov (Christian): the three longest blocks first; Cannery Passage out again
-    # 9 Nov (Christian): butler_landing (sols 1-14, site 3 drive 0000) in the zcam consensus
+    # 24 Oct: Chal Rocks instead of Chal Rocks Large, without Pico Turquino - a faster run;
+    # 27 Oct: Pico Turquino back (a third 48 mm block); later on 27 Oct (new lists): Chal Rocks Large again,
+    # Bright Angel; the Hazcam consensus without Three Forks North; a list per zoom (10:30: Chal Rocks again, not
+    # Chal Rocks Large); 28 Oct: Airey Hill in the ecam and zcam consensus lists
+    # 0.95.1: Rockytop; Taylorfjellet first (the longest block starts first)
+    # 1 Nov: Chal Rocks Large instead of Chal Rocks (its second 34 mm 360), with 79 and 110 mm
+    # 2 Nov: Belva Crater Large instead of Belva Crater, with 110 mm
+    # 2 Nov: the three longest blocks first; Cannery Passage out again
+    # 9 Nov: butler_landing (sols 1-14, site 3 drive 0000) in the zcam consensus
     # 0.97.0 (12 Nov): Rockytop split into the two ridges; four more sites
     # 0.99.5 (16 Nov, the rig knee): Issole / Seitah South (sols 201, 286-339)
     # 0.99.28 (18 Nov): Rockytop one block again (the two ridges merged), aligned first
@@ -70,14 +70,14 @@ def test_groups_and_block_sites():
                                    "marble_mountain", "bright_angel", "pico_turquino", "south_arm", "overlook_mountain",
                                    "airey_hill", "rose_river_falls", "hippo_pools", "artuby_ridge", "hans_amundsen_workspace", "bunsen_peak",
                                    "cannery_passage"]   # 1.1.0, 2 Dec 2026: Artuby Ridge (34, 63, 110 mm); Bunsen Peak (34 mm, pf3b); z119, 8 Dec: Cannery Passage (48, 63 mm)
-    # 16 Nov (Christian): "remove knob mountain from the zcam consensus list since enchanted lake covers the most
-    # important site" - out of zcam_consensus and zcam63_consensus; Enchanted Lake is in the joints through zcam34_joint
+    # 16 Nov: Knob Mountain out of zcam_consensus and zcam63_consensus; Enchanted Lake is in the joints through
+    # zcam34_joint
     assert not any("knob_mountain_large" in g[k] for k in ("zcam_consensus", "zcam63_consensus"))
     assert "enchanted_lake" in g["zcam34_joint"] and "enchanted_lake" in g["zcam63_consensus"]
-    # 12 Nov (Christian): Three Forks South in, to read the backlash state of its 34 mm 360
+    # 12 Nov: Three Forks South in, to read the backlash state of its 34 mm 360
     assert "threeforks_south" in g["zcam34_consensus"]
-    # 2 Nov (Christian): Cannery Passage, an unofficial 48 / 63 / 110 mm block (sols 543-552), in no group;
-    # 8 Dec (z119, Christian): in the Mastcam-Z consensus and the 48 and 63 mm lists; 1.1.3: with sols 427 and 646
+    # 2 Nov: Cannery Passage, an unofficial 48 / 63 / 110 mm block (sols 543-552), in no group;
+    # 8 Dec (z119): in the Mastcam-Z consensus and the 48 and 63 mm lists; 1.1.3: with sols 427 and 646
     assert t["sites"]["cannery_passage"]["zcam"] == [48, 63, 110]
     assert sorted(k for k, v in g.items() if "cannery_passage" in v) == ["zcam48_consensus", "zcam63_consensus", "zcam_consensus"]
     assert t["sites"]["cannery_passage"]["sols"] == [[543, 552], [427, 427], [646, 646]]
@@ -141,8 +141,8 @@ def test_sites_duplicate_keys_are_errors(tmp_path):
 
 
 def test_excluded_station_is_not_selected_nor_an_anchor(tmp_path):
-    """0.93.1 (Christian): rockytop without S026D0282 (sol 460, mid-drive) - its images are not selected and the two
-    sol 456 waypoints within 10 m of it (S026D0218, S026D0160) are not added through it."""
+    """0.93.1: rockytop without S026D0282 (sol 460, mid-drive) - its images are not selected and the two sol 456
+    waypoints within 10 m of it (S026D0218, S026D0160) are not added through it."""
     from rover_photogrammetry import load_waypoints
     from rover_photogrammetry.pipeline import load_settings
     from rover_photogrammetry.select import find_imgs_near
@@ -157,7 +157,7 @@ def test_excluded_station_is_not_selected_nor_an_anchor(tmp_path):
     assert rep["stations_added"] == [] and rep["stations_in_range"] == ["S026D0630"]
     assert rep["stations_excluded"] == ["S026D0282"] and all("N0260630" in p.name for p in paths)
     # 31 Oct: ZCAM03391 at 79 mm left out too (0 tie points; f 10-11.5 % off)
-    # 2 Nov: eight 63 / 79 mm sequences left out (Christian)
+    # 2 Nov: eight 63 / 79 mm sequences left out
     assert load_settings(site="rockytop").exclude == ["S026D0282", "*ZCAM03391_079*", "*ZCAM03400_079*",
                                                       "seq:ZCAM05105", "seq:ZCAM05108", "seq:ZCAM05109",
                                                       "seq:ZCAM05110", "seq:ZCAM05111", "seq:ZCAM05112",
@@ -175,8 +175,8 @@ def test_rochette_excludes_s006d2594():
 
 
 def test_block_station_images_on_other_sols_are_selected(tmp_path):
-    """0.93.3 (Christian): Chal Rocks' sol 102 Mastcam-Z sequence ZCAM08062 at S004D0218 - the block's own sol 99
-    station, the rover not yet moved - comes in although sol 102 is outside the block's sols (91-101)."""
+    """0.93.3: Chal Rocks' sol 102 Mastcam-Z sequence ZCAM08062 at S004D0218 - the block's own sol 99 station,
+    the rover not yet moved - comes in although sol 102 is outside the block's sols (91-101)."""
     from rover_photogrammetry import load_waypoints
     from rover_photogrammetry.select import find_imgs_near
     for sol, drive, code, seq in ((99, 218, "NLF", "NCAM00599"), (102, 218, "ZL0", "ZCAM08062"),
@@ -193,18 +193,18 @@ def test_block_station_images_on_other_sols_are_selected(tmp_path):
 
 
 def test_zcam00015_kept_and_origny_navcam_only():
-    """22 Oct (Christian): ZCAM00015 is kept (not caught by seq:ZCAM00*); Origny has no Mastcam-Z 34 mm 360."""
+    """22 Oct: ZCAM00015 is kept (not caught by seq:ZCAM00*); Origny has no Mastcam-Z 34 mm 360."""
     from rover_photogrammetry.pipeline import shipped_exclusions
     assert "!seq:ZCAM00015" in shipped_exclusions()
     t = json.loads((ROOT / "src" / "rover_photogrammetry" / "data" / "sites.json").read_text(encoding="utf-8"))
-    # 2 Dec 2026 (Christian: "any remaining blocks without any zcam focal lengths should at least have 110 mm"): no 34 mm
+    # 2 Dec 2026: no 34 mm
     assert t["sites"]["origny"]["zcam"] == [110] and t["sites"]["origny_large"]["zcam"] == [110]
     origny = next(b for b in t["official_blocks"].values() if b["site"] == "origny")   # block 36 since Curtis Ridge (9 Nov)
     assert origny["mastcam_z_360"] == []
 
 
 def test_mask_inference_off_by_sequence():
-    """0.93.8 (Christian, 23 Oct): no_mask_inference_at takes sequence ids as well as stations."""
+    """0.93.8: no_mask_inference_at takes sequence ids as well as stations."""
     from rover_photogrammetry.config import mask_inference_skipped, parse_sequences, parse_stations, sequence_of
     spec = ["S032D1184", "NCAM00699", "seq:ZCAM00034"]
     assert parse_stations(spec) == {(32, 1184)} and parse_sequences(spec) == {"NCAM00699", "ZCAM00034"}
@@ -219,8 +219,8 @@ def test_mask_inference_off_by_sequence():
 
 
 def test_zcam01023_01025_kept_and_lightglue_prior_pairs():
-    """0.93.8: ZCAM01025 kept despite seq:ZCAM01* (0.94.4: ZCAM01023 excluded again, and FHAZ00202/215/216; 27 Oct
-    (Christian): ZCAM01025 excluded too); LightGlue on a big block gets the prior pairs."""
+    """0.93.8: ZCAM01025 kept despite seq:ZCAM01* (0.94.4: ZCAM01023 excluded again, and FHAZ00202/215/216; 27
+    Oct: ZCAM01025 excluded too); LightGlue on a big block gets the prior pairs."""
     from rover_photogrammetry.pipeline import shipped_exclusions
     from rover_photogrammetry.sfm.workdir import apply_exclusions
     metas = [{"stem": f"ZL0_0682_0727400000_000RAD_N0320908{q}_034085A01", "sequence": q, "sol": 682, "site": 32,
@@ -275,9 +275,8 @@ def test_0940_models_in_use_and_first_calibration_ratio():
 
 
 def test_zcam_include_keeps_only_listed_sequences_at_a_zoom():
-    """0.95.1 (Christian, 29 Oct: "add some z110 into Rockytop, but not all of them"): a site's zcam_include
-    {zoom: [sequences]} becomes the exclusion "zoom:110 except seq:..." - the other 110 mm frames are left out, every
-    other zoom and the listed sequences kept; the Navcam keys do not see it."""
+    """0.95.1: a site's zcam_include {zoom: [sequences]} becomes the exclusion "zoom:110 except seq:..." - the other
+    110 mm frames are left out, every other zoom and the listed sequences kept; the Navcam keys do not see it."""
     from rover_photogrammetry.pipeline import load_settings as run_settings, zcam_include_entries
     from rover_photogrammetry.sfm.workdir import apply_exclusions, exclusion_matches
     e = zcam_include_entries({"110": ["ZCAM08529", "zcam07101"]})
@@ -298,8 +297,8 @@ def test_zcam_include_keeps_only_listed_sequences_at_a_zoom():
 
 
 def test_marble_mountain_leaves_out_zcam10008_at_110mm():
-    """0.95.1 (Christian, 29 Oct): Marble Mountain without ZCAM10008's 110 mm frames; a Mastcam-Z pattern stays out
-    of the Navcam keys."""
+    """0.95.1: Marble Mountain without ZCAM10008's 110 mm frames; a Mastcam-Z pattern stays out of the Navcam
+    keys."""
     from rover_photogrammetry.pipeline import load_settings
     from rover_photogrammetry.sfm.workdir import exclusion_matches
     s = load_settings(site="marble_mountain")

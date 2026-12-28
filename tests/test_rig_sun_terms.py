@@ -1,7 +1,6 @@
-"""1.2.1 (Christian, 24 Dec 2026: "the roll with time of day trend could be quadratic ... also measure the trend with rover
-heading"): the Navcam rig's Sun terms - the Sun's height, the hour, the Sun ahead of the rover and at its side - in the
-rig file, in a block's rigs, in the temperature bins and in the tied joint, where they are a setting that is off by
-default and leaves the joint as it was."""
+"""1.2.1: the Navcam rig's Sun terms - the Sun's height, the hour, the Sun ahead of the rover and at its side - in the rig
+file, in a block's rigs, in the temperature bins and in the tied joint, where they are a setting that is off by default and
+leaves the joint as it was."""
 import json
 
 import numpy as np

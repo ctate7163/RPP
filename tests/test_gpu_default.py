@@ -57,8 +57,8 @@ def test_big_blocks_match_prior_pairs_and_keep_their_run_key():
 
 
 def test_shipped_exclusion_list():
-    """22 Oct (Christian): one list of observations left out of every alignment (Mastcam-Z movies, ZCAM01*, four
-    Navcam stereo pairs) - on by default, EXCLUDE_LIST=false keeps them; not in the run key."""
+    """22 Oct: one list of observations left out of every alignment (Mastcam-Z movies, ZCAM01*, four Navcam
+    stereo pairs) - on by default, EXCLUDE_LIST=false keeps them; not in the run key."""
     from rover_photogrammetry.pipeline import run_key, shipped_exclusions
     from rover_photogrammetry.sfm.workdir import apply_exclusions
     e = shipped_exclusions()

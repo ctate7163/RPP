@@ -1,5 +1,5 @@
-"""1.2.1 (Christian, 22 Dec 2026, 12:08: "Yes to all three"): when a station's new version fails a check, the last good version
-stays public and the new one goes on a review list (rover_photogrammetry.ibr.review)."""
+"""1.2.1: when a station's new version fails a check, the last good version stays public and the new one goes on a review list
+(rover_photogrammetry.ibr.review)."""
 import argparse
 import json
 from pathlib import Path

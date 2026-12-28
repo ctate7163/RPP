@@ -1,5 +1,5 @@
 """rover_photogrammetry.sun (0.95.0): the label sun vector, the Sun-Mars distance, a block's tilt and the sun in the block frame -
-recorded at freeze time for the paper-3 work (Christian, 27 Oct 2026)."""
+recorded at freeze time for the paper-3 work."""
 import json
 
 import numpy as np

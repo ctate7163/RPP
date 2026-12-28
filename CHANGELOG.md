@@ -38,6 +38,8 @@ made again. The sky, the views and the full 3D model of a finished station are m
   RPP, and publishing a station started a command of theirs. `rpp calib`, `rpp zcam-states` and `rpp maps` are gone from the `rpp` command.
   Another package can add a step at two named places (`rover_photogrammetry.extra_steps`); a run that asks for a missing one says so at its
   start and no longer after the alignment.
+- **The notes in the code, the station lists and the tests say what the code does and why.** Many had quoted the author's messages. No block and
+  no station is made again for it: the new notes' stamps count as the earlier ones (`rover_photogrammetry.code_trace.SAME_CODE`).
 - The extras `error`, `maps`, `rover` and `release` are gone; `all` is the pipeline, the station products, the notebooks and the tests.
 - Gone as well: the logs from before 1.0 (`docs/history`), the check of a mission's waypoints over many blocks (`rover_photogrammetry.sfm.waypoint_check`) and
   a diagnosis of one station's wall (`rover_photogrammetry.ibr.wall_sources`).

@@ -86,7 +86,7 @@ def test_ktx2_real_encoder_on_a_small_picture(tmp_path, monkeypatch):
 
 
 def test_rover_surface_from_the_frames_not_the_panorama(tmp_path):
-    """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods")."""
+    """1.0.9: the rover takes no texture from the panorama."""
     import cv2
     from rover_photogrammetry.ibr import rover_surface, station_mesh
     from rover_photogrammetry.ibr.single_sites import rover_surface_current

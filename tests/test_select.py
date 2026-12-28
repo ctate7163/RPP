@@ -177,7 +177,7 @@ def test_find_imgs_near_min_sol(tmp_path):
 
 
 def test_a_small_mastcam_z_sub_frame_is_left_out(tmp_path, monkeypatch):
-    """1.1.0 (Christian, 2 Dec 2026: "Mastcam-Z should get the 1/3 frame rule"): the sol 474 100 mm sub-frame."""
+    """1.1.0, the 1/3 rule for Mastcam-Z: the sol 474 100 mm sub-frame."""
     from rover_photogrammetry.pipeline import Settings
     from rover_photogrammetry.sfm import project as P
     sub = tmp_path / "ZL0_0474_0709011650_943RAD_N0260756ZCAM03389_1000LMA01.IMG"

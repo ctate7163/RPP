@@ -1,5 +1,5 @@
-"""1.1.5.dev24 (Christian, 15 Dec 2026): mars2020_stations.json - written at every publish beside panos.json, with
-each station's waypoint, block and product versions, indented, without the old version key (rover_photogrammetry.ondisk.VERSION_KEY)."""
+"""1.1.5.dev24: mars2020_stations.json - written at every publish beside panos.json, with each station's waypoint, block and product
+versions, indented, without the old version key (rover_photogrammetry.ondisk.VERSION_KEY)."""
 import json
 
 import numpy as np

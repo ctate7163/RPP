@@ -1,6 +1,5 @@
-"""1.1.1 (Christian, 4 Dec 2026, the lavender on the rover deck: "Add a saturation restoration making that white,
-meaning restore the approximate clipping in the red and green"): where the detector's red and green saturated under
-a brighter blue, the pixel is found within the rover's pixels and made white; the sky is not touched."""
+"""1.1.1 (the lavender on the rover deck): where the detector's red and green saturated under a brighter blue, the
+pixel is found within the rover's pixels and made white; the sky is not touched."""
 import numpy as np
 
 from rover_photogrammetry.ibr import linear16 as L

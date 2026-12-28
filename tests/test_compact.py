@@ -1,5 +1,5 @@
-"""27 Dec 2026: rover_photogrammetry.ibr.compact - the viewer's small copies of the 3D files (Christian: "Watch out for this", the crack that rounding could
-open where the far hills meet the terrain): the same triangles, no point apart that two parts share, the pictures as they were."""
+"""27 Dec 2026: rover_photogrammetry.ibr.compact - the viewer's small copies of the 3D files (the crack that rounding could open where the far hills
+meet the terrain): the same triangles, no point apart that two parts share, the pictures as they were."""
 import json
 import os
 import shutil
@@ -235,7 +235,7 @@ def test_the_page_s_entry_names_the_copies_and_not_the_rover_twice(glb, tmp_path
 
 
 def test_a_headset_s_color_views_have_8k_copies(tmp_path, monkeypatch):
-    """27 Dec 2026 (Christian: "headsets, load 8k by default"): the color skins too, not only the file's own picture."""
+    """27 Dec 2026: the color skins too, not only the file's own picture."""
     import cv2
     from rover_photogrammetry.ibr import web
     from rover_photogrammetry.ibr.xmp import image_size

@@ -325,10 +325,9 @@ def test_registry_default_model_and_release():
 
 
 def test_no_geometry_or_experimental_model_ships():
-    """1.1.5.dev24 (Christian, 16 Dec 2026, on mask v6.6: "Include the geometry prior architecture for experimental
-    reasons make sure it does not ship in the next release"): no released model takes a geometry input or is marked
-    experimental, and a checkpoint whose card says experimental is not exported.  1.1.5.dev25: the default is
-    rpp_mask_v6, mask v6.6b without its geometry layers."""
+    """1.1.5.dev24 (on mask v6.6): no released model takes a geometry input or is marked experimental, and a
+    checkpoint whose card says experimental is not exported.  1.1.5.dev25: the default is rpp_mask_v6, mask v6.6b
+    without its geometry layers."""
     from rover_photogrammetry.mask.hub import default_model_name, load_registry
     reg = load_registry()
     assert default_model_name() == "rpp_mask_v6" and not reg["models"]["rpp_mask_v6"].get("geometry")
