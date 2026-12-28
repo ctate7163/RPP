@@ -390,9 +390,9 @@ class RPPImage:
         from .mask.infer import get_model
         from .mask.sun_input import vector_for_card
         geo = vector_for_card(get_model(m["checkpoint"], m["device"])[1], self.label, stem=self.path.stem)
-        # 1.1.5.dev25 (Christian, 17 Dec 2026): a multi-class model keeps the classes masking.keep_classes names
-        # (default terrain + rover_shadow: the SfM uses the shadowed ground and leaves out the sky); its class map is
-        # kept for masks_multiclass/
+        # 1.1.5.dev25: a multi-class model keeps the classes masking.keep_classes names (default terrain +
+        # rover_shadow: the SfM uses the shadowed ground and leaves out the sky); its class map is kept for
+        # masks_multiclass/
         classes: list = []
         mask, self.mask_probability, self.mask_card = infer_mask(
             img8, m["checkpoint"], m["device"], m["threshold"], m["dilate_kernel"], min_island_frac=m.get("min_island_frac"),
@@ -433,8 +433,7 @@ class RPPImage:
         self.phase_correction = {
             "phase_min_deg": float(gv.min()), "phase_median_deg": float(np.median(gv)), "phase_max_deg": float(gv.max()),
             "direct_share": direct, "strength": strength,
-            # 5 Dec 2026 (Christian: "make sure it is tracked, tracible through the chain and reversable when needed"):
-            # with the Sun's direction in the camera frame the gain map is rebuilt from this record and the camera
+            # 5 Dec 2026: with the Sun's direction in the camera frame the gain map is rebuilt from this record and the camera
             # model alone (rover_photogrammetry.phase.gain_from_record) - stored value x gain = the value before the correction
             "sun_camera": [float(v) for v in np.asarray(sun, float).ravel()[:3]], "width": int(w), "height": int(h),
             "applied": "divided by gain", "undo": "rover_photogrammetry.phase.gain_from_record: stored value x gain",
@@ -651,7 +650,7 @@ class RPPImage:
             "sclk": self.fn.sclk, "start_time_utc": str(label_get(L, "START_TIME", default="")),
             "LMST": self.LMST, "LTST": self.LTST, "L_s_deg": self.L_s,
             "solar_azimuth_deg": self.solar_az, "solar_elevation_deg": self.solar_el,
-            # 0.95.0 (Christian, 27 Oct): the per-image sun facts the paper-3 work needs (rover_photogrammetry.sun)
+            # 0.95.0: the per-image sun facts the paper-3 work needs (rover_photogrammetry.sun)
             **_sun_facts(self.L_s, self.solar_az, self.solar_el, label_get(L, "START_TIME", default="")),
             "tau_estimated": self.tau_estimated, "tau_reference": self.tau_ref,
             "scale_zenith": self.scale_zenith, "scale_sun_distance": self.scale_sun_distance,   # 1.0.1: in scale_zenith

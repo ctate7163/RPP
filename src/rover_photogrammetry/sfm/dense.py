@@ -1,7 +1,7 @@
 """
-Dense reconstruction (0.95.0, Christian, 28 Oct 2026): the COLMAP dense workspace of a finished block, preloaded
-from the alignment so that the GUI's Reconstruction > Dense reconstruction dialog - or ``dense_reconstruct.bat``
-next to ``open_in_colmap.bat`` - runs the stereo and the fusion straight away.
+Dense reconstruction (0.95.0): the COLMAP dense workspace of a finished block, preloaded from the alignment so
+that the GUI's Reconstruction > Dense reconstruction dialog - or ``dense_reconstruct.bat`` next to
+``open_in_colmap.bat`` - runs the stereo and the fusion straight away.
 
 * :func:`prepare_dense` - ``<project>/dense/``: the images undistorted to pinhole cameras from the NATIVE-pixel
   model ``gui_native/sparse`` (the image files are at their native resolution; the full-resolution model's cameras
@@ -45,13 +45,11 @@ DENSE_MAX_IMAGE_SIZE = 2000        # the long side of the undistorted (working) 
 # 0.424 / tan(3 deg) = 8.1 m, and the far terrain of one station is seen by one stereo pair.  For a station (or an
 # --images subset): 0.4 deg (0.424 m / tan 0.4 deg = 61 m, the mesh radius), one consistent source, two pixels; the
 # mesh's range-dependent support check (tau(z)) and rubber-sheet removal clean what the looser filter lets through.
-# 0.97.0 (12 Nov, Christian: "the terrain should go out further to maybe 75 m"): 0.3 deg - 0.424 m / tan 0.3 deg = 81 m.
+# 0.97.0: 0.3 deg, for terrain out to some 75 m - 0.424 m / tan 0.3 deg = 81 m.
 STATION_STEREO_OPTIONS = {"min_triangulation_angle": 0.3, "filter_min_triangulation_angle": 0.3,
                           "filter_min_num_consistent": 1}
 STATION_FUSION_OPTIONS = {"min_num_pixels": 2}
-# 1.0 (Christian, 20 Nov 2026: "look into some way to accelerate the depth map generation and improve the fusion. The
-# depth fusion takes a lot less time than making the depth maps, so we can increase the processing on that to ensure
-# the mesh is higher quality").
+# 1.0: the fusion takes much less time than the depth maps, so it gets more work for a better mesh.
 #
 # THE DEPTH MAPS, faster.  Patch-match's cost grows with the source images each reference image is matched against
 # (COLMAP's image_undistorter writes __auto__, 20 into stereo/patch-match.cfg) and with the pixels of the matching
@@ -63,14 +61,13 @@ STATION_FUSION_OPTIONS = {"min_num_pixels": 2}
 PATCH_MATCH_SOURCES = 12
 COLMAP_SOURCES = 20                 # what a workspace made by COLMAP's undistorter has (and every workspace before 1.0)
 STATION_STEREO_FAST = {"window_step": 2}
-# 1.0.1 (Christian, 21 Nov 2026, Van Zyl: "there is still a wrong large rounded hill behind the rover"): THE DEPTH RANGE.
-# Patch-match searches each frame's depth between the nearest and farthest of its tie points (+-25 %) unless the
-# options name a range.  The Van Zyl frame that looks behind the rover (NCAM03052 0671564560) sees the crater rim and
-# has tie points out to 1.9 km: its search ran from 1.2 m to 2.3 km, the random starts were nearly all hundreds of
-# meters away, and its photometric map came out at a median 308 m - the geometric map kept 8 % of the frame and none
-# of the ground within 8 m, so the sector behind the rover had no measured surface at all and the hole fill made a
-# hill there.  New workspaces search STATION_DEPTH_RANGE (the mesh ends at 75 m; what lies beyond 300 m is the far
-# field's), and a frame whose map failed anyway is made again with it (check_depth_maps, repair in run_dense).
+# 1.0.1 (Van Zyl): THE DEPTH RANGE. Patch-match searches each frame's depth between the nearest and farthest of its tie
+# points (+-25 %) unless the options name a range.  The Van Zyl frame that looks behind the rover (NCAM03052 0671564560)
+# sees the crater rim and has tie points out to 1.9 km: its search ran from 1.2 m to 2.3 km, the random starts were
+# nearly all hundreds of meters away, and its photometric map came out at a median 308 m - the geometric map kept 8 % of
+# the frame and none of the ground within 8 m, so the sector behind the rover had no measured surface at all and the hole
+# fill made a hill there.  New workspaces search STATION_DEPTH_RANGE (the mesh ends at 75 m; what lies beyond 300 m is
+# the far field's), and a frame whose map failed anyway is made again with it (check_depth_maps, repair in run_dense).
 STATION_DEPTH_RANGE = {"depth_min": 0.5, "depth_max": 300.0}
 # A frame's geometric depth map has FAILED when it covers less than DEPTH_CHECK_MIN_SHARE of the frame's terrain
 # (the fusion mask: neither rover nor sky) and less than DEPTH_CHECK_REL of the workspace's median frame (Van Zyl:
@@ -79,18 +76,16 @@ DEPTH_CHECK_MIN_SHARE = 0.2
 DEPTH_CHECK_REL = 0.4
 DEPTH_CHECK_FILE = "rpp_depth_check.json"
 DEPTH_REPAIR_FILE = "rpp_depth_repair.json"
-# THE FUSION, two passes - opt-in (rpp dense --two-pass-fusion) until rpp fusion-compare shows on real stations that
-# it is not worse (Christian, 20 Nov 2026: "without the danger of making anything worse").  The loose fusion (STATION_FUSION_OPTIONS: two pixels) keeps the far terrain that one stereo
-# pair sees, and with it the noise of the near terrain.  A strict fusion (STATION_FUSION_STRICT: four agreeing pixels,
-# 1 px, 8 deg) keeps only what several views agree on.  fused.ply is the strict cloud plus the loose points farther than
-# MERGE_PX working pixels (at their distance from the nearest camera) from any strict point: the strict surface where
-# it exists, the loose one only where it does not (merge_fusions).  The two clouds stay as fused_loose.ply and
-# fused_strict.ply.
+# THE FUSION, two passes - opt-in (rpp dense --two-pass-fusion) until rpp fusion-compare shows on real stations that it is not worse.  The loose
+# fusion (STATION_FUSION_OPTIONS: two pixels) keeps the far terrain that one stereo pair sees, and with it the noise of the near terrain.  A strict
+# fusion (STATION_FUSION_STRICT: four agreeing pixels, 1 px, 8 deg) keeps only what several views agree on.  fused.ply is the strict cloud plus the
+# loose points farther than MERGE_PX working pixels (at their distance from the nearest camera) from any strict point: the strict surface where it
+# exists, the loose one only where it does not (merge_fusions).  The two clouds stay as fused_loose.ply and fused_strict.ply.
 STATION_FUSION_STRICT = {"min_num_pixels": 4, "max_reproj_error": 1.0, "max_normal_error": 8.0}
 MERGE_PX = 2.0
 FUSED_LOOSE_PLY, FUSED_STRICT_PLY = "fused_loose.ply", "fused_strict.ply"
-# 10 Nov 2026 (Christian: "try this with and without the rover body and deck shown"): the fusion without the rover
-# masks goes to its own cloud, so the rover-removed products stay as they are
+# 10 Nov 2026: the fusion without the rover masks goes to its own cloud, so the rover-removed products stay as
+# they are
 FUSED_ROVER_PLY = "fused_rover.ply"
 
 
@@ -200,10 +195,9 @@ def same_product(name: str, have) -> str:
 def subset_images(project: SfmProject, station: Optional[str] = None, families: str = "N",
                   sequences: Optional[Sequence[str]] = None, names: Optional[Sequence[str]] = None,
                   scale: Optional[float] = None, zooms: Optional[Sequence[int]] = None) -> List[str]:
-    """The image names of a dense subset (0.96.0, Christian 9 Nov: "test the 3d meshing, reprojection and stereoscopic
-    pipeline on one med res navcam sequence at sol 461"): the frames of ``station`` (S026D0630, 26_630, sol:461)
-    whose camera family is in ``families``, of ``sequences`` (NCAM03461 ...) if given, at the downsample ``scale``
-    (0.5 = the half-resolution frames) if given; or the ``names`` themselves."""
+    """The image names of a dense subset (0.96.0): the frames of ``station`` (S026D0630, 26_630, sol:461) whose camera
+    family is in ``families``, of ``sequences`` (NCAM03461 ...) if given, at the downsample ``scale`` (0.5 = the
+    half-resolution frames) if given; or the ``names`` themselves."""
     if names:
         have = {r["name"] for r in project.images}
         names = [same_product(n, have) for n in names]
@@ -239,10 +233,9 @@ def zcam_zoom(name: str) -> Optional[int]:
 
 def nearby_station_images(project: SfmProject, station: str, radius_m: float, families: str = "N",
                           scale: Optional[float] = None) -> Dict[str, Any]:
-    """0.97.0 (Christian, 12 Nov 2026: "constrain the terrain from the masked images of several nearby stations"):
-    the frames of the block's other stations whose position (the mean of their frames' prior centers) is within
-    ``radius_m`` of ``station``'s - they see the ground this station's rover stands on, the rover being elsewhere.
-    Returns {"names": [...], "stations": {label: {"distance_m", "images"}}}."""
+    """0.97.0: the frames of the block's other stations whose position (the mean of their frames' prior centers)
+    is within ``radius_m`` of ``station``'s - they see the ground this station's rover stands on, the rover being
+    elsewhere. Returns {"names": [...], "stations": {label: {"distance_m", "images"}}}."""
     from ..ibr.station import parse_station
     site, drive, sol = parse_station(station)
     groups: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
@@ -314,8 +307,7 @@ def prepare_dense(project: SfmProject, out_dir: Optional[PathLike] = None,
     ``images`` (0.96.0): only these frames (:func:`subset_images`) - a sub-model of them is undistorted, so the
     patch-match stereo and the fusion see nothing else (its own workspace, :func:`subset_label`).
 
-    ``full_fov`` (10 Nov 2026, Christian: "the undistorted images throw away the edges of the fov leading to less
-    deck coverage"): COLMAP's undistortion crops the pinhole image to the rectangle of valid pixels, which drops the
+    ``full_fov``: COLMAP's undistortion crops the pinhole image to the rectangle of valid pixels, which drops the
     fisheye's corners - 10 % of a Navcam frame (corner half-angle 60.9 -> 53.5 deg) and 11 % of the rover's pixels at
     Van Zyl S003D2046 (up to 17 % in a frame).  ``full_fov`` keeps the whole field of view (``blank_pixels`` 1; the
     corners outside the fisheye are black and unused) at a working size scaled up so that the center keeps the
@@ -536,9 +528,8 @@ def stereo_record(ws: PathLike, stereo_options: Optional[Dict[str, Any]], geom_c
 
 def stereo_cached(ws: PathLike, stereo_options: Optional[Dict[str, Any]] = None, geom_consistency: bool = True,
                   max_image_size: int = 0, sources: Optional[int] = None) -> bool:
-    """0.97.0 (Christian, 12 Nov 2026: "Don't wait for the GPU when the stereo maps are cached"): True when every
-    image of the workspace has its depth and normal map from a run with these very options - a stereo step would
-    do nothing, so it needs neither the GPU nor the wait for it."""
+    """0.97.0: True when every image of the workspace has its depth and normal map from a run with these very
+    options - a stereo step would do nothing, so it needs neither the GPU nor the wait for it."""
     ws = Path(ws)
     st = ws / "stereo"
     rec_file = st / STEREO_RECORD
@@ -560,12 +551,11 @@ def stereo_cached(ws: PathLike, stereo_options: Optional[Dict[str, Any]] = None,
     return True
 
 
-# 0.99.20 (Christian, 17 Nov 2026, Rockytop: "the sky had many floating artifacts behind it" - "Keep sky out of the dense
-# cloud"): THE SKY MASK.  The patch-match stereo gives the sky depths too (a smooth sky matches anywhere), and the fusion
-# keeps those that agree by chance: points floating behind the skyline.  The sky of an undistorted frame is found from
-# the picture and the camera's pose: smooth (the gradient's size, averaged, under SKY_TEXTURE), above SKY_MIN_EL_DEG
-# (the frame's pose gives each pixel's elevation), as bright as the sky seen higher up (the smooth pixels above
-# SKY_SEED_EL_DEG set the sky's brightness; within SKY_BRIGHT_TOL of it - a smooth sand slope under the horizon is
+# 0.99.20 (Rockytop): THE SKY MASK.  The patch-match stereo gives the sky depths too (a smooth sky matches anywhere), and
+# the fusion keeps those that agree by chance: points floating behind the skyline.  The sky of an undistorted frame is
+# found from the picture and the camera's pose: smooth (the gradient's size, averaged, under SKY_TEXTURE), above
+# SKY_MIN_EL_DEG (the frame's pose gives each pixel's elevation), as bright as the sky seen higher up (the smooth pixels
+# above SKY_SEED_EL_DEG set the sky's brightness; within SKY_BRIGHT_TOL of it - a smooth sand slope under the horizon is
 # darker), and joined to those higher pixels.  The fusion's mask of a frame is its rover mask without its sky.
 SKY_MASK = True
 SKY_WORK_PX = 640                 # the picture's long side for the test
@@ -1015,7 +1005,7 @@ def read_colmap_array(path: PathLike):
     return np.transpose(a, (1, 0, 2)).squeeze()
 
 
-MAPS_MAX_DEPTH_M = 100.0           # 0.95.1 (Christian, 29 Oct): depth beyond this is no depth in the map images
+MAPS_MAX_DEPTH_M = 100.0           # 0.95.1: depth beyond this is no depth in the map images
 
 
 def _map_mask(ws: Path, image_name: str, shape) -> Optional[Any]:
@@ -1035,13 +1025,12 @@ def _map_mask(ws: Path, image_name: str, shape) -> Optional[Any]:
 def export_dense_maps(workspace: PathLike, kind: str = "geometric", out_dir: Optional[PathLike] = None,
                       fmt: str = "png", lo_hi: tuple = (2.0, 98.0), max_depth_m: float = MAPS_MAX_DEPTH_M,
                       masks: bool = True) -> Dict[str, Any]:
-    """0.95.1 (Christian, 29 Oct: "how can I view those in jpeg or png?"): the depth and normal maps of a dense
-    workspace as images in ``<workspace>/stereo/maps_png/`` - a depth map in a color scale over its own 2-98th
-    percentile (near blue, far red) with the range in the file name, a normal map as RGB = (n + 1) / 2 in the camera
-    frame (x right, y down, z forward).  No value ("NaN": transparent in a PNG, black in a JPEG) where there is no
-    depth, where the depth is beyond ``max_depth_m`` (100 m) and inside the rover mask (``masks/``, when ``masks``);
-    the normal map gets the same cut.  ``kind``: "geometric" (after the consistency check, what the fusion uses) or
-    "photometric"."""
+    """0.95.1: the depth and normal maps of a dense workspace as images in ``<workspace>/stereo/maps_png/`` - a
+    depth map in a color scale over its own 2-98th percentile (near blue, far red) with the range in the file name,
+    a normal map as RGB = (n + 1) / 2 in the camera frame (x right, y down, z forward).  No value ("NaN":
+    transparent in a PNG, black in a JPEG) where there is no depth, where the depth is beyond ``max_depth_m`` (100
+    m) and inside the rover mask (``masks/``, when ``masks``); the normal map gets the same cut.  ``kind``:
+    "geometric" (after the consistency check, what the fusion uses) or "photometric"."""
     import numpy as np
     from PIL import Image
     ws = Path(workspace)
@@ -1126,9 +1115,8 @@ def write_dense_bat(project: SfmProject, colmap_bat: Optional[str] = None, max_i
               'if /i "%RPP_DENSE_STEP%"=="mesh" goto :mesh',
               ':prepare',
               'if exist "%WS%\\sparse\\cameras.bin" goto :prepared',
-              # 0.95.1 (Christian, 29 Oct: "does dense_reconstruct.bat also undistort the masks?"): RPP's Python
-              # prepares the workspace with the rover masks (rpp dense --prepare --no-bat: this file is not rewritten
-              # while it runs); without it, COLMAP's undistorter and no masks
+              # 0.95.1: RPP's Python prepares the workspace with the rover masks (rpp dense --prepare --no-bat: this
+              # file is not rewritten while it runs); without it, COLMAP's undistorter and no masks
               f'if exist "{env_bat}" call "{env_bat}" >nul 2>nul',
               'python -m rover_photogrammetry version >nul 2>nul && (',
               '  echo %DATE% %TIME%  undistorting images\\ and the rover masks with gui_native\\sparse into %WS% ^(max %RPP_DENSE_MAX_SIZE% px^)',

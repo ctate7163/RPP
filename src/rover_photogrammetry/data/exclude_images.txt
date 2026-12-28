@@ -5,39 +5,39 @@
 #   S032D1184            a station (site 32, drive 1184);  sol:658 or sol:654-693  a sol or sol range
 #   N*_0693_0728460284_145*   a file-name pattern (* and ?) against the product name without extension
 #   !seq:ZCAM00033       '!' first: always kept, whatever else matches
-# Christian, 22 Oct 2026.
+# The dates say when an entry came in (2026).
 
 # Mastcam-Z movies (one eye, hundreds of frames at one pointing: no tie points, hours of matching)
 seq:ZCAM05179        # Bunsen Peak, sol 1065: 1088 frames, 0.44 s apart
 seq:ZCAM05180        # Bunsen Peak: 416 frames, 1.8 s apart
 seq:ZCAM05114        # Rockytop: 144 frames, 1.0 s apart
 seq:ZCAM05093        # Issole: ~2000 frames
-seq:ZCAM05060        # Christian, 22 Oct
-seq:ZCAM05062        # Christian, 22 Oct
-seq:ZCAM05069        # Christian, 22 Oct (13:08)
-seq:ZCAM05070        # Christian, 22 Oct (13:08)
-seq:ZCAM05071        # Christian, 22 Oct (13:08)
-seq:ZCAM03022        # 100 mm frames that are not usable (Christian, 18 Nov 2026)
-Z?0_0915_*ZCAM05159*   # sol 915 ZCAM05159, both eyes (Christian, 18 Dec 2026)
+seq:ZCAM05060        # 22 Oct
+seq:ZCAM05062        # 22 Oct
+seq:ZCAM05069        # 22 Oct
+seq:ZCAM05070        # 22 Oct
+seq:ZCAM05071        # 22 Oct
+seq:ZCAM03022        # 100 mm frames that are not usable (18 Nov)
+Z?0_0915_*ZCAM05159*   # sol 915 ZCAM05159, both eyes (18 Dec)
 
 # Mastcam-Z ZCAM00xxx and ZCAM01xxx sequences
 seq:ZCAM00*
 seq:ZCAM01*
-!seq:ZCAM00033       # Chal Rocks (sols 91-93): kept (Christian, 22 Oct)
+!seq:ZCAM00033       # Chal Rocks (sols 91-93): kept (22 Oct)
 !seq:ZCAM00034       # Chal Rocks: kept
-!seq:ZCAM00015       # kept (Christian, 22 Oct)
-# seq:ZCAM01025 no longer kept (Christian, 27 Oct): seq:ZCAM01* above leaves it out
+!seq:ZCAM00015       # kept (22 Oct)
+# seq:ZCAM01025 no longer kept (27 Oct): seq:ZCAM01* above leaves it out
 
 # other Mastcam-Z observations
 seq:ZCAM08512        # Rockytop: 74 stereo frames
-seq:ZCAM03017        # Christian, 22 Oct
-seq:ZCAM01023        # Christian, 23 Oct 16:48 (no longer kept; seq:ZCAM01* above also covers it)
+seq:ZCAM03017        # 22 Oct
+seq:ZCAM01023        # 23 Oct (no longer kept; seq:ZCAM01* above also covers it)
 
 # Hazcam sequences
-seq:FHAZ00206        # Christian, 23 Oct
-seq:FHAZ00202        # Christian, 23 Oct 16:48
-seq:FHAZ00215        # Christian, 23 Oct 16:48
-seq:FHAZ00216        # Christian, 23 Oct 16:48
+seq:FHAZ00206        # 23 Oct
+seq:FHAZ00202        # 23 Oct
+seq:FHAZ00215        # 23 Oct
+seq:FHAZ00216        # 23 Oct
 
 # Navcam stereo pairs (both eyes, every product type)
 N*_0693_0728460284_145*
@@ -46,14 +46,14 @@ N*_0693_0728460255_160*
 N*_0681_0727400691_868*
 
 # single exposures (every camera of that SCLK)
-*_0076_0673685057_000*   # sol 76 (Christian, 22 Oct)
-*_0681_0727400287_565*   # Three Forks North, front Hazcams: bad colors (Christian, 23 Oct)
-*_0684_0727664729_880*   # Three Forks North, front Hazcams: bad colors (Christian, 23 Oct)
-*_0693_0728459809_940*   # Three Forks North, front Hazcams: bad colors (Christian, 23 Oct)
-FLF_1976_0842367348_066RAD_N0910806FHAZ02008_0A0095J04   # Marble Mountain sol 1976, front left Hazcam (Christian, 26 Oct)
-*_1987_0843335916_525*   # Marble Mountain sol 1987 ZCAM04473 (63 mm): too few tie points, none to its stereo partner (Christian, 27 Oct)
-*_0556_0716304025_894*   # Enchanted Lake sol 556 (Christian, 27 Oct)
-*_0693_0728459343_559*   # Three Forks North sol 693 S032D1196, front Hazcam pair (0A0295J01): ~1100 tie points, 0.9 m from its station (Christian, 28 Oct)
-ZL0_0474_0709011650_943RAD_N0260756ZCAM03389_1000LMA01   # sol 474 ZCAM03389 (100 mm): a very small sub-frame (Christian, 2 Dec)
-Z?0_1621_0810843657_*   # Taylorfjellet sol 1621 ZCAM09700 (34 mm), both eyes (Christian, 15 Dec)
-Z?0_1621_0810843614_*   # Taylorfjellet sol 1621 ZCAM09700 (34 mm), both eyes (Christian, 15 Dec)
+*_0076_0673685057_000*   # sol 76 (22 Oct)
+*_0681_0727400287_565*   # Three Forks North, front Hazcams: bad colors (23 Oct)
+*_0684_0727664729_880*   # Three Forks North, front Hazcams: bad colors (23 Oct)
+*_0693_0728459809_940*   # Three Forks North, front Hazcams: bad colors (23 Oct)
+FLF_1976_0842367348_066RAD_N0910806FHAZ02008_0A0095J04   # Marble Mountain sol 1976, front left Hazcam (26 Oct)
+*_1987_0843335916_525*   # Marble Mountain sol 1987 ZCAM04473 (63 mm): too few tie points, none to its stereo partner (27 Oct)
+*_0556_0716304025_894*   # Enchanted Lake sol 556 (27 Oct)
+*_0693_0728459343_559*   # Three Forks North sol 693 S032D1196, front Hazcam pair (0A0295J01): ~1100 tie points, 0.9 m from its station (28 Oct)
+ZL0_0474_0709011650_943RAD_N0260756ZCAM03389_1000LMA01   # sol 474 ZCAM03389 (100 mm): a very small sub-frame (2 Dec)
+Z?0_1621_0810843657_*   # Taylorfjellet sol 1621 ZCAM09700 (34 mm), both eyes (15 Dec)
+Z?0_1621_0810843614_*   # Taylorfjellet sol 1621 ZCAM09700 (34 mm), both eyes (15 Dec)

@@ -41,10 +41,22 @@ ENV = "RPP_CODE_TRACE_DIR"
 PACKAGE = Path(__file__).resolve().parent                       # .../rover_photogrammetry
 
 
+# 1.2.2: two help texts of the station commands said who had asked for the default.  They are in the key of every station, so the key
+# reads them as they were
+_WHO = ", Christian 10 Nov: "
+_OLD_TEXTS = (("(default since 0.96.1: the rover and its deck", "(default since 0.96.1" + _WHO + "the rover and its deck"),
+              ("(default 1: the half-resolution frames", "(default 1" + _WHO + "the half-resolution frames"))
+
+
 def under_the_old_name(text: str) -> str:
     """1.2.2: the package was called ``rpp`` until 1.2.0.  A key of code reads the sources as they were under that name, so the
     new name makes no station again."""
-    return text.replace("rover_photogrammetry", "rpp")
+    text = text.replace("rover_photogrammetry", "rpp")
+    for new, old in _OLD_TEXTS:
+        text = text.replace(new, old)
+    return text
+
+
 _STATE: Dict[str, object] = {}
 
 
@@ -269,6 +281,22 @@ KEYED_AS = {
     return run
 ''',
 }
+
+
+# 1.2.2: three stamps are hashes of whole files, notes included.  The notes were rewritten and the code was not (its syntax tree is the same),
+# so the stamps of the new files count as those the products carry.  A change of the code gives another stamp, which stands in no line
+# here; so does a change of a note alone: then its new stamp takes the place of the left one below
+SAME_CODE = {
+    "01d98d5a38678b06": "427539270f02bfad",          # sfm/dense.py (rover_photogrammetry.cli.fusion_code)
+    "80452ef2ad7f1970": "83e2f5e7c6a247af",          # ibr/station_mesh.py (model_code)
+    "a7cc166a324d2689": "e129fe11af6ecac9",          # ibr/rover_fit.py, rover_model.py, rover_deck.py and data/rover (rover_fit.model_stamp)
+    "2da55b8ac7abda14": "f93b8a8643d40635",          # ... on Windows, which sorts the files of data/rover in another order
+}
+
+
+def same_code(stamp: str) -> str:
+    """The stamp the products of this code carry: ``stamp`` itself, or the earlier one it counts as (:data:`SAME_CODE`)."""
+    return SAME_CODE.get(stamp, stamp)
 
 
 def _as_keyed(rel: str, q: str, node):

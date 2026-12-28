@@ -1,6 +1,5 @@
 """
-The sun as the blocks see it (0.95.0, the first piece of the paper-3 sun module - Christian, 27 Oct 2026: the
-freeze reruns are the one moment the per-image sun facts are free).
+The sun as the blocks see it (0.95.0: the per-image sun facts, written while a block is processed).
 
 * :func:`sun_vector_enu` - the label sun (``SITE_DERIVED_GEOMETRY_PARMS`` solar azimuth, clockwise from north, and
   elevation) as a unit vector in the site's East-North-Up frame.

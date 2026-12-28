@@ -371,8 +371,8 @@ class ConvNeXtSeg(nn.Module):
             with torch.no_grad():
                 self.geo4.weight.zero_()
                 self.geo4.bias.zero_()
-        # 1.1.4 (the same instructions: "a learned embedding for the camera group (NL, NR, ZL, ZR, FL, FR, RL, RR,
-        # WATSON) plus log_hfov, fed through the existing global FiLM"): the rays say where each pixel points, the
+        # 1.1.4, a learned embedding for the camera group (NL, NR, ZL, ZR, FL, FR, RL, RR, WATSON) plus log_hfov, fed
+        # through the global FiLM: the rays say where each pixel points, the
         # embedding which camera's conventions apply.  A scale and a shift of the decoder's features, as the Sun
         # vector's; its last layer starts at zero.
         self.camera_groups = int(camera_groups or 0)
