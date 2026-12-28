@@ -35,7 +35,7 @@ def test_only_the_package_is_here():
     """1.2.2: the studies, the batch files and the one-off scripts have a repository of their own."""
     pkg = ROOT / "src" / "rover_photogrammetry"
     assert not (ROOT / "scripts").exists() and not (ROOT / "studies").exists() and not (ROOT / "notebooks" / "studies").exists()
-    for gone in ("batch.py", "scapes.py", "maps", "waypoints/terrain.py", "data/M2020_occlusion_profiles.csv"):
+    for gone in ("batch.py", "scapes.py", "maps", "waypoints/terrain.py", "data/M2020_occlusion_profiles.csv", "sfm/waypoint_check.py", "ibr/wall_sources.py"):
         assert not (pkg / gone).exists(), gone
     for f in ("tests/data/legacy_expected_ZL0_V3.npz", "tests/data/legacy_expected_ZL0_V6.npz", "tests/data/legacy_expected_NLF.npz"):
         assert (ROOT / f).is_file()

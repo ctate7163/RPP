@@ -71,7 +71,7 @@ normal maps for every image, a stereo 360° panorama and a 3D station model. RPV
 | Mars 2020 Perseverance | Mastcam-Z 26 mm | first model (two blocks) |
 | Mars 2020 Perseverance | Mastcam-Z 100 mm | first model (5 blocks, no uncertainty, narrow focus range; 9 Dec 2026) |
 | Mars 2020 Perseverance | Front and rear Hazcam | first models |
-| MSL Curiosity | Navcam, front Hazcam | experimental: its products are read and first camera models ship; the block runner is not in this repository yet |
+| MSL Curiosity | Navcam, front Hazcam | experimental: its products are read and first camera models ship; aligning a block of them is still a study |
 
 [What is validated and what is experimental](https://ctate7163.github.io/RPP/status/) has the details and the
 numbers.
@@ -143,9 +143,13 @@ Next steps:
 
 ## The repository
 
-One package in two layers: the **core** (PDS products to an aligned block) and the **station products** (experimental).
-[How the code is organized](https://ctate7163.github.io/RPP/architecture/) says what each holds. RPP uses finished
-camera models and a finished mask model; the authors' code that makes them is not part of it.
+RPP is a tool for one job, from the archive's images to an aligned block and its 3D products, and this repository holds that and
+nothing else. It is one package in two layers: the **core** (PDS products to an aligned block) and the **station products**
+(experimental). [How the code is organized](https://ctate7163.github.io/RPP/architecture/) says what each holds.
+
+Research goes on elsewhere. The authors study the data and try new methods in a second repository, `rpp-studies` (not public), which
+uses RPP as you do. Finished camera models, a finished mask, and methods that have proven themselves on real blocks come from there. RPP never
+imports it, so an experiment there cannot change what RPP does for you.
 
 | Path | Content |
 |---|---|

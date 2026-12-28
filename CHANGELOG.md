@@ -6,11 +6,10 @@ functions, the camera-model file format and the names RPP writes into a work fol
 is 1.2.2, from which on the package is imported as `rover_photogrammetry` and no longer as `rpp`. Parts marked
 experimental in the documentation may change in a minor release.
 
-The development history before 1.0 is in
-[`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
-`CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
+The development history before 1.0 is in the repository as it was at version 1.2.0:
+[`docs/history/`](https://github.com/ctate7163/RPP/tree/v1.2.0/docs/history).
 
-## 1.2.2 - a smaller repository under its own name, one skyline and one surface for a station (28 Dec 2026)
+## 1.2.2 - RPP and its studies are two repositories; one skyline and one surface for a station (28 Dec 2026)
 
 **`import rpp` no longer works: the package is imported as `rover_photogrammetry`.** The command is still `rpp`. In your own code change the
 imports, for example `from rpp.pipeline import run_site` to `from rover_photogrammetry.pipeline import run_site`; `pip install -U` does not
@@ -30,13 +29,17 @@ made again. The sky, the views and the full 3D model of a finished station are m
 - **The package's name in Python is `rover_photogrammetry`,** the name it has on PyPI. Until 1.2.0 it was `rpp`, which is another project's
   package there. The environment variables (`RPP_...`), the loggers, the settings and every name in a work folder stay as they were. There
   is no alias, because an alias would be the other project's name again.
-- **The authors' studies are not in this repository any more:** camera calibration, mask training, the
-  reconstruction-error study, the site maps, the Curiosity block runner, the batch files and one-off scripts, and their
-  tests. They make the camera models and the mask that RPP ships, and nobody needs them to use RPP. They are kept in a
-  repository of their own that is not public yet. Up to 1.2.0 they can be read in this repository's history.
-- `rpp calib`, `rpp zcam-states` and `rpp maps` are there only where the package `rpp_studies` is installed. The extras
-  `error`, `maps`, `rover` and `release` are gone; `all` is the pipeline, the station products, the notebooks and the
-  tests.
+- **RPP is the tool, and research has a repository of its own.** The authors' studies are not here any more: camera calibration, mask
+  training, the reconstruction-error study, the site maps, the Curiosity block runner, the batch files and one-off scripts, and their
+  tests. They make the camera models and the mask that RPP ships, and nobody needs them to use RPP. Their repository, `rpp-studies`, is not
+  public. Up to 1.2.0 they can be read in this repository's history.
+- **RPP never imports the studies.** Where they were installed, every `rpp` command loaded two of their files, so a fault in a study could stop
+  RPP, and publishing a station started a command of theirs. `rpp calib`, `rpp zcam-states` and `rpp maps` are gone from the `rpp` command.
+  Another package can add a step at two named places (`rover_photogrammetry.extra_steps`); a run that asks for a missing one says so at its
+  start and no longer after the alignment.
+- The extras `error`, `maps`, `rover` and `release` are gone; `all` is the pipeline, the station products, the notebooks and the tests.
+- Gone as well: the logs from before 1.0 (`docs/history`), the check of a mission's waypoints over many blocks (`rover_photogrammetry.sfm.waypoint_check`) and
+  a diagnosis of one station's wall (`rover_photogrammetry.ibr.wall_sources`).
 
 *Core*
 
@@ -55,8 +58,9 @@ made again. The sky, the views and the full 3D model of a finished station are m
     - The comparison with the label's own model is made at far points, over the whole frame.
 - `rpp cmods promote` and `rpp cmods ship` take the mast file along.
 - **Stations that no tie point holds are named** in the health report (`loose_stations`): only their waypoints and label attitudes place them.
-  The setting `connect_pieces` (off, experimental) looks for ties through far land and adjusts the block once more. It has been shown to tie
-  such pieces, not yet how well a tied piece stands.
+  The setting `connect_pieces` (off, experimental) looks for ties through far land and adjusts the block once more. In its trial two stops that
+  had been cut off a whole block stood 0.39 degrees and 3.3 m from their places, and 0.15 degrees and 2.6 m after the step: better, and short of
+  the 0.05 degrees that the trial asked for.
 - `zcam_free_f_zooms` (none by default): a Mastcam-Z zoom with few images may refine its focal length. The shipped 26 mm model is 4 to 6 % too
   long.
 - Two health limits are wider: a block fails below 0.4 % of points seen from more than one station (0.5 % before) and above 3 degrees of

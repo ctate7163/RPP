@@ -9,9 +9,9 @@ place on Mars, trust it, and show it to others.
 
 ## Now
 
-- **1.2.2** (28 Dec 2026) makes RPP a smaller repository under its own name. The package is imported as `rover_photogrammetry` (the
-  command stays `rpp`), and the authors' studies - the code that makes the camera models and the mask - have left the
-  repository. A station gets one skyline and one sky, its full 3D model is one surface, and its pictures are checked before they are
+- **1.2.2** (28 Dec 2026) divides the work into two repositories: RPP is the tool, small and under its own name (imported as
+  `rover_photogrammetry`, the command stays `rpp`), and research on the data and on new methods goes on in `rpp-studies`, which is not public
+  ([RPP and its studies](architecture.md#rpp-and-its-studies-two-repositories)). A station gets one skyline and one sky, its full 3D model is one surface, and its pictures are checked before they are
   published. The [changelog](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md) says what changed in each layer.
 - **Better station pictures,** what is still open of the decisions of 22 Dec 2026:
     - *Two more checks before a station is published:* the rover's color, and changes against the last good version.
@@ -20,8 +20,6 @@ place on Mars, trust it, and show it to others.
     - *Measured terrain out to about 100 m* when the meshes are next rebuilt.
     - *One pass over all panoramas, after the above:* ground that no image saw, rover leftovers in the sky and on
       the ground (hardware and arm classes of the mask), the sky class of the mask in place of color rules.
-- **Better masks:** a model with finer edges for Navcam and Hazcam frames, trained on cleaner labels. It becomes the
-  default only by a separate decision, because a new default mask means every block is aligned again.
 - **Downloads for every sol:** `rpp pds fetch` reads a file server that ends at about sol 650 (March 2023). Later sols
   are behind the PDS Atlas, and the command learns to ask there. It also says which calibration a Mastcam-Z product
   has: the PDS serves the one of 2022 (V3.0) under a name that newer archives use for V6.0.
@@ -29,8 +27,6 @@ place on Mars, trust it, and show it to others.
     - Curiosity (MSL) through the same pipeline as Perseverance: Navcam, Hazcam and Mastcam blocks in the core's
       layout, and with that the station products and the viewer. Today only the camera models and the reading of its
       products are here.
-    - New camera models from the fourth calibration run, each with leave-one-block-out errors beside the formal ones,
-      traced back to the surveyed deck points.
     - The station products and the viewer page may move to a repository of their own, so that this one is the reusable
       core, from PDS products to an aligned block.
 
@@ -97,30 +93,11 @@ In this order within each part. Each item says what it is for.
   everywhere (the far field or the sky), never as a made-up surface. The panoramas, the viewer terrain and the full
   3D model are all made from it, and the repair passes for unseen space go.
 
-**Masks**
+**Cameras and masks**
 
-- Rover shadows told from rock shadows by ray tracing the Sun through the rover model and the station's terrain,
-  giving labels for every aligned frame and a measured rover-shadow detection rate.
-- A sky head trained on the painted sky and terrain labels of the stations, carried into the original frames.
-
-**Cameras**
-
-- The Mastcam-Z zoom models of the third freeze completed on the blocks aligned again after it (26 mm with two
-  blocks), and the camera models published in CAHVOR(E) form with their uncertainty.
-- A list of imaging activities to propose to the rover teams that would measure what the calibration cannot yet
-  pin (deck pans of more targets, a zoom ladder and a focus sweep at the deck, sky frames), ranked by what each adds
-  per megabyte.
-- **Sub-pixel fiducial positions.** A least-squares template fit of every deck target, in the target's own plane,
-  in the standard fiducial finding, to lower the measurement floor (now 273 µrad, 0.81 px, per fiducial).
-- **Vicarious fiducials re-measured,** with at least three well-spread points in every Mastcam-Z 34 mm deck frame, so
-  the deck pans measure the mast's azimuth pointing as well as its elevation.
-- **The rigs' pitch and roll from stereo correspondences.** The vertical disparity of simultaneous left and right
-  tie points does not depend on range, so every pair measures the rig's pitch and roll; the trends against sol and
-  temperature for Navcam, Mastcam-Z and the front Hazcams.
-- **The mast's thermal pointing term** (about −9 µrad/°C in yaw, shared by both Navcams) in the mast model, and the
-  RSM's pointing precision (224 µrad in elevation, 175 µrad in azimuth, 1σ) confirmed with Mastcam-Z 110 mm.
-- **Deck frames that put the fiducials high in the frame and in its corners** proposed to the rover teams: 85 % of
-  today's Navcam detections fall in the lower half of the frame.
+New camera models and masks come as finished files from the authors' studies, and RPP's part is to read what they say. Next are the
+cameras of the fourth calibration run, each with leave-one-block-out errors and traced back to the surveyed deck points, and a mask with finer
+edges. Neither becomes the default by itself: a new default means that every block is aligned again.
 
 ## Easy to use
 
@@ -160,9 +137,7 @@ In this order within each part. Each item says what it is for.
 
 - Fix `open_in_metashape.bat` (the command that opens an aligned block in Agisoft Metashape).
 - Add `open_in_nerfstudio.bat`, the same for Nerfstudio.
-- The FiLM Sun prior in the mask model: tested twice, inert as built (per-pixel inputs come first; see the audit).
 - The covariance of the CAHVOR(E) models that `rpp cmod build` writes.
-- Zoom blocks aligned on one Navcam set (the first step of freeze 4).
 - Time estimates from the last run's logs, not from guesses.
 - The info map as a 2.5D map (Christian, 9 Dec 2026): a circular relief model of the traverse, turned to the station's
   local north, from the same full-resolution HiRISE DTMs as the 9 Dec info map - a square mesh at 4096 px centered on
@@ -171,8 +146,6 @@ In this order within each part. Each item says what it is for.
 
 ## Later
 
-- Deck surfaces from monocular depth (Prompt Depth Anything) prompted by the block's tie points or the multi-view
-  stereo depth rather than the few fiducials, which proved too sparse (Dec 2026).
 - Appearance: separate the material of the terrain from the lighting, so that images taken at different times of
   day agree, and a model can be shown under another sun.
 - Photometry products in the layout of the Mastcam-Z photometry archive (reflectance with incidence, emission, phase,

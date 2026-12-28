@@ -145,7 +145,7 @@ class Settings:
     hazcam_intrinsics: str = "radial"             # what a block refines of each Hazcam eye: "radial" (fx, fy, k1, k2), "focal", "all" or "hold" (the start is the label CAHVORE fit)
     hazcam_rig_refine: str = "rotation"           # the Hazcam stereo rigs: "rotation" (refined when the Hazcams come in; a pair of weak eyes stays at its start) or "hold"
     include_zcam: bool = False                    # add the Mastcam-Z frames of the same sols (folder ..._zcam)
-    deck_in_ba: Any = False                       # 4 Nov 2026 (Christian): the surveyed rover-deck targets in one more adjustment after the alignment (rpp_studies.calibration.deck): sparse/cahv_ba_deck and colmap/deck/; False: off; True or "station": one rover pose per station; "sol": per station and sol
+    deck_in_ba: Any = False                       # 4 Nov 2026 (Christian): the surveyed rover-deck targets in one more adjustment after the alignment, a step that RPP itself does not have (rover_photogrammetry.extra_steps): sparse/cahv_ba_deck and colmap/deck/; False: off; True or "station": one rover pose per station; "sol": per station and sol
     zcam_zooms: Any = None                        # their zooms (mm), e.g. [34, 48]; None: the site's "zcam" list ([34] without one); "all": every zoom
     zcam_zooms_only: Any = None                   # 0.95.0 (Christian, 28 Oct: 79/110 mm made Chal Rocks 4.7x longer): keep only these zooms of the site's list, e.g. [34, 48, 63] for the freeze runs (run_pipeline --zooms passes its list); None: all of the site's
     zcam_intrinsics: str = "focus_model"          # Mastcam-Z start: "focus_model" (the promoted model) or "label"
@@ -189,7 +189,7 @@ class Settings:
                                                               num_octaves=None, first_octave=-1))   # num_octaves None: 6 with Mastcam-Z, else 4
     match_mode: str = "exhaustive"                # the matcher (0.94.4, Christian 23 Oct: SIFT again - the LightGlue A/B on Chal Rocks tiny: 13.6k Navcam-Mastcam-Z ties with SIFT, 7.6k with LightGlue, residual median 0.22 vs 0.37 px; 0.93.9 had LightGlue): "lightglue" (SIFT + LightGlue on the GPU; COLMAP's SIFT matcher when torch / kornia are missing or it would take over 3 h), "exhaustive" (COLMAP's SIFT matcher), "sift+lightglue" (0.94.4: both, LightGlue's inliers added to SIFT's) or "prior_pairs" (quick / CPU); over max_exhaustive_images images the prior-overlap pairs
     max_exhaustive_images: int = 300              # 21-22 Oct: above this many images "exhaustive" matches the prior-overlap pairs instead (Issole Z34: 2713 images, 3.7 M pairs, > 9 h; 300 from 22 Oct, Christian); 0 = never (not in the run key)
-    connect_pieces: bool = False                  # True: a block that comes out in pieces (stations tied to the others by fewer than 50 points) gets matches between them (rover_photogrammetry.sfm.connect) and is adjusted once more; a whole block is as before.  Off until it is held against a block whose pieces' true places are known (in the run key only when on)
+    connect_pieces: bool = False                  # True: a block that comes out in pieces (stations tied to the others by fewer than 50 points) gets matches between them (rover_photogrammetry.sfm.connect) and is adjusted once more; a whole block is as before.  Off: in its trial, two stops cut off a whole block, the tied piece was still turned by 0.15 deg, limit 0.05 (28 Dec 2026) (in the run key only when on)
     exclude_list: bool = True                     # 22 Oct: leave out the images of rover_photogrammetry/data/exclude_images.txt (Mastcam-Z movies and other observations unfit for photogrammetry); False: keep them (not in the run key)
     match: Dict[str, Any] = field(default_factory=lambda: dict(max_ratio=0.9, max_distance=1.0, cross_check=True,
                                                                guided_matching=False, max_error_px=6.0,
@@ -980,6 +980,9 @@ def _check_settings(s: Settings) -> None:
             raise ValueError(f"{k} = {v!r}: use one of {ok}")
     _rig_refine(s)
     _zero_terms(s)
+    if s.deck_in_ba:                                          # said now, not after hours of alignment
+        from .extra_steps import need
+        need("deck_in_ba")
     if s.navcam_cameras and not (Path(s.navcam_cameras) / "M2020_N_rig.json").is_file():
         raise FileNotFoundError(f"navcam_cameras = {s.navcam_cameras}: no Navcam cameras there (moved?); None uses "
                                 f"the models in use (rover_photogrammetry.calib)")
@@ -1314,10 +1317,8 @@ def reconstruct_project(proj, settings: Settings) -> Tuple[Any, Dict[str, Any]]:
     if s.deck_in_ba:
         # 4 Nov 2026: the deck survey in one more adjustment; the block's products stay those of sparse/cahv_ba
         import pycolmap
-        try:                                                   # 0.96.0: the deck adjustment is the calibration study's
-            from rpp_studies.calibration.deck import adjust as deck_adjust
-        except ImportError as e:
-            raise RuntimeError(f"deck_in_ba needs the authors' calibration study (the package rpp_studies, not public): {e}") from e
+        from .extra_steps import need
+        deck_adjust = need("deck_in_ba")                       # 0.96.0: the deck adjustment is the calibration study's
         split = "sol" if str(s.deck_in_ba).lower() == "sol" else "station"
         try:
             dk = deck_adjust(proj.root, rec=pycolmap.Reconstruction(str(proj.root / "sparse" / "cahv_ba")), split=split)
@@ -1483,7 +1484,7 @@ def align(work: PathLike, settings: Settings, stop_after: Optional[str] = None) 
             report["run_done"] = finish(proj, report, summary, s, st.name, key, None)
             return report
     # 0.95.0 (Christian, 27 Oct): a block being aligned again is not finished - run_done.json goes now, so a joint
-    # that collects the group's blocks meanwhile waits for it (rpp calib) instead of reading a half-written project
+    # that collects the group's blocks meanwhile waits for it instead of reading a half-written project
     stale = project_dir(work, s.variant) / RUN_DONE
     if stale.is_file():
         try:

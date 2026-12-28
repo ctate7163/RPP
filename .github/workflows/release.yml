@@ -1,7 +1,7 @@
 # Publish RPP to PyPI (https://pypi.org/project/rover-photogrammetry/) when a version tag v* is pushed (0.99.46; a
 # published GitHub release from 0.94.4, publish.yml). Trusted publishing (OpenID Connect): no API token is stored
 # anywhere. One-time setup on pypi.org - a "pending publisher" for the project rover-photogrammetry, owner ctate7163,
-# the repository, workflow release.yml, environment pypi (docs/RELEASING.md, section 8). "Run workflow" by hand
+# the repository, workflow release.yml, environment pypi (docs/RELEASING.md). "Run workflow" by hand
 # publishes to TestPyPI instead, as a rehearsal.
 name: release
 

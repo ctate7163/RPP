@@ -25,9 +25,18 @@ downloaded from the PDS into the user cache (they are not in the repository; wit
 
 **Pull requests**: one change per request, in one layer (core or station products: [how the code is
 organized](https://ctate7163.github.io/RPP/architecture/)), with a test in the module's test file (`tests/test_<module>.py`) and a line in
-`CHANGELOG.md` under that layer. Library code logs through `logging.getLogger("rpp.<module>")`, never `print`; no
-machine-specific paths; no camera-model files outside `src/rover_photogrammetry/data/cmods/`. Research code that uses the package belongs
-in a repository of its own. `tests/test_layers.py` holds the rule.
+`CHANGELOG.md` under that layer. Library code logs through `logging.getLogger("rover_photogrammetry.<module>")`, never `print`; no
+machine-specific paths; no camera-model files outside `src/rover_photogrammetry/data/cmods/`.
+
+**What belongs in RPP.** RPP stays small: it holds what someone needs to go from PDS products to an aligned block and its 3D products.
+Research, trials and one-off scripts belong in a repository of their own that uses RPP; the authors do the same with theirs
+([RPP and its studies](https://ctate7163.github.io/RPP/architecture/#rpp-and-its-studies-two-repositories)). A new method is welcome when it comes with
+
+- numbers from real blocks that show it is better, and on which blocks;
+- a test, and a few lines in the documentation;
+- the old result unchanged where the method is not used, or a line in the changelog that says what is made again.
+
+`tests/test_layers.py` holds the rules between the layers.
 
 **Camera models and site definitions** are the author's decisions (`rpp cmods list`, `rpp sites list`); open an
 issue before proposing a change to them.

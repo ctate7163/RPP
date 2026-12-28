@@ -45,9 +45,6 @@ from . import env as rpp_env
 
 log = logging.getLogger("rover_photogrammetry.cli")
 
-# the commands of the authors' studies and the modules that define them (a package of its own, not public)
-STUDY_COMMANDS = {"calib": "rpp_studies.calibration.cli", "zcam-states": "rpp_studies.calibration.cli", "maps": "rpp_studies.sites.cli"}
-
 _SET_HELP = "a pipeline setting (rover_photogrammetry.pipeline.Settings field), VALUE as JSON or Python; repeatable"
 
 
@@ -150,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     _pds_parser(sub)                          # 0.99.5: rpp pds fetch
     from .cmod_build import add_parser as _cmod_parser
     _cmod_parser(sub)                         # 1.1.3: rpp cmod build (a product's camera model as a .cahvor file)
-    _study_parsers(sub)                       # 0.96.0: calib, zcam-states (rpp_studies.calibration), maps (rpp_studies.sites)
+    _study_parsers(sub)                       # adds nothing since 1.2.2
     from .ibr.cli import add_parsers as _ibr_parsers
     _ibr_parsers(sub)                         # 0.96.0: mesh, depthmaps, ods (rover_photogrammetry.ibr)
     p = sub.add_parser("fusion-compare", help="1.0 (experimental): fusion and meshing variants of a station's block "
@@ -299,19 +296,16 @@ def setup_logging(a: argparse.Namespace) -> None:
 
 
 def _study_parsers(sub) -> None:
-    """The commands of the authors' studies (``calib``, ``zcam-states``, ``maps``: :data:`STUDY_COMMANDS`), on a computer that
-    has the package ``rpp_studies``.  It is not public; without it RPP simply does not have these commands."""
-    for mod in sorted(set(STUDY_COMMANDS.values())):
-        try:
-            __import__(mod, fromlist=["add_parsers"]).add_parsers(sub)
-        except ImportError:
-            pass
+    """Adds nothing.  Until 1.2.1 the authors' studies put three commands of theirs (``calib``, ``zcam-states``, ``maps``) in here, so a
+    fault in a study could stop every ``rpp`` command.  They have a command of their own now, and RPP never imports them.  This name
+    and the next one stay because the key of every finished station reads them (:data:`rover_photogrammetry.code_trace.KEYED_AS`)."""
 
 
 def _study_command(name: str):
-    """The command function of a study command, imported when the command runs."""
+    """A command that has left RPP (:func:`_study_parsers`): it is not offered, so this is never called."""
     def run(a):
-        return __import__(STUDY_COMMANDS[name], fromlist=["COMMANDS"]).COMMANDS[name](a)
+        print(f"ERROR: {name} is no command of RPP", file=sys.stderr)
+        return 2
     return run
 
 
@@ -685,11 +679,6 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     from .waypoints.table import waypoints_age_days
     lines = [f"rpp {__version__}", f"python {sys.version.split()[0]} ({sys.executable})",
              f"source checkout: {source_root() or 'no (installed package)'}" + _git_head(source_root())]
-    try:
-        import rpp_studies                                                # the authors' studies, where they are installed
-        lines.append(f"studies          {Path(rpp_studies.__file__).parent}")
-    except Exception:                                                     # noqa: BLE001 - not public, not needed
-        pass
     missing = 0
     no_pipeline: List[str] = []
     for var, what in (("RPP_SCAPES", "the scapes root (WORK folders)"), ("RPP_PDS", "the PDS archive"),

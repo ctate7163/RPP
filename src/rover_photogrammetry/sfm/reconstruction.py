@@ -931,7 +931,7 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
         localize_min_images = int(project.settings.get("localize_min_images") or 0)
     unloc = unlocalized_stations(project, localize_min_images, rec=rec) if localize_min_images else {}
     no_prior = {st for st, v in unloc.items() if v["prior"] == "dropped"}
-    # stations whose waypoints were flagged (rover_photogrammetry.sfm.waypoint_check; notebook 03 NO_POSITION_PRIOR_AT)
+    # stations whose waypoints were flagged (NO_POSITION_PRIOR_AT)
     flagged = {str(x) for x in (project.settings.get("no_position_prior_at") or [])}
     no_prior |= flagged
     prior_frames: List[Tuple[int, np.ndarray, float]] = []

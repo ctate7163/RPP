@@ -18,7 +18,7 @@ on top of each other and the deck's own features tie them.  Three things make it
   two sols' terrains share none; what ties the sols together is the deck.
 
 Why: the deck is near, so its Mastcam-Z frames are focused at low motor counts - the block gives the focal-length-to-
-focus lines of the zoom joints their short-focus end (``rpp calib zcam`` reads it as any other block).
+focus lines of the zoom joints their short-focus end (the Mastcam-Z joint of the authors' calibration study reads it as any other block).
 
 The high-gain antenna, the arm and the bar of the differential move between sols; the fixed deck outweighs them.
 """

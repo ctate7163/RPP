@@ -1,18 +1,39 @@
 # How the code is organized
 
-RPP is one package in two layers. The core never needs the station products to align a block.
+RPP is kept lean on purpose. What someone needs to go from the archive's images to an aligned block and its 3D products is here; what makes,
+checks or tries something is not. It is one package in two layers, and the core never needs the station products to align a block.
 
 | Layer | Where | What it is | How you get it |
 |---|---|---|---|
 | **Core** | `src/rover_photogrammetry`, without `ibr/` and `viewer/` | PDS products to an aligned, true-scale block: download, image processing, rover masks (inference), camera models, station placement, matching, bundle adjustment, health report, exports to COLMAP, Metashape and Nerfstudio, `rpp cmod build` | `pip install "rover-photogrammetry[pipeline]"` |
 | **Station products** (experimental) | `src/rover_photogrammetry/ibr`, `src/rover_photogrammetry/viewer` | From an aligned block: the dense cloud and mesh around one rover station, depth maps, stereo panoramas, 3D station models, and the viewer page | the same package, with the extra `stations` |
 
+## RPP and its studies: two repositories
+
+| | RPP (this repository) | `rpp-studies` (the authors', not public) |
+|---|---|---|
+| For | doing the work, the same way every time | research: on the data set, and on ways to process it |
+| Holds | the core, the station products, the viewer page | camera calibration, mask training, the study of reconstruction errors, site maps, Curiosity blocks, trials |
+| Changes | when a method has proven itself | every day; a result there may be wrong |
+| Uses the other | never | as any user does: an installed RPP |
+
+**A study cannot reach RPP.** RPP does not import the studies, starts no command of theirs, and works the same whether they are installed or
+not (`tests/test_layers.py` holds all three). Two places have room for a step that RPP does not have, a survey of the rover's deck in the
+adjustment and the map on the viewer's information page. Whoever has such a step adds it with `rover_photogrammetry.extra_steps`; RPP asks
+nobody for it.
+
+**How something gets from there to here:**
+
+1. *A finished file,* a camera model or a mask, is copied in with a record of where it comes from. RPP reads it and does not know how it was made.
+2. *A method* comes as a small change to RPP with a test and a page, after a trial on real blocks that shows it is better. Until that trial it is off
+   by default. The changelog says what it makes again.
+
+Some docstrings and comments name modules of `rpp_studies`, because that is where a number was measured. If you need part of it, say so in the
+[issue tracker](https://github.com/ctate7163/RPP/issues).
+
 ## What RPP uses and does not make
 
-RPP uses finished files. The code that makes the camera models and the mask model (the authors' studies) is not in this repository, and
-you need it only to fit new camera models or to train a mask model. It is a separate package, `rpp_studies`, which some docstrings
-and comments mention. It is not public yet. If you need part of it, say so in the
-[issue tracker](https://github.com/ctate7163/RPP/issues).
+RPP uses finished files. You need the code that makes them only to fit new camera models or to train a mask model.
 
 The mask model itself is on [Hugging Face](https://huggingface.co/ctate7163/rpp-mask); [Rover masks](masks.md) gives its scores.
 [Camera models and calibration](calibration.md) says what the camera models are and how they were measured.
@@ -47,7 +68,6 @@ it knows and an alignment does not apply yet is in `NOT_APPLIED`, and an alignme
 | `rover_photogrammetry/cli.py` | station products | forwards their commands (`rpp single-sites`, `rpp ods` ...) when they are called |
 | `rover_photogrammetry/notebook.py` | station products | `%rpp view` serves the viewer from the notebook |
 | `rover_photogrammetry/sfm/dense.py`, `depth_filter.py`, `fusion_compare.py` | station products | station code that still sits in the alignment folder |
-| `rover_photogrammetry/cli.py`, `rover_photogrammetry/pipeline.py` | `rpp_studies` | where that package is installed: its commands, and one calibration option (`deck_in_ba`, off by default) |
 
 ## Commands by layer
 

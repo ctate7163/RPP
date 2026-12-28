@@ -21,7 +21,7 @@ BLOCK = re.compile(r"(<!-- help ([\w-]*) -->\n).*?(<!-- /help -->)", re.S)
 def help_of(command: str = "") -> str:
     """What ``rpp COMMAND --help`` prints, 100 columns wide (``""``: ``rpp --help``)."""
     env = dict(os.environ, COLUMNS="100", PYTHONPATH=str(REPO / "src"), PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
-    run = ("import runpy, sys; sys.modules['rpp_studies'] = None; sys.argv[0] = 'rpp'; "          # (their commands are not on the page)
+    run = ("import runpy, sys; sys.argv[0] = 'rpp'; "
            "runpy.run_module('rover_photogrammetry', run_name='__main__', alter_sys=False)")
     r = subprocess.run([sys.executable, "-c", run] + ([command] if command else []) + ["--help"], capture_output=True, text=True,
                        encoding="utf-8", env=env)

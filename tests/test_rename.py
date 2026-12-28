@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 # --- where the old spelling may stay ---------------------------------------------------------------------------
-WHOLE_FILES = ("docs/history/", "paper/", "CHANGELOG.md", "src/rover_photogrammetry/data/cmods/",
+WHOLE_FILES = ("paper/", "CHANGELOG.md", "src/rover_photogrammetry/data/cmods/",
                "src/rover_photogrammetry/ondisk.py", "src/rover_photogrammetry/env.py", "src/rover_photogrammetry/mask_names.py", "src/rover_photogrammetry/data/models.json",
                "tests/test_rename.py")
 KEPT = [
@@ -89,9 +89,7 @@ def test_the_old_name_is_left_only_where_it_is_kept():
 
 
 def test_no_file_name_says_mppp_outside_the_kept_ones():
-    names = [f for f in _tracked() if re.search(r"(?i)mppp", f)]
-    allowed = ("docs/history/",)
-    assert all(f.startswith(allowed) for f in names), [f for f in names if not f.startswith(allowed)]
+    assert not [f for f in _tracked() if re.search(r"(?i)mppp", f)]
 
 
 # --- 1.0: the alias packages are gone -----------------------------------------------------------------------------

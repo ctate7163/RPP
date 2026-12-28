@@ -18,8 +18,9 @@ The parts (in the package ``rover_photogrammetry``; the command line is ``rpp``)
     ibr         station products: mesh, depth and normal maps, stereo panoramas, 3D station models
     viewer      RPV, the Rover Photogrammetry Viewer (a static web page for those products)
 
-The camera models and the mask model that RPP uses are finished files.  The code that makes them (the authors' studies, a
-package named ``rpp_studies`` that some docstrings mention) is not part of RPP and is not public yet.
+The camera models and the mask model that RPP uses are finished files.  The authors' research, which makes them and tries new
+methods, is a repository of its own that is not public (``rpp-studies``; some docstrings name modules of its package ``rpp_studies``).
+RPP never imports it (``docs/architecture.md``).
 
 ``__version__`` (PEP 440) is the single source of the version; ``VERSION_TAG`` (``v1p0``) is derived from it for
 file names and output records.  Until 0.98 the package was called MPPP; the names it wrote into work folders keep

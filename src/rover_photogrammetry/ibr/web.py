@@ -691,8 +691,7 @@ def traverse_ortho(wp: Dict[str, Any], traverse: Dict[str, Any], web: Path, root
 
 
 DTM_MAP_FILE = "traverse_dtm.jpg"
-DTM_MAP_NAME = "m20_ods_traverse_map_dtm"     # rpp maps figures 8 --tag dtm (mapplot3.fig8): figure 5's panel D, blank
-DTM_MAP_RENDER_S = 1800
+DTM_MAP_NAME = "m20_ods_traverse_map_dtm"     # a map of the traverse without stations
 
 
 def _lonlat_fit(wp: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
@@ -750,31 +749,25 @@ def dtm_map_key(wp: Optional[Dict[str, Any]], root: Optional[PathLike]) -> Dict[
 
 
 def render_dtm_map(root: Optional[PathLike], key: Dict[str, Any]) -> Optional[Path]:
-    """``rpp maps figures 8 --background dtm --tag dtm`` (figure 5's panel D, blank) into ``dtm_map_dir(root)``,
-    drawn on the high-resolution HiRISE DTMs of ``<root>/dem``; ``key`` goes into its .json."""
-    import subprocess
-    import sys
-    out = dtm_map_dir(root)
-    if out is None:
+    """The info page's map drawn anew into ``dtm_map_dir(root)`` on the high-resolution HiRISE DTMs of ``<root>/dem``; ``key`` goes into
+    its .json.  RPP has no code that draws maps of the traverse: this is the step ``info_map`` of :mod:`rover_photogrammetry.extra_steps`.
+    None when nobody has added it, or when it drew nothing; the kept map then stays."""
+    from ..extra_steps import get
+    out, draw = dtm_map_dir(root), get("info_map")
+    if out is None or draw is None:
+        if out is not None:
+            log.info("publish: the info page's map is missing or older than the traverse, and nothing here draws it (rover_photogrammetry.extra_steps)")
         return None
     out.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
     dems = dtm_files(root)
-    if dems:
-        env["M20_DEMS"] = os.pathsep.join(dems)
-    env["M20_BACKGROUND"] = "dtm"
-    log.info("publish: drawing the info page's map (figure 5 panel D, blank; %s) into %s",
+    log.info("publish: drawing the info page's map (the traverse, blank; %s) into %s",
              f"{len(dems)} HiRISE DTMs" if dems else "no HiRISE DTM found: ~70 m terrain", out)
+    png = out / f"{DTM_MAP_NAME}.png"
     try:
-        r = subprocess.run([sys.executable, "-m", "rover_photogrammetry", "maps", "figures", "8", "--background", "dtm", "--tag", "dtm",
-                            "--out", str(out)], env=env, timeout=DTM_MAP_RENDER_S)
-        if r.returncode != 0:
-            log.info("publish: the map was not drawn (rpp maps figures 8: exit %d)", r.returncode)
-            return None
+        draw(png, dems)
     except Exception as e:                                   # noqa: BLE001 - the map is an extra
         log.info("publish: the map was not drawn (%s: %s)", type(e).__name__, e)
         return None
-    png = out / f"{DTM_MAP_NAME}.png"
     if not png.is_file():
         return None
     meta = json.loads(png.with_suffix(".json").read_text(encoding="utf-8"))
@@ -950,7 +943,7 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
     ``sols``: the name and sols in the page's menu and info, before those in the panorama's mark; ``yaw_deg``: the azimuth, degrees east of north,
     straight ahead when the page opens).  Stations already in ``panos.json`` and not in ``out_root`` stay listed, with
     the names in ``titles``.  ``ortho_root``: the folder whose ``dem/`` holds the orthomosaics for the map (default: ``out_root``'s
-    parent, the blocks' root).  ``render_map``: render the info page's map (rpp maps figures 8) when there is none.
+    parent, the blocks' root).  ``render_map``: have the info page's map drawn when there is none (:func:`render_dtm_map`).
     ``files_dir`` (0.99.3): the stations' pictures go there instead of ``web_dir/panos`` (the entries still say
     ``panos/<file>``) - the stage :mod:`rover_photogrammetry.ibr.hf` uploads to Hugging Face, outside the viewer's git checkout.
     ``map_pictures`` (1.2.1): False leaves out the map's orbital pictures (the review list).

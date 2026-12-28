@@ -85,8 +85,9 @@ because the ground at the wheels holds most features and no match. A piece is ri
 all its matches must agree on one turn and one shift; their number is held against what chance gives. The matches that agree
 go into the database, and the block is adjusted once more. `connect.json` says what was tied and what stays loose, and the
 health report warns of every loose station. The ties are kept in `ties.npz`, so a later run starts with them. Land
-a kilometer away fixes how a piece is turned; its place stays known about as well as its waypoint. The step has been shown to tie
-pieces; how well a tied piece stands has not been measured on a block where the truth is known, so it is off unless you ask for it.
+a kilometer away fixes how a piece is turned; its place stays known about as well as its waypoint. One trial has measured
+how well a tied piece stands: two stops that had been cut off a whole block stood 0.39 degrees and 3.3 m from where the whole block has them,
+and 0.15 degrees and 2.6 m after the step. That is better, and short of the 0.05 degrees that the trial asked for, so the step is off unless you ask for it.
 Switched on for a finished block, it aligns that block again, with its features and matches.
 
 COLMAP's matcher runs in a child process: the CUDA environment named by `RPP_GPU_PYTHON` when set, otherwise the

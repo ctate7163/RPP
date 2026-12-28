@@ -132,11 +132,9 @@ def test_cli_doctor(capsys):
     assert rc in (0, 1) and "camera models" in out and "pycolmap" in out
 
 
-def test_a_studys_command_is_not_there_without_the_studies(monkeypatch, capsys):
-    """`rpp calib`, `rpp zcam-states` and `rpp maps` come with the authors' own package; without it RPP does not have them."""
+def test_rpp_has_no_command_of_the_studies(capsys):
+    """1.2.2: `calib`, `zcam-states` and `maps` have a command of their own in the authors' package, installed or not."""
     from rover_photogrammetry.cli import main
-    for m in ("rpp_studies", "rpp_studies.calibration.cli", "rpp_studies.sites.cli"):
-        monkeypatch.setitem(sys.modules, m, None)                                             # as if they were not there
     for command in ("calib navcam --blocks x", "maps all", "zcam-states"):
         with pytest.raises(SystemExit) as stopped:
             main(command.split())

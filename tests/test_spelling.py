@@ -23,7 +23,7 @@ BRITISH = ("colour colours coloured colouring colourful colourmap colourbar unco
            "quantisation regularisation parameterised vectorised characterise symmetrised harmonised neutralised "
            "marginalised capitalised parenthesised factorisation").split()
 WORD = re.compile(r"(?i)(?<![A-Za-z0-9_])(" + "|".join(sorted(BRITISH, key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
-SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rover_photogrammetry/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
+SKIP = re.compile(r"^(LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rover_photogrammetry/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
 TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cfg|in)$")
 # 1.1.5.dev24: "# Acknowledgements" is the JOSS template's heading (paper/paper.md, 15 Dec 2026)
 # 1.1.5.dev35: "to fix the grey rover" is Christian's own message of 17 Dec 2026, quoted in the station list

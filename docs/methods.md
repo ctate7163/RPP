@@ -7,7 +7,7 @@
     the Metashape XML calibrations and the notebook-based workflow. What is current: the model forms and the
     released models are in `rover_photogrammetry.calib` ([Camera models and calibration](calibration.md)), the pipeline is
     `rover_photogrammetry.pipeline` and the `rpp` command ([Pipeline](pipeline.md)). The calibration and error studies that this
-    page describes in places are the authors' code outside RPP (`rpp_studies`, not public yet).
+    page describes in places are the authors' research, outside RPP ([RPP and its studies](architecture.md#rpp-and-its-studies-two-repositories)).
 
 !!! warning "Values on this page that RPP no longer uses"
     | Section | This page | RPP 1.2 |
