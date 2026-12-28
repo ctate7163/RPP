@@ -698,9 +698,9 @@ options:
   --rover               the rover body and deck shown - the default since 0.96.1 (kept for old
                         command lines)
   --mask-rover          the rover masked out: the rover-masked cloud and the rover masks, products
-                        in ods/<station>/ (default since 0.96.1, Christian 10 Nov: the rover and
-                        its deck shown - the cloud fused without the masks, rpp dense --fusion
-                        --keep-rover - products in ods/<station>_rover/)
+                        in ods/<station>/ (default since 0.96.1: the rover and its deck shown -
+                        the cloud fused without the masks, rpp dense --fusion --keep-rover -
+                        products in ods/<station>_rover/)
   --keep-floating       keep surface floating above the terrain (default, 0.96.1: removed -
                         anything above the cameras, and beyond 3 m of the mast axis anything less
                         than 1 m below them; heights above the ground plane)
@@ -769,9 +769,9 @@ options:
   --rover               the rover body and deck shown - the default since 0.96.1 (kept for old
                         command lines)
   --mask-rover          the rover masked out: the rover-masked cloud and the rover masks, products
-                        in ods/<station>/ (default since 0.96.1, Christian 10 Nov: the rover and
-                        its deck shown - the cloud fused without the masks, rpp dense --fusion
-                        --keep-rover - products in ods/<station>_rover/)
+                        in ods/<station>/ (default since 0.96.1: the rover and its deck shown -
+                        the cloud fused without the masks, rpp dense --fusion --keep-rover -
+                        products in ods/<station>_rover/)
 ```
 <!-- /help -->
 
@@ -843,9 +843,9 @@ options:
                         credit)
   --nadir-mark-deg NADIR_MARK_DEG
                         the disc's angular radius (default 20)
-  --scale SCALE         the Navcam frames sampled at this fraction of their own size (default 1,
-                        Christian 10 Nov: the half-resolution frames are 0.68 mrad a pixel, the 8K
-                        panorama 0.77 - at 0.5 they were 1.36, coarser than the panorama)
+  --scale SCALE         the Navcam frames sampled at this fraction of their own size (default 1:
+                        the half-resolution frames are 0.68 mrad a pixel, the 8K panorama 0.77 -
+                        at 0.5 they were 1.36, coarser than the panorama)
   --zcam-scale ZCAM_SCALE
   --images [IMAGES ...]
                         only these image names (default: the frames of the station's dense
@@ -933,9 +933,9 @@ options:
   --rover               the rover body and deck shown - the default since 0.96.1 (kept for old
                         command lines)
   --mask-rover          the rover masked out: the rover-masked cloud and the rover masks, products
-                        in ods/<station>/ (default since 0.96.1, Christian 10 Nov: the rover and
-                        its deck shown - the cloud fused without the masks, rpp dense --fusion
-                        --keep-rover - products in ods/<station>_rover/)
+                        in ods/<station>/ (default since 0.96.1: the rover and its deck shown -
+                        the cloud fused without the masks, rpp dense --fusion --keep-rover -
+                        products in ods/<station>_rover/)
 ```
 <!-- /help -->
 
@@ -1105,8 +1105,7 @@ options:
                         rover_photogrammetry.ibr.web.viewer_dir, unless --publish names a folder),
                         commit the panoramas there and push the branch to origin - the code's
                         commits go with it
-  --host {hf,github}    where --upload puts the pictures - hf (default; Christian, 16 Nov 2026:
-                        "v0p99 should upload rpv products to hugging face"): the dataset
+  --host {hf,github}    where --upload puts the pictures - hf (default): the dataset
                         RPP_HF_DATASET (ctate7163/rpp-rpv), one commit per station, panos.json on
                         GitHub pointing at it (rover_photogrammetry.ibr.hf); github: the pictures
                         committed into the viewer's checkout as before 0.99.3

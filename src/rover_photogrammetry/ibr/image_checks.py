@@ -1,8 +1,7 @@
 """Measured checks on a station's own images (1.1.3; moved from rpi's measured findings into RPP, 11 Dec 2026).
 
-Christian, 11 Dec 2026: "Move the model check to rover_photogrammetry.ibr functions" - the defects rpi's vision model missed are found by
-measurement here, when the station is made, and written into its model check.  Each check returns a record with
-``flags`` (a defect a person should see) and ``warnings`` (worth a look); :func:`check_folder` runs them all.
+The defects rpi's vision model missed are found by measurement here, when the station is made, and written into its model check.  Each
+check returns a record with ``flags`` (a defect a person should see) and ``warnings`` (worth a look); :func:`check_folder` runs them all.
 
 * :func:`sky_blobs` - patches hanging in the sky: blobs darker than a smooth fit of the sky around them, with no
   surface behind them and clear sky between them and the land below (far ridges rise from the land: left alone).  Sol0052 (11 Dec): a terrain-colored

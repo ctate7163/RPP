@@ -1,6 +1,6 @@
 """
 XMP for the top-down stereo 360 products (``*_360_3DTD*.jpg`` / ``.png``), written into the files without re-encoding
-them (0.97.4; Christian, 13 Nov 2026: "inject XMP stereoscopic metadata ... so that common viewers know").
+them (0.97.4).
 
 What is written, and what it is worth: there is no single standard for a stereo still.  The packet carries
 - ``GPano`` (Google Photo Sphere, the one most 360 viewers read): equirectangular, the whole sphere, the heading of the
@@ -26,9 +26,8 @@ JPEG_XMP = b"http://ns.adobe.com/xap/1.0/\x00"
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 PNG_XMP_KEY = b"XML:com.adobe.xmp"
 STACK_GLOBS = ("*_360_3DTD*.jpg", "*_360_3DTD*.png")
-# 0.99.53 (Christian, 20 Nov 2026: "Each RPV data products should have some metadata indicating what version of RPP
-# generated it and that Christian Tate is the author"): in every picture's XMP (dc:creator, xmp:CreatorTool, rpp:Author,
-# rpp:Software), in the .glb files' asset (generator, extras) and in the records (ods.json, panos.json)
+# 0.99.53: in every picture's XMP (dc:creator, xmp:CreatorTool, rpp:Author, rpp:Software), in the .glb files' asset
+# (generator, extras) and in the records (ods.json, panos.json)
 PRODUCT_AUTHOR = "Christian Tate"
 
 

@@ -1,7 +1,5 @@
 """1.0.7: a check of a station's full 3D model against its finished panorama, and of how it holds up off the pivot.
 
-Christian, 24 Nov 2026: "While building continuously test for quality and consistency in the ods and full 3d outputs."
-
 The model's terrain and shell are drawn as the viewer draws them (the shell behind, the terrain over it, fading out
 over ``fade_m``) by casting rays - no graphics card:
 
@@ -149,8 +147,8 @@ class Caster:
 
 def sample_texture(tex: np.ndarray, uv: np.ndarray, bilinear: bool = False, wrap_u: bool = True) -> np.ndarray:
     """Float colors (n, c) of ``tex`` at texture coordinates ``uv`` (n, 2): u across (wrapped when ``wrap_u``), v down.
-    Nearest texel, or - ``bilinear`` (3 Dec 2026, the renders: "make the rendered images look as much like the
-    originals as possible") - between the four nearest texel centers, leaving out black (unpainted) texels so a
+    Nearest texel, or - ``bilinear`` (3 Dec 2026, for renders as much like the originals as possible) - between
+    the four nearest texel centers, leaving out black (unpainted) texels so a
     chart's gutter is not blended in; where all four are black, black."""
     th, tw = tex.shape[:2]
     u = np.asarray(uv[:, 0], np.float64)
@@ -297,9 +295,8 @@ def off_pivot(casters: Sequence[Caster], eyes: Sequence[Sequence[float]] = VIEW_
     return rec
 
 
-# 1.1.4 (Christian, 12 Dec 2026: "A new layers check in the model check: from the mast and a few off-mast points, measure
-# the share of pixels with a second surface within 3 cm.  More than 0.5 % is a flag"): the zones' overlapping sheets
-# (42-60 % of the pixels on the zone circles of Sol0052) and the shell over the terrain's rim passed every other check
+# 1.1.4: the zones' overlapping sheets (42-60 % of the pixels on the zone circles of Sol0052) and the shell over the
+# terrain's rim passed every other check
 LAYER_GAP_M = 0.03
 LAYER_LIMIT = 0.005
 LAYER_EYES = ((0.0, 0.0, 0.0), (2.0, 0.1, 0.0), (-1.41, 0.1, -1.41), (0.0, -1.0, 0.0))
@@ -377,13 +374,12 @@ def terrain_support(folder: PathLike, prefix: str) -> Optional[int]:
     return None
 
 
-# 1.1.2 z83 (Christian, 5 Dec 2026: "Take the most straight forward improvements and deliver a new rpv process version
-# that the run can pick up"; the 1.1.1 audit: one version, many code states; failures that leave no trace; the model
-# check does not look at the sky or the opposition surge): beside the flags, which alone decide publishing, the record
-# now says which code, camera models and sky model made the station (``provenance``) and what the flags do not see
-# (``watch``: warnings that publish anyway - the steps that fell back, a rover fit without Hazcam points although Hazcam
-# frames were given, a rover shadow not relit, the sky model's record, the brightness of the terrain against its phase
-# angle about the antisolar point).  Nothing here changes a pixel or the publishing gate.
+# 1.1.2 z83 (the 1.1.1 audit: one version, many code states; failures that leave no trace; the model check does not look
+# at the sky or the opposition surge): beside the flags, which alone decide publishing, the record now says which code,
+# camera models and sky model made the station (``provenance``) and what the flags do not see (``watch``: warnings that
+# publish anyway - the steps that fell back, a rover fit without Hazcam points although Hazcam frames were given, a
+# rover shadow not relit, the sky model's record, the brightness of the terrain against its phase angle about the
+# antisolar point).  Nothing here changes a pixel or the publishing gate.
 WATCH_VERSION = 2
 PLANE_SHARE_WARN = 0.0005     # z98: a 0.99.20 ground plane ends with the mesh; any panorama share drawn on it is the bug
 PHASE_BINS_DEG = (2.0, 5.0, 10.0, 15.0, 25.0, 40.0, 60.0)
@@ -686,8 +682,8 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
     except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
         rec["one_surface"] = {"failed": f"{type(e).__name__}: {e}"}
         flags.append(f"one surface: not checked ({type(e).__name__})")
-    rov = rover_offset_m(d)                                      # 1.0.9 (Christian, 28 Nov: Sol1635 "the rover itself is away
-    if rov is not None:                                          # from the station"): the rover model about the pivot
+    rov = rover_offset_m(d)                                      # 1.0.9 (Sol1635, whose rover stood away
+    if rov is not None:                                          # from the station): the rover model about the pivot
         rec["rover_from_pivot_m"] = round(rov, 2)
         if rov > LIMITS["rover_m"]:
             flags.append(f"the rover model is {rov:.1f} m from the pivot (its station was made in another frame of the block)")

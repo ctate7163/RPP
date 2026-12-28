@@ -1,7 +1,6 @@
 """rover_photogrammetry.ibr.compact - small copies of the 3D files for the viewer: the same triangles, their geometry compressed.
 
-(27 Dec 2026, Christian: "Are there efficient ways to compress the 3d shape itself?"; on the crack that rounding could open
-where the far hills meet the terrain: "Watch out for this"; "Use the .08 mm grid. Sharpen the rover grid too.")
+(27 Dec 2026, on the crack that rounding could open where the far hills meet the terrain)
 
 Beside a station's ``*_station_scape.glb`` and ``*_rover_surface.glb`` a ``<stem>_compact.glb`` is written.  At Sol1454 55.6 MB
 become 25.9: the pictures (19.4 MB) as they are, the shape 36.1 -> 6.4 MB.
@@ -467,8 +466,8 @@ def _pictures(j: Dict[str, Any], data: bytes) -> List[bytes]:
 
 def same_rover(scape: PathLike, surface: PathLike) -> bool:
     """Is the rover of the rover surface file the one the full 3D file has already, value for value, its picture too?  1.0.9 makes the first from
-    the second at a Navcam station: the page would load it twice and draw both at one place.  At a Mastcam-Z station the two are the
-    same model with another brightness (the Navcam station's picture, 5 % dimmer: Christian, 23 Nov 2026): False, both stay."""
+    the second at a Navcam station: the page would load it twice and draw both at one place.  At a Mastcam-Z station the two are the same model
+    with another brightness (the Navcam station's picture, 5 % dimmer): False, both stay."""
     try:
         got = []
         for f in (scape, surface):

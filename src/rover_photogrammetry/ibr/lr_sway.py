@@ -2,26 +2,21 @@
 rover_photogrammetry.ibr.lr_sway - the left-right sway of a stereo pair: a looping video whose camera swings from the left frame to the
 right frame and back (1.1.0).
 
-Christian, 2 Dec 2026: "render a 2x downsampled [video] of the perspective oscillating between the left and right frames
-of a stereo pair ... starts in the left frame and follows a simple harmonic oscillator's motion to the right frame's
-perspective and back to make a loop ... The virtual camera on the left and right extremes would be the exact projection
-of the left frame and the same with the right ... a linear interpolation between the camera params."  MP4, not GIF
-(Christian, 2 Dec 20:44).  The study: claude/study-2026-12-02-left-right-sway-....
+MP4, not GIF.  The study: claude/study-2026-12-02-left-right-sway-....
 
 **The motion.**  Frame k of N is at s = (1 - cos(2 pi k / N)) / 2: s = 0 is the left camera, s = 1 (k = N/2) the right
 one.  The camera at s: center (1 - s) C_L + s C_R, rotation slerp(R_L, R_R, s), every camera parameter (1 - s) p_L + s p_R
 (the two eyes share the camera model type, so the parameter vectors line up).
 
-**How a frame is drawn (the study's way 3, done by warping).**  Each eye's pixels at the video's size are cast once on
-the station's full 3D model (terrain, horizon shell, rover; :class:`rover_photogrammetry.ibr.frame_views.Model`): every pixel becomes a
-point with the frame's own color.  A video frame projects the two eyes' points through the virtual camera (a z-buffer:
-the nearest surface at each pixel wins, the points within :data:`SAME_SURFACE` of it are averaged) and blends the eyes
-(1 - s) : s, each eye's weight falling to 0 at its frame's edge (:data:`FEATHER`).  Cracks one pixel wide are closed from
-their neighbors; what neither frame sees is taken from the model (way 1) for those pixels only.  So the model is cast
-twice per pair, not once per video frame - the warping is what makes way 3 cheaper than ways 1 and 2, which cast every
-pixel of every frame.  At s = 0 and s = 1 the frame is the eye's own picture (downsampled), exactly.  The frames'
-black padding (subframes, reduced frames) stays black, its edge moving in a straight line from the left frame's place to
-the right frame's (Christian, 2 Dec 21:17 / 21:37; :func:`padding_at`: the frames' data regions as convex polygons).
+**How a frame is drawn (the study's way 3, done by warping).**  Each eye's pixels at the video's size are cast once on the station's
+full 3D model (terrain, horizon shell, rover; :class:`rover_photogrammetry.ibr.frame_views.Model`): every pixel becomes a point with
+the frame's own color.  A video frame projects the two eyes' points through the virtual camera (a z-buffer: the nearest surface at each
+pixel wins, the points within :data:`SAME_SURFACE` of it are averaged) and blends the eyes (1 - s) : s, each eye's weight falling to 0
+at its frame's edge (:data:`FEATHER`).  Cracks one pixel wide are closed from their neighbors; what neither frame sees is taken from
+the model (way 1) for those pixels only.  So the model is cast twice per pair, not once per video frame - the warping is what makes way
+3 cheaper than ways 1 and 2, which cast every pixel of every frame.  At s = 0 and s = 1 the frame is the eye's own picture
+(downsampled), exactly.  The frames' black padding (subframes, reduced frames) stays black, its edge moving in a straight line from the
+left frame's place to the right frame's (func:`padding_at`: the frames' data regions as convex polygons).
 
 **Brightness.**  The eyes' levels can differ (their exposures and the radiance scaling); a ratio k per channel (right
 over left, from the pixels both frames see) brings both to a common level that moves from the left's at s = 0 to the
@@ -50,8 +45,8 @@ PathLike = Union[str, Path]
 SWAY_SUFFIX = "_lr_sway.mp4"
 RECORD = "lr_sway.json"
 FRAMES = 96                     # video frames in one period (one swing out and back) ...
-FPS = 24                        # ... at this rate: a 4 s period (Christian, 2 Dec 22:12; 3 s at 21:25 and 21:46)
-SHRINK = 2                      # the video at 1/SHRINK of the frame's size (Christian: "2x downsampled")
+FPS = 24                        # ... at this rate: a 4 s period (3 s at first)
+SHRINK = 2                      # the video at 1/SHRINK of the frame's size
 # An MP4 has no "loop forever" flag (a GIF or animated WebP has): looping is the player's (VLC's repeat, the Windows
 # player's repeat, <video loop> in a page).  The file holds one period, seamless: its last frame leads into its first.
 LOOPS = 1                       # periods written into the file (more for a player that cannot repeat)
@@ -65,26 +60,25 @@ FEATHER = 0.04                  # an eye's weight rises from 0 at its frame's ed
 GAP_FILL_SHARE = 0.5            # an eye's empty pixel with this share of its 5 x 5 neighbors filled is a gap (see
 GAP_FILL_PASSES = 2             # _close_gaps), filled this many times over
 BORDER_PX = 2                   # each frame's outermost pixels are not used
-# 3 Dec 2026 (Christian: "for the videos, render and fill the non-valid pixels. Make this option easy to turn off"): the
-# frames' padding (subframes, reduced frames, the corners cut off) is drawn from the station's full 3D model like any
-# pixel neither frame sees, at the ends too.  Off (--keep-padding, or FILL_PADDING = False): black, its edge moving in a
-# straight line from the left frame's place to the right frame's, as before.  Pixels the camera model has no ray for
-# stay black either way.
+# 3 Dec 2026: the frames' padding (subframes, reduced frames, the corners cut off) is drawn from the station's full 3D
+# model like any pixel neither frame sees, at the ends too.  Off (--keep-padding, or FILL_PADDING = False): black, its
+# edge moving in a straight line from the left frame's place to the right frame's, as before.  Pixels the camera model
+# has no ray for stay black either way.
 FILL_PADDING = True
 END_RING_LIKE_THE_REST = True   # 3 Dec 2026: ... at the two end frames either (their rim as the next frame has it)
 CRACK_MIN_NEIGHBORS = 4         # an empty pixel with at least this many of its 8 neighbors filled takes their mean
 LEVEL_RANGE = (12, 243)         # pixels used for the eyes' level ratio: neither dark nor near white in any channel
-# 1.1.4.dev18 (Christian, 14 Dec 2026, the Mastcam-Z sway's "wrinkle motion"): each eye's range refined by matching
-# the two frames (rover_photogrammetry.ibr.pair_depth) - the model's facets no longer move the picture.  Off: --model-depth.
+# 1.1.4.dev18 (the Mastcam-Z sway's wrinkle motion): each eye's range refined by matching the two frames
+# (rover_photogrammetry.ibr.pair_depth) - the model's facets no longer move the picture.  Off: --model-depth.
 PAIR_DEPTH = False   # tested on the Sol0518_Z34 Mastcam-Z pair: the pair agreed with the model within 0.5 %; not the wrinkle
 # 1.1.4.dev18: the eyes' colors fetched by bilinear sampling at the splatted range, not thrown pixel by pixel (the
 # wrinkle).  Off: --splat-colors.
 SAMPLE_COLORS = True
-# 1.1.4.dev19 (Christian, 14 Dec 2026: "can the zcam use a higher res mesh, maybe the block mesh before decimation"):
-# each eye's range from its own per-frame map (maps/<frame>.npz, cast from the station's full-resolution mesh.ply)
-# where the map has a surface; the viewer's decimated model only where it has none (the rover, which the maps mask).
+# 1.1.4.dev19: each eye's range from its own per-frame map (maps/<frame>.npz, cast from the station's full-resolution
+# mesh.ply) where the map has a surface; the viewer's decimated model only where it has none (the rover, which the
+# maps mask).
 MAPS_RANGE = True
-CRF = 23                        # H.264 quality (ffmpeg's libx264); 1.1.4.dev17 (Christian, 14 Dec 2026): 23, was 18 - 2.5 MB instead of 6.1 for a 1280x960 sway
+CRF = 23                        # H.264 quality (ffmpeg's libx264); 1.1.4.dev17: 23, was 18 - 2.5 MB instead of 6.1 for a 1280x960 sway
 
 
 # ------------------------------------------------------------------------------------------- the camera
@@ -149,7 +143,7 @@ class Eye:
             ok[:, :b] = ok[:, -b:] = False
         self.ok = ok
         # the frame's data region as a convex polygon (its padding cuts straight edges off the frame): the sway's
-        # padding is drawn from the two polygons, its edges moving as straight lines (Christian, 2 Dec 21:37)
+        # padding is drawn from the two polygons, its edges moving as straight lines
         self.data_polygon = data_polygon(~nd) if nd.any() else None
         dw = d_world.reshape(-1, 3)
         self.rays = d_world                             # 1.1.4.dev18: kept for the pair's own depth (rover_photogrammetry.ibr.pair_depth)
@@ -218,14 +212,13 @@ def splat(eye: Eye, cam, R: np.ndarray, C: np.ndarray, scale: float, shape: Tupl
 
 
 def sample(eye: Eye, z: np.ndarray, rays: np.ndarray, C: np.ndarray):
-    """1.1.4.dev18 (the Mastcam-Z sway's "wrinkle motion", Christian, 14 Dec 2026): the eye's colors fetched, not thrown.
-    :func:`splat` drops each of the eye's pixels on the video pixel it lands in.  Where the ground's foreshortening
-    changes, that rounding beats against the pixel grid: rows of pixels get two of the eye's pixels or none, the rows
-    move a little every frame, and the picture ripples.  Here only the range comes from the splat (smooth, so its
-    gaps do not matter once closed); each video pixel's point at that range is projected into the eye and its color
-    read there by bilinear interpolation.  A point the eye sees behind something else (its own range there shorter)
-    takes nothing from it.  Returns (colors (n, 3), weights (n,), range (n,) - inf where the eye gives nothing), as
-    :func:`splat` does."""
+    """1.1.4.dev18 (the Mastcam-Z sway's wrinkle motion): the eye's colors fetched, not thrown. :func:`splat` drops each
+    of the eye's pixels on the video pixel it lands in.  Where the ground's foreshortening changes, that rounding beats
+    against the pixel grid: rows of pixels get two of the eye's pixels or none, the rows move a little every frame, and
+    the picture ripples.  Here only the range comes from the splat (smooth, so its gaps do not matter once closed); each
+    video pixel's point at that range is projected into the eye and its color read there by bilinear interpolation.  A
+    point the eye sees behind something else (its own range there shorter) takes nothing from it.  Returns (colors (n,
+    3), weights (n,), range (n,) - inf where the eye gives nothing), as :func:`splat` does."""
     import cv2
     H, W = eye.shape
     n = H * W
@@ -325,13 +318,12 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
         e = left if s <= 0.0 else right
         img = e.image.copy()
         if END_RING_LIKE_THE_REST:
-            # 3 Dec 2026 (Christian: "when the videos reach there half way mark and loop back to the beginning a border
-            # appears just for those frames then goes back to full frame"): the products' outermost rows and columns
-            # are dark (0-6 of 255 on the Navcams) and the frame's no-data mask takes them in; the frames between
-            # black only the padding polygon (padding_at, which the 2-pixel rim does not move) and fill the rim from
-            # the eyes and the model - so the two end frames alone showed a dark border.  The ends now black the same
-            # polygon and take what lies inside it but outside the frame's used pixels (the rim, BORDER_PX) from the
-            # frame drawn a hair off the end (the same eye, the same camera); the rest is the frame exactly
+            # 3 Dec 2026: the products' outermost rows and columns are dark (0-6 of 255 on the Navcams) and the frame's
+            # no-data mask takes them in; the frames between black only the padding polygon (padding_at, which the
+            # 2-pixel rim does not move) and fill the rim from the eyes and the model - so the two end frames alone
+            # showed a dark border.  The ends now black the same polygon and take what lies inside it but outside the
+            # frame's used pixels (the rim, BORDER_PX) from the frame drawn a hair off the end (the same eye, the same
+            # camera); the rest is the frame exactly
             pad = padding_at(left, right, 0.0 if s <= 0.0 else 1.0)
             fill = ~pad & ~e.ok
             if fill.any():
@@ -377,7 +369,7 @@ def draw(model, left: Eye, right: Eye, s: float, k: Optional[np.ndarray] = None)
         if crack.any():
             sums = np.stack([cv2.filter2D(img[..., ch] * filled, -1, ker, borderType=cv2.BORDER_CONSTANT) for ch in range(3)], axis=-1)
             img[crack] = sums[crack] / nb[crack, None]
-    pad = padding_at(left, right, s)                   # Christian, 2 Dec 21:17: the padding's edge moves linearly
+    pad = padding_at(left, right, s)                   # The padding's edge moves linearly
     if FILL_PADDING:
         pad = np.zeros_like(pad)                       # 3 Dec 2026: ... and is now filled from the model (FILL_PADDING)
     miss = (filled == 0) & ~crack & ~pad
@@ -417,8 +409,8 @@ def padding_at(left: Eye, right: Eye, s: float) -> np.ndarray:
     the one whose support (its farthest reach in each direction) is (1 - s) of the left's + s of the right's, in the
     directions of both polygons' edges - so each straight padding edge moves as a straight line from the left frame's
     place (s = 0) to the right frame's (s = 1).  When the two polygons have the same corners, the corners themselves
-    move in straight lines (one straight edge between two corners, Christian 21:37).  An eye without padding counts as
-    the whole frame."""
+    move in straight lines (one straight edge between two corners).  An eye without padding counts as the whole
+    frame."""
     import cv2
     H, W = left.shape
     pl, pr = left.data_polygon, right.data_polygon

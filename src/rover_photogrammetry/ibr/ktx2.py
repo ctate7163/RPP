@@ -1,5 +1,4 @@
-"""rover_photogrammetry.ibr.ktx2 - GPU-compressed copies of the 3D files' textures (1.0.9; Christian, 26 Nov 2026: "add UASTC compressed
-textures to the standard processing" ... "Actually, use ETC1S and UASTC").
+"""rover_photogrammetry.ibr.ktx2 - GPU-compressed copies of the 3D files' textures (1.0.9).
 
 For every color picture inside a station's 3D files (``*_station_scape.glb``, ``*_station_mesh.glb``,
 ``*_rover_surface.glb``) two KTX2 files are written beside the file: ``<glb stem>_img<N>_uastc.ktx2`` (UASTC LDR 4x4:
@@ -265,8 +264,7 @@ def station_ktx2(folder: PathLike, minutes: Optional[float] = None, workers: Opt
                             rec["files"][dst.name] = {"glb": glb.name, "image": idx, "mode": mode, "bytes": dst.stat().st_size, "kept": True}
                             continue
                         if wasm_only and mpx > WASM_MAX_MPX:
-                            # 1.0.9 (Christian, 30 Nov 2026: "If the 16k texture compression fails then use the 8k
-                            # version"): the texture at REDUCED_SIDE (and smaller, as the WebAssembly encoder allows)
+                            # 1.0.9: the texture at REDUCED_SIDE (and smaller, as the WebAssembly encoder allows)
                             r_src, r_wh = _reduced(src, wh, REDUCED_SIDE, WASM_MAX_MPX)
                             if r_src is None:
                                 rec["failed"][dst.name] = (f"{wh[0]} x {wh[1]} is too large for the WebAssembly encoder - the JPEG "

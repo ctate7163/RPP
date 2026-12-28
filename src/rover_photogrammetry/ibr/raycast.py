@@ -6,12 +6,11 @@ cam_from_img``: THIN_PRISM_FISHEYE for the Navcam, FULL_OPENCV for Mastcam-Z), r
 cast at the station's surface (``open3d.t.geometry.RaycastingScene``).  One surface, many views: the maps of two
 images agree by construction, which the patch-match maps never do.
 
-The surface (Christian, 10 Nov 2026: "cut off at 20 m from the axis of the mast rotation, beyond that, project onto a
-flat plain out to 100 m, and beyond that onto a sphere at infinity"), in order of priority: the station's **mesh**
-(within 30 m of the mast axis); where a ray misses it, the **ground plane** (fitted to the terrain, out to 100 m from
-the axis; it also fills the mesh's holes); where it misses both, the **sky at infinity** (label "far": a direction,
-no depth).  The mesh wins over the plane even where the plane is nearer (a hollow below it), and only the mesh
-occludes.  A finite far sphere (the 0.96.0 prototype's) is still taken when one is given.
+The surface, in order of priority: the station's **mesh** (within 30 m of the mast axis); where a ray misses it, the
+**ground plane** (fitted to the terrain, out to 100 m from the axis; it also fills the mesh's holes); where it misses
+both, the **sky at infinity** (label "far": a direction, no depth).  The mesh wins over the plane even where the
+plane is nearer (a hollow below it), and only the mesh occludes.  A finite far sphere (the 0.96.0 prototype's) is
+still taken when one is given.
 
 Per pixel: ``depth`` (z along the optical axis, meters, COLMAP's convention), ``range`` (along the ray; a fisheye
 pixel near 90 degrees has z -> 0), ``normal`` (camera frame, facing the camera), ``label`` (0 none, 1 mesh, 2 far:
@@ -42,12 +41,10 @@ PathLike = Union[str, Path]
 
 LABEL_NONE, LABEL_MESH, LABEL_FAR, LABEL_MASKED, LABEL_PLANE = 0, 1, 2, 3, 4
 RANGE_BINS = ((0, 5), (5, 10), (10, 20), (20, 60), (60, 1e9))
-# 0.97.13 (Christian, 13 Nov 2026: "the large 100 m plane should not extend under the rover but only start about
-# 10 m from the center. under the rover should be interpolated from the mesh"): the plane is the regional slope - at
-# Taylorfjellet (tilt 13.8 deg, 4.4 m rms) it passes 0.25 to 0.3 m above the ground around the rover.  It stands in
-# for terrain only from PLANE_FROM_M of the mast axis on; nearer, the mesh is whole (mesh.fill_terrain: every cell
-# without surface is interpolated from the cells around it, and the cells with surface have that interpolation
-# under them) - a ray never needs the plane there.
+# 0.97.13: the plane is the regional slope - at Taylorfjellet (tilt 13.8 deg, 4.4 m rms) it passes 0.25 to 0.3 m
+# above the ground around the rover.  It stands in for terrain only from PLANE_FROM_M of the mast axis on; nearer,
+# the mesh is whole (mesh.fill_terrain: every cell without surface is interpolated from the cells around it, and the
+# cells with surface have that interpolation under them) - a ray never needs the plane there.
 PLANE_FROM_M = 10.0
 SKY_RANGE_M = 1.0e6     # "infinity" for the rays that end on the sky: the 64 mm ODS baseline subtends 6e-8 rad there
 INVALID_ID = 4294967295
@@ -111,15 +108,14 @@ class Scene:
         return self
 
     def set_sky_sphere(self, radius_m: Optional[float]) -> None:
-        """0.97.0 (Christian, 12 Nov 2026: "the 3d terrain should probably stop at a 100 or 200 m radius sky sphere"
-        ... "Extend the ground plane to the sphere so mesh, plane and sphere meet without a gap in depth"): the rays
-        that miss mesh and plane end on a sphere of ``radius_m`` about the plane's center, and the plane reaches to
-        it.  None or 0: the sky at infinity, the plane as fitted.  Needs the plane (its center)."""
+        """0.97.0: the rays that miss mesh and plane end on a sphere of ``radius_m`` about the plane's center, and
+        the plane reaches to it.  None or 0: the sky at infinity, the plane as fitted.  Needs the plane (its
+        center)."""
         if not radius_m or self.plane is None or not self.sky:
             self.sky_radius_m = None
             return
         self.sky_radius_m = float(radius_m)
-        # z98 (6 Dec 2026, Christian: "Bell Island still has the large vertical [fringes] ... What is the cause?"): a
+        # z98: a
         # 0.99.20 plane ends with the mesh and catches no ray.  Widening it to the sphere here (0.97.0, before 0.99.20)
         # gave it a 75-300 m ring again: a fitted whole-block plane can be steep (Bell Island 14.9 deg, 6.7 m rms;
         # Marble Mountain 9.3 deg, 9.4 m), so the ring stood above the near crests, and the frames' crest colors were
@@ -299,10 +295,9 @@ def cast_image(scene: Scene, camera, R: np.ndarray, C: np.ndarray, scale: float 
             "tri": hit["tri"].reshape(H, W).astype(np.int32), "dirs_cam": d_cam.astype(np.float32)}
 
 
-# 1.1.4.dev18 (Christian, 14 Dec 2026: "every back plane in consistent units specified somewhere in its metadata"): the
-# planes of maps/<image>.npz, written into each file's meta as "units".  Range stays float16 (1.1.4.dev20: float32 in
-# dev18-19 nearly doubled the file, 6.8 to 12.4 MB on a 1648 x 1200 Mastcam-Z frame; depth is float32 and gives the exact
-# range; the pictures are made from the cast's float32 values before the file is written).
+# 1.1.4.dev18: the planes of maps/<image>.npz, written into each file's meta as "units".  Range stays float16
+# (1.1.4.dev20: float32 in dev18-19 nearly doubled the file, 6.8 to 12.4 MB on a 1648 x 1200 Mastcam-Z frame; depth is
+# float32 and gives the exact range; the pictures are made from the cast's float32 values before the file is written).
 MAPS_UNITS = {"depth": "m, float32: z along the camera's optical axis (COLMAP's depth); 0 = none",
               "range": "m, float16 (4 mm steps at 4-8 m, 3 cm at 32-64 m): along the pixel's ray from the camera center; "
                        "the exact range is depth / the ray's z in the camera frame; 0 = none",
@@ -352,9 +347,9 @@ def range_limits(rng: np.ndarray, lab: np.ndarray) -> Optional[Tuple[float, floa
 
 def depth_rgb(rng: np.ndarray, lab: np.ndarray, mode: str = "log", limits: Optional[Tuple[float, float]] = None) -> np.ndarray:
     """A range map as a BGR picture: turbo over ``mode`` "log" (DEPTH_LOG_RANGE_M) or "linear" (0 to
-    DEPTH_LINEAR_MAX_M); the ground plane the same colors darker, the sky white, masked and none black (0.97.20,
-    Christian, 13 Nov 2026: "the depth maps should have black for the masked out regions"; dark red before).
-    ``limits`` (min, max) m: the colors over that range instead (1.1.4.dev18: each frame's own, :func:`preview_jpg`)."""
+    DEPTH_LINEAR_MAX_M); the ground plane the same colors darker, the sky white, masked and none black (0.97.20, dark
+    red before). ``limits`` (min, max) m: the colors over that range instead (1.1.4.dev18: each frame's own,
+    :func:`preview_jpg`)."""
     import cv2
     rng = np.asarray(rng, np.float32)
     v = np.zeros_like(rng)
@@ -400,15 +395,15 @@ def no_data_mask(image_file: PathLike, shape: Optional[Tuple[int, int]] = None) 
             if k and stats[k, cv2.CC_STAT_AREA] >= NO_DATA_MIN_FRAC * z.size:
                 pad |= lab == k
     if pad.any() and Path(str(image_file)).suffix.lower() in (".jpg", ".jpeg"):
-        # 1.1.0 (Christian, 2 Dec 2026: invalid pixels rendered at the padding's edge): a JPEG of the frame rings at the
-        # padding's edge - near-black pixels a few levels over NO_DATA_MAX_VALUE.  The padding takes the near-black
-        # pixels connected to it, its pinholes are closed, and it grows by NO_DATA_GROW_PX over the blurred edge.
+        # 1.1.0 (invalid pixels rendered at the padding's edge): a JPEG of the frame rings at the padding's edge -
+        # near-black pixels a few levels over NO_DATA_MAX_VALUE.  The padding takes the near-black pixels connected to
+        # it, its pinholes are closed, and it grows by NO_DATA_GROW_PX over the blurred edge.
         near = (im.max(axis=2) <= NO_DATA_EDGE_VALUE) | pad
         if NO_DATA_EDGE_REACH_PX:
-            # 3 Dec 2026 (Christian's Sol1965 FRF _filled.jpg: white patches inside the dark sunshade and the wheel's
-            # tread): the ringing is a few pixels wide, but the near-black pixels joined to the padding ran on into dark
-            # hardware touching it - the shade, a tire in shadow - which then counted as no data and were filled from
-            # the model.  They are taken only within NO_DATA_EDGE_REACH_PX of the padding itself.
+            # 3 Dec 2026 (Sol1965 FRF _filled.jpg: white patches inside the dark sunshade and the wheel's tread): the
+            # ringing is a few pixels wide, but the near-black pixels joined to the padding ran on into dark hardware
+            # touching it - the shade, a tire in shadow - which then counted as no data and were filled from the model.
+            # They are taken only within NO_DATA_EDGE_REACH_PX of the padding itself.
             k = 2 * NO_DATA_EDGE_REACH_PX + 1
             near &= cv2.dilate(pad.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
         n, lab = cv2.connectedComponents(near.astype(np.uint8), connectivity=8)
@@ -440,15 +435,11 @@ def depth16(rng: np.ndarray, lab: np.ndarray, limits: Tuple[float, float]) -> np
 
 
 def preview_jpg(maps: Dict[str, np.ndarray], out_prefix: PathLike, no_data: Optional[np.ndarray] = None) -> List[Path]:
-    """0.97.0 (Christian, 12 Nov 2026: "Put the depth maps and surfaces normal map in the photometry_jpg folder ...
-    Depth maps should be in two versions: linear and log"): ``<prefix>_depth_linear.jpg``, ``_depth_log.jpg``,
-    ``_normal.jpg``.
+    """0.97.0: ``<prefix>_depth_linear.jpg``, ``_depth_log.jpg``, ``_normal.jpg``.
 
-    1.1.4.dev18 (Christian, 14 Dec 2026: "the rendered depth maps should be scaled between the min and max distances so
-    that we don't have such bad quantization's on zcam images. save the min and max in the image metadata"): the depth
-    pictures span the frame's own nearest and farthest surface (:func:`range_limits`; a Mastcam-Z frame at 4-15 m
-    stepped 29 cm a color on the fixed 0-75 m scale, now 4 cm), and ``_depth_16.png`` holds the same range in 16 bits
-    (:func:`depth16`).  Each picture carries its min and max (XMP rpp:Scale; :func:`rover_photogrammetry.ibr.scales.decode` reads it)."""
+    1.1.4.dev18: the depth pictures span the frame's own nearest and farthest surface (:func:`range_limits`; a Mastcam-Z frame at 4-15 m
+    stepped 29 cm a color on the fixed 0-75 m scale, now 4 cm), and ``_depth_16.png`` holds the same range in 16 bits (:func:`depth16`).
+    Each picture carries its min and max (XMP rpp:Scale; :func:`rover_photogrammetry.ibr.scales.decode` reads it)."""
     import cv2
     from .scales import scales as _scales, tag as _tag
     q = [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
@@ -459,8 +450,8 @@ def preview_jpg(maps: Dict[str, np.ndarray], out_prefix: PathLike, no_data: Opti
     for mode in ("linear", "log"):
         f = Path(str(out_prefix) + f"_depth_{mode}.jpg")
         dimg = depth_rgb(maps["range"], lab, mode, lim)
-        if no_data is not None:                              # 0.97.13 (Christian, 13 Nov 2026: "the black areas in the
-            dimg[no_data] = 0                                # original images should also be black ... the no data flag")
+        if no_data is not None:                              # 0.97.13: the black areas of the original
+            dimg[no_data] = 0                                # images are black here too (the no-data flag)
         cv2.imwrite(str(f), dimg, q)
         sc = dict(_scales()[f"depth_{mode}"])
         if lim is not None:
@@ -496,9 +487,8 @@ IMAGE_SUFFIX = "_image.jpg"
 
 
 def image_jpg(image_file: PathLike, out_file: PathLike) -> Optional[Path]:
-    """0.97.20 (Christian, 13 Nov 2026: "put copies of the images in photometry_jpg"): the block's frame as a JPEG at
-    its own size next to its depth and normal pictures (``<image>_image.jpg``), unchanged otherwise.  None when the
-    frame cannot be read."""
+    """0.97.20: the block's frame as a JPEG at its own size next to its depth and normal pictures
+    (``<image>_image.jpg``), unchanged otherwise.  None when the frame cannot be read."""
     import cv2
     im = cv2.imread(str(image_file), cv2.IMREAD_COLOR)
     if im is None:

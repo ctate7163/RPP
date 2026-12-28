@@ -1,7 +1,7 @@
 """rover_photogrammetry.ibr.review - a station whose new version fails a check keeps its last good version; the new one waits on a review list (1.2.1).
 
-Christian, 22 Dec 2026, 12:08, "Yes to all three", the third: when a new version fails a check, the last good version stays
-public and the new one goes on a review link.  Before 1.2.1 every finished station went live.
+When a new version fails a check, the last good version stays public and the new one goes on a review link.  Before 1.2.1
+every finished station went live.
 
 A publish (``rpp single-sites --publish``) asks each station's gates (:mod:`rover_photogrammetry.ibr.gates`) first:
 
@@ -15,7 +15,7 @@ A publish (``rpp single-sites --publish``) asks each station's gates (:mod:`rove
 The public version that stays may be the worse of the two (Sol0369_Z34, 20 to 27 Dec 2026).  So the checks are asked about its picture too,
 and the answer stands beside the new version's (1.2.1.dev20).
 
-A later version that goes live takes the station off the lists.  Christian can publish a waiting version by name:
+A later version that goes live takes the station off the lists.  A waiting version is published by name:
 
   python -m rover_photogrammetry.ibr.review list                      what waits, and why; what is public and should be looked at
   python -m rover_photogrammetry.ibr.review approve Sol0422 --upload  that version goes live as it is; nothing is made again
@@ -99,7 +99,7 @@ def approved(web: PathLike, label: str, made: Optional[str]) -> bool:
 
 def ask(folder: PathLike, label: str) -> Tuple[str, str]:
     """(the gates' verdict on a finished station, one line saying why); the record goes to ``<label>_gates.json``.  A check that
-    breaks is a failure: the station waits, and Christian can publish it by name (the audit of 27 Dec 2026)."""
+    breaks is a failure: the station waits, and can be published by name."""
     from . import gates
     try:
         rec = gates.station(folder)

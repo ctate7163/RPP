@@ -1,8 +1,8 @@
 """
 rover_photogrammetry.ibr.single_sites - the single-station test sites, from a config file (``rover_photogrammetry/data/single_sites.json``).
 
-Christian, 10 Nov 2026: "We'll use these three as the test sites. organize the outputs in
-D:\\rover_blocks\\single_sites\\Sol0052_S003D2046 and so forth" - "the single sites should come from a config file".
+The stations come from a config file; each has its own output folder
+(D:\\rover_blocks\\single_sites\\Sol0052_S003D2046 and so on).
 
     python -m rover_photogrammetry single-sites                        every station of the config
     python -m rover_photogrammetry single-sites Sol0052 Sol0686    those
@@ -45,8 +45,7 @@ BLOCK_WORKSPACE = "dense_block_N"       # rpp dense --whole-block --cameras N: t
 def block_terrain(st: Dict[str, Any], cfg: Dict[str, Any]):
     """The block terrain of a station: None (its own frames), ("", None) for ``"terrain": "block"`` (every Navcam frame
     of the block), or (name, [frames]) for ``"terrain": "block:<name>"`` - 0.98.19, a set of the config's
-    ``terrain_sets`` (Christian, 16 Nov 2026: the Rockytop panoramas "rendered from one large 3d model that includes
-    all the medium res eod images and the lowres mid drive imaging frames")."""
+    ``terrain_sets`` (the Rockytop panoramas: one large 3D model from all the end-of-drive and mid-drive frames)."""
     t = st.get("terrain", cfg.get("terrain"))
     if t in ("own", "station"):                                 # 0.99.20: the block terrain is the config's default
         return None
@@ -87,11 +86,9 @@ def _block_project(work: PathLike):
 
 def regular_terrain(st: Dict[str, Any], label: str, work: PathLike, families: Optional[str] = None,
                     near_m: float = REGULAR_NEAR_M):
-    """1.0.5 (Christian, 22 Nov 2026: "Run van zyl from the large or huge block, but limit the depth maps just to
-    the sites in the van zyl regular block. Do this for the others too to avoid excessivly large number of images
-    needed to processes ad depth maps"): the part of a LARGE or HUGE block whose frames make a station's terrain -
-    (name, patterns over the block's frame names, a line for the log) - or None: the whole block (a block that is
-    not large or huge, or nothing narrower could be told).
+    """1.0.5: the part of a LARGE or HUGE block whose frames make a station's terrain - (name, patterns over the
+    block's frame names, a line for the log) - or None: the whole block (a block that is not large or huge, or
+    nothing narrower could be told).
 
     * the regular block of the same place (``van_zyl_overlook`` for ``van_zyl_overlook_huge``; the block's folder,
       then the station's ``site``): when the station's sol is one of its sols, the frames of its sols - the site
@@ -142,8 +139,7 @@ def regular_terrain(st: Dict[str, Any], label: str, work: PathLike, families: Op
 
 def mark_name(st: Dict[str, Any]) -> Optional[str]:
     """The block's name in a station's nadir mark: ``"mark_name"``, else its ``"name"`` without a trailing camera tag such
-    as ``(Z34)`` (0.99.13, Christian, 17 Nov 2026: "The Zcam blue circles should have the same titles as the block name
-    as the ncam versions" - "Three Forks North (Z34)" is "Three Forks North" on the disc), else the block's name."""
+    as ``(Z34)`` (0.99.13: "Three Forks North (Z34)" is "Three Forks North" on the disc), else the block's name."""
     import re
     if st.get("mark_name"):
         return str(st["mark_name"])
@@ -154,8 +150,7 @@ def mark_name(st: Dict[str, Any]) -> Optional[str]:
     return block_name(st.get("site"))
 
 
-ZCAM_TAG = "(zcam)"      # 0.99.36 (Christian, 19 Nov 2026: "The z34 sites should have a (zcam) after the site name to
-#                          differentiate them")
+ZCAM_TAG = "(zcam)"      # 0.99.36: "(zcam)" after the site's name
 
 
 def is_zcam_station(st: Dict[str, Any]) -> bool:
@@ -205,13 +200,11 @@ _Z34 = __import__("re").compile(r"^Z([LR])\d_(\d{4})_\d+_\w+?_N(\d{3})(\d{4})ZCA
 
 
 def zcam_companions(cfg: Dict[str, Any], root: PathLike, names_of=None) -> Dict[str, str]:
-    """0.99.43 (Christian, 19 Nov 2026: "for stations with Z34 present like Butler Landing wildcat and skinner ridge,
-    render those z34 versions right after the ncam versions" - "do this for every site from which we have a z34 360"):
-    for every Navcam station of the config whose site's Mastcam-Z block holds at least ZCAM_360_MIN_FRAMES left-eye
-    34 mm frames of one sol taken at the station (the site and drive in the frames' names), a Mastcam-Z station is
-    added to ``cfg["stations"]`` - ``Sol<that sol>_<station>_Z34``, as the Three Forks ones: the block is the site's
-    Mastcam-Z block, the panorama from the 34 mm frames of the sol with the most (half size, no gains), the Navcam
-    and front Hazcam frames of the station fill what Mastcam-Z did not see (its own, by pattern, and the Navcam
+    """0.99.43: for every Navcam station of the config whose site's Mastcam-Z block holds at least ZCAM_360_MIN_FRAMES
+    left-eye 34 mm frames of one sol taken at the station (the site and drive in the frames' names), a Mastcam-Z
+    station is added to ``cfg["stations"]`` - ``Sol<that sol>_<station>_Z34``, as the Three Forks ones: the block is
+    the site's Mastcam-Z block, the panorama from the 34 mm frames of the sol with the most (half size, no gains), the
+    Navcam and front Hazcam frames of the station fill what Mastcam-Z did not see (its own, by pattern, and the Navcam
     station's context frames), the terrain the block's.  A station that already has a Mastcam-Z entry in the config
     gets none.  Returns {Navcam label: Mastcam-Z label} for every pair, the config's own included: the order of the
     runs (:func:`plan` puts a companion right after its Navcam station).  ``names_of(block folder)`` -> the block's
@@ -273,9 +266,9 @@ def zcam_companions(cfg: Dict[str, Any], root: PathLike, names_of=None) -> Dict[
         if not per_sol or max(per_sol.values()) < int(cfg.get("zcam_360_min_frames", ZCAM_360_MIN_FRAMES)):
             continue
         sol = max(per_sol, key=lambda k: (per_sol[k], -k))
-        # 0.99.47 (Christian, 19 Nov 2026: "use both sols so that it has a full 360" - Rochette 181 and 182, Wildcat
-        # Ridge 518 and 530): a 360 taken over more than one sol is named in the config's "zcam_sols" {station key:
-        # [sols]}; the label carries the first of them, the panorama all their 34 mm frames
+        # 0.99.47 (Rochette 181 and 182, Wildcat Ridge 518 and 530): a 360 taken over more than one sol is named in
+        # the config's "zcam_sols" {station key: [sols]}; the label carries the first of them, the panorama all
+        # their 34 mm frames
         sols = sorted(int(x) for x in (cfg.get("zcam_sols") or {}).get(key, []) if int(x) in frames_of) or [sol]
         sol = sols[0]
         frames = sorted(n for s_ in sols for n in frames_of[s_])
@@ -294,8 +287,7 @@ def zcam_companions(cfg: Dict[str, Any], root: PathLike, names_of=None) -> Dict[
             "ods_args": ["--cameras", "Z", "--sols", *[str(x) for x in sols], "--zcam-scale", "0.5", "--fill-cameras", "NF",
                          "--no-gains", "--images", *frames],
             "depthmaps_variants": ["none"],                      # 0.99.46: no per-frame maps (the Navcam station has them)
-            # 1.0 (Christian, 20 Nov 2026: "The sol 0789 z34 projection should also use the ZCAM08826 images for context"):
-            # the Navcam station's "zcam_context" too - context for the Mastcam-Z version only
+            # 1.0: the Navcam station's "zcam_context" too - context for the Mastcam-Z version only
             "context": [f"N?F_*_{tok}NCAM*.png", f"F?F_*_{tok}FHAZ*.png", *(st.get("context") or []), *(st.get("zcam_context") or [])],
             "note": f"0.99.43, made by zcam_companions: the {left} left-eye 34 mm frames of sol{'s' if len(sols) > 1 else ''} "
                     f"{' and '.join(str(x) for x in sols)} at this station "
@@ -303,7 +295,7 @@ def zcam_companions(cfg: Dict[str, Any], root: PathLike, names_of=None) -> Dict[
         pairs[lab] = zlab
     return pairs
 DEPTHMAPS_VARIANTS = ("masked",)     # 0.97.14: the per-image maps for the terrain only (config: "depthmaps_variants")
-BAT_NAME = "run_single_site_ibr.bat"          # 0.97.0 (Christian, 12 Nov): was update_and_run_single_sites.bat
+BAT_NAME = "run_single_site_ibr.bat"          # 0.97.0: was update_and_run_single_sites.bat
 OLD_BAT_NAME = "update_and_run_single_sites.bat"
 TONE_FILE = "tone_levels.json"                 # one per station, shared by its rover-shown and rover-masked panoramas
 
@@ -385,15 +377,14 @@ SQUARES_BAT = BAT.replace("REM run_single_site_ibr.bat [LABEL ...] [--steps ...]
                           "REM make_square.bat [LABEL ...]  (written by python -m rover_photogrammetry single-sites --install)")
 SQUARES_BAT = SQUARES_BAT.replace("REM 2. python -m rover_photogrammetry single-sites with the arguments given: the stations of src\\rover_photogrammetry\\data\\single_sites.json",
                                   "REM 2. python -m rover_photogrammetry single-sites --squares-only: every station's two eye images already there stacked into\n"
-                                  "REM    <station>[_rover]_360_3DTD.jpg / .png, the left eye on top (Christian, 10 Nov); nothing rendered")
+                                  "REM    <station>[_rover]_360_3DTD.jpg / .png, the left eye on top; nothing rendered")
 SQUARES_BAT = SQUARES_BAT.replace("python -m rover_photogrammetry single-sites --upload %*", "python -m rover_photogrammetry single-sites --squares-only %*")
 assert "--squares-only %*" in SQUARES_BAT and "make_square.bat [LABEL" in SQUARES_BAT
 
 
-# 1.0 (Christian, 20 Nov 2026: "let's shorten the rpv_process site names to just the Sol numbers. The site and drive
-# are not necessary because there cannot be two eod locations on one sol"): a station is Sol0052, its Mastcam-Z version
-# Sol0789_Z34 - the station itself (site and drive) is its entry's "station".  A label of 0.97.14-0.99
-# (Sol0052_S003D2046) still names it, and the viewer's entries and links under the old names are replaced by the new.
+# 1.0: a station is Sol0052, its Mastcam-Z version Sol0789_Z34 - the station itself (site and drive) is its entry's
+# "station".  A label of 0.97.14-0.99 (Sol0052_S003D2046) still names it, and the viewer's entries and links under the
+# old names are replaced by the new.
 _LONG_LABEL = __import__("re").compile(r"^(Sol\d{4})_S\d{3}D\d{4}(?=$|_)", __import__("re").IGNORECASE)
 
 
@@ -421,8 +412,7 @@ OVERRIDES_FILE = "station_overrides.json"
 
 def apply_overrides(cfg: Dict[str, Any], out_root: Optional[PathLike], log_=None) -> Dict[str, Any]:
     """
-    1.1.3 (Christian, 8 Dec 2026: "build it so that it is easy to fix something if we spot an issue in what uploads to
-    hugging face"): the fixes of ``<out_root>/station_overrides.json`` laid over the config's stations, in place.
+    1.1.3: the fixes of ``<out_root>/station_overrides.json`` laid over the config's stations, in place.
 
         {"Sol0474": {"ods_exclude+": ["NLF_0474_0709027186_885RAD_N0260850NCAM13474_0A0195J02"],
                      "mesh_args+": ["--max-edge", "0.4"], "note": "the clipped sky frame left out (9 Dec)"},
@@ -504,9 +494,8 @@ def block_folder(st: Dict[str, Any], root: PathLike) -> Path:
         found = block_with_frames(st, root)                      # station's frames
         if found is not None:
             return found
-    # 1.0 (Christian, 20 Nov 2026: "Sol0052 should run from RPP_RPV_ROOT=D:\rover_blocks_f3 the same as Sol0784" - its
-    # block is aligned only in D:\rover_blocks): the roots of RPP_BLOCK_ROOTS (separated by ;) are looked in next, so
-    # the products of every station go to the one output root
+    # 1.0 (its block is aligned only in D:\rover_blocks): the roots of RPP_BLOCK_ROOTS (separated by ;) are looked in
+    # next, so the products of every station go to the one output root
     for extra in block_roots():
         w2 = extra / w.name
         if (w2 / "colmap" / "project.json").is_file():
@@ -525,9 +514,9 @@ def block_roots() -> List[Path]:
 
 
 def frames_between(frames: Dict[str, Any], work: Optional[PathLike], label: str = "") -> Dict[str, Any]:
-    """1.0.9 (Christian, 30 Nov 2026: "Shallow Bay sol 1399 with NLF_1397_... through NLF_1398_... primary"): a
-    station's ``"frames": {"between": [first, last]}`` - every Navcam frame of the block (``colmap/images``) at the
-    station of ``first`` (its N<site><drive> code) whose spacecraft clock is from ``first``'s to ``last``'s, both eyes
+    """1.0.9: a station's ``"frames": {"between": [first, last]}`` - every Navcam frame of the block
+    (``colmap/images``) at the station of ``first`` (its N<site><drive> code) whose spacecraft clock is from
+    ``first``'s to ``last``'s, both eyes
     - as ``"images"``.  Without the block's images (not aligned yet) the frames are left as they are."""
     import re
     if not frames.get("between") or frames.get("images"):
@@ -568,8 +557,8 @@ def frame_args(frames: Dict[str, Any]) -> List[str]:
 
 
 def sol_order(labels: Sequence[str]) -> List[str]:
-    """0.99.46 (Christian, 19 Nov 2026: "put the single sites in sol order"): the stations by the sol in their labels
-    (Sol0009_... first); a Mastcam-Z version comes right after its Navcam station anyway (:func:`plan`)."""
+    """0.99.46: the stations by the sol in their labels (Sol0009_... first); a Mastcam-Z version comes right after
+    its Navcam station anyway (:func:`plan`)."""
     import re
     def key(lab):
         m = re.match(r"^Sol(\d+)", str(lab))
@@ -606,9 +595,9 @@ def read_wait_align(path: Optional[PathLike]) -> Tuple[Optional[float], List[str
 
 
 def waiting_for_align(runs: Sequence[Dict[str, Any]], path: Optional[PathLike]) -> List[Tuple[Dict[str, Any], str]]:
-    """1.0.9 (Christian, 30 Nov 2026: "Skip the stations being aligned and come back to them later"): the stations whose
-    block is in the ``--wait-align`` file and has not finished an alignment since its ``after`` time
-    (``colmap/run_done.json`` older or missing).  A later pass (the launcher's loop) makes them once it has."""
+    """1.0.9: the stations whose block is in the ``--wait-align`` file and has not finished an alignment since its
+    ``after`` time (``colmap/run_done.json`` older or missing).  A later pass (the launcher's loop) makes them once it
+    has."""
     import re as _re
     after, names = read_wait_align(path)
     if not names:
@@ -666,8 +655,8 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
             if companions.get(lab) in allowed and companions[lab] in cfg["stations"]:
                 out_.append(companions[lab])
         todo = list(dict.fromkeys(out_))
-    # 0.99.51 (Christian, 20 Nov 2026, Sol0362_S011D0108: "many spikes and sky floaters"): a station marked "no_navcam" -
-    # its Navcam frames are no 360 (Sol 362: four pairs) - is not made itself; its Mastcam-Z version still is
+    # 0.99.51 (Sol0362_S011D0108): a station marked "no_navcam" - its Navcam frames are no 360 (Sol 362: four pairs) - is
+    # not made itself; its Mastcam-Z version still is
     todo = [lab for lab in todo if not (cfg["stations"].get(lab) or {}).get("no_navcam")]
     bc = block_cameras or cfg.get("block_cameras")              # 0.99.43: the block's cloud from these families (NFR)
     unknown = [lab for lab in todo if lab not in cfg["stations"]]
@@ -692,8 +681,8 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
         if terrain == "regular":                                # 1.0.5: the block's terrain, of a large block only a part
             reg = regular_terrain(st, lab, work, bc)
         bt = block_terrain(dict(st, terrain="block" if terrain == "regular" else terrain) if terrain else st, cfg)     # 0.99.43: --terrain for the run
-        block = bt is not None                                       # 0.98.14 (Christian, 15 Nov 2026: "for rockytop use a
-        #   model made from the full ncam block alignment"): the terrain from every Navcam frame of the block - one
+        block = bt is not None                                       # 0.98.14 (Rockytop: a model from the full Navcam
+        #   block): the terrain from every Navcam frame of the block - one
         #   cloud (colmap/dense_block_N) shared by the block's stations; the panorama still from the station's frames
         if block:
             fa = frame_args(frames) + [str(x) for x in (cfg.get("dense_args") or []) + (st.get("dense_args") or [])] + ["--whole-block"]
@@ -724,15 +713,13 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
                     first = vs[0]                                               # by the variant that runs first
                     argv += ["--terrain-from", str(base if first == "masked" else base / "with_rover")]
                 if step == "depthmaps":
-                    # 0.97.14 (Christian, 13 Nov 2026: "Maps for one variant only. Only run for the terrain. render
-                    # depth and normals without photometry products by default"): the per-image maps took a fifth
-                    # (Van Zyl) to a half (Taylorfjellet, full-resolution frames) of a station's run
+                    # 0.97.14: the per-image maps took a fifth (Van Zyl) to a half (Taylorfjellet, full-resolution
+                    # frames) of a station's run
                     if v not in (st.get("depthmaps_variants") or cfg.get("depthmaps_variants") or DEPTHMAPS_VARIANTS):
                         continue
                     if st.get("photometry", cfg.get("photometry", False)):
-                        # 1.0.9 (Christian, 30 Nov 2026: "turn on by default rendering the photometric bands for the
-                        # primary ecam images"): on in the config; the maps of the station's own frames where the
-                        # config names them (not its context frames), and its front Hazcams (--add-cameras F)
+                        # 1.0.9: on in the config; the maps of the station's own frames where the config names them
+                        # (not its context frames), and its front Hazcams (--add-cameras F)
                         argv.append("--photometry")
                         if frames.get("images") and not is_zcam_station(st):
                             argv += ["--images", *frames["images"]]
@@ -844,6 +831,8 @@ SAME_PRODUCTS: Dict[str, str] = {
     "124f0cd8e2d0ca21": "a9be52d4eeb26c18",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rover_photogrammetry/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
+    # 1.2.2: the notes of the station code rewritten, the code unchanged
+    "04c446b46cbe95ef": "a9be52d4eeb26c18",
 }
 
 
@@ -872,10 +861,10 @@ def code_hash() -> str:
     return h.hexdigest()[:16]
 
 
-# 1.1.4.dev22 (Christian, 14 Dec 2026: speed up RPV "without making anything worse"): a step records the code it ran
-# (rover_photogrammetry.code_trace) and is keyed on that code alone; a change elsewhere - a comment, a function the step never ran, an
-# unused constant - no longer makes it again.  A record without its trace (made before dev22) is keyed on code_key()
-# as before, so each station is made once more and then keeps its trace.  Off: TRACE_KEYS = False.
+# 1.1.4.dev22 (speed up RPV): a step records the code it ran (rover_photogrammetry.code_trace) and is keyed on that code alone; a
+# change elsewhere - a comment, a function the step never ran, an unused constant - no longer makes it again.  A record without its
+# trace (made before dev22) is keyed on code_key() as before, so each station is made once more and then keeps its trace.  Off:
+# TRACE_KEYS = False.
 TRACE_KEYS = True
 
 
@@ -927,10 +916,10 @@ def block_stamp(work: PathLike) -> str:
     return f"model:{model}|radiometry:{rad}"
 
 
-# 1.1.3.dev15 (Christian, 10 Dec 2026: the short lists, then a full remake, after the direct surface and the sky fixes):
-# both fixes are in the render (rover_photogrammetry.ibr.sky_model.restore) and in the full 3D model, neither in the mesh or the depth
-# maps.  This text is part of the panorama step's key alone: every station's panoramas and model are made again once,
-# its mesh and depth maps stand.  Change the text to render every panorama again.
+# 1.1.3.dev15 (the short lists, then a full remake, after the direct surface and the sky fixes): both fixes are in the render
+# (rover_photogrammetry.ibr.sky_model.restore) and in the full 3D model, neither in the mesh or the depth maps.  This text is part of
+# the panorama step's key alone: every station's panoramas and model are made again once, its mesh and depth maps stand.  Change the
+# text to render every panorama again.
 ODS_STAMP = "render 1.1.3.dev15: the frames brought to the cleaned sky (sky_model.GAIN), same-place frames"
 
 
@@ -979,8 +968,8 @@ def station_done(run: Dict[str, Any]) -> bool:
             now_ = traced_code(rec) or _CODE_NOW()
         except Exception:                                  # noqa: BLE001 - not done
             return False
-        if rec.get("code") != now_:                        # 0.99.51 (Christian, 20 Nov 2026: "every site gets remade
-            return False                                   # from the fusion up if it wasn't generated on the same code")
+        if rec.get("code") != now_:                        # 0.99.51: a station is made again from the
+            return False                                   # fusion up when other code made it
         if rec.get("block") and run.get("work"):           # 1.0.1: nor on another alignment or other brightness (a
             try:                                           # record of 1.0.1 has the block's stamp; one of before has
                 if rec["block"] != block_stamp(run["work"]):   # another code key and is not done anyway)
@@ -1043,10 +1032,10 @@ ROVER_STAMP_KEY = "rover_model"
 
 
 def rover_current(vout: PathLike) -> bool:
-    """1.0.9 (Christian, 28 Nov 2026: "Implement 1 through 4" of the rover model study): the rover part in ``vout``
-    was made from the rover model, its refinements and its placement of this code (:func:`rover_photogrammetry.ibr.rover_fit.
-    model_stamp`, written into the part's record after the model step) - else it is made again (the rover part only:
-    the placement on the station's own frames first, then its texture from them)."""
+    """1.0.9 (the rover model study's four proposals): the rover part in ``vout`` was made from the rover model, its
+    refinements and its placement of this code (:func:`rover_photogrammetry.ibr.rover_fit. model_stamp`, written into the
+    part's record after the model step) - else it is made again (the rover part only: the placement on the station's own
+    frames first, then its texture from them)."""
     from .rover_fit import model_stamp
     from .station_mesh import PART
     recs = list(Path(vout).glob(f"*_{PART['rover']}.json"))
@@ -1133,8 +1122,8 @@ def _rpp_version() -> str:
 
 
 def _made_by_0p99(rec: Dict[str, Any]) -> bool:
-    """0.99.50 (Christian, 20 Nov 2026: "skipping any that has ran on v0p99 or newer"): the step record is from RPP
-    0.99 or newer - its "rpp" (since 0.99.50), else its "finished" date on or after 0.99.0's."""
+    """0.99.50: the step record is from RPP 0.99 or newer - its "rpp" (since 0.99.50), else its "finished" date on
+    or after 0.99.0's."""
     v = rec.get("rpp")
     if v:
         try:
@@ -1155,9 +1144,8 @@ BUSY_S = 900                       # 0.99.50: a station whose log changed this r
 
 
 def busy_elsewhere(run: Dict[str, Any], mine: Sequence[str] = ()) -> bool:
-    """0.99.50 (Christian, 20 Nov 2026: "run rockytop and others in parallel with the present rpv_products"): another
-    run is making this station - its ``single_site_log.txt`` was written in the last :data:`BUSY_S` seconds and this
-    run did not start it."""
+    """0.99.50: another run is making this station - its ``single_site_log.txt`` was written in the last
+    :data:`BUSY_S` seconds and this run did not start it."""
     if run["label"] in mine:
         return False
     f = Path(run["out"]) / "single_site_log.txt"
@@ -1172,9 +1160,8 @@ FIRST_ALIAS = {"oeb": "butler_landing", "octavia_e_butler": "butler_landing"}   
 
 def run_order(runs: List[Dict[str, Any]], pairs: Optional[Dict[str, str]] = None, first: Sequence[str] = (),
               reverse: bool = False) -> List[Dict[str, Any]]:
-    """0.99.50 (Christian, 20 Nov 2026: "always runs rockytop first and then goes to the end of the mission and runs
-    in reverse chronological order"): the stations whose block folder holds one of ``first`` (in sol order), then the
-    others by sol - the latest first with ``reverse``; a Mastcam-Z version stays right after its Navcam station."""
+    """0.99.50: the stations whose block folder holds one of ``first`` (in sol order), then the others by sol - the
+    latest first with ``reverse``; a Mastcam-Z version stays right after its Navcam station."""
     import re
     anchor = {z: n for n, z in (pairs or {}).items()}
     names = [FIRST_ALIAS.get(str(f).lower(), str(f).lower()) for f in first]
@@ -1252,10 +1239,9 @@ def _status(out_root: Path, **kw) -> None:
         pass
 
 
-# z110 (Christian, 7 Dec 2026: "rpv process can use more cpu workers. use 12 cores"): the render processes of a station's
-# steps (rover_photogrammetry.ibr.parallel, RPP_IBR_WORKERS), set here for every step this runner starts - over the 8 the heavy and main
-# launchers set - so that it holds from the next pass without a launcher being changed while it runs.  0: as the
-# launcher or the environment says.  (This file is outside the station code key: no station is remade for it.)
+# z110: the render processes of a station's steps (rover_photogrammetry.ibr.parallel, RPP_IBR_WORKERS), set here for every step this
+# runner starts - over the 8 the heavy and main launchers set - so that it holds from the next pass without a launcher being changed
+# while it runs.  0: as the launcher or the environment says.  (This file is outside the station code key: no station is remade for it.)
 RPV_WORKERS = 12
 
 
@@ -1324,9 +1310,8 @@ def _summary_line(run: Dict[str, Any], variant: str, codes: Dict[str, int], mins
 
 
 class FileLock:
-    """0.99.53 (Christian, 20 Nov 2026: "relax the conflict control so that I can run more than one rpv products at once
-    as long as they are not working on the same sites at the same time"): an OS lock on one byte of ``path`` - held by
-    one process at a time, let go when it ends however it ends (no stale lock to delete)."""
+    """0.99.53: an OS lock on one byte of ``path`` - held by one process at a time, let go when it ends however it ends
+    (no stale lock to delete)."""
 
     def __init__(self, path: PathLike):
         self.path, self.fh = Path(path), None
@@ -1555,8 +1540,8 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
         for v in run["variants"]:
             bad += any(codes[v].values())
             lines.append(_summary_line(run, v, codes[v], mins.get(v)))
-        if after_station is not None:                    # 0.98.5 (Christian, 14 Nov 2026: "Upload the ods sites as they
-            try:                                         # finish processing"): published and uploaded station by station
+        if after_station is not None:                    # 0.98.5 (a station goes up as soon as it is
+            try:                                         # finished): published and uploaded station by station
                 _status(out_root, started=t_run, station=run["label"], step="upload", since=time.strftime("%Y-%m-%dT%H:%M:%S"),
                         done=done, stations=[r["label"] for r in runs])
                 done.append(f"{run['label']} upload: {after_station(run)}")
@@ -1573,14 +1558,12 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
 
 
 POST_VERSION = 10                # (10, 1.2.1: the full 3D model as one surface, no shell - every station gets the fast pass once; 4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again; 8: the sky rule of 1 Dec, the shell from the station's own terrain radius; 9 (2 Dec): the standard view's highlight roll-off - DISPLAY_VERSION 4, its textures and 3D files again)
-# 1.1.0 (Christian, 1 Dec 2026: "rerun these in two passes: the first does fast processing to improve the looks of the
-# 3d assets currently hosted and a second systematically reprocesses each from the block alignments at high quality"):
-# --fast with --finish-made is the first - the post steps alone on what each station has (its panoramas, its terrain
-# part): no remake of any kind (moved block, old RPP, pivot rule) and no full 3D model made again; post.json says
-# "fast".  The second is the normal --finish-made --remake-older pass: every station whose panoramas an older RPP made
-# is made again whole from its block.  A later fix to a post step (a POST_VERSION or SKY_VERSION of newer code) reaches
-# every station again by the fast pass - the run file starts each round with it - and the remade ones keep their
-# remake (--remake-older goes by the RPP of the panoramas, not by the post steps).
+# 1.1.0: --fast with --finish-made is the first - the post steps alone on what each station has (its panoramas, its
+# terrain part): no remake of any kind (moved block, old RPP, pivot rule) and no full 3D model made again; post.json
+# says "fast".  The second is the normal --finish-made --remake-older pass: every station whose panoramas an older RPP
+# made is made again whole from its block.  A later fix to a post step (a POST_VERSION or SKY_VERSION of newer code)
+# reaches every station again by the fast pass - the run file starts each round with it - and the remade ones keep
+# their remake (--remake-older goes by the RPP of the panoramas, not by the post steps).
 FAST_PASS = {"on": False}
 # (POST_VERSION: the number of the post steps (post_model): a station finished under another number is finished again)
 POST_FILE = "post.json"
@@ -1616,20 +1599,20 @@ def _ods_stamps(run: Dict[str, Any]) -> Optional[List[str]]:
 
 
 # 1.0.9: a station whose block frame moved more than this since its panorama is made again whole.  1 m and 0.25 deg
-# until 28 Nov, evening (Christian: "Something else must be happening for sol 474"): Sol0474's block (Rockytop) was
-# aligned again on 23 Nov, a day after its panorama, mesh and rover pose - 15 mm and 0.08 deg, under the limits.  The
-# frames of the new alignment then landed 4-5 mm off on the rover (the fiducials) and doubled its edges; the terrain's
-# mesh and depths are as far off.  14 stations stood so (3-22 mm: Sol0461-0502, Sol1615/1618, Sol1883/1889, Sol1947,
-# Sol1955, Sol1965/1968, Sol2009, Sol2022).  A station that has not moved shows exactly 0.
+# until 28 Nov: Sol0474's block (Rockytop) was aligned again on 23 Nov, a day after its panorama, mesh and rover pose
+# - 15 mm and 0.08 deg, under the limits.  The frames of the new alignment then landed 4-5 mm off on the rover (the
+# fiducials) and doubled its edges; the terrain's mesh and depths are as far off.  14 stations stood so (3-22 mm:
+# Sol0461-0502, Sol1615/1618, Sol1883/1889, Sol1947, Sol1955, Sol1965/1968, Sol2009, Sol2022).  A station that has not
+# moved shows exactly 0.
 MOVED_M, MOVED_DEG = 0.002, 0.01
 
 
 def station_moved(run: Dict[str, Any]) -> Optional[str]:
-    """1.0.9 (Christian, 28 Nov 2026: Taylorfjellet Sol1635 "looks very wrong. the rover itself is away from the
-    station"): the station's ``station.json`` (written again with the block's current alignment by every model step)
-    against the station its panorama was made with (``ods.json``).  Sol1635 (30 m, 0.29 deg), Sol0361 (64 m) and
-    Sol0686 (22 m): their blocks were aligned again after the panoramas, the model step put the old mesh and the
-    rover in the new frame.  Such a station is made again whole (:func:`finishing_pass`).  None: it has not moved."""
+    """1.0.9 (Taylorfjellet Sol1635): the station's ``station.json`` (written again with the block's current
+    alignment by every model step) against the station its panorama was made with (``ods.json``).  Sol1635 (30 m,
+    0.29 deg), Sol0361 (64 m) and Sol0686 (22 m): their blocks were aligned again after the panoramas, the model step
+    put the old mesh and the rover in the new frame.  Such a station is made again whole (:func:`finishing_pass`).
+    None: it has not moved."""
     import numpy as np
     base = Path(run["out"])
     st, od = _read(base / "station.json"), _read(base / "ods.json").get("station") or {}
@@ -1651,8 +1634,7 @@ def station_moved(run: Dict[str, Any]) -> Optional[str]:
 
 
 def mesh_unclean(run: Dict[str, Any]) -> Optional[str]:
-    """1.0.9 (Christian, 29 Nov 2026: the spikes - "Go back in the processing chain until you find the root cause and
-    fix it there"): the station's mesh was made from a cloud that still held the points no two places saw
+    """1.0.9 (the spikes): the station's mesh was made from a cloud that still held the points no two places saw
     (:func:`rover_photogrammetry.ibr.mesh.one_place_points`: the Hazcams' repeated views fused into posts and walls).  Such a station
     is made again whole - mesh, maps, panoramas, model (the cloud stands).  None: its mesh is of the cleaned cloud."""
     from .mesh import ONE_PLACE
@@ -1665,10 +1647,10 @@ def mesh_unclean(run: Dict[str, Any]) -> Optional[str]:
 
 
 def pivot_stale(run: Dict[str, Any]) -> Optional[str]:
-    """1.0.9 (Christian, 29 Nov 2026: the pivot "must be at the center axis of the station's rotation axis"): a
-    variant's panorama was rendered from a pivot of an older rule (:data:`rover_photogrammetry.ibr.station.PIVOT_RULE`; rule 1 stood
-    up to 24 mm off the mast's axis on a slope).  Such a station is rendered again - its panoramas and model, not its
-    mesh (:func:`model_again` with ``whole``).  None: its panoramas are of this rule (or it has none)."""
+    """1.0.9 (the pivot): a variant's panorama was rendered from a pivot of an older rule
+    (:data:`rover_photogrammetry.ibr.station.PIVOT_RULE`; rule 1 stood up to 24 mm off the mast's axis on a slope).  Such a station
+    is rendered again - its panoramas and model, not its mesh (:func:`model_again` with ``whole``).  None: its panoramas are of this
+    rule (or it has none)."""
     from .station import PIVOT_RULE
     old = []
     for v in run.get("variants") or []:
@@ -1679,9 +1661,8 @@ def pivot_stale(run: Dict[str, Any]) -> Optional[str]:
 
 
 def made_before(run: Dict[str, Any], version: str) -> Optional[str]:
-    """1.0.9 (Christian, 30 Nov 2026: "prepare for v1.0.9 which will reprocess the last v1.0.8 results from scratch"):
-    why the station is to be made again by a normal run under ``version`` - a variant's panorama made by an older RPP,
-    or none made well; None when every variant's panorama is of ``version`` or newer."""
+    """1.0.9: why the station is to be made again by a normal run under ``version`` - a variant's panorama made by an
+    older RPP, or none made well; None when every variant's panorama is of ``version`` or newer."""
     st = _ods_stamps(run)
     if st is None:
         return "no panorama of it ended well yet"
@@ -1699,8 +1680,7 @@ def made_since(run: Dict[str, Any], version: str) -> bool:
 
 
 def context_in_block(ctx: Sequence[str], work: PathLike, label: str = "") -> List[str]:
-    """1.0.8 (Christian, 26 Nov 2026: "in general for all stations, you can remove any image that is not in the same
-    block"): the context names and patterns that name a frame in the block's ``colmap/images``; the others are left
+    """1.0.8: the context names and patterns that name a frame in the block's ``colmap/images``; the others are left
     out, and said.  As they are when the block's image folder is not there (nothing to check against)."""
     import fnmatch
     d = Path(work) / "colmap" / "images"
@@ -1796,11 +1776,10 @@ def _tried_key(run: Dict[str, Any]) -> str:
 
 def model_again(run: Dict[str, Any], variants: Sequence[str], out_root: Optional[PathLike] = None, runner=None,
                 fitter=None, whole: bool = False) -> Dict[str, int]:
-    """1.0.8 (Christian, 25 Nov 2026: the overhangs kept - "every station's full 3D model is made again (the panoramas
-    are not)"): the station's panorama command of each of ``variants`` with ``--station-mesh-only`` - the model's mesh
-    and its texture from the frames, nothing rendered for the panorama - as :func:`run_all` does it for a station whose
-    steps are up to date.  Then the new textures' 8-bit files with the station's display gain (``post_display.json``:
-    the model made alone writes them without it).  {variant: exit code}.
+    """1.0.8 (the overhangs kept): the station's panorama command of each of ``variants`` with ``--station-mesh-only``
+    - the model's mesh and its texture from the frames, nothing rendered for the panorama - as :func:`run_all` does it
+    for a station whose steps are up to date.  Then the new textures' 8-bit files with the station's display gain
+    (``post_display.json``: the model made alone writes them without it).  {variant: exit code}.
 
     1.0.9: before the rover's model, the rover is placed on the station's own frames (:func:`place_rover`,
     ``fitter``: by default :data:`ROVER_FIT_RUNNER`; with a ``runner`` given and no ``fitter``, none) - a
@@ -1859,10 +1838,9 @@ def stop_requested(stop_file: Optional[PathLike]) -> bool:
 
 
 def newer_code(next_file: Optional[PathLike] = None, bundles: Optional[str] = None, current: Optional[PathLike] = None) -> Optional[str]:
-    """1.0.8 (Christian, 26 Nov 2026: "We may start this and see mistakes, so we need a way to improve the process
-    after each site finishes"): what says that newer code waits - ``next_file`` is there (a newer run file), or the
-    newest file (by its time) matching the pattern ``bundles`` is not ``current`` (a newer code bundle) - else None.
-    The finishing pass asks after every station and ends there, so the run file takes the new code before the next."""
+    """1.0.8: what says that newer code waits - ``next_file`` is there (a newer run file), or the newest file (by its
+    time) matching the pattern ``bundles`` is not ``current`` (a newer code bundle) - else None. The finishing pass
+    asks after every station and ends there, so the run file takes the new code before the next."""
     import glob as _glob
     import os
     if next_file and Path(next_file).is_file():
@@ -1880,26 +1858,23 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
                    out_root: Optional[PathLike] = None, model_runner=None, stop_check=None,
                    remake: Sequence[str] = (), remaker=None, done_file: Optional[PathLike] = None,
                    remake_older: Optional[str] = None, special_remake: Optional[Dict[str, Any]] = None) -> int:
-    """1.0.7 (Christian, 24 Nov 2026: "1.0.7 should reuse as much of 1.0.6 processing as possible, especially the
-    depthmaps"; "ways to make the rpv processing faster so that the 1.0.7 fixes these much faster than this full
-    run"): the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put together
-    with :func:`post_model`, checked, published, uploaded) and ``post.json`` in the station's folder.  Nothing is
-    rendered.  A station another run holds (its lock) is left for the next pass; the pass ends before the next
-    station when ``stop_file`` is there.
+    """1.0.7: the stations a run of ``version`` or newer finished, one at a time - ``finish`` (the models put
+    together with :func:`post_model`, checked, published, uploaded) and ``post.json`` in the station's folder.
+    Nothing is rendered.  A station another run holds (its lock) is left for the next pass; the pass ends before
+    the next station when ``stop_file`` is there.
 
     1.0.8: a station whose full 3D model is of other code gets the model first (:func:`model_again`: the mesh and its
     texture, no panorama) - also a station the post steps are current at.  A model step that fails leaves the model of
     before, and the station is finished with it; ``post.json`` then says so ("model_tried") and the model is not tried
     again until the code changes."""
-    # 1.0.8 (Christian, 26 Nov 2026: "Rerender overlook mountain when the process gets to it"): the stations named in
-    # ``remake`` are made again by a normal run (``remaker``: mesh, maps, panorama, model - the dense cloud stays) when
-    # the pass reaches them, once for this code (REMADE_FILE in the station's folder), then finished like the others
+    # 1.0.8: the stations named in ``remake`` are made again by a normal run (``remaker``: mesh, maps, panorama, model
+    # - the dense cloud stays) when the pass reaches them, once for this code (REMADE_FILE in the station's folder),
+    # then finished like the others
     if FAST_PASS["on"]:                                          # 1.1.0: the fast pass - post steps alone
         remaker, remake_older, remake = None, None, ()
     todo_remake = {r["label"] for r in runs if r["label"] in set(remake) and remaker is not None
                    and not (Path(r["out"]) / REMADE_FILE).is_file()}       # once: delete the file to ask again
-    # z89 (Christian, 5 Dec 2026, 20:30: "At the next update regenerate all five to make sure they have the best
-    # possible process"): SPECIAL_REMAKE's stations made again once for its tag (remade.json "tag"), first in the pass
+    # z89: SPECIAL_REMAKE's stations made again once for its tag (remade.json "tag"), first in the pass
     sp = special_remake if special_remake is not None else ({} if FAST_PASS["on"] else SPECIAL_REMAKE)
     sp_labels = {r["label"] for r in runs if r["label"] in set(sp.get("labels") or ()) and remaker is not None
                  and _read(Path(r["out"]) / REMADE_FILE).get("tag") != sp.get("tag")
@@ -1937,9 +1912,9 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
     # 1.0.9: a finished station without the KTX2 copies of its 3D files (rover_photogrammetry.ibr.ktx2) is finished again for them -
     # after every station that needs more, so the run's own work comes first
     # ... and so is one whose rover surface is still colored from the panorama (1.0.9: from the frames)
-    # z115 (Christian, 8 Dec 2026: KTX2 by default in the headset): a published station that only lacks current KTX2
-    # copies is finished first (the post steps and its KTX2, about a quarter of an hour), so the headset gets them for
-    # every live station before the remakes of older versions go on
+    # z115 (KTX2 by default in the headset): a published station that only lacks current KTX2 copies is finished first
+    # (the post steps and its KTX2, about a quarter of an hour), so the headset gets them for every live station
+    # before the remakes of older versions go on
     ktx2_only = [r for r in runs if r not in todo and made_since(r, version) and ktx2_wanted(r)]
     todo = ktx2_only + todo
     todo += [r for r in runs if r not in todo and made_since(r, version) and not rover_surface_current(r)]
@@ -1956,9 +1931,9 @@ def finishing_pass(runs: List[Dict[str, Any]], version: str, finish, upload: boo
         say(f"finishing pass: another pass of this instance is running ({pass_lock.path}) - this one does nothing")
         return PASS_BUSY_EXIT
     try:
-        # 1.0.8 (Christian, 26 Nov 2026: more work "appended to the end of the process"): ``done_file`` is there after a
-        # pass that went through its whole list and finished nothing well - every station is current, or what is
-        # left fails the same way at every pass - and is taken away by a pass that has work
+        # 1.0.8: ``done_file`` is there after a pass that went through its whole list and finished nothing well - every
+        # station is current, or what is left fails the same way at every pass - and is taken away by a pass that has
+        # work
         if done_file and todo:
             Path(done_file).unlink(missing_ok=True)
         state: Dict[str, Any] = {}
@@ -2101,9 +2076,9 @@ def _scape_prefix(folder: Path) -> Optional[str]:
 
 
 DISPLAY_VERSION = 4              # 3 (1.1.0): the enhanced views' brightness curve (linear16.enhanced_levels4); 4 (2 Dec): the standard view's highlight roll-off (linear16.PIPELINE_KNEE 170)
-ECAM_DISPLAY_GAIN = 0.95         # Christian, 24 Nov 2026: "In the next run, make the ecams 5% dimmer and leave the zcam
-#                                  images where they are" - a Navcam station's standard and original-color views (and
-#                                  its model's textures), on the linear values before the tone curve
+ECAM_DISPLAY_GAIN = 0.95         # 5 % dimmer, the Mastcam-Z pictures as they are: a Navcam station's standard and
+#                                  original-color views (and its model's textures), on the linear values before the tone
+#                                  curve
 
 
 ENH_MEAN_RATIO_MIN = 0.85        # 1.1.0: an enhanced view's mean level against the standard view's (Sol2022 before the 1 Dec fix: 0.72)
@@ -2252,9 +2227,8 @@ MODEL_CHECKS = "model_checks.json"                               # in the output
 
 
 def frame_views(folder: Path) -> None:
-    """1.1.0 (Christian, 2 Dec 2026: "I'd like to render the full-3d model through that virtual camera"): the full 3D
-    model through the camera of every frame of the photometric cube (:mod:`rover_photogrammetry.ibr.frame_views`), beside the frames'
-    photometry pictures.  Never fails the run."""
+    """1.1.0: the full 3D model through the camera of every frame of the photometric cube
+    (:mod:`rover_photogrammetry.ibr.frame_views`), beside the frames' photometry pictures.  Never fails the run."""
     prefix = _scape_prefix(folder)
     if prefix is None or not (folder / "photometry").is_dir():
         return
@@ -2275,14 +2249,13 @@ def frame_views(folder: Path) -> None:
             print(f"######## {folder.name}: the left-right sway was not made ({type(e).__name__}: {e})", flush=True)
 
 
-# 1.1.0 (Christian, 2 Dec 2026): the left-right sway (rover_photogrammetry.ibr.lr_sway) of every stereo pair takes about 2 minutes a
-# pair, some 10-20 minutes a station: off in the station run until Christian asks for it; python -m rover_photogrammetry.ibr.lr_sway makes it.
+# 1.1.0: the left-right sway (rover_photogrammetry.ibr.lr_sway) of every stereo pair takes about 2 minutes a pair, some 10-20 minutes a
+# station: off in the station run; python -m rover_photogrammetry.ibr.lr_sway makes it.
 LR_SWAY_IN_STATION_RUN = False
 
 
 def check_model(folder: Path, out_root: PathLike, label: str) -> None:
-    """1.0.7 (Christian, 24 Nov 2026: "continuously test for quality and consistency in the ods and full 3d outputs"):
-    the full 3D model drawn from the pivot against the panorama and from eyes off the pivot
+    """1.0.7: the full 3D model drawn from the pivot against the panorama and from eyes off the pivot
     (:mod:`rover_photogrammetry.ibr.model_check`); the record beside the model and, one line a station, in ``model_checks.json`` of the
     output root.  Never fails the run."""
     prefix = _scape_prefix(folder)
@@ -2317,20 +2290,19 @@ def check_model(folder: Path, out_root: PathLike, label: str) -> None:
 
 
 def rover_surface_current(run: Dict[str, Any]) -> bool:
-    """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods"): the station's rover surface is
-    made from the frame-textured rover part (:func:`rover_photogrammetry.ibr.rover_surface.from_frames`)."""
+    """1.0.9: the station's rover surface is made from the frame-textured rover part
+    (:func:`rover_photogrammetry.ibr.rover_surface.from_frames`)."""
     from . import rover_surface
     d = Path(run["out"]) / "with_rover"
     return not d.is_dir() or not list(d.glob("*" + rover_surface.SUFFIX)) or rover_surface.current(d)
 
 
-# z113 (Christian, 7 Dec 2026, 14:18: "let's skip the compressed textures for now to save time"): no KTX2 copies in the
-# station runs - about 10 minutes a station.  The viewer list takes only KTX2 files not older than their .glb
-# (ktx2.listed), so a station whose model is made again is shown with the .glb's own JPEG pictures.
-# z115 (Christian, 8 Dec 2026, 09:37: "let's build KTX2 models and display them by default in the headset viewer"):
-# on again, ETC1S only (KTX2_PASS_MODES) - the mode the headset takes by default, about 3-4 minutes a station against
-# about 8 for both (Sol0248, 1 Dec: ETC1S 74-101 s per 8K terrain picture, UASTC 251-321 s).  RPP_KTX2_MODES set in
-# the environment wins ("uastc,etc1s" for both).  Set here, not in rover_photogrammetry.ibr.ktx2: that file is inside the code key.
+# z113: no KTX2 copies in the station runs - about 10 minutes a station.  The viewer list takes only KTX2 files not
+# older than their .glb (ktx2.listed), so a station whose model is made again is shown with the .glb's own JPEG
+# pictures.
+# z115: on again, ETC1S only (KTX2_PASS_MODES) - the mode the headset takes by default, about 3-4 minutes a station against about 8
+# for both (Sol0248, 1 Dec: ETC1S 74-101 s per 8K terrain picture, UASTC 251-321 s).  RPP_KTX2_MODES set in the environment wins
+# ("uastc,etc1s" for both).  Set here, not in rover_photogrammetry.ibr.ktx2: that file is inside the code key.
 KTX2_IN_PASS = True
 KTX2_PASS_MODES = "etc1s"
 
@@ -2363,8 +2335,8 @@ def ktx2_wanted(run: Dict[str, Any]) -> bool:
 
 
 def make_ktx2(base: Path) -> None:
-    """1.0.9 (Christian, 26 Nov 2026: "add UASTC compressed textures to the standard processing" ... "use ETC1S and
-    UASTC"): the KTX2 copies of the 3D files' pictures of both variants (:mod:`rover_photogrammetry.ibr.ktx2`).  Never fails."""
+    """1.0.9: the KTX2 copies of the 3D files' pictures of both variants (:mod:`rover_photogrammetry.ibr.ktx2`).  Never
+    fails."""
     from . import ktx2
     if not KTX2_IN_PASS:                                         # z113: off; z115: on again
         return
@@ -2462,8 +2434,8 @@ def add_parser(sub) -> None:
                    help="after the run, publish (into the viewer's checkout, see rover_photogrammetry.ibr.web.viewer_dir, unless --publish names a folder), "
                         "commit the panoramas there and push the branch to origin - the code's commits go with it")
     p.add_argument("--host", choices=("hf", "github"), default="hf",
-                   help="where --upload puts the pictures - hf (default; Christian, 16 Nov 2026: \"v0p99 should upload "
-                        "rpv products to hugging face\"): the dataset RPP_HF_DATASET (ctate7163/rpp-rpv), one commit per "
+                   help="where --upload puts the pictures - hf (default): the dataset "
+                        "RPP_HF_DATASET (ctate7163/rpp-rpv), one commit per "
                         "station, panos.json on GitHub pointing at it (rover_photogrammetry.ibr.hf); github: the pictures committed into the "
                         "viewer's checkout as before 0.99.3")
     p.add_argument("--no-hf-record", dest="hf_record", action="store_false", default=True,
@@ -2556,10 +2528,9 @@ def _console_log() -> None:
 
 
 def cmd_single_sites(a: argparse.Namespace) -> int:
-    """0.99.44 (Christian, 19 Nov 2026: "run only on aligned blocks. Skip a bock if it doesn't exist and come back to it
-    later. When there are no more stations to run, then stop"): with ``--wait-for-blocks`` the run is repeated for the
-    stations whose block was not aligned yet (and the Mastcam-Z versions whose block was not), every ``--poll-min``
-    minutes, until none is left - or no block has come in for ``--wait-for-blocks`` hours."""
+    """0.99.44: with ``--wait-for-blocks`` the run is repeated for the stations whose block was not aligned yet (and the
+    Mastcam-Z versions whose block was not), every ``--poll-min`` minutes, until none is left - or no block has come in
+    for ``--wait-for-blocks`` hours."""
     if getattr(a, "unpublish", None):                    # 0.99.51: off the viewer page, nothing else
         from .web import upload, viewer_dir
         d = a.publish or str(viewer_dir())
@@ -2653,9 +2624,8 @@ def _zcam_rovers_and_upload(a: argparse.Namespace, out_root: Optional[PathLike] 
 
 
 def unpublish(web_dir: PathLike, labels: Sequence[str]) -> Dict[str, Any]:
-    """0.99.51 (Christian, 20 Nov 2026: "how do I remove a site from showing up on the RPV viewer? specifically,
-    Sol0362_S011D0108 should be taken down until it is regenerated"): the stations ``labels`` out of ``panos.json``
-    (their pictures stay where they are hosted).  Returns {"removed", "left"}."""
+    """0.99.51: the stations ``labels`` out of ``panos.json`` (their pictures stay where they are hosted).  Returns
+    {"removed", "left"}."""
     f = Path(web_dir) / "panos.json"
     doc = json.loads(f.read_text(encoding="utf-8"))
     want = {short_label(str(x)).upper() for x in labels}         # 1.0: a station by its new name or its old one
@@ -2672,11 +2642,9 @@ ZCAM_ID = re.compile(r"_Z\d+$")              # a Mastcam-Z version's label (Sol1
 
 
 def viewer_only(web_dir: PathLike, labels: Sequence[str], keep_zcam: bool = False) -> Dict[str, Any]:
-    """1.1.2 (Christian, 5 Dec 2026: "For now the rpv viewer should just show the five minus Sol1454"): ``panos.json``
-    keeps the stations ``labels`` and no other (the pictures stay where they are hosted; the list before is saved as
-    ``panos_before_viewer_only.json`` beside it, once).  ``keep_zcam`` (Christian, 10:39: "Leave the existing zcam sites
-    and hide the rest until related remade"): the Mastcam-Z versions stay too.  The welcome view stays.  Returns {"kept",
-    "removed", "missing"}."""
+    """1.1.2: ``panos.json`` keeps the stations ``labels`` and no other (the pictures stay where they are hosted; the
+    list before is saved as ``panos_before_viewer_only.json`` beside it, once).  ``keep_zcam``: the Mastcam-Z versions
+    stay too.  The welcome view stays.  Returns {"kept", "removed", "missing"}."""
     f = Path(web_dir) / "panos.json"
     doc = json.loads(f.read_text(encoding="utf-8"))
     want = {short_label(str(x)).upper() for x in labels}
@@ -2696,13 +2664,12 @@ def viewer_only(web_dir: PathLike, labels: Sequence[str], keep_zcam: bool = Fals
 
 
 def zcam_rovers(web_dir: PathLike, out_root: PathLike, files_dir: Optional[PathLike] = None) -> Dict[str, Any]:
-    """1.1.2 (Christian, 5 Dec 2026, 10:39: "the zcam Rover texture is ugly, so swap out with the nearest sites good
-    texture until they are remade"): every Mastcam-Z version listed in ``panos.json`` shows its rover with the texture
-    of the nearest good Navcam station (:func:`rover_photogrammetry.ibr.rover_swap.good_donor`, nearest in sol) - its own geometry, the
-    other's texture where the two sit the same on the rover (:func:`rover_photogrammetry.ibr.rover_swap.swap`).  The file goes to
-    ``files_dir`` (the Hugging Face stage) or ``web_dir/panos``; the entry's rover surface points at it ("panos/<name>",
-    so the next upload sends it) and names the donor (``rover_from``, ``rover_texture_from``).  A station whose donor
-    is unchanged and whose file is current is left as it is.  Returns {"changed": [labels], "donors", "skipped"}."""
+    """1.1.2: every Mastcam-Z version listed in ``panos.json`` shows its rover with the texture of the nearest good Navcam station
+    (:func:`rover_photogrammetry.ibr.rover_swap.good_donor`, nearest in sol) - its own geometry, the other's texture where the two sit
+    the same on the rover (:func:`rover_photogrammetry.ibr.rover_swap.swap`).  The file goes to ``files_dir`` (the Hugging Face stage)
+    or ``web_dir/panos``; the entry's rover surface points at it ("panos/<name>", so the next upload sends it) and names the donor
+    (``rover_from``, ``rover_texture_from``).  A station whose donor is unchanged and whose file is current is left as it is.  Returns
+    {"changed": [labels], "donors", "skipped"}."""
     from . import rover_swap as RS
     web, root = Path(web_dir), Path(out_root)
     f = web / "panos.json"
@@ -2748,14 +2715,13 @@ def zcam_rovers(web_dir: PathLike, out_root: PathLike, files_dir: Optional[PathL
     return {"changed": changed, "donors": donors, "skipped": skipped}
 
 
-PUBLISH_EVERY_FINISHED = True    # 1.1.2 z85 (Christian, 5 Dec 2026, 18:07: "Every finished station should go live until I ask
-#                                  to take it down"): --publish-passed publishes a finished station whatever its model check
-#                                  says, and prints the flags; a station comes down only by name (viewer panos_hidden.json)
+PUBLISH_EVERY_FINISHED = True    # 1.1.2 z85 (every finished station goes live): --publish-passed publishes a finished station
+#                                  whatever its model check says, and prints the flags; a station comes down only by name
+#                                  (viewer panos_hidden.json)
 
 
-# 1.1.2 z86 (Christian, 5 Dec 2026, 18:16: "Publish them as they finish unless there is something terribly wrong"):
-# what holds a finished station back.  Everything else - the model check's ordinary flags - goes live with its flags
-# printed.  Several times the flag limits, so a near-miss is published and a broken station is not.
+# 1.1.2 z86: what holds a finished station back.  Everything else - the model check's ordinary flags - goes live
+# with its flags printed.  Several times the flag limits, so a near-miss is published and a broken station is not.
 TERRIBLE = {"shell_mean": 12.0,          # levels the shell is off its own panorama (flag at 4)
             "shell_bad": 0.20,           # share of the shell's pixels off the panorama (flag at 2 %)
             "terrain_mean": 18.0,        # levels the near terrain is off (flag at 6)
@@ -2800,35 +2766,30 @@ def terribly_wrong(out_dir: PathLike, label: str) -> List[str]:
     return why
 
 
-# 1.1.2 z88 (Christian, 5 Dec 2026, 19:28: "Add publish_sol1454_when_done_v1p12 as a special task in the next updated
-# version"; 19:29: "Add a fail prove run of deck_promptda_v1p12 too so that we have results soon"): one-off tasks the
-# finishing pass (the heavy pass) does at its start, each once (SPECIAL_FILE in the stations' root records it), each
-# in a try of its own - a task that fails is logged and the pass goes on.
+# 1.1.2 z88: one-off tasks the finishing pass (the heavy pass) does at its start, each once (SPECIAL_FILE in the
+# stations' root records it), each in a try of its own - a task that fails is logged and the pass goes on.
 SPECIAL_FILE = "special_tasks.json"
-# z89 (Christian, 5 Dec 2026, 20:30): the five of 5 Dec made again whole (mesh, maps, panoramas, model; the dense cloud
-# stays) with the newest code - the spike and wall guards of z84 among it - first in the heavy pass, once for this tag
-# z90 (20:44: "Do the mesh and depth maps need to be remade? It would save a lot of time if those could be reused.
-# Add south arm to the early remake list"): the mesh and the panoramas again (the z84 spike rule is in the mesh step;
+# z89: the five of 5 Dec made again whole (mesh, maps, panoramas, model; the dense cloud stays) with the newest code -
+# the spike and wall guards of z84 among it - first in the heavy pass, once for this tag
+# z90 (what can be reused is; South Arm joins the early ones): the mesh and the panoramas again (the z84 spike rule is in the mesh step;
 # the panoramas are rendered from the mesh); the per-image depth maps kept - nothing after them reads them, and the
 # mesh changes only where unsupported slivers go.  South Arm (Sol1412_Z34) second, so the wall guard is seen there.
-# z98 (6 Dec, 14:05, Christian: "Rerun the six primary ones first to prove we have a clean process"): the panorama
-# step only - mesh.py has not changed since the z90 remake, so their mesh.ply and depth maps stand; the ods step holds
-# every change since (z92-z95 rock faces, z97 Hazcam rover fit, z98 no plane beyond the mesh, z91 rear Hazcam context).
-# z102 (18:00, Christian: "Oeb zcam should use both the z34 mosaics"): Sol0011_Z34 after the six, its panorama step with
-# sol 3's 34 mm 360 added (its terrain is the block's, so no mesh step); the six keep their z98_six remakes.
-# Marble Mountain's Mastcam-Z version (taken down 13:57) is not here: it is 1.1.0.dev0, older than the z84 mesh-step
-# spike guards, so it needs every step - --remake-older 1.1.2 makes it whole in its turn and z91 lists it again.
-# z110 (7 Dec, Christian: "at the next update, go back an remake what you need in the test six stations"; "the black
-# surfaces and vertical wrinkles (not wiggles) are priority"): the seven again, panorama step only, for the shell's two
-# fixes (the circle's angle limited in slope over azimuth, the near terrain's holes closed with disc texture); the shell
-# is rebuilt with its new table when the panorama step changes what it is made from.
+# z98 (6 Dec; the six primary ones first): the panorama step only - mesh.py has not changed since the z90 remake, so
+# their mesh.ply and depth maps stand; the ods step holds every change since (z92-z95 rock faces, z97 Hazcam rover fit,
+# z98 no plane beyond the mesh, z91 rear Hazcam context).
+# z102: Sol0011_Z34 after the six, its panorama step with sol 3's 34 mm 360 added (its terrain is the block's, so no
+# mesh step); the six keep their z98_six remakes. Marble Mountain's Mastcam-Z version (taken down 13:57) is not here: it
+# is 1.1.0.dev0, older than the z84 mesh-step spike guards, so it needs every step - --remake-older 1.1.2 makes it whole
+# in its turn and z91 lists it again.
+# z110 (7 Dec; the black surfaces and the vertical wrinkles first): the seven again, panorama step only, for the shell's
+# two fixes (the circle's angle limited in slope over azimuth, the near terrain's holes closed with disc texture); the
+# shell is rebuilt with its new table when the panorama step changes what it is made from.
 # z112 (7 Dec, 12:50): the z110 remake changed nothing - the panorama step's key had not changed (shell.py is outside
 # the code key), so the step was skipped and the shell of before stood (Sol0474: no knee table, terrain_holes None).
 # shell.SHELL_VERSION 10 now makes the post step build each station's shell again; the seven again under a new tag.
-# z113 (14:18, Christian: "remove Sol1412_Z34 from the short list"): the same tag, without South Arm's Z34 version
-# (the stations already remade under z112_six are not made again: their remade.json carries the tag).
-# z114 (14:24, Christian: "remove Sol0011_Z34 from the list. It'll be the second station remade once it start from the
-# first station and goes in chronological order"): the four left.
+# z113: the same tag, without South Arm's Z34 version (the stations already remade under z112_six are not made
+# again: their remade.json carries the tag).
+# z114 (Sol0011_Z34 has its turn in chronological order): the four left.
 SPECIAL_REMAKE: Dict[str, Any] = {"tag": "z112_six", "steps": ["ods"],
                                   "labels": ["Sol0474", "Sol1454", "Sol0052", "Sol1965", "Sol2022"]}
 SPECIAL_TASKS = [
@@ -2840,18 +2801,18 @@ SPECIAL_TASKS = [
      "unless": "../rover_hardware_promptda/added_promptda.npz"},
     # z96: that run read the Small run's cache (every pair SGBM) and computed nothing; once more, with caches per model
     {"name": "deck_promptda_large_2", "kind": "launch", "cmd": "deck_promptda_v1p12.cmd", "args": []},
-    # z99 (6 Dec, 14:25, Christian: "Build a test and put in the rpv run after the pda [test]"): RSM pointing vs the
-    # camera models on the deck targets; its launcher waits for deck_promptda_large_2 to finish
+    # z99 (6 Dec): RSM pointing vs the camera models on the deck targets; its launcher waits for
+    # deck_promptda_large_2 to finish
     {"name": "pointing_split", "kind": "launch", "cmd": "pointing_split_v1p12.cmd", "args": []},
-    # z100 (15:22, Christian: "Does fitted correction largely remove the mast offset ... of the label?"): again with the
-    # 6-parameter fit through each camera, the camera shift and the temperature slopes (the 14:40 run loaded z99)
+    # z100 (does the fitted correction remove most of the mast's offset from the label?): again with the 6-parameter fit
+    # through each camera, the camera shift and the temperature slopes (the 14:40 run loaded z99)
     {"name": "pointing_split_2", "kind": "launch", "cmd": "pointing_split_v1p12b.cmd", "args": []},
-    # z101 (16:58, Christian: "Prepare a test to measure those [temperature terms] from both the deck and block joints")
+    # z101: the temperature terms, from the deck joint and the block joints
     {"name": "thermal_split", "kind": "launch", "cmd": "thermal_split_v1p12.cmd", "args": []},
-    # z104 (18:14, Christian: "Run a test using the z34 deck pans and judge if it agrees with ncam")
+    # z104: the 34 mm deck pans, and whether they agree with the Navcam
     {"name": "zcam_pointing", "kind": "launch", "cmd": "zcam_pointing_v1p12.cmd", "args": []},
-    # z108 (7 Dec 09:42, Christian: "Roll from stereo correspondences test"): Navcam and front Hazcam rigs from the
-    # 2-D correspondences of every finished block
+    # z108 (7 Dec; the roll from stereo correspondences): Navcam and front Hazcam rigs from the 2-D correspondences
+    # of every finished block
     {"name": "stereo_roll", "kind": "launch", "cmd": "stereo_roll_v1p12.cmd", "args": []},
 ]
 
@@ -2910,9 +2871,9 @@ def _launch_window(cmd: Path, args: Sequence[str]) -> None:
 
 
 def passed_check(out_dir: PathLike, label: str) -> Tuple[bool, str]:
-    """1.1.2 (Christian, 5 Dec 2026: the viewer shows "the recently updated versions if they pass quality tests"): the
-    station's model check (``<label>_model_check.json`` in its folder) raised no flag -> (True, "no flag"); else
-    (False, why): its flags, a check that did not run, or no check at all."""
+    """1.1.2 (the viewer shows the versions that pass): the station's model check (``<label>_model_check.json`` in its
+    folder) raised no flag -> (True, "no flag"); else (False, why): its flags, a check that did not run, or no check
+    at all."""
     f = Path(out_dir) / f"{label}_model_check.json"
     try:
         rec = json.loads(f.read_text(encoding="utf-8"))
@@ -2940,9 +2901,8 @@ def freeze_alive(root: PathLike) -> bool:
 
 
 def page_only(web_dir: Optional[PathLike] = None, upload: bool = True) -> int:
-    """1.0.5 (Christian, 22 Nov 2026: "In the meantime, remove the sites that don't have any full 3d model" - the
-    page that hides them had to wait for a station to be made): the viewer page of this installation into the viewer
-    checkout, committed and pushed - no station is touched."""
+    """1.0.5 (the page that hides the stations without a full 3D model had to wait for a station to be made): the
+    viewer page of this installation into the viewer checkout, committed and pushed - no station is touched."""
     from . import web
     web_dir = Path(web_dir) if web_dir else Path(web.viewer_dir())
     git_dir = web_dir / ".git"
@@ -2990,9 +2950,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         print(f"single-sites --sketchfab-test: no station with a full 3D model under {out_}")
         return 1
     cfg = load_config(a.config)
-    if getattr(a, "photometry_videos", False):                   # 1.1.1 (Christian, 3 Dec 2026: "Add an option to also
-        cfg["photometry"] = True                                 # render the full photometry and lr sway videos after
-        global LR_SWAY_IN_STATION_RUN                            # the heavy rerun of that station")
+    if getattr(a, "photometry_videos", False):                   # 1.1.1: an option that also renders the
+        cfg["photometry"] = True                                 # whole photometry and the left-right sway videos after
+        global LR_SWAY_IN_STATION_RUN                            # the heavy rerun of a station
         LR_SWAY_IN_STATION_RUN = True
         for st_ in (cfg.get("stations") or {}).values():
             st_.pop("photometry", None)
@@ -3010,7 +2970,7 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         a.steps, a.station_mesh = ["ods"], True
     pairs = None
     # only in a run of the whole list (no station named, or --all): a run of named stations is those stations
-    # 1.0.9 (30 Nov 2026, "run just the sol 1968 zcam site"): or a named station that is not in the config - a Mastcam-Z
+    # 1.0.9: or a named station that is not in the config - a Mastcam-Z
     # version (Sol1968_Z34), which comes from its block; the run is still only the stations named
     named_z = bool(given) and any(g not in cfg["stations"] for g in given)
     if getattr(a, "zcam_companions", True) and (given is None or getattr(a, "all", False) or named_z) \
@@ -3044,10 +3004,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     waiting = waiting_for_align(runs, getattr(a, "wait_align", None))      # 1.0.9: blocks queued for an alignment
     for r, why in waiting:
         print(f"single-sites: {r['label']} skipped - {why}")
-    # z94 (Christian, 6 Dec 2026, 09:35: "Find out why 2022 [did not] run"): Hippo Pools is in aligning_v1p10.txt,
-    # waiting for an alignment after pf3 that pf3's stop did not bring, so the heavy pass left Sol2022 out and the
-    # special remake never saw it.  A station of SPECIAL_REMAKE is made from the alignment its block has (the one its
-    # live version was made from) - its remake does not wait
+    # z94: Hippo Pools is in aligning_v1p10.txt, waiting for an alignment after pf3 that pf3's stop did not bring, so
+    # the heavy pass left Sol2022 out and the special remake never saw it.  A station of SPECIAL_REMAKE is made from
+    # the alignment its block has (the one its live version was made from) - its remake does not wait
     if getattr(a, "finish_made", None) and waiting:
         sp_ = set(SPECIAL_REMAKE.get("labels") or ())
         let = [w for w in waiting if w[0]["label"] in sp_]
@@ -3056,9 +3015,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         waiting = [w for w in waiting if w not in let]
     runs = [r for r in runs if r not in [w[0] for w in waiting]]
     under_run = under_run + [w[0] for w in waiting]
-    if not getattr(a, "any_block", False):                      # 0.99.28 (Christian, 18 Nov 2026: "The next ods should use
-        late = [r for r in runs if not block_aligned(r["work"])]   # the post freeze blocks. Skip an ods site if the block
-        for r in late:                                          # has not aligned yet")
+    if not getattr(a, "any_block", False):                      # 0.99.28: the panoramas use the blocks
+        late = [r for r in runs if not block_aligned(r["work"])]   # made after the freeze.  A station is skipped while
+        for r in late:                                          # its block has not been aligned
             print(f"single-sites: {r['label']} skipped - its block {r['work']} has not finished its alignment (no colmap\\run_done.json)")
         runs = [r for r in runs if r not in late]
         if late:
@@ -3067,8 +3026,8 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     if under_run:
         a._late = list(getattr(a, "_late", [])) + [r["label"] for r in under_run]
     if getattr(a, "skip_done", False) and not getattr(a, "force", False) and not (a.squares_only or a.retone or a.publish_only):
-        done_ = [r for r in runs if station_done(r)]             # 0.99.47 (Christian, 19 Nov 2026: "recolor_rpv.bat should
-        for r in done_:                                          # skip sites already processed")
+        done_ = [r for r in runs if station_done(r)]             # 0.99.47: recolor_rpv.bat skips the
+        for r in done_:                                          # stations already processed
             if r["label"] not in getattr(a, "_done_before", set()):     # once, not on every pass of --wait-for-blocks
                 print(f"single-sites: {r['label']} skipped - already made in {r['out']} (--force makes it again)")
         runs = [r for r in runs if r not in done_]
@@ -3152,9 +3111,9 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                     except Exception as e:               # noqa: BLE001
                         print(f"station mesh of {r['label']}: failed ({e})")
                     make_ktx2(Path(r["out"]))                    # 1.0.9: never fails the station
-        # 1.1.1 (Christian, 4 Dec 2026: "rpv_process photometry should make the _render products with the others"): a run
-        # that made the photometry pictures without the model step (--steps depthmaps, --no-station-mesh, --squares-only)
-        # draws the frames' renders from the station's existing full 3D model too (frame_views: nothing without one)
+        # 1.1.1: a run that made the photometry pictures without the model step (--steps depthmaps, --no-station-mesh,
+        # --squares-only) draws the frames' renders from the station's existing full 3D model too (frame_views: nothing
+        # without one)
         for r in runs:
             if r["label"] in labels and r["label"] not in viewed and any(
                     "--photometry" in c["argv"] for c in r.get("commands", [])):
@@ -3180,17 +3139,15 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
             labels = ok_labels
             if not labels:
                 return "not published: no station passed its model check"
-        # 1.2.1 (Christian, 22 Dec 2026: "Yes to all three"): a station that fails a gate keeps its last good public
-        # version; the new one goes to the review list
+        # 1.2.1: a station that fails a gate keeps its last good public version; the new one goes to the review list
         from . import review
         made = {r["label"]: _remade_at(r) for r in runs if r["label"] in labels}
         labels, held = review.sort_out(a.publish, [(r["label"], r["out"], made[r["label"]]) for r in runs if r["label"] in labels],
                                        say=lambda m: print(m, flush=True))
         try:                                                     # z91: a hidden station remade since is let back in
-            # 1.1.4.dev14 (Christian, 13 Dec 2026: "Why isn't Bell island live on RPV?"): with or without --publish-passed,
-            # and "remade" is the newest of remade.json's time and the panorama steps' own times - a station made again
-            # by a plain or forced run (the RPV runners) never wrote remade.json, so Sol1454, taken down "until it is
-            # rebuilt" (9 Dec), stayed down after its rebuild of 13 Dec
+            # 1.1.4.dev14: with or without --publish-passed, and "remade" is the newest of remade.json's time and the
+            # panorama steps' own times - a station made again by a plain or forced run (the RPV runners) never wrote
+            # remade.json, so Sol1454, taken down "until it is rebuilt" (9 Dec), stayed down after its rebuild of 13 Dec
             from .web import unhide_remade
             rem = {r["label"]: _remade_at(r) for r in runs if r["label"] in labels}
             back = unhide_remade(Path(a.publish), {k: v for k, v in rem.items() if v})

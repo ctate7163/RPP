@@ -1,14 +1,13 @@
 """
 rover_photogrammetry.ibr.wheel_seat - the terrain held below the rover model's wheels (1.1.1).
 
-4 Dec 2026, the frames against their renders (Christian: "Use the comparison of the original and rendered images to
-know if the process is really working and how to improve it"): at Sol1965 the front Hazcam renders showed the ground
-inside the front wheels, where the frames show the inside of the tread.  The terrain sheet under the rover is laid
-over ground no frame sees - under the wheels it is interpolated from the ground around them, which stands higher than
-where a wheel presses in - and it ran through the bottom of the model's wheels: 1-3 cm above the treads at Sol1965
-(the four wheels the rover fit did not move; the two it moved onto their own points sat on it), up to 5 cm at Sol0052
-and Sol0477.  The renders and the viewer draw the nearer surface, so the terrain covered the inside of the wheels'
-bottoms (the "holes" in the wheels; 0.6-0.8 % of the model's pixels in the two front Hazcam frames).
+4 Dec 2026, the frames against their renders: at Sol1965 the front Hazcam renders showed the ground inside the front
+wheels, where the frames show the inside of the tread.  The terrain sheet under the rover is laid over ground no
+frame sees - under the wheels it is interpolated from the ground around them, which stands higher than where a wheel
+presses in - and it ran through the bottom of the model's wheels: 1-3 cm above the treads at Sol1965 (the four wheels
+the rover fit did not move; the two it moved onto their own points sat on it), up to 5 cm at Sol0052 and Sol0477.
+The renders and the viewer draw the nearer surface, so the terrain covered the inside of the wheels' bottoms (the
+"holes" in the wheels; 0.6-0.8 % of the model's pixels in the two front Hazcam frames).
 
 Here a vertex of the terrain inside a wheel's outline (seen along the rover's z, the axis the suspension carries the
 wheels on) and above the wheel's lower surface goes down onto that surface, :data:`BELOW_M` under it - the ground is

@@ -2,9 +2,8 @@
 
 Until 1.2.0 the model was two meshes: the near terrain (to 40 m, the real triangles) and a shell "horizon" that began
 inside the terrain (35 m), carried a back layer and was drawn behind everything.  Where the two lay within centimeters
-of each other the headset showed a black line; where the terrain had an opening the shell's back or nothing showed
-(Christian, 11 Dec 2026: "There should be NO shell at all"; 22 Dec: "Use the real mesh as far as you can.  Make sure
-there is no gap at the cut").
+of each other the headset showed a black line; where the terrain had an opening the shell's back or nothing showed.
+Now there is no shell: the real mesh reaches as far as it can, with no gap at the cut.
 
 Here the far surface (the panorama's center depth on its grid of directions: the block's mesh seen from the pivot)
 is cut where the terrain ends and sewn to the terrain's rim, edge for edge:

@@ -1,12 +1,9 @@
 """The station as a textured 3D surface: the terrain within 20 m (10 m until 0.99.39) and the rover (0.99.26).
 
-Christian, 18 Nov 2026: "I do want a simplified medium poly mesh of the 10m radius area to be textured. The texture
-should be 8kx8k and projected onto the terrain largely from the perspective of the viewer so that the near terrain
-gets higher res than the outer area" ... "the texture projection center might be better a little above the pivot
-point without the rover. Add this as a fourth mode in rpv as 3D terrain and rover. It should include the 3D rover.
-The 3D rover surfaces should be textured if they are visible anywhere from 1m of the pivot and viewed by the ncams."
-Answers: the center 0.5 m above the pivot; the terrain-only stereo panorama as the backdrop beyond 10 m; head motion
-held within 1 m of the pivot.
+A simplified mesh of the ground near the rover with one texture, projected from about where the viewer stands, so
+that near ground gets more of its pixels than far ground.  The rover's surfaces are textured where the Navcams saw
+them.  First form (0.99.26): the center 0.5 m above the pivot; the terrain-only stereo panorama as the backdrop
+beyond 10 m; head motion held within 1 m of the pivot.
 
 **The terrain** (the rover-masked run of a station: ``rpp ods ... --station-mesh``):
 
@@ -20,7 +17,7 @@ held within 1 m of the pivot.
 * the triangles C does not see (behind a rock, an overhang) or sees almost edge on are given cells of their own in the
   texture's corners (0.99.39: those within ``CELL_RADIUS_M``; farther ones take the disc) (outside the disc: a shelf packing at one texel size, the largest that fits), each colored from
   the frames that see it;
-* every texel is colored by the panorama's blend (:func:`rpp.ibr.ods.shade_rays`): a disc texel along its ray from C,
+* every texel is colored by the panorama's blend (:func:`rover_photogrammetry.ibr.ods.shade_rays`): a disc texel along its ray from C,
   a cell texel along the surface normal onto its point.  What no frame colored is filled from the texels around it.
 
 **The rover** (the rover-shown run: the Perseverance model of ``mesh.ply``, ``scene.rover_triangles``):
@@ -37,7 +34,7 @@ held within 1 m of the pivot.
 The two runs write ``<prefix>_station_mesh_terrain.npz`` / ``.jpg`` / ``.json`` and ``<prefix>_rover_station_mesh_rover...``
 beside their panoramas; :func:`assemble` puts them into one binary glTF, ``<prefix>_station_mesh.glb`` in the terrain
 folder: two meshes in meters about the pivot (x east, y up, z south: the viewer's frame), each with its unlit texture.
-The viewer shows it as the fourth mode, "3D terrain and rover" (:mod:`rpp.ibr.web`), over the terrain-only
+The viewer shows it as the fourth mode, "3D terrain and rover" (:mod:`rover_photogrammetry.ibr.web`), over the terrain-only
 panorama.
 """
 from __future__ import annotations
@@ -57,32 +54,26 @@ from .. import env as rpp_env
 PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
-RADIUS_M = 40.0                 # the terrain within this horizontal distance of the mast axis (0.99.39, Christian, 19 Nov
-#                                 2026: "the 3d terrain should go out to 20 m instead of 10 m"; 10 m before.  1.1.0,
-#                                 Christian, 1 Dec 2026: "The full-3d should fade to the panarama at twice the distances
-#                                 than it does" - 40 m, with near detail kept: TARGET_TRIANGLES)
-CENTER_ABOVE_M = 0.0            # the terrain texture's projection center above the pivot.  1.0.1 (Christian, 21 Nov 2026:
-#                                 "dark strips on the terrain ... from the ods pivot being rendered from a position
-#                                 higher than the ncam views"; "use the same projection on the ods and full-3d
-#                                 texture"): the pivot itself, the panorama's center (0.5 m above it until 1.0) - from
-#                                 there the disc holds what the mast cameras saw, and no sliver of unseen ground
-#                                 behind each rock, colored from other frames, outlines it
-# 1.1.0 (Christian, 1 Dec 2026: "700k trianlges for the whole terrain from near to the horizon and sky mesh. Texture it
-# all from one 8k or 16k texture"): the full 3D model's land and sky - the near terrain and the shell (horizon and sky) -
-# hold at most MODEL_TRIANGLES together, on the one disc texture (TEXTURE_PX, 16384 at the Mastcam-Z and full-resolution
-# Navcam stations); the rover is apart (its own triangles and picture)
+RADIUS_M = 40.0                 # the terrain within this horizontal distance of the mast axis (10 m until 0.99.39, then
+#                                 20 m; 1.1.0: 40 m, with near detail kept: TARGET_TRIANGLES)
+CENTER_ABOVE_M = 0.0            # the terrain texture's projection center above the pivot.  1.0.1: the pivot itself, the
+#                                 panorama's center (0.5 m above it until 1.0) - from there the disc holds what the mast
+#                                 cameras saw, and no sliver of unseen ground behind each rock, colored from other frames,
+#                                 outlines it
+# 1.1.0: the full 3D model's land and sky - the near terrain and the shell (horizon and sky) - hold at most
+# MODEL_TRIANGLES together, on the one disc texture (TEXTURE_PX, 16384 at the Mastcam-Z and full-resolution Navcam
+# stations); the rover is apart (its own triangles and picture)
 MODEL_TRIANGLES = 700_000
-SHELL_MIN_TRIANGLES = 80_000    # the shell's least share (rpp.ibr.shell.shell_share)
-TERRAIN_MAX_TRIANGLES = MODEL_TRIANGLES - SHELL_MIN_TRIANGLES   # 3 Dec 2026 (Christian: "Triangle budget should be
-#                                 simplified to under 700k"): the terrain part's ceiling AFTER the rocks and the carving
-#                                 (Sol0474/0477: 686k with the sheet at 544k - the carving put in 148k mesh triangles)
+SHELL_MIN_TRIANGLES = 80_000    # the shell's least share (rover_photogrammetry.ibr.shell.shell_share)
+TERRAIN_MAX_TRIANGLES = MODEL_TRIANGLES - SHELL_MIN_TRIANGLES   # 3 Dec 2026: the terrain part's ceiling AFTER the rocks
+#                                 and the carving (Sol0474/0477: 686k with the sheet at 544k - the carving put in 148k
+#                                 mesh triangles)
 TERRAIN_BUDGET_ROUNDS = 2       # the sheet simplified further (from its simplified self) at most this many times
-SHELL_TRIANGLES = 150_000       # the shell's share (rpp.ibr.shell: a coarser azimuth step when it would hold more)
+SHELL_TRIANGLES = 150_000       # the shell's share (rover_photogrammetry.ibr.shell: a coarser azimuth step when it would hold more)
 TARGET_TRIANGLES = MODEL_TRIANGLES - SHELL_TRIANGLES   # the simplified near terrain, within RADIUS_M ("medium poly";
 #                                 300,000 within 10 m until 0.99.39; 500,000 within 20 m until 1.1.0)
 TEXTURE_PX = 8192               # the terrain texture's side
-ROVER_TEXTURE_PX = 8192         # the rover texture's side as it is made and kept (1.0.1, Christian, 21 Nov 2026: "A 8k rover
-#                                 texture is useful, but we probably want to serve 4k in vr"; 4096 until 1.0)
+ROVER_TEXTURE_PX = 8192         # the rover texture's side as it is made and kept (1.0.1, 4096 until 1.0)
 ROVER_GLB_PX = 4096             # ... and its side in the viewer's .glb files (reduced from the kept one)
 VIEW_RADIUS_M = 1.0             # the rover is textured where it can be seen from within this distance of the pivot
 VIEWPOINTS = 32                 # directions of the viewpoints on each sphere (0.5 m and VIEW_RADIUS_M)
@@ -97,18 +88,16 @@ CELL_RADIUS_M = 10.0            # 0.99.39: ... and one C does not see, only with
 #                                 one texel size: 10-20 m of hidden ground would make every cell about 3x coarser)
 GUTTER_PX = 4                   # texels around every cell and the disc, colored as if the surface went on (2 until
 #                                 0.99.51: JPEG's 8 x 8 blocks and the viewer's mipmaps reached past them)
-BORDER_PX = 16                  # 0.99.51 (Christian, 20 Nov 2026: "they should be a neutral color with its surroundings so
-#                                 that jpg compress blurring does not bleed over to the actual mesh"): the texels this
-#                                 near a cell or the disc take the colors about them (pull-push), not white or black
-WARP_MAX_M2 = 0.01              # 0.99.51 ("could you warp the UV a little so that slightly occluded spots are included in
-#                                 the main texture ... Only larger and more continuous back faces should go to the
-#                                 corners"): a connected patch of triangles C does not see (or sees edge on) smaller
+BORDER_PX = 16                  # 0.99.51: the texels this near a cell or the disc take the colors about them (pull-push),
+#                                 not white or black
+WARP_MAX_M2 = 0.01              # 0.99.51 (slightly hidden spots stay in the main texture, its coordinates warped a
+#                                 little; only larger connected back faces go to the corners): a connected patch of triangles C does not see (or sees edge on) smaller
 #                                 than this keeps the disc - its inner vertices' texture coordinates are spread between
 #                                 those of the seen triangles about it (a harmonic map); a larger one gets cells
 MAX_CELL_PX = 384               # a cell's longest side; a larger triangle is given coarser texels
-TERRAIN_CHARTS = True           # 4 Dec 2026 (Christian: "in the station scape texture images, make the islands larger and
-#                                 fewer"): the hidden triangles share charts (:func:`layout_charts`, connected triangles that
-#                                 face about the same way) in place of a cell each - fewer islands, fewer seams and gutters
+TERRAIN_CHARTS = True           # 4 Dec 2026: the hidden triangles share charts (:func:`layout_charts`, connected triangles
+#                                 that face about the same way) in place of a cell each - fewer islands, fewer seams and
+#                                 gutters
 TERRAIN_CHART_MAX_DEG = 50.0    # ... a chart's triangles face within this angle of its first (largest) one
 TERRAIN_CHART_MAX_M = 3.0       # ... and its longest side, in its plane
 TERRAIN_DETAIL_ONE_FRAME = 64.0  # 1.0.9: the textures' detail band from the best-resolved frame (ods.shade_rays); None: blended.
@@ -119,13 +108,11 @@ ROVER_OFFSET_M = 0.005          # the measured one); the rover model is exact
 INSIDE_HITS = 5                 # a viewpoint whose rays meet the rover model in this many of six directions is inside it
 JPEG_QUALITY = 90
 GRAY_STRIP = (4, 64)            # the rover gray's cell: width, height (the shade by slope down the strip)
-# 1.0 (Christian, 20 Nov 2026: "the mesh_rover texture should also have larger texture islands if possible"): the rover's
-# triangles share charts (:func:`triangle_charts`) in place of a cell each - fewer seams and less of the texture spent
-# on gutters
-CHART_MAX_DEG = 50.0            # a chart's triangles face within this angle of its first (largest) triangle (1.0.1,
-#                                 Christian, 21 Nov 2026: "Larger patches (merge neighbors facing the same way)"; 35 deg
-#                                 and 0.6 m until 1.0: on the rover model 21,800 charts, 13 % of its area in charts of
-#                                 one triangle - with 50 deg and 1 m 14,200 and none; 70 deg gives only 13,000: the
+# 1.0: the rover's triangles share charts (:func:`triangle_charts`) in place of a cell each - fewer seams and less of the
+# texture spent on gutters
+CHART_MAX_DEG = 50.0            # a chart's triangles face within this angle of its first (largest) triangle (1.0.1, 35
+#                                 deg and 0.6 m until 1.0: on the rover model 21,800 charts, 13 % of its area in charts
+#                                 of one triangle - with 50 deg and 1 m 14,200 and none; 70 deg gives only 13,000: the
 #                                 model is made of small parts)
 CHART_MAX_M = 1.0               # a chart's longest side, in its plane
 MAX_CHART_PX = 1024             # a chart's longest side in texels; a larger chart is given coarser texels
@@ -133,25 +120,19 @@ WELD_M = 1e-4                   # vertices nearer than this are one (the model r
 CHART_OVERLAP_TOL = 0.03        # a chart whose triangles cover more than its outline by this share folds over itself
 SUFFIX = "station_mesh.glb"
 PART = {"terrain": "station_mesh_terrain", "rover": "station_mesh_rover", "scape": "station_scape_terrain"}
-# 0.99.32 (Christian, 18 Nov 2026: "expanding the mesh to the horizon with a low poly mesh ... continuous from below the
-# rover to infinity ... One square uv mapping could go from the point below the prime pivot point, and extend outwards
-# to the horizon which lies on a circle about 90% of the max size of circle that will fit in the square. Beyond that
-# horizon circle, the uv ... goes to the sky"): the fifth mode's surface - see :func:`horizon_shell`
+# 0.99.32: the fifth mode's surface - see :func:`horizon_shell`
 SCAPE = True                    # the masked run also makes the fifth mode's terrain (a second 8k texture)
 SCAPE_SUFFIX = "station_scape.glb"
-HORIZON_FRAC = 0.97             # the skyline's circle: this share of the texture's inscribed circle (0.99.41, Christian,
-#                                 19 Nov 2026: "the full 3d texture can cut out some sky to make more room for center
-#                                 detail" - and the sky is solid white now: 0.90 before)
+HORIZON_FRAC = 0.97             # the skyline's circle: this share of the texture's inscribed circle (0.99.41: less sky,
+#                                 more room for the middle; the sky is solid white now; 0.90 before)
 SKYLINE_MARGIN_DEG = 1.5        # the full-density zone ends this far above the highest mesh seen from C ...
 SKYLINE_MIN_DEG = 5.0           # ... and at least this far above the horizontal: the scene's far surface (beyond the
 #                                 mesh) does not tell far hills from the sky, and hills seldom stand higher than this
 #                                 (10 deg until 0.99.41: with HORIZON_FRAC the terrain gets about 13 % more texels a
 #                                 degree)
-SKY_WHITE = True                # 0.99.41 (Christian, 19 Nov 2026: "the sky still has too many blemishes. That can be
-#                                 solid white"; "assuming the black area does not map to the mesh, make it white"): in
-#                                 the fifth mode's texture the sky's texels (:func:`sky_texels`: the bright far texels
-#                                 joined to the zenith - not the hills beyond the mesh) and the texels no triangle
-#                                 uses are white
+SKY_WHITE = True                # 0.99.41: in the fifth mode's texture the sky's texels (:func:`sky_texels`: the
+#                                 bright far texels joined to the zenith - not the hills beyond the mesh) and the
+#                                 texels no triangle uses are white
 POLE_WHITE_EL_DEG = 60.0        # 0.99.52: the fifth mode's texture is sky white above this elevation (no hill rises so high)
 SHELL_NEAR_TOL_M = 0.25         # 1.0.5: the scene this much nearer than the drawn terrain along a ray is not the terrain
 SHELL_FROM_M = 35.0             # the shell starts this far from the mast axis (the near mesh fades out over FADE_M; 7 m
@@ -218,12 +199,11 @@ TOP_POSTS = ((0.35, 0.2), (0.7, 0.7), (1.4, 2.1))    # ... narrower than (width 
 
 def under_floaters(rc, base: np.ndarray, h: np.ndarray, hit: np.ndarray, inside: np.ndarray, pivot: np.ndarray,
                    up: np.ndarray, step_m: float) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """1.0.5 (Christian, 22 Nov 2026, Wildcat Ridge Sol0502: "a bad floater attached to the ground in front of the
-    rover" - a sheet 5.4 m long and 1.3 m wide hanging 2 m over the slope at the mast's height, held to the ground
-    by a thin post, so that no rule for loose pieces took it; Rockytop has one 17 m out on a pillar).  ``h`` (n,):
-    the top surface's height above the pivot along ``up`` over the places ``base`` (n, 3; at the pivot's level),
-    which are the True cells of the grid ``inside``; returned lowered to the surface beneath where the top one
-    FLOATS:
+    """1.0.5 (Wildcat Ridge Sol0502: a sheet 5.4 m long and 1.3 m wide hanging 2 m over the slope at the mast's
+    height, held to the ground by a thin post, so that no rule for loose pieces took it; Rockytop has one 17 m out
+    on a pillar).  ``h`` (n,): the top surface's height above the pivot along ``up`` over the places ``base`` (n,
+    3; at the pivot's level), which are the True cells of the grid ``inside``; returned lowered to the surface
+    beneath where the top one FLOATS:
 
     * a place floats when under it, within ``TOP_FLOATER_THICK_M``, the mesh ends and ``TOP_FLOATER_AIR_M`` or more
       of air follows before the next surface (up to ``TOP_FLOATER_LAYERS`` surfaces are looked at);
@@ -394,9 +374,9 @@ def pano_skyline(pano: np.ndarray) -> Optional[np.ndarray]:
 
 
 class SkyCeiling:
-    """1.0.6 (Christian, 22 Nov 2026: "the white fill behind Skinner's crest" - the mesh's top surfaces behind the crest
-    stand up to a meter above the line where the frames see sky; seen from the mast they take the sky's white): free-
-    space carving from the mast.  Where the panorama shows sky in a direction, nothing solid lies along that ray.
+    """1.0.6 (the white fill behind Skinner Ridge's crest: the mesh's top surfaces behind the crest stand up to a meter
+    above the line where the frames see sky; seen from the mast they take the sky's white): free- space carving from the
+    mast.  Where the panorama shows sky in a direction, nothing solid lies along that ray.
 
     ``skyline_deg`` per panorama column (:func:`pano_skyline`), ``azimuth0_deg`` the azimuth of column 0's left edge.
     :meth:`limit` gives, for points (n, 3) with heights ``h`` above the pivot, the height each may have:
@@ -482,20 +462,18 @@ def deep_pits(rc, H: np.ndarray, inside: np.ndarray, A: np.ndarray, B: np.ndarra
     return out, rec
 
 
-TOP_SYNTH_SLOPE = False         # 3 Dec 2026 (Christian: "If they aren't in the original mvs mesh, then they are not real
-#                                 and should NOT be added by any subsequent processing step"): the sheet's cells that no
-#                                 measured surface gave (the mesh's fill) are kept within a cone of slope
-#                                 SYNTH_SLOPE about the measured cells - no cliff between a measured crest and the fill
+TOP_SYNTH_SLOPE = False         # 3 Dec 2026: the sheet's cells that no measured surface gave (the mesh's fill) are kept
+#                                 within a cone of slope SYNTH_SLOPE about the measured cells - no cliff between a
+#                                 measured crest and the fill
 SYNTH_SLOPE = 0.75              # rise over run (37 deg, about the angle of repose of loose sand)
-# 3 Dec 2026 (Christian, 08:33: "If they aren't in the original mvs mesh, then they are not real and should NOT be added
-# by any subsequent processing step"): the sheet's cells are judged by the MVS points themselves (the block's fused
-# cloud, rpp.ibr.station_mesh.load_support), not by which surface of the mesh lies under them.  A cell is SUPPORTED
-# when a fused point lies in its column within SUPPORT_TOL of its height (the column grown by SUPPORT_GROW_FRAC of the
-# range: the points thin out with range); every other cell - fill, Poisson surface beyond the points, a raised pit -
-# is synthetic and kept within the slope cone of the supported cells (slope_limit_synthetic); the carving takes no mesh
-# triangle without a fused point near it.  Sol0477: 2,031 of its 2,074 spike-like triangles had no MVS depth behind
-# them - walls between a Poisson slab at +5 m (30-37 m out, behind the crest, seen by none of the station's frames)
-# and the fill bowl beside it.
+# 3 Dec 2026: the sheet's cells are judged by the MVS points themselves (the block's fused cloud,
+# rover_photogrammetry.ibr.station_mesh.load_support), not by which surface of the mesh lies under them.  A cell is SUPPORTED when a
+# fused point lies in its column within SUPPORT_TOL of its height (the column grown by SUPPORT_GROW_FRAC of the range:
+# the points thin out with range); every other cell - fill, Poisson surface beyond the points, a raised pit - is
+# synthetic and kept within the slope cone of the supported cells (slope_limit_synthetic); the carving takes no mesh
+# triangle without a fused point near it.  Sol0477: 2,031 of its 2,074 spike-like triangles had no MVS depth behind them
+# - walls between a Poisson slab at +5 m (30-37 m out, behind the crest, seen by none of the station's frames) and the
+# fill bowl beside it.
 SUPPORT_GATE = True
 SUPPORT_TOL = (0.05, 0.01)      # a point supports a cell within this of its height (m, + x the range)
 SUPPORT_GROW_FRAC = 0.004       # the column a point supports: its cell and the cells within this x the range (>= 1 cell)
@@ -709,17 +687,15 @@ def _membrane_solve(comp: np.ndarray, ground: np.ndarray, Hw: np.ndarray):
 
 
 def membrane_fill(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: float) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """4 Dec 2026 (Christian, on the volume behind Betty's Rock at Rockytop: "I've seen that artifact in many sfm
-    models ... Could you push it down so that it is continuous with the regolith on its three sides and on the fourth
-    side not interfere with betty's rocks' side?"): the dense mesh closes the volume no camera saw behind a rock with
-    a bubble from the rock's crest to the ground; the slope cone of :func:`slope_limit_synthetic` keeps of it a ramp
-    at the angle of repose.  Here every enclosed pocket of synthetic cells (``synth``: no fused point; all its
-    neighbors cells of the sheet) is lowered to a membrane stretched from its GROUND rim: the measured rim
-    cells within MEMBRANE_GROUND_TOL_M above the plane through the low part of the rim.  The rim cells above it (the
-    rock) are no support of the membrane - the surface meets them as it comes from the ground, so the sheet drops from
-    the rock's last measured cell to the ground behind it, and nothing is laid against the rock's side.  Cells are
-    only lowered (an unseen surface lowered hides nothing that was seen); measured cells are not changed, but for the
-    small islands of them the pocket encloses (MEMBRANE_ISLAND_M2).
+    """4 Dec 2026 (on the volume behind Betty's Rock at Rockytop): the dense mesh closes the volume no camera saw
+    behind a rock with a bubble from the rock's crest to the ground; the slope cone of :func:`slope_limit_synthetic`
+    keeps of it a ramp at the angle of repose.  Here every enclosed pocket of synthetic cells (``synth``: no fused
+    point; all its neighbors cells of the sheet) is lowered to a membrane stretched from its GROUND rim: the measured
+    rim cells within MEMBRANE_GROUND_TOL_M above the plane through the low part of the rim.  The rim cells above it
+    (the rock) are no support of the membrane - the surface meets them as it comes from the ground, so the sheet drops
+    from the rock's last measured cell to the ground behind it, and nothing is laid against the rock's side.  Cells
+    are only lowered (an unseen surface lowered hides nothing that was seen); measured cells are not changed, but for
+    the small islands of them the pocket encloses (MEMBRANE_ISLAND_M2).
 
     4 Dec 2026, evening (the remade Sol0474: 719 needle-like triangles, up to 1.08 m tall and under 5 cm across, stood
     in the lowered pocket behind Betty's Rock): the bubble held stray fused points, so a few of its cells were
@@ -946,11 +922,11 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
         rec["peaks_cut_cells"] = int(cut.sum())
         newH = np.where(cut, envf, newH)
     if SYNTH_SMOOTH and sel.any():
-        # 4 Dec 2026 (Christian: "fix the fans of triangles"): the cone bounds are ruled surfaces (every line through a
-        # measured crest's apex), worked out on SYNTH_STEP_M blocks - the simplification represents such a cone
-        # exactly by a fan of slivers from its apex (Sol0474: 61 triangles at one rock top, median aspect 13), seen
-        # as radial fans behind the rocks from any other eye.  The synthetic cells are smoothed (the measured ones held
-        # as the boundary) and kept within the bounds: a rounded skirt the simplification meshes with ordinary triangles
+        # 4 Dec 2026: the cone bounds are ruled surfaces (every line through a measured crest's apex), worked out on
+        # SYNTH_STEP_M blocks - the simplification represents such a cone exactly by a fan of slivers from its apex
+        # (Sol0474: 61 triangles at one rock top, median aspect 13), seen as radial fans behind the rocks from any other
+        # eye.  The synthetic cells are smoothed (the measured ones held as the boundary) and kept within the bounds: a
+        # rounded skirt the simplification meshes with ordinary triangles
         lo_b = np.minimum(flf, cef) if SYNTH_CROSSED_KEEP else flf
         hi_b = envf if SYNTH_CUT_PEAKS else np.maximum(cef, flf)
         lo_b = np.minimum(lo_b, hi_b)
@@ -975,9 +951,8 @@ def slope_limit_synthetic(H: np.ndarray, synth: np.ndarray, ok: np.ndarray, g: f
 def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: int, fill: Optional[np.ndarray] = None,
               step_m: Optional[float] = None, ceiling=None, max_triangles: Optional[int] = None,
               support: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    """1.0.5 (Christian, 21 and 22 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; "Van zyl looks a lot
-    better. There are still some holes though"): the viewer's terrain as ONE sheet - the top surface of the mesh
-    (V, F), sampled straight down on a grid of ``step_m`` and simplified to ``target`` triangles.
+    """1.0.5 (Van Zyl): the viewer's terrain as ONE sheet - the top surface of the mesh (V, F), sampled straight
+    down on a grid of ``step_m`` and simplified to ``target`` triangles.
 
     The station's mesh is several surfaces that are not sewn: the height field near the rover, the Poisson patches on
     its steep faces, the zones beyond, the fill and its underlay.  Simplified as they were (2.5 million triangles to
@@ -1099,9 +1074,8 @@ def top_sheet(V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float, target: 
     if float(np.cross(e1, e2) @ u) < 0:                         # the winding's normals up
         Fn = Fn[:, ::-1]
     rec["grid_triangles"] = int(len(Fn))
-    # the rocks by the rover (Christian, 22 Nov 2026: "Make sure not to simply the rocks in front of the rover too
-    # much"): the grid's own heights where the ground is rough within TOP_ROCKS_TO_M - the simplified sheet is held to
-    # them, with more triangles when it strays
+    # the rocks by the rover: the grid's own heights where the ground is rough within TOP_ROCKS_TO_M - the simplified
+    # sheet is held to them, with more triangles when it strays
     rough = (ndi.maximum_filter(np.where(ok, H, -1e4), size=max(3, int(round(0.25 / g)) | 1))
              - ndi.minimum_filter(np.where(ok, H, 1e4), size=max(3, int(round(0.25 / g)) | 1))) > TOP_ROCK_RELIEF_M
     rock = ok & rough & (np.hypot(A, B) <= TOP_ROCKS_TO_M)
@@ -1237,10 +1211,7 @@ _CARVE_DEBUG: Dict[str, Any] = {}      # the last carving's masks, for the tests
 def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, pivot, up, radius_m: float,
                fill: Optional[np.ndarray] = None, cleaned=None, support: Optional[np.ndarray] = None
                ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    """1.0.8 (Christian, 25 Nov 2026: "It looks like overhanging rock surfaces are filled in ... We definitely want
-    to keep real overhangs"; "the top should not be sampled straight down.  Still fill holes, but let rocks be
-    concave.  It should be one sheet for the most part, but make sure the holes we saw at Van Zyl are still fixed"):
-    the one sheet (Vs, Fs) made to agree with the mesh (V, F) wherever the mesh is SEEN past it.
+    """1.0.8: the one sheet (Vs, Fs) made to agree with the mesh (V, F) wherever the mesh is SEEN past it.
 
     Sampled straight down, the sheet holds one height per place, so a rock's face that leans out over its foot, the
     hollow under a ledge, a scoop in a rock's side become a wall from the rim straight down.  From the pivot and from
@@ -1280,7 +1251,7 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     edge = np.max(np.linalg.norm(V[F] - np.roll(V[F], 1, axis=1), axis=2), axis=1)
     allowed = (hor < float(radius_m)) & (edge <= CARVE_MAX_EDGE[0] + CARVE_MAX_EDGE[1] * rng_c)
     n_sliver = n_fan = 0
-    if CARVE_MAX_ASPECT or CARVE_FAN:                   # 4 Dec 2026 (Christian: "fix the fans of triangles"): Sol0474's 82
+    if CARVE_MAX_ASPECT or CARVE_FAN:                   # 4 Dec 2026: Sol0474's 82
         A2 = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)   # fans were the
         aspect = edge * edge / np.maximum(A2, 1e-12)    # mesh's own (their rings 100 % from mesh.ply), put in by the
         if CARVE_MAX_ASPECT:                            # carving.  Longest edge over its height, as the fans measure it
@@ -1475,9 +1446,9 @@ def carve_seen(Vs: np.ndarray, Fs: np.ndarray, V: np.ndarray, F: np.ndarray, piv
     rec["sheet_triangles_out"] = int((~keepS).sum())
     rec["mesh_triangles"] = int(add_all.sum())
     Vc, Fc, _sel = combined()
-    # 26 Nov (Christian: the slivers "are definitely not in the depth maps or the fused mesh"): a wall put back does not
-    # stand where the old sheet had it, in front of the hollow; it is moved back, along the pivot's line of sight, to
-    # just behind the mesh's surface there - the mesh stays in front, and the wall only closes the hollow from behind
+    # 26 Nov (the slivers): a wall put back does not stand where the old sheet had it, in front of the hollow; it is
+    # moved back, along the pivot's line of sight, to just behind the mesh's surface there - the mesh stays in front,
+    # and the wall only closes the hollow from behind
     pb = np.flatnonzero((~_CARVE_DEBUG.get("before_check", keepS)) & keepS)
     pushed = 0
     if len(pb) and CARVE_BACK_PUSH_M is not None:
@@ -1562,12 +1533,10 @@ SIMPLIFY_STEP = 0.5             # 1.0.5: each pass keeps this share of the trian
 
 def simplify_in_steps(V: np.ndarray, F: np.ndarray, target: int, pivot, up, step: float = SIMPLIFY_STEP
                       ) -> Tuple[np.ndarray, np.ndarray, List[Dict[str, int]]]:
-    """1.0.5 (Christian, 22 Nov 2026: "The simplification should simplify iteratively, reducing polygon count by ~50%
-    repairing the mesh, then repeat until target poly count is met"): the sheet (V, F) simplified to ``target``
-    triangles in passes that each keep ``step`` of the triangles (the last one what is left to the target); after
-    every pass the sheet is repaired (:func:`repair_sheet`), so a fold or a hole is put right while it is one triangle
-    and is not built upon.  Each pass works in the space scaled by the range (:func:`_range_warp`).  Returns
-    (V, F, one record per pass)."""
+    """1.0.5: the sheet (V, F) simplified to ``target`` triangles in passes that each keep ``step`` of the triangles
+    (the last one what is left to the target); after every pass the sheet is repaired (:func:`repair_sheet`), so a
+    fold or a hole is put right while it is one triangle and is not built upon.  Each pass works in the space scaled
+    by the range (:func:`_range_warp`).  Returns (V, F, one record per pass)."""
     import open3d as o3d
     P = np.asarray(pivot, float)
     V, F = np.asarray(V, float), np.asarray(F, np.int64)
@@ -1587,10 +1556,8 @@ def simplify_in_steps(V: np.ndarray, F: np.ndarray, target: int, pivot, up, step
     return V, F, passes
 
 
-WALL_GUARD = True                # 1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "The 474 rock looks less spicky, but it still has
-#                                  spikes. Please nip those in the bud wherever in the processing chain those are added"; the
-#                                  rule of 3 Dec: "If they aren't in the original mvs mesh, then they are not real and should NOT
-#                                  be added by any subsequent processing step")
+WALL_GUARD = True                # 1.1.2 z84: the spikes are stopped where they are added.  What is not in the MVS mesh is not
+#                                  real, and no later step may add it
 WALL_STEEP_COS = 0.2             # a wall: |normal . up| below this ...
 WALL_TALL_M = 0.10               # ... and taller than this
 WALL_SAMPLES = 10                # points per triangle tested against the fused MVS points
@@ -1606,7 +1573,7 @@ def _wall_tol(r: np.ndarray) -> np.ndarray:
 def unsupported_walls(V: np.ndarray, F: np.ndarray, tree, pivot, up, rng=None) -> np.ndarray:
     """(m,) bool: the steep, tall triangles of the sheet (WALL_STEEP_COS, WALL_TALL_M) that the fused MVS points do
     not carry - fewer than WALL_SUPPORT_SHARE of WALL_SAMPLES points on the triangle lie within max(3 cm, 1 % of range)
-    of a point (as rpp.ibr.model_check and the spike study of 3 Dec 2026 measure them)."""
+    of a point (as rover_photogrammetry.ibr.model_check and the spike study of 3 Dec 2026 measure them)."""
     from .mesh import horizontal_distance
     P, u = np.asarray(pivot, float), _unit(up)
     a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
@@ -1625,11 +1592,11 @@ def unsupported_walls(V: np.ndarray, F: np.ndarray, tree, pivot, up, rng=None) -
     return out
 
 
-# 1.1.2 z95 (Christian, 6 Dec 2026: "fix the remaining side face problems"): an unsupported wall whose three corners
-# all lie on measured points (the rock's top edge above, the ground below) has no vertex the wall guard may move, so it
-# stayed - Rockytop's large flat triangles on the east side of the rock, over ground no camera measured (not even
-# Sol0477's, 4 m east).  Such a wall is cut along its longest edge until its edges are short; the new vertices lie in
-# the void, no point holds them, and the wall guard lets them down: a slope from the rock's edge to the ground.
+# 1.1.2 z95: an unsupported wall whose three corners all lie on measured points (the rock's top edge above, the ground
+# below) has no vertex the wall guard may move, so it stayed - Rockytop's large flat triangles on the east side of the
+# rock, over ground no camera measured (not even Sol0477's, 4 m east).  Such a wall is cut along its longest edge until
+# its edges are short; the new vertices lie in the void, no point holds them, and the wall guard lets them down: a
+# slope from the rock's edge to the ground.
 WALL_SPLIT_ROUNDS = 6
 WALL_SPLIT_EDGE_M = 0.06        # ... while its longest edge is longer than this
 # The guard moves vertices along up only, so a curtain whose foot is held by the ground straight below its top edge
@@ -1750,14 +1717,12 @@ def relax_unsupported_walls(V: np.ndarray, F: np.ndarray, support: Optional[np.n
     return V, rec
 
 
-# 1.1.2 z92 (Christian, 5 Dec 2026, 21:26: "The 2.5d drape on tall standing rocks is the issue. Treat large rocks as
-# both 2.5d from above and 2.5d along the view direction to get most of the full 3d effect"): the sheet is a height
-# field (2.5D from above); on a tall rock its faces are where the drape falls, not where the rock is.  A second 2.5D
-# field - the range of the nearest measured surface along each ray from the pivot (the mast's own view) - places the
-# rock's faces: a wall vertex of the sheet nearer the pivot than the measured surface on its ray is moved back along
-# the ray onto it (the overhang's drape becomes the undercut face the mast saw).  Tops stay on the height field; the
-# blind side is left to the wall guard.  Rockytop Sol0474 before: 46 rock-wall triangles (0.71 m2) in front of the
-# surface the mast measured.
+# 1.1.2 z92: the sheet is a height field (2.5D from above); on a tall rock its faces are where the drape falls, not
+# where the rock is.  A second 2.5D field - the range of the nearest measured surface along each ray from the pivot
+# (the mast's own view) - places the rock's faces: a wall vertex of the sheet nearer the pivot than the measured
+# surface on its ray is moved back along the ray onto it (the overhang's drape becomes the undercut face the mast
+# saw).  Tops stay on the height field; the blind side is left to the wall guard.  Rockytop Sol0474 before: 46
+# rock-wall triangles (0.71 m2) in front of the surface the mast measured.
 VIEW_FACES = True
 VIEW_TO_M = 6.0                 # the rocks by the rover: within this of the mast axis (TOP_ROCKS_TO_M)
 VIEW_FROM_M = 0.8               # ... and beyond this (the rover's own deck and wheels)
@@ -1961,15 +1926,13 @@ def _view_faces_from(V, F, S, P, P0, u):
     return V, F, rec
 
 
-# 1.1.2 z93 (Christian, 6 Dec 2026, 06:26: "along-the-view surface as real geometry: replace the draped face with a
-# mesh built directly from the mast's range image, joined to the rock top along its edge. That removes the columns
-# entirely"): where the mast's range image (view_range_image) shows a steep face - a rock's side seen from the mast -
+# 1.1.2 z93: where the mast's range image (view_range_image) shows a steep face - a rock's side seen from the mast -
 # the sheet's triangles there (the drape's columns, and any in front of the measured surface) are taken out and a mesh
 # made of the range image's own grid put in: a vertex per ray bin at its measured range, two triangles per bin square,
-# none across a jump in range (an occluding edge: Turk & Levoy 1994's rule for meshing range images).  The ring
-# between that patch and the sheet left around it - the rock top above, the ground below, the sides - is closed by
-# triangles between the two edges (a Delaunay triangulation of both edges' vertices in the view's angles, kept where it
-# falls in the ring).  The sheet's triangles behind the measured face (the blind side) stay, for the wall guard.
+# none across a jump in range (an occluding edge: Turk & Levoy 1994's rule for meshing range images).  The ring between
+# that patch and the sheet left around it - the rock top above, the ground below, the sides - is closed by triangles
+# between the two edges (a Delaunay triangulation of both edges' vertices in the view's angles, kept where it falls in
+# the ring).  The sheet's triangles behind the measured face (the blind side) stay, for the wall guard.
 VIEW_PATCH = (rpp_env.get("RPP_VIEW_PATCH") or "1") != "0"     # RPP_VIEW_PATCH=0 turns it off without a new bundle
 VIEW_PATCH_STEEP_COS = 0.5      # a bin square of the range image is a face where |normal . up| is below this
 VIEW_PATCH_JUMP = (0.03, 4.0)   # no square across a range jump larger than max(m, x the bin's width at its range)
@@ -2177,17 +2140,14 @@ def _face_patch_from(V, F, S, P, P0, u, covered, first=True):
     return V2, F2, rec
 
 
-# 1.1.3 (Christian, 10 Dec 2026: "do not build surface as a height map.  That is the cause of all these issues.  Please
-# reverse that architecture with the fix.  make direct decimation of the block mesh the new full-3D surface.  Decimate
-# distant terrain more than close to the station's prime pivot"; and his principle of 11:35: "the full-3d surface should
-# be a simplified version of the block mesh.  This simplification must not add problematic geometry like the spikes.  It
-# should mainly fill holes smoothly and decrease triangle count far from the viewer.  Besides that, it should look a
-# lot like the block mesh").  The one-sheet terrain of 1.0.5 (top_sheet: the mesh's top surface on a 2.5 cm grid of
-# heights) cannot hold an overhang or a rock's side: under every ledge it drew needles and walls, and the steps added
-# since to take them back (view_faces, view_face_patches, split_held_walls, relax_unsupported_walls) each moved the
-# surface off the measured one.  Bell Island (Sol1454, bundle i) within 10 m, rpp.ibr.surface_checks: 1.10 m2 of steep
-# surface on no block-mesh triangle, 47 such needles, 10 % of the block's measured surface not followed, 54 mm at the
-# 99th percentile; the same block mesh decimated to the same count: 0, 0, 0 %, 2 mm.
+# 1.1.3: the full 3D surface is the block mesh itself, simplified: fewer triangles far from the pivot, holes filled
+# smoothly, no new geometry such as spikes.  It is no height map.  The one-sheet terrain of 1.0.5 (top_sheet: the mesh's
+# top surface on a 2.5 cm grid of heights) cannot hold an overhang or a rock's side: under every ledge it drew needles
+# and walls, and the steps added since to take them back (view_faces, view_face_patches, split_held_walls,
+# relax_unsupported_walls) each moved the surface off the measured one.  Bell Island (Sol1454, bundle i) within 10 m,
+# rover_photogrammetry.ibr.surface_checks: 1.10 m2 of steep surface on no block-mesh triangle, 47 such needles, 10 % of the block's
+# measured surface not followed, 54 mm at the 99th percentile; the same block mesh decimated to the same count: 0, 0, 0
+# %, 2 mm.
 SURFACE = (rpp_env.get("RPP_STATION_SURFACE") or "direct").strip().lower()      # "direct"; "sheet": the 1.0.5-1.1.2 terrain
 DIRECT_MIN_PIECE_M2 = 0.02      # a piece of the mesh joined to nothing else and smaller than this is left out (a floater)
 DIRECT_FLOAT_MAX_M2 = 0.25      # ... or smaller than this when it hangs DIRECT_AIR_M or more over the main piece (the
@@ -2196,7 +2156,7 @@ DIRECT_HIDDEN_FILL_M = 0.03     # a fill triangle this far or more under a measu
 DIRECT_STEP = 0.5               # each decimation pass keeps this share (quadric error, in the range-scaled space)
 
 
-# 1.1.4 (11 Dec 2026, the shell plan's step 1): the block mesh is Poisson per range zone (rpp.ibr.mesh.MESH_ZONES: 0-4,
+# 1.1.4 (11 Dec 2026, the shell plan's step 1): the block mesh is Poisson per range zone (rover_photogrammetry.ibr.mesh.MESH_ZONES: 0-4,
 # 4-12, 12-20, 20-30 m and beyond), each zone kept to ZONE_OVERLAP_M past its edges and the zones never joined.  The
 # direct surface keeps the block mesh, so at 4, 12, 20 and 30 m two sheets overlap with open rims: thin cracks all
 # round the station (Sol0052: about 4,000 m of open edge on the four circles against 1,900 m on every real hole
@@ -2215,8 +2175,8 @@ ZONE_SEAM_RISE_M = 0.30          # nor a rim vertex to the other rim's when thei
 ZONE_SEAM_MAX_SLOPE_DEG = 45.0   # nor a strip triangle steeper than this that also rises more than ZONE_SEAM_WALL_M: a gap
 ZONE_SEAM_WALL_M = 0.15          # stays open rather than become a wall (Sol0052: without it 8.6 % of the strips' area was
 #                                  steeper than 45 deg, against 1.2 % of the block mesh at the circles - the start of the
-#                                  spikes Christian asked never to see again).  Steep slivers a few cm high are kept: left
-#                                  out, they open more cracks than they close
+#                                  spikes).  Steep slivers a few cm high are kept: left out, they open more cracks than
+#                                  they close
 
 
 def _clip_cylinder(V: np.ndarray, F: np.ndarray, r: np.ndarray, rho: float, inside: bool):
@@ -2513,7 +2473,7 @@ def terrain_mesh(scene, pivot, up, radius_m: float = RADIUS_M, target: int = TAR
     near = horizontal_distance(V, pivot, up) <= float(radius_m)
     keep &= near[F].all(axis=1)
     live = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])     # 3 Dec 2026: the wall gate's
-    keep &= live                                                                  # degenerate triangles (rpp.ibr.mesh)
+    keep &= live                                                                  # degenerate triangles (rover_photogrammetry.ibr.mesh)
     if not keep.any():
         raise ValueError(f"station mesh: no terrain within {radius_m:g} m of the mast axis")
     if SURFACE == "direct":
@@ -2810,8 +2770,8 @@ def band_cells(cells: Dict[str, Any], normals: np.ndarray, r0: int, r1: int) -> 
 
 # ------------------------------------------------------------------------------------------- the texels
 def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r1: int) -> Dict[str, Any]:
-    """The rows [r0, r1) of a station mesh texture (the band of a worker, :mod:`rpp.ibr.parallel`): the fields of
-    :data:`rpp.ibr.ods.BAND_FIELDS`, (r1 - r0, size) each."""
+    """The rows [r0, r1) of a station mesh texture (the band of a worker, :mod:`rover_photogrammetry.ibr.parallel`): the fields of
+    :data:`rover_photogrammetry.ibr.ods.BAND_FIELDS`, (r1 - r0, size) each."""
     from .ods import BAND_FIELDS, shade_rays
     S = int(args["size"])
     nrow = r1 - r0
@@ -2899,12 +2859,11 @@ def texture_rows(scene, sources: Sequence[Any], args: Dict[str, Any], r0: int, r
     return band
 
 
-# 1.1.3 (Christian, 9 Dec 2026, Van Zyl: "the plate [PERSEVERANCE] seems to be too wide in the 3D model and too much
-# terrain gets projected onto it"): the rover's second coloring pass (rover_part, ROVER_UNMASKED_PASS) colors the
-# model from a frame pixel only where the frame's rover mask calls it hardware or hardware lies within ROVER_NEAR_PX
-# pixels (the thin parts and edges the mask misses).  Before it dropped the mask: the terrain beyond a plate the model
-# draws too wide, or beyond an arm a few mm off, landed on the model.
-ROVER_NEAR_PX = 1                 # 1.1.3 (Christian 9 Dec, "build the arm fix"): 4 px let half the arm's overhang take terrain
+# 1.1.3 (Van Zyl): the rover's second coloring pass (rover_part, ROVER_UNMASKED_PASS) colors the model from a frame
+# pixel only where the frame's rover mask calls it hardware or hardware lies within ROVER_NEAR_PX pixels (the thin
+# parts and edges the mask misses).  Before it dropped the mask: the terrain beyond a plate the model draws too wide,
+# or beyond an arm a few mm off, landed on the model.
+ROVER_NEAR_PX = 1                 # 1.1.3: 4 px let half the arm's overhang take terrain
 
 
 def _near_sampler(src, px: float):
@@ -2989,13 +2948,12 @@ def sky_texels(rgb: np.ndarray, far: np.ndarray, have: np.ndarray, in_disc: np.n
     _, comp = cv2.connectedComponents(like, connectivity=8)
     ring = (rho2 > np.float32((rpx - 4.0) ** 2)) & (like > 0)      # the zenith: the disc's last texels
     ids = np.unique(comp[ring])
-    # 0.99.52 (Christian, 20 Nov 2026: "the top pole in the ods and full 3d models are visible as a convergent
-    # discolored point"): every texel above POLE_WHITE_EL_DEG is sky - the zenith is the disc's rim, one point
+    # 0.99.52: every texel above POLE_WHITE_EL_DEG is sky - the zenith is the disc's rim, one point
     out = np.isin(comp, ids[ids > 0]) | (in_disc & (rho2 > np.float32(r_pole ** 2)))
-    # 0.99.52 (Christian, 20 Nov 2026: "the oeb enhanced tone skin has really bad sky artifacts" - a dark wavy band at the
-    # frames' tops and patches afloat over the horizon, which the tone mapping brought out): beyond the skyline's
-    # circle (the knee: the highest mesh plus its margin) every far texel is sky; inside it a far patch that is not
-    # sky stays only when it stands on the ground (touches texels of the mesh) - a hill does, a floater does not
+    # 0.99.52 (a dark wavy band at the frames' tops and patches afloat over the horizon, which the tone mapping brought
+    # out): beyond the skyline's circle (the knee: the highest mesh plus its margin) every far texel is sky; inside it a
+    # far patch that is not sky stays only when it stands on the ground (touches texels of the mesh) - a hill does, a
+    # floater does not
     out |= far & (rho2 > np.float32((knee[1] * rpx + 1.0) ** 2))
     rest = (far & ~out).astype(np.uint8)
     if rest.any():
@@ -3010,11 +2968,10 @@ def sky_texels(rgb: np.ndarray, far: np.ndarray, have: np.ndarray, in_disc: np.n
     return out
 
 
-# 1.0 (Christian, 20 Nov 2026, Van Zyl: "the van zyl sky looks really bad here too" - the far hills' tops torn, white
-# holes in them and hill patches standing in the sky; "Make sure to improve the horizon and sky boundary problem"):
-# the white sky of the fifth mode's texture ends at ONE skyline - per SKYLINE_BIN_DEG of azimuth the highest texel that
-# is not sky (the mesh, or a far hill), median filtered over SKYLINE_MEDIAN_BINS: above it every far texel is white,
-# below it none is, and a far texel below it that was taken for sky takes the colors of the hills around it
+# 1.0 (Van Zyl: the far hills' tops torn, white holes in them and hill patches standing in the sky): the white sky of
+# the fifth mode's texture ends at ONE skyline - per SKYLINE_BIN_DEG of azimuth the highest texel that is not sky (the
+# mesh, or a far hill), median filtered over SKYLINE_MEDIAN_BINS: above it every far texel is white, below it none is,
+# and a far texel below it that was taken for sky takes the colors of the hills around it
 SKYLINE_ONE = True
 SKY_IMAGED = True                # 1.0.1: the sky as the frames show it (the panorama's own), not white - see smooth_sky
 SKY_FEATHER_DEG = 1.5            # ... sharp to smoothed over this below the skyline's circle
@@ -3081,10 +3038,10 @@ SKY_MODEL_FADE_DEG = 12.0       # the sky's own color along the circle fades int
 
 
 def sky_model(pano: np.ndarray, circle_el_deg: float) -> np.ndarray:
-    """1.0.5 (Christian, 22 Nov 2026, Rockytop in the headset: "the top pole has artifacts in the sky" - a dark red
-    patch by the zenith where the panorama has no sky of its own; Wildcat Ridge: a violet oval over the ridge, the
-    sky the frames show beside the white the panorama fills in): the panorama's sky above ``circle_el_deg`` as a
-    smooth model, (180, 360, 3) at one degree per pixel in the panorama's layout.
+    """1.0.5 (Rockytop in the headset: a dark red patch by the zenith where the panorama has no sky of its own;
+    Wildcat Ridge: a violet oval over the ridge, the sky the frames show beside the white the panorama fills in):
+    the panorama's sky above ``circle_el_deg`` as a smooth model, (180, 360, 3) at one degree per pixel in the
+    panorama's layout.
 
     * every degree of elevation has ONE color: the median of its pixels over all azimuths, without those that are
       empty or more than ``SKY_MODEL_OUTLIER`` off the row's brightness; a row with too few takes the row beneath;
@@ -3145,7 +3102,7 @@ def pano_fill(rgb: np.ndarray, have: np.ndarray, gap: np.ndarray, size: int, rpx
     ``pano`` = (an eye, linear, in the texture's units; its azimuth0_deg[, the eye's offset from the pivot, m]) shows in
     their directions from C; ``have`` is set where they did, so the smearing fill leaves them.  ``frame`` = (up, north,
     east).  With the eye's offset, the terrain ``rc`` and C, each texel reads the eye where it shows the texel's ground
-    point, not along the direction from C (the eye looks from beside the pivot: rpp.ibr.shell.EYE_PARALLAX).  Returns
+    point, not along the direction from C (the eye looks from beside the pivot: rover_photogrammetry.ibr.shell.EYE_PARALLAX).  Returns
     the texels filled."""
     ys_all, xs_all = np.nonzero(gap)
     n = 0
@@ -3172,18 +3129,15 @@ def pano_fill(rgb: np.ndarray, have: np.ndarray, gap: np.ndarray, size: int, rpx
 
 def smooth_sky(rgb: np.ndarray, far: np.ndarray, size: int, rpx: float, knee, feather_deg: float = SKY_FEATHER_DEG,
                sigma_deg: float = SKY_SMOOTH_DEG, pano=None, frame=None) -> int:
-    """1.0.1 (Christian, 21 Nov 2026: "use the panoramas own sky instead of white. Make sure that artifacts above the sky
-    line are smoothed out"): the far texels (``far``: the sky and the hills beyond the mesh, colored by the frames or
-    filled from them) keep their colors below the skyline's circle - the hills, as in the panorama - and above it are
-    the far texels' own Gaussian mean (``sigma_deg`` at the circle's texel scale), which takes out the frames' edges
-    and blemishes; the two are mixed over ``feather_deg`` below the circle.  ``rgb`` float in place.  Returns the
-    texels changed.
+    """1.0.1: the far texels (``far``: the sky and the hills beyond the mesh, colored by the frames or filled from them)
+    keep their colors below the skyline's circle - the hills, as in the panorama - and above it are the far texels' own
+    Gaussian mean (``sigma_deg`` at the circle's texel scale), which takes out the frames' edges and blemishes; the two
+    are mixed over ``feather_deg`` below the circle.  ``rgb`` float in place.  Returns the texels changed.
 
     ``pano`` = (an eye of the station's panorama, linear, in the texture's units; its azimuth0_deg) with ``frame`` =
-    (up, north, east): above the circle the texels take the PANORAMA'S sky in their direction, not the mean
-    (Christian, 21 Nov 2026: "fix the streaks in the full-3d. it isn't an issue in the ods" - the panorama's sky is one
-    smooth fit; the texture's own far texels, filled column by column where no frame saw the sky, ran as streaks to
-    the zenith, tens of degrees wide - wider than any mean of a few degrees)."""
+    (up, north, east): above the circle the texels take the PANORAMA'S sky in their direction, not the mean (the
+    panorama's sky is one smooth fit; the texture's own far texels, filled column by column where no frame saw the sky,
+    ran as streaks to the zenith, tens of degrees wide - wider than any mean of a few degrees)."""
     import cv2
     if not knee or not far.any():
         return 0
@@ -3324,20 +3278,20 @@ def fill_cells(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], default
     return n
 
 
-# 1.1.0 (Christian, 2 Dec 2026, Sol1965 Marble Mountain: "Why is this region blurry with a sharp line?"): the full 3D
-# texture's disc texels that no frame colored (17.6 % of Sol1965's disc, a band of ground 10-35 m out) were smeared in
-# from their seen edges (push_pull) - blurry, with a sharp line where the frames' texels begin - though the station's
-# panorama shows that ground sharp.  The disc is the view from C, the panorama the view from the pivot (C, 0 m above
-# it): such a texel takes the panorama's pixel in its direction first, and only what neither has is smeared in
+# 1.1.0 (Sol1965 Marble Mountain: a blurred region with a sharp edge): the full 3D texture's disc texels that no frame
+# colored (17.6 % of Sol1965's disc, a band of ground 10-35 m out) were smeared in from their seen edges (push_pull) -
+# blurry, with a sharp line where the frames' texels begin - though the station's panorama shows that ground sharp.
+# The disc is the view from C, the panorama the view from the pivot (C, 0 m above it): such a texel takes the
+# panorama's pixel in its direction first, and only what neither has is smeared in
 PANO_FILL = True
 PANO_FILL_CHUNK = 4_000_000
 GROW_COLORS = True              # 1.0.5: a cell's texels no frame colored take colors grown in from the patch's seen edges
-# 1.1.3 (Christian, 11 Dec 2026, Sol0052 "the center of the full-3d textures have a star pattern. Why is this?"):
-# the disc's center is the ground under the rover (0-1.5 m from the pivot), which no frame sees.  PANO_FILL gave it
-# the panorama's nadir, itself filled column by column - and the panorama's columns are the disc's radii, so the
-# fill came out as a star.  The unseen patch about the center (NADIR_SMOOTH) does not read the panorama: it is
-# filled from its seen rim and then smoothed (a Gaussian NADIR_SIGMA_FRAC of the patch's equivalent radius, at
-# least NADIR_SIGMA_MIN_PX), mixed in over NADIR_FEATHER_FRAC of that radius from the rim: one even ground tone.
+# 1.1.3 (Sol0052: a star pattern in the middle of the full 3D textures): the disc's center is the ground under the
+# rover (0-1.5 m from the pivot), which no frame sees.  PANO_FILL gave it the panorama's nadir, itself filled
+# column by column - and the panorama's columns are the disc's radii, so the fill came out as a star.  The unseen
+# patch about the center (NADIR_SMOOTH) does not read the panorama: it is filled from its seen rim and then
+# smoothed (a Gaussian NADIR_SIGMA_FRAC of the patch's equivalent radius, at least NADIR_SIGMA_MIN_PX), mixed in
+# over NADIR_FEATHER_FRAC of that radius from the rim: one even ground tone.
 NADIR_SMOOTH = True
 NADIR_CENTER_PX = 6             # the patch is the unseen ground touching this many texels about the disc's center
 NADIR_SIGMA_FRAC = 0.35
@@ -3391,8 +3345,8 @@ def grown_vertex_colors(F: np.ndarray, vis: np.ndarray, color: np.ndarray, defau
 
 
 def grow_cells(rgb: np.ndarray, have: np.ndarray, cells: Dict[str, Any], corner_colors: np.ndarray) -> int:
-    """1.0.5 (Christian, 21 Nov 2026, Van Zyl: flat, jagged shards on the ground behind rocks): a cell's texels no
-    frame colored take the color interpolated between its triangle's corners (``corner_colors`` (m, 3, 3), from
+    """1.0.5 (Van Zyl: flat, jagged shards on the ground behind rocks): a cell's texels no frame colored take the
+    color interpolated between its triangle's corners (``corner_colors`` (m, 3, 3), from
     :func:`grown_vertex_colors`), not one flat color per cell - neighboring hidden triangles then agree along their
     shared edges and with the seen surface around the patch.  Returns the texels colored."""
     n = 0
@@ -3721,12 +3675,12 @@ def horizon_shell(scene, C, pivot, up, north, east, from_m: float = SHELL_FROM_M
     h_c = float(t_down[0]) if t_down[0] < dome_m else 2.5
     th0 = max(np.radians(20.0), float(np.arctan2(from_m, h_c)) - np.radians(3.0))
     ph_c = np.radians(np.arange(0.0, 360.0, 1.0))
-    # 1.0.5 (Christian, 22 Nov 2026, Skinner Ridge and Wildcat Ridge: "a black semi circle"): the first ring was at
-    # the angle of ``from_m`` on LEVEL ground under C, the same for every azimuth.  Where the ground falls away, the
-    # surface at that angle is far beyond the near terrain's end (Skinner Ridge, to the south: 32 m at -10 deg, the
-    # terrain ends at 20 m) and the band between had no triangle - black in the viewer from east through south to
-    # west.  The first ring is now the lowest angle at which any azimuth's ray is ``from_m`` away (the quads nearer
-    # than that are left out below, as before)
+    # 1.0.5 (Skinner Ridge and Wildcat Ridge: a black half circle): the first ring was at the angle of ``from_m`` on
+    # LEVEL ground under C, the same for every azimuth.  Where the ground falls away, the surface at that angle is
+    # far beyond the near terrain's end (Skinner Ridge, to the south: 32 m at -10 deg, the terrain ends at 20 m) and
+    # the band between had no triangle - black in the viewer from east through south to west.  The first ring is now
+    # the lowest angle at which any azimuth's ray is ``from_m`` away (the quads nearer than that are left out below,
+    # as before)
     th_s = np.arange(np.radians(20.0), th0 + 1e-9, np.radians(0.5))
     if len(th_s):
         TS, PS = np.meshgrid(th_s, ph_c, indexing="ij")
@@ -3899,7 +3853,7 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     rec["mvs_support_points"] = None if support is None else int(len(support))
     from . import wheel_seat as _ws
     if _ws.SEAT and photometry_dir is not None:                 # 4 Dec 2026: the sheet held below the model's wheels too
-        try:                                                    # (the scene's terrain is, rpp.ibr.mesh.seat_scene_wheels;
+        try:                                                    # (the scene's terrain is, rover_photogrammetry.ibr.mesh.seat_scene_wheels;
             from .cli import fitted_rover_pose                  # the sheet is laid anew over the ground under the rover)
             pose = fitted_rover_pose(Path(photometry_dir).parent)
             if pose is not None:
@@ -3917,8 +3871,7 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     view /= np.maximum(np.linalg.norm(view, axis=1), 1e-12)[:, None]
     grazing = np.abs((nrm * view).sum(1)) < GRAZING_COS
     from .mesh import horizontal_distance
-    # 1.0.2 (Christian, 21 Nov 2026, Van Zyl: "the mesh still has a hole in front of the rover"; "here is the mesh
-    # discontinuity" - gray slivers along the outline of the patch under the rover): the mesh's sheets are not sewn
+    # 1.0.2 (Van Zyl: gray slivers along the outline of the patch under the rover): the mesh's sheets are not sewn
     # where the fill meets the measured ground, and through the cracks one saw the sheet beneath - hidden from C, so
     # textured from a cell, in a fill's tone (within 6 m of Van Zyl's mast 119 m2 of level ground was in cells).  A
     # hidden triangle that lies right under another sheet takes the disc like the sheet above it: seen through a
@@ -3977,7 +3930,7 @@ def terrain_part(scene, sources, station, pool=None, size: int = TEXTURE_PX, rad
     from . import shadow_fill as _sf
     if _sf.relit_in_sources(sources):                           # 4 Dec 2026: relit in the frames themselves (RELIGHT_SOURCES)
         shadow_rec = {"relit_in_the_frames": int(sum(1 for s in sources if getattr(s, "relight", None) is not None))}
-    elif _sf.SHADOW_FILL and photometry_dir is not None:        # 3 Dec 2026: the rover's shadow, relit (rpp.ibr.shadow_fill)
+    elif _sf.SHADOW_FILL and photometry_dir is not None:        # 3 Dec 2026: the rover's shadow, relit (rover_photogrammetry.ibr.shadow_fill)
         try:
             want = _sf.near_texels(size, rpx, theta_max, knee, C, P, up, cells)
             if sky is not None:
@@ -4099,11 +4052,10 @@ def viewpoints(pivot, radius_m: float = VIEW_RADIUS_M, n: int = VIEWPOINTS) -> n
 
 
 def rover_families(sources) -> str:
-    """The frames that color the rover: the Navcams.  0.99.27-0.99.45: and a Mastcam-Z run's own frames first.
-    0.99.46 (Christian, 19 Nov 2026: "the rover texture should come from the ncam images unless and there is a dedicated
-    zcam deck pan in stereo"): the run's own other cameras only for the sources marked as a deck pan - none are, unless
-    the run is given ``--rover-zcam`` (rpp ods; then its Mastcam-Z frames color the rover, the Navcam ones where they do
-    not see it); a source with ``no_rover`` never does."""
+    """The frames that color the rover: the Navcams.  0.99.27-0.99.45: and a Mastcam-Z run's own frames first. 0.99.46:
+    the run's own other cameras only for the sources marked as a deck pan - none are, unless the run is given
+    ``--rover-zcam`` (rpp ods; then its Mastcam-Z frames color the rover, the Navcam ones where they do not see it); a
+    source with ``no_rover`` never does."""
     own = "".join(sorted({s.name[:1] for s in sources if not getattr(s, "fill_only", False) and s.name
                           and not getattr(s, "no_rover", False)}))
     fam = ROVER_FAMILIES + "".join(f for f in own if f not in ROVER_FAMILIES and f != "F" and f != "R")
@@ -4112,12 +4064,11 @@ def rover_families(sources) -> str:
 
 
 ROVER_UNMASKED_PASS = True      # 1.0.5: the rover's texels no frame colored, colored again without the rover masks
-# 3 Dec 2026 (Christian: "Use the front hazcam images to place and texture the arm and wheels surfaces viewed from
-# their perspective"): the station's front Hazcam frames color the rover too, as regular sources there (at the
-# station they are fill-only: they color the terrain only where no Navcam sees it).  Their colors are the fill
-# frames' color match (rpp.ibr.ods.estimate_fill_color); the blend's view-angle weight gives them the faces they see
-# face-on - the turret's and the stowed arm's undersides, the front wheels' outer sides and treads, the rocker's
-# front - and leaves the Navcams the deck and the tops
+# 3 Dec 2026: the station's front Hazcam frames color the rover too, as regular sources there (at the station they
+# are fill-only: they color the terrain only where no Navcam sees it).  Their colors are the fill frames' color
+# match (rover_photogrammetry.ibr.ods.estimate_fill_color); the blend's view-angle weight gives them the faces they see face-on - the
+# turret's and the stowed arm's undersides, the front wheels' outer sides and treads, the rocker's front - and
+# leaves the Navcams the deck and the tops
 ROVER_HAZCAM = "F"
 
 
@@ -4142,14 +4093,13 @@ def rover_sources(sources, families: str) -> List[Any]:
             or getattr(s, "no_rover", False) or (getattr(s, "fill_only", False) and s.name[:1] not in ROVER_HAZCAM))]
 
 
-# 1.1.3 (Christian, 9 Dec 2026: "please make a xatlas version of van zyl. I like the four merge suggestions"): the rover's
-# texture layout by xatlas, in place of :func:`layout_charts`'s planar charts (on Sol0052: 20,956 charts, median 2
-# triangles, 23 % of the texture holding surface).  The four steps: (1) the mesh indexed (welded) and unwrapped with
-# charts that may bend (xatlas' conformal parameterization), (2) neighboring charts merged by xatlas' cost (max_cost),
-# (3) charts packed with rotation and a gutter of XATLAS_PADDING_PX texels at the kept size (half that in the GLB),
-# its colors bled from the chart, (4) the charts left tiny (XATLAS_TINY_TRIANGLES or fewer triangles) packed at
-# XATLAS_TINY_SCALE of the texel density.  "charts" keeps the old layout; RPP_ROVER_LAYOUT=xatlas switches.
-# Christian, 9 Dec 2026, 09:53: "Make the xatlas default" (without the xatlas package: the charts, with a warning)
+# 1.1.3: the rover's texture layout by xatlas, in place of :func:`layout_charts`'s planar charts (on Sol0052: 20,956
+# charts, median 2 triangles, 23 % of the texture holding surface).  The four steps: (1) the mesh indexed (welded) and
+# unwrapped with charts that may bend (xatlas' conformal parameterization), (2) neighboring charts merged by xatlas' cost
+# (max_cost), (3) charts packed with rotation and a gutter of XATLAS_PADDING_PX texels at the kept size (half that in the
+# GLB), its colors bled from the chart, (4) the charts left tiny (XATLAS_TINY_TRIANGLES or fewer triangles) packed at
+# XATLAS_TINY_SCALE of the texel density.  "charts" keeps the old layout; RPP_ROVER_LAYOUT=xatlas switches. (without the
+# xatlas package: the charts, with a warning)
 ROVER_LAYOUT = (rpp_env.get("RPP_ROVER_LAYOUT") or "xatlas").strip().lower()
 XATLAS_WELD_M = 1e-4
 XATLAS_MAX_COST = 4.0
@@ -4348,9 +4298,8 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
             s = seen_from(rc_all, pts[:, j], vp)
             side[s] += np.sign(((vp - pts[s, j]) * nrm[s]).sum(1))
             seen |= s
-    # 1.0.5 (Christian, 22 Nov 2026: the rover model has more gray surfaces than it should - "Texture every
-    # surface that the ncams see"): a triangle a frame of the station sees - in the frame, nothing of the mesh
-    # between - is textured too, wherever the viewer may stand
+    # 1.0.5 (the rover model has more gray surfaces than it should): a triangle a frame of the station sees -
+    # in the frame, nothing of the mesh between - is textured too, wherever the viewer may stand
     seen_vp = seen.copy()
     cam_srcs = rover_sources(sources, families)
     cam = np.zeros(len(F), bool)
@@ -4440,10 +4389,11 @@ def rover_part(scene, sources, station, pool=None, size: int = ROVER_TEXTURE_PX,
 
 def model_code() -> str:
     """1.0.5: a hash of this module - the code that makes the full 3D model's parts.  Every part's record carries it
-    ("model_code"); the station runs (:mod:`rpp.ibr.single_sites`) make a station's model again when it differs, and
+    ("model_code"); the station runs (:mod:`rover_photogrammetry.ibr.single_sites`) make a station's model again when it differs, and
     leave the station's mesh and panoramas, which this module does not make, as they are."""
     import hashlib
-    return hashlib.sha1(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+    from ..code_trace import same_code
+    return same_code(hashlib.sha1(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16])
 
 
 def model_current(folder: PathLike, kinds: Sequence[str]) -> bool:
@@ -4469,20 +4419,19 @@ ROVER_WHITE_FROM = 0.8     # 1.1.0 (2 Dec): from this share of the roll-off on, 
 
 
 def rover_rolloff(to8, knee_8bit: int = ROVER_KNEE_8BIT, headroom: float = ROVER_HEADROOM, white_from: float = ROVER_WHITE_FROM):
-    """1.1.0 (Christian, 30 Nov 2026, Sol 1965: the washed-out white on the rover deck - "fix both"): the rover
-    texture's own highlight roll-off.  The 8-bit conversion of the panoramas (``to8``) is set for the terrain, so the
-    sunlit deck, much brighter than the ground, clipped: about 9 % of the rover texture had all three channels above
-    235.  This wraps ``to8``.  Per texel, its brightness Y (the channels' mean, in the 16-bit linear units ``to8``
-    takes) is shown as ``to8`` shows it up to K, the value ``to8`` turns into ``knee_8bit`` (200); above K the 8-bit
-    level climbs on with the LOGARITHM of Y, from ``knee_8bit`` to 254 at ``headroom`` x W (W: the value ``to8`` turns
-    into white), easing in - so the deck's highlights, up to 8 times the terrain's white, spread over the levels
-    200-254 instead of all landing on 253-255.  The texel's three channels are scaled together to the Y that ``to8``
-    turns into that level (its curve read back from a probe), so the hue stays.  The terrain, the panoramas and the
-    shell keep ``to8`` as it is.
+    """1.1.0 (Sol 1965: the washed-out white on the rover deck): the rover texture's own highlight roll-off.  The
+    8-bit conversion of the panoramas (``to8``) is set for the terrain, so the sunlit deck, much brighter than the
+    ground, clipped: about 9 % of the rover texture had all three channels above 235.  This wraps ``to8``.  Per texel,
+    its brightness Y (the channels' mean, in the 16-bit linear units ``to8`` takes) is shown as ``to8`` shows it up to
+    K, the value ``to8`` turns into ``knee_8bit`` (200); above K the 8-bit level climbs on with the LOGARITHM of Y,
+    from ``knee_8bit`` to 254 at ``headroom`` x W (W: the value ``to8`` turns into white), easing in - so the deck's
+    highlights, up to 8 times the terrain's white, spread over the levels 200-254 instead of all landing on 253-255.
+    The texel's three channels are scaled together to the Y that ``to8`` turns into that level (its curve read back
+    from a probe), so the hue stays.  The terrain, the panoramas and the shell keep ``to8`` as it is.
 
-    1.1.0 (Christian, 2 Dec 2026, Sol0052: "Please make that white if it is saturated"): over the last part of the
-    roll-off (u from ``white_from`` to 1) the three channels are drawn together to their mean, so the brightest
-    highlights end neutral white (u: how far along the logarithmic roll-off the texel is).
+    1.1.0 (Sol0052): over the last part of the roll-off (u from ``white_from`` to 1) the three channels are drawn
+    together to their mean, so the brightest highlights end neutral white (u: how far along the logarithmic
+    roll-off the texel is).
 
     ``to8`` is first called on the whole texture as before - so the station's shared levels and exposure, where not
     set yet, come from the real texture and not from the probe - and only the texels above K are converted again."""
@@ -4526,18 +4475,17 @@ def write_part(out_dir: PathLike, prefix: str, kind: str, part: Dict[str, Any], 
                texture_of: Optional[str] = None) -> Dict[str, Any]:
     """``<prefix>_<PART[kind]>.npz`` (V in the viewer's frame, F, uv), ``.jpg`` (the texture, 8-bit by ``to8``), ``.json``.
 
-    0.99.40 (Christian, 19 Nov 2026: "the ...mesh_terrain.jpg and full 3D texture should be made projected as 16-bit
-    images and converted to 8-bit the same way as the ods"): the texture is projected from the 16-bit linear frames
-    when the panoramas are (it was), and ``to16`` (the panoramas' 16-bit encoding: the linear value x 64 x exposure16)
-    keeps it as ``<stem>_16.png`` beside the .jpg, so that ``rpp ods --retone`` (:func:`retone_textures`) makes the
-    .jpg again from it with the panoramas' own 8-bit conversion."""
+    0.99.40: the texture is projected from the 16-bit linear frames when the panoramas are (it was), and ``to16`` (the
+    panoramas' 16-bit encoding: the linear value x 64 x exposure16) keeps it as ``<stem>_16.png`` beside the .jpg, so
+    that ``rpp ods --retone`` (:func:`retone_textures`) makes the .jpg again from it with the panoramas' own 8-bit
+    conversion."""
     import cv2
     out = Path(out_dir)
     stem = f"{prefix + '_' if prefix else ''}{PART[kind]}"
     white = part.get("white")                                    # 0.99.41: the fifth mode's sky and unused texels
-    # 1.1.4.dev22 (Christian, 14 Dec 2026, "do 1 and 3"): ``texture_of`` - the kind of a part written just before with
-    # the SAME texture, white and 8-bit conversion (the scape's for the terrain): its .jpg and _16.png are copied, not
-    # encoded again (the same bytes; a 16384 px 16-bit PNG and JPEG encoded once instead of twice).
+    # 1.1.4.dev22: ``texture_of`` - the kind of a part written just before with the SAME texture, white and 8-bit
+    # conversion (the scape's for the terrain): its .jpg and _16.png are copied, not encoded again (the same bytes; a
+    # 16384 px 16-bit PNG and JPEG encoded once instead of twice).
     src = f"{prefix + '_' if prefix else ''}{PART[texture_of]}" if texture_of else None
     if src and kind != "rover" and texture_of != "rover" and (out / (src + ".jpg")).is_file() and \
             ((out / (src + TEXTURE16_SUFFIX)).is_file() or to16 is None):
@@ -4581,11 +4529,10 @@ def _write_part_rest(out: Path, stem: str, kind: str, part: Dict[str, Any], stat
 
 
 def copy_part(src_dir: PathLike, dst_dir: PathLike, prefix: str, kind: str = "rover") -> Optional[Dict[str, Any]]:
-    """1.0.6 (Christian, 22 Nov 2026: "The z34 full 3d should use the ncam rover texture"): a part made by another run
-    of the same station - the Navcam run's rover, for its Mastcam-Z version, whose own frames do not color the rover
-    (they are not a deck pan) and whose context frames never do - copied in under this run's ``prefix``.  The two
-    runs share the pivot (1.0.1) and the rover model, so the geometry is the same.  None when ``src_dir`` holds no
-    such part."""
+    """1.0.6: a part made by another run of the same station - the Navcam run's rover, for its Mastcam-Z version,
+    whose own frames do not color the rover (they are not a deck pan) and whose context frames never do - copied in
+    under this run's ``prefix``.  The two runs share the pivot (1.0.1) and the rover model, so the geometry is the
+    same.  None when ``src_dir`` holds no such part."""
     src, dst = Path(src_dir), Path(dst_dir)
     recs = sorted(src.glob(f"*_{PART[kind]}.json"))
     if len(recs) != 1:
@@ -4614,7 +4561,7 @@ TEXTURE16_SUFFIX = "_16.png"     # 0.99.40: a part's texture in the 16-bit panor
 def retone_textures(folder: PathLike, tone8) -> List[str]:
     """0.99.40: the .jpg of every station mesh part in ``folder`` that has its 16-bit texture, made again by ``tone8``
     (a (h, w, 3) float array in the 16-bit units divided by 64 x exposure16 -> uint8: the panoramas' conversion,
-    :func:`rpp.ibr.linear16.retone`).  The .glb files are put together again by the caller (:func:`assemble`)."""
+    :func:`rover_photogrammetry.ibr.linear16.retone`).  The .glb files are put together again by the caller (:func:`assemble`)."""
     import cv2
     done = []
     rover8 = None
@@ -4642,9 +4589,9 @@ SKIN_JPEG_QUALITY = 90
 
 def write_skins(folder: PathLike, levels_file: Optional[PathLike] = None) -> Dict[str, Any]:
     """0.99.41: the color skins of the fifth mode's texture in ``folder`` - ``<stem>_<tag>.jpg`` beside
-    ``<stem>.jpg`` for the tags of :data:`rpp.ibr.color_products.SKIN_TAGS` (enhanced color, enhanced tone, original
+    ``<stem>.jpg`` for the tags of :data:`rover_photogrammetry.ibr.color_products.SKIN_TAGS` (enhanced color, enhanced tone, original
     color, decorrelation stretch), from its 16-bit texture with the station's own parameters
-    (:func:`rpp.ibr.color_products.texture_products`).  The viewer puts a skin on the terrain and its shell in place of
+    (:func:`rover_photogrammetry.ibr.color_products.texture_products`).  The viewer puts a skin on the terrain and its shell in place of
     the file's texture, in the full 3D and the local 3D terrain.  {} when the folder has no 16-bit full 3D texture."""
     import cv2
     from .color_products import SKIN_TAGS, texture_products
@@ -4683,7 +4630,7 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
             f = tex.with_name(tex.name[:-4] + f"_{tag}.jpg")
             if f.is_file():
                 out[key] = f
-        # 1.1.0: the normal map of the measured surface in the same layout (rpp.ibr.normal_bake) - the normal view's skin
+        # 1.1.0: the normal map of the measured surface in the same layout (rover_photogrammetry.ibr.normal_bake) - the normal view's skin
         from .normal_bake import NORMAL_TAG, NORMAL_VIEW_KEY
         f = tex.with_name(tex.name[:-4] + f"_{NORMAL_TAG}.png")
         if f.is_file():
@@ -4856,12 +4803,12 @@ if __name__ == "__main__":
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 1.1.4: from rpp.ibr.shell (the shell goes; these are the terrain's): the eye's azimuth shift, the terrain's triangles
+# 1.1.4: from rover_photogrammetry.ibr.shell (the shell goes; these are the terrain's): the eye's azimuth shift, the terrain's triangles
 # without the skins that hang in the sky, and the hole closer
 # ---------------------------------------------------------------------------------------------------------------------
 def eye_azimuth_shift_deg(range_m: np.ndarray, eye_offset_m: float) -> np.ndarray:
     """1.1.0: how far (deg, + clockwise from above) an ODS eye's pixel lies from a point's direction seen from the pivot.
-    The eye's rays start ``eye_offset_m`` to the side of the pivot (- left, + right: :func:`rpp.ibr.ods.ods_rays`, the
+    The eye's rays start ``eye_offset_m`` to the side of the pivot (- left, + right: :func:`rover_photogrammetry.ibr.ods.ods_rays`, the
     separation times cos(elevation)) and look along the column's azimuth; the point at ``range_m`` from the pivot is in
     the eye's column azimuth + asin(-offset / range) - elevation drops out, as the horizontal range and the offset
     both scale with cos(elevation).  0 where the range is not finite or not positive (the sky)."""
@@ -4871,7 +4818,7 @@ def eye_azimuth_shift_deg(range_m: np.ndarray, eye_offset_m: float) -> np.ndarra
 
 
 def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.ndarray, int]:
-    """1.0.7: the terrain part's triangles without the skins that hang in the sky (:func:`rpp.ibr.sky.drop_faces` - the
+    """1.0.7: the terrain part's triangles without the skins that hang in the sky (:func:`rover_photogrammetry.ibr.sky.drop_faces` - the
     surface the panorama's center sees in the pixels painted with the background); (F, the number left out).
     ``stem``: the files' prefix with its underscore."""
     dropped = 0
@@ -4893,12 +4840,12 @@ def terrain_faces(d: Path, stem: str, V: np.ndarray, F: np.ndarray) -> Tuple[np.
     return F, dropped
 
 
-# z110 (Christian, 7 Dec 2026: "black surfaces" - black jagged patches on and beside rocks in Full 3D at Van Zyl and Chal
-# Rocks): open holes in the near terrain sheet (the cuts of the carving, the view patches and the wall guard leave
-# boundary loops that are not sewn shut: Chal Rocks 81 loops inside the rim, up to 0.9 m across within 10 m of the mast).
-# Through a hole the viewer shows its black background - there is nothing below the one sheet, and the shell begins at
-# 35 m.  Each hole is closed here, where the viewer's file is put together: a fan from the hole's centroid over its
-# rim, the new triangles textured from the disc in their own direction (the picture the pivot saw there).
+# z110 (black jagged patches on and beside rocks in Full 3D at Van Zyl and Chal Rocks): open holes in the near terrain
+# sheet (the cuts of the carving, the view patches and the wall guard leave boundary loops that are not sewn shut: Chal
+# Rocks 81 loops inside the rim, up to 0.9 m across within 10 m of the mast). Through a hole the viewer shows its black
+# background - there is nothing below the one sheet, and the shell begins at 35 m.  Each hole is closed here, where the
+# viewer's file is put together: a fan from the hole's centroid over its rim, the new triangles textured from the disc in
+# their own direction (the picture the pivot saw there).
 CLOSE_HOLES = True
 HOLE_MAX_RIM_M = 12.0           # a loop longer than this is not a hole (the outer rim, a large opening) and stays
 HOLE_RIM_KEEP_M = 1.0           # nor one that reaches within this of the terrain's outer radius
@@ -4907,22 +4854,21 @@ HOLE_MAX_SPAN_M = 1.5           # a rim that is not one simple loop (several loo
 #                                 is closed too when it is this compact: Chal Rocks' largest visible hole is such a rim
 
 
-# 1.1.5.dev24 bundle d (Christian, 16 Dec 2026, Sol0116: "some rpv stations show black surfaces"; "build the fix to
-# the holes ... without adding spikes or other problems"): the fan above leaves a rim open when it is not one simple
-# loop and wider than HOLE_MAX_SPAN_M, or long (Sol0116: 24 of 585, one of them 1.5 x 3.3 m on the wheel tracks 9 m
-# from the mast, a black streak 8 deg wide in the viewer), and a fan from the centroid of a rim that is far from flat,
-# seen at a low angle, does not cover its gap from the mast (33 more gaps at Sol0116).  After the fans, every rim
-# inside the radius is therefore closed AS THE MAST SEES IT, with no walk along the rim (its triangles lie edge-on or
-# turned away from the mast as often as not, so neither the rim's direction nor its inside can be told from them): the
-# rim's vertices are laid on a plane across the mast's line of sight and joined by a Delaunay triangulation, and a
-# triangle is kept only where the mast still sees NOTHING through it (a picture of what the sheet and the fans cover,
-# made once), so what is added tiles the gap the mast looks through; what then still lies open between rims is closed
-# the same way from every rim vertex at its edge.  The new triangles join rim
-# vertices only: no vertex is made, so nothing can stand above or below
-# the rim (no spike).  Left out: a triangle with an edge over HOLE_VIEW_MAX_EDGE_M, or whose corners' ranges differ by
-# more than HOLE_VIEW_MAX_RANGE_RATIO (a sheet along the line of sight).  Not tried: a rim that reaches the outer
-# radius, one wider than HOLE_VIEW_MAX_SPAN_M, one with more than HOLE_VIEW_MAX_VERTICES vertices, one that is not in
-# front of the mast in one view or lies under HOLE_VIEW_MIN_EL_DEG (around the mast's foot: the rover stands there).
+# 1.1.5.dev24 bundle d (Sol0116): the fan above leaves a rim open when it is not one simple loop and wider than
+# HOLE_MAX_SPAN_M, or long (Sol0116: 24 of 585, one of them 1.5 x 3.3 m on the wheel tracks 9 m from the mast, a black
+# streak 8 deg wide in the viewer), and a fan from the centroid of a rim that is far from flat, seen at a low angle,
+# does not cover its gap from the mast (33 more gaps at Sol0116).  After the fans, every rim inside the radius is
+# therefore closed AS THE MAST SEES IT, with no walk along the rim (its triangles lie edge-on or turned away from the
+# mast as often as not, so neither the rim's direction nor its inside can be told from them): the rim's vertices are
+# laid on a plane across the mast's line of sight and joined by a Delaunay triangulation, and a triangle is kept only
+# where the mast still sees NOTHING through it (a picture of what the sheet and the fans cover, made once), so what is
+# added tiles the gap the mast looks through; what then still lies open between rims is closed the same way from every
+# rim vertex at its edge.  The new triangles join rim vertices only: no vertex is made, so nothing can stand above or
+# below the rim (no spike).  Left out: a triangle with an edge over HOLE_VIEW_MAX_EDGE_M, or whose corners' ranges
+# differ by more than HOLE_VIEW_MAX_RANGE_RATIO (a sheet along the line of sight).  Not tried: a rim that reaches the
+# outer radius, one wider than HOLE_VIEW_MAX_SPAN_M, one with more than HOLE_VIEW_MAX_VERTICES vertices, one that is
+# not in front of the mast in one view or lies under HOLE_VIEW_MIN_EL_DEG (around the mast's foot: the rover stands
+# there).
 HOLE_VIEW = True
 HOLE_VIEW_MAX_SPAN_M = 12.0
 HOLE_VIEW_MAX_VERTICES = 3000

@@ -1,10 +1,6 @@
 """
 rover_photogrammetry.ibr.frame_state - the rover's articulation at the time of a frame, from the frame's PDS label (1.1.0).
 
-Christian, 2 Dec 2026: "Include the rover mast in that shadow model, preferably with the rsm pointed how it was when
-the frame taken. Same with the robotic arm. model the shadows with the rover in the correct position it was in when
-the frame taken."
-
 For each frame: the arm's five joint resolver angles (``ARM_ARTICULATION_STATE``, "JOINT 1 AZIMUTH-RESOLVER" ...
 "JOINT 5 TURRET-RESOLVER") and the RSM's azimuth and elevation resolvers (``RSM_ARTICULATION_STATE``), in degrees in
 the labels' convention (:func:`rover_photogrammetry.ibr.rover_model.arm_model_angles_deg`, :func:`rover_photogrammetry.ibr.rover_model.head_transform_mech`).

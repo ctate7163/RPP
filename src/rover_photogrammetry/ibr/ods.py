@@ -1,8 +1,7 @@
 """
 rover_photogrammetry.ibr.ods - the omni-directional stereo (ODS) panorama of a station: two equirect images, left and right eye.
 
-Prototype (Christian, 9 Nov 2026: "0.96.0 should prototype the stereoscopic pipeline.  The output should just be
-two images.  Don't build the webviewer.").  Plan of 31 Oct, step 4.
+Prototype.  Plan of 31 Oct, step 4.
 
 Geometry: the viewer's eyes sit on a circle of diameter IPD (64 mm) about the station's pivot, in the local
 horizontal plane.  The pixel (u, v) of a W x H equirect looks along azimuth theta (from north through east) and
@@ -16,7 +15,7 @@ Mastcam-Z) through the exact camera model; an image is a candidate when X falls 
 masked, and the segment camera -> X meets no surface before X (ray cast; tolerance tau(z)).  Holes - no surface, or
 no image sees the point - are black and recorded in the provenance map (``provenance.png``: the source image index).
 
-Blending (10 Nov 2026, Christian: "the mosaic should be blended together to avoid jagged borders"):
+Blending, against jagged borders:
 
 - **feathers from every edge**: a candidate's weight rises smoothly (smoothstep) with its distance from the nearest
   edge of what it may contribute - the image border *and* the rover mask's edge (a distance transform per source) -
@@ -35,11 +34,10 @@ Blending (10 Nov 2026, Christian: "the mosaic should be blended together to avoi
   (at most ``HOLE_FILL_MAX_PX`` pixels and ``HOLE_FILL_MAX_WIDTH_PX`` wide) are filled from their edges
   (``cv2.inpaint``) and marked in the provenance map (gray); large unseen areas below the horizon (straight down)
   stay black;
-- **the sky above the frames** (10 Nov, Christian: "extrapolate and blur the light blue sky upwards so that there
-  isn't a shape boundary there"): per column the color of the band just below the highest sky pixel a frame saw,
-  that boundary and its color smoothed around the panorama (no sawtooth from the frames' tops), the color carried
-  up and blended into the panorama's mean sky color at the zenith, cross-faded with the seen sky over a band about
-  the smoothed boundary; light blue in the provenance map; ``--no-sky-fill``.
+- **the sky above the frames**, with no sharp boundary there: per column the color of the band just below the
+  highest sky pixel a frame saw, that boundary and its color smoothed around the panorama (no sawtooth from the
+  frames' tops), the color carried up and blended into the panorama's mean sky color at the zenith, cross-faded
+  with the seen sky over a band about the smoothed boundary; light blue in the provenance map; ``--no-sky-fill``.
 
 Resolution: 8192 x 4096 is 0.77 mrad/px; a half-resolution Navcam frame (2560 px) is 0.68 mrad/px, a full-resolution
 one 0.34.  The processed images are read at ``scale`` of their own size - 1 by default (10 Nov; 0.5 before, which
@@ -64,42 +62,35 @@ from .rover_masks import mask_file
 log = logging.getLogger("rover_photogrammetry.ibr.ods")
 PathLike = Union[str, Path]
 
-DEFAULT_WIDTH = 16384             # 0.98.30 (Christian, 16 Nov 2026: "Render the left and right ods eyes at 16k by default. Save
-#                                   8k versions for upload"): 16K per eye; rpp single-sites --upload / web.publish reduce
-#                                   the JPEGs to 8K (web.DEFAULT_WIDTH, area filter).  8192 from 0.97.10 ("let's make 8k ods
-#                                   standard for now"), 16384 from 0.97.4 to 0.97.9
-# 0.99.40 (Christian, 19 Nov 2026: "ncam medium res station can be at 8k. Only ncam highres and z34 sites need to be
-# 16k"): rpp ods without --width picks the width from the station's own frames (:func:`auto_width`): 16384 for a
+DEFAULT_WIDTH = 16384             # 0.98.30: 16K per eye; rpp single-sites --upload / web.publish reduce the JPEGs to 8K
+#                                   (web.DEFAULT_WIDTH, area filter).  8192 from 0.97.10, 16384 from 0.97.4 to 0.97.9
+# 0.99.40: rpp ods without --width picks the width from the station's own frames (:func:`auto_width`): 16384 for a
 # Mastcam-Z station (most of its own frames Mastcam-Z) and where the median of the frames' pixel angles (1 / focal
 # length in pixels, at the scale they are read) is finer than AUTO_FINE_MRAD - full-resolution Navcam (0.33 mrad) -
 # else AUTO_COARSE_WIDTH: 2x-binned Navcam (0.65 mrad) is resolved by an 8192-wide panorama (0.77 mrad a pixel)
 AUTO_FINE_MRAD = 0.5
 AUTO_COARSE_WIDTH = 8192
 DEFAULT_IPD_M = 0.064
-# 0.97.0 (Christian, 12 Nov 2026, Quest 3: "when I tilt my head down ... I go cross-eyed"): pole merging.  An ODS
-# pair is right only at the horizon: toward a pole each column keeps its own eye offset, so in a view looking down
-# the columns to the side carry their disparity along the wrong direction for the viewer's eyes (vertical
-# misalignment), and near surfaces (the deck 1 m below) carry far too much of it.  The eye separation is full to
-# POLE_MERGE_DEG[0] of elevation (up or down), falls as a cosine and is zero from POLE_MERGE_DEG[1]: one image
-# for both eyes at the poles.  None: no merging (the panoramas before 12 Nov).
+# 0.97.0 (Quest 3): pole merging.  An ODS pair is right only at the horizon: toward a pole each column keeps its
+# own eye offset, so in a view looking down the columns to the side carry their disparity along the wrong
+# direction for the viewer's eyes (vertical misalignment), and near surfaces (the deck 1 m below) carry far too
+# much of it.  The eye separation is full to POLE_MERGE_DEG[0] of elevation (up or down), falls as a cosine and is
+# zero from POLE_MERGE_DEG[1]: one image for both eyes at the poles.  None: no merging (the panoramas before 12
+# Nov).
 POLE_MERGE_DEG: Optional[Tuple[float, float]] = (0.0, 90.0)       # 0.97.13: cos(elevation); (30, 80) from 0.97.0
-# 0.97.1 (Christian, 12 Nov, Quest 3: "the pole merging helps a lot, but not quite enough. maybe the cosine fall off
-# should be from the horizon to the -90 el. The -30 area still feels a little strained"): below the horizon the fall
-# starts at the horizon and ends at the nadir - the share is cos(elevation): 0.87 at -30 deg (1 before), 0.71 at -45
-# (0.89), 0.5 at -60 (0.59).  Above the horizon POLE_MERGE_DEG as before (sky; nothing near).
-# 0.97.5 (Christian, 13 Nov, Quest 3: "when I look down the terrain looks like it dips down ... any way of making the
-# terrain in front of the rover look flat while reducing eye strain while looking at the rover deck?"): the cosine
-# law is what made the dip - with a share s of the eye separation a point at distance d is seen at d / s, so the
-# ground h below the eyes is seen h / cos(elevation) below them: 1.15 h at -30 deg, 1.41 h at -45, 2 h at -60.
-# Now the separation is full to -60 deg and merges only toward the nadir, and what strains the eyes is limited
-# where it arises - on near surfaces: NEAR_MERGE_M.
-# 0.97.13 (Christian, 13 Nov, Quest 3, after 0.97.12: "The rover depth looks too far away relative to the terrain.
-# Let's return everything to true disparity and implement a cosine pole merging"): the range-dependent shares are off
-# (NEAR_MERGE_M and the range merge: they showed the deck 1.2 m away as if at 2.5 m, next to terrain at its true
-# range), and the one share left is cos(elevation), above and below the horizon.  What that does: everything along
-# one line of sight is seen 1 / cos(elevation) times farther - the rover and the terrain behind it alike, so their
-# depths stay in proportion - and flat ground h below the eyes is seen h / cos(elevation) below them (1.15 h at
-# -30 deg, 1.41 h at -45, 2 h at -60: the dip of 0.97.1).  (60, 88) from 0.97.5 to 0.97.12.
+# 0.97.1 (Quest 3): below the horizon the fall starts at the horizon and ends at the nadir - the share is
+# cos(elevation): 0.87 at -30 deg (1 before), 0.71 at -45 (0.89), 0.5 at -60 (0.59).  Above the horizon
+# POLE_MERGE_DEG as before (sky; nothing near).
+# 0.97.5 (Quest 3): the cosine law is what made the dip - with a share s of the eye separation a point at distance d
+# is seen at d / s, so the ground h below the eyes is seen h / cos(elevation) below them: 1.15 h at -30 deg, 1.41 h
+# at -45, 2 h at -60. Now the separation is full to -60 deg and merges only toward the nadir, and what strains the
+# eyes is limited where it arises - on near surfaces: NEAR_MERGE_M.
+# 0.97.13 (Quest 3, after 0.97.12): the range-dependent shares are off (NEAR_MERGE_M and the range merge: they showed
+# the deck 1.2 m away as if at 2.5 m, next to terrain at its true range), and the one share left is cos(elevation),
+# above and below the horizon.  What that does: everything along one line of sight is seen 1 / cos(elevation) times
+# farther - the rover and the terrain behind it alike, so their depths stay in proportion - and flat ground h below
+# the eyes is seen h / cos(elevation) below them (1.15 h at -30 deg, 1.41 h at -45, 2 h at -60: the dip of 0.97.1).
+# (60, 88) from 0.97.5 to 0.97.12.
 POLE_MERGE_DOWN_DEG: Optional[Tuple[float, float]] = (0.0, 90.0)
 # The eye separation is full for surfaces from NEAR_MERGE_M[1] on and falls in proportion to the range below that
 # (never under the share NEAR_MERGE_MIN): a surface nearer than 2.5 m is shown as if at 2.5 m, so its disparity
@@ -107,11 +98,9 @@ POLE_MERGE_DOWN_DEG: Optional[Tuple[float, float]] = (0.0, 90.0)
 # the cameras 2 m up, everything more than 1.5 m out on flat ground - keeps its true depth: flat ground looks flat.
 NEAR_MERGE_M: Optional[float] = None       # 0.97.13: off (2.5 from 0.97.5 to 0.97.12)
 NEAR_MERGE_MIN = 0.2
-# 0.97.0 (Christian, 12 Nov 2026: "Fade the eye separation with range past the mesh edge, so the last terrain and the
-# sky do not jump in depth"): the eye separation is full to RANGE_MERGE_M[0] (the mesh's reach), falls as a cosine
-# and is zero from the sky sphere's radius; the range is that of the ray from the pivot, so both eyes fade alike.
-SKY_RADIUS_M: Optional[float] = 300.0       # 0.97.13 (Christian: "Maybe move the 200 m sphere to 300 m"); 200: 13 Nov (Christian: "the sphere at 200 instead of infinity actually helped a
-                                            # lot"); None on 12 Nov ("the sky sphere can be at infinity")
+# 0.97.0: the eye separation is full to RANGE_MERGE_M[0] (the mesh's reach), falls as a cosine and is zero from the
+# sky sphere's radius; the range is that of the ray from the pivot, so both eyes fade alike.
+SKY_RADIUS_M: Optional[float] = 300.0       # 0.97.13; 200: 13 Nov; None (a sky at infinity) on 12 Nov
 RANGE_MERGE_FROM_M = 75.0                   # the eye separation full to the mesh's reach ...
 RANGE_MERGE_TO_M = 200.0                    # ... and zero from the ground plane's rim on: the plane blends terrain and sky
 # (z110 prune: RANGE_MERGE, off since 0.97.13 - true disparity at every range - is gone: the fade runs only when a
@@ -153,19 +142,18 @@ def pole_merge(el_rad, merge_deg=POLE_MERGE_DEG, down_deg="same") -> np.ndarray:
 FEATHER_PX = 40.0                # (0.96.0 prototype) a source's weight fell to zero this close to its image border
 MAX_SOURCES_BLENDED = 4
 EDGE_MARGIN_PX = 3.0             # a source gives nothing within this many pixels of its border, padding or mask edge
-EDGE_MARGIN_FRAC = 0.005         # ... or within this share of its short side, whichever is more.  0.97.17 (Christian, 13
-#                                  Nov 2026: "there are still some blemishes in the sky"): a Navcam frame's outermost rows
-#                                  are darker than those just inside - measured on NLF_0052_0671564560 (2560 x 1920),
-#                                  against rows 10 to 16: 4.7 % at the first row, 1.6 % at the fourth, under 0.5 % from
-#                                  the seventh.  With 3 pixels the rows 4 to 6 were used, and where a frame is the only
-#                                  one that sees a direction (the top of the coverage, in the sky) they are a darker
-#                                  line.  Now 9.6 pixels for that frame.
-                                 # (10 Nov: the frames' outermost rows are darker - a faint line where the sky fill starts)
+EDGE_MARGIN_FRAC = 0.005         # ... or within this share of its short side, whichever is more.  0.97.17: a Navcam
+#                                  frame's outermost rows are darker than those just inside - measured on
+#                                  NLF_0052_0671564560 (2560 x 1920), against rows 10 to 16: 4.7 % at the first row, 1.6 %
+#                                  at the fourth, under 0.5 % from the seventh.  With 3 pixels the rows 4 to 6 were used,
+#                                  and where a frame is the only one that sees a direction (the top of the coverage, in the
+#                                  sky) they are a darker line.  Now 9.6 pixels for that frame. (10 Nov: the frames'
+#                                  outermost rows are darker - a faint line where the sky fill starts)
 FEATHER_LOW_FRAC = 0.15          # the low band's feather: this fraction of the source's short side
 FEATHER_HIGH_FRAC = 0.03         # the detail band's feather
 LOW_SIGMA_FRAC = 0.006           # the low band: Gaussian sigma, this fraction of the short side (~6 px at 960)
 ANGLE_SCALE_RAD = 0.02           # parallax term 1 / (1 + angle / this)
-GAIN_RANGE = (0.8, 1.2)         # 1.0.8 (Christian, 26 Nov 2026: "limit gains to 0.8-1.2"): 0.6 to 1.6 until now
+GAIN_RANGE = (0.8, 1.2)         # 1.0.8: 0.6 to 1.6 until now
 HOLE_FILL_MAX_PX = 4000          # holes (a surface, no source) up to this many pixels are filled from their edges
 HOLE_FILL_MAX_WIDTH_PX = 24      # ... and only if thin: no pixel farther than this from the hole's edge
 HOLE_FILL_REF_WIDTH = 8192       # both for a panorama of this width (0.97.7: scaled for a wider one - at 16384 the
@@ -273,8 +261,7 @@ class SourceImage:
         """The color image at scale: uint8, or - from the 16-bit linear image - float32 in the 8-bit image's units
         (the 16-bit value / 64: up to 1024, not clipped at 255), saturated pixels made neutral.
 
-        1.1.0 (Christian, 2 Dec 2026, Sol0052's rover deck: "why is the blue saturation showing up like this? Please
-        make that white if it is saturated"): a pixel with any channel at the 16-bit top (65535) is saturated as well
+        1.1.0 (Sol0052's rover deck): a pixel with any channel at the 16-bit top (65535) is saturated as well
         (CLIPPED16_IS_SATURATED) - made white at its brightness and given the saturated share that lowers its weight.
         The ``.sat.png`` marks only where the DETECTOR saturated (a plateau in the raw values, before the white
         balance); where the white balance's blue gain carried an unsaturated raw value past 65535, the blue channel
@@ -324,11 +311,10 @@ class SourceImage:
         return self._rgb
 
     def _tinted_saturation(self, rgb16: np.ndarray) -> Optional[np.ndarray]:
-        """1.1.1 (Christian, 4 Dec 2026: "Add a saturation restoration making that white, meaning restore the
-        approximate clipping in the red and green"): the pixels of the 16-bit frame where the detector's red (and
-        green) saturated under a brighter blue (:func:`rover_photogrammetry.ibr.linear16.tinted_saturation_mask`), within the rover's
-        own pixels (the model's silhouette, else the rover mask; not the sky, which is blue-dominant too).  They join
-        the saturated pixels: white at their brightness, and a lower weight."""
+        """1.1.1: the pixels of the 16-bit frame where the detector's red (and green) saturated under a brighter blue
+        (:func:`rover_photogrammetry.ibr.linear16.tinted_saturation_mask`), within the rover's own pixels (the model's silhouette,
+        else the rover mask; not the sky, which is blue-dominant too).  They join the saturated pixels: white at their brightness,
+        and a lower weight."""
         try:
             import cv2
             from .linear16 import tinted_saturation_mask
@@ -551,11 +537,10 @@ HEAD_MIN_FRAMES = 3
 def head_hardware_masks(sources: Sequence["SourceImage"], masks: Sequence[Optional[np.ndarray]], up: Sequence[float],
                         fraction: float = HEAD_HARDWARE_FRACTION, tier_deg: float = HEAD_TIER_DEG,
                         min_frames: int = HEAD_MIN_FRAMES) -> List[Optional[np.ndarray]]:
-    """The hardware fixed to the mast head (the wind-sensor booms below the cameras; Christian, 10 Nov: "what can we
-    do about the light colored boom on the side of the mast?").  It turns with the cameras, so it sits at the same
-    pixels of every frame of one eye at one elevation, while the deck moves across the frames as the mast turns: per
-    group (eye, elevation tier) of at least ``min_frames`` frames, the pixels the rover mask covers in at least
-    ``fraction`` of them.  Returns, per source, True = mast-head hardware (or None)."""
+    """The hardware fixed to the mast head (the wind-sensor booms below the cameras).  It turns with the cameras, so
+    it sits at the same pixels of every frame of one eye at one elevation, while the deck moves across the frames as
+    the mast turns: per group (eye, elevation tier) of at least ``min_frames`` frames, the pixels the rover mask
+    covers in at least ``fraction`` of them.  Returns, per source, True = mast-head hardware (or None)."""
     u = np.asarray(up, float) / np.linalg.norm(up)
     groups: Dict[Tuple[str, int, Tuple[int, int]], List[int]] = {}
     for i, (src, m) in enumerate(zip(sources, masks)):
@@ -597,8 +582,8 @@ def fill_frames(project, rec, station, families: str, names: Sequence[str]) -> L
         return []
     by_name = {im.name: im for im in rec.images.values()}
     have = [r["name"] for r in rows if r["name"] in by_name and by_name[r["name"]].has_pose and r["name"] not in set(names)]
-    # 0.97.11 (Christian, 13 Nov 2026: "only include them if they are taken within 2 hours of the primary ncam"):
-    # by the spacecraft clock in the names; before, any frame of the same sol - or of any sol when none was
+    # 0.97.11: by the spacecraft clock in the names; before, any frame of the same sol - or of any sol when none
+    # was
     t0 = [t for t in (_sclk(n) for n in names) if t is not None]
     out = []
     for n in have:
@@ -620,11 +605,9 @@ def station_sources(project, rec, station, families: str = "N", scale: float = 1
     """The station's frames as sources; ``use_masks=False`` (``rpp ods --rover``) lets the rover's own pixels in,
     except the hardware fixed to the mast head (:func:`head_hardware_masks`) unless ``mask_head_hardware`` is off.
 
-    ``context_images`` (0.97.15; Christian, 13 Nov 2026: "include NLF_1790_... from a near location for context.
-    Since it is from a different location, it should be masked in both the with and without rover parts"): frames of
-    the block taken from another place, or at this place on another sol.  They are fill-only sources (they color
-    what the station's own frames do not see), their rover mask is always applied - the rover in them is somewhere
-    else, or in another state - and they never color the rover model."""
+    ``context_images`` (0.97.15): frames of the block taken from another place, or at this place on another sol.
+    They are fill-only sources (they color what the station's own frames do not see), their rover mask is always
+    applied - the rover in them is somewhere else, or in another state - and they never color the rover model."""
     by_name = {im.name: im for im in rec.images.values()}
     names = list(images) if images else [n for n in station.images if n[:1].upper() in set(families.upper())]
     ctx = list(dict.fromkeys(context_images or ()))           # a context frame at this station is not one of its own
@@ -685,13 +668,12 @@ def station_sources(project, rec, station, families: str = "N", scale: float = 1
     return out
 
 
-# 3 Dec 2026 (Christian, 10:38, Wildcat Ridge Sol0518_Z34: "what is this error ... Is there too much running at once?"):
-# its 342 sources - 220 Mastcam-Z frames at half size and 122 Navcam / Hazcam context frames at full size - took 52.5 GB
-# of shared memory; beside the other runs Windows refused it (WinError 1450) and the rover variant rendered in one
-# process (hours).  The sources' pixels (color, low band, edge distance, saturation, masks: about SOURCE_BYTES_PER_PX a
-# pixel) are now budgeted: over SOURCE_BUDGET_GB the context frames (fill-only, from another place or sol) are taken at
-# CONTEXT_SCALE_OVER_BUDGET of their scale, then - still over - the other fill-only frames too.  The station's own
-# frames keep theirs.
+# 3 Dec 2026 (Wildcat Ridge Sol0518_Z34): its 342 sources - 220 Mastcam-Z frames at half size and 122 Navcam / Hazcam
+# context frames at full size - took 52.5 GB of shared memory; beside the other runs Windows refused it (WinError 1450)
+# and the rover variant rendered in one process (hours).  The sources' pixels (color, low band, edge distance,
+# saturation, masks: about SOURCE_BYTES_PER_PX a pixel) are now budgeted: over SOURCE_BUDGET_GB the context frames
+# (fill-only, from another place or sol) are taken at CONTEXT_SCALE_OVER_BUDGET of their scale, then - still over - the
+# other fill-only frames too.  The station's own frames keep theirs.
 SOURCE_BUDGET_GB = 24.0
 SOURCE_BYTES_PER_PX = 40.0
 CONTEXT_SCALE_OVER_BUDGET = 0.5
@@ -735,23 +717,22 @@ MODEL_MASK_MIN_LEFT = 0.5    # a frame's mask "left the rover in" when this shar
 
 
 def model_rover_masks(sources, pose: Dict[str, Any], use_masks: bool = True) -> List[str]:
-    """0.98.22 (Christian, 16 Nov 2026: "for the z34 ods, somehow the z34 frames are not projecting on to the rover very
-    well. What is happening here and how to fix it?"): Three Forks north's sol 690 Mastcam-Z 360 (ZCAM08692), the deck
-    pan and the sol 688 Navcam 360 are processed without the mask model (``no_mask_inference_at``: the deck-fiducial
-    work wants the deck), so their rover was neither kept off the terrain (rover masked: the deck painted on the ground
-    from the Mastcam-Z's place, 0.2-0.5 m from the pivot - doubled and smeared hardware) nor recognized as rover (rover
-    shown: the surface check kept every one of their pixels off the rover model).  A frame whose mask is missing or
-    calls more than ``MODEL_MASK_MIN_LEFT`` of the rover model's silhouette terrain gets the silhouette instead: masked
-    out (``extra_mask``) for the terrain-only panorama, the rover pixels for the surface check with the rover shown
-    (``model_rover``).  Returns the names of the frames that got it."""
+    """0.98.22: Three Forks north's sol 690 Mastcam-Z 360 (ZCAM08692), the deck pan and the sol 688 Navcam 360 are
+    processed without the mask model (``no_mask_inference_at``: the deck-fiducial work wants the deck), so their rover
+    was neither kept off the terrain (rover masked: the deck painted on the ground from the Mastcam-Z's place, 0.2-0.5 m
+    from the pivot - doubled and smeared hardware) nor recognized as rover (rover shown: the surface check kept every
+    one of their pixels off the rover model).  A frame whose mask is missing or calls more than ``MODEL_MASK_MIN_LEFT``
+    of the rover model's silhouette terrain gets the silhouette instead: masked out (``extra_mask``) for the
+    terrain-only panorama, the rover pixels for the surface check with the rover shown (``model_rover``).  Returns the
+    names of the frames that got it."""
     from . import rover_model
     if not rover_model.available():
         return []
-    # 3 Dec 2026 (Christian, Bell Island sol 1454: "why the area directly under the rover is not textured by the context
-    # images"): a context frame was taken from another place or on another sol - the rover was not standing here then -
-    # so this station's silhouette, drawn into it, masked the very ground the context frame is there for: at Sol1454 the
-    # pairs of sols 1454 (S071D0006), 1461 and 1463, 5 m away, see 80 % of the ground under the rover unhidden, and none
-    # of it reached the panorama or the terrain texture.  Context frames keep their own mask only (their own rover).
+    # 3 Dec 2026 (Bell Island sol 1454): a context frame was taken from another place or on another sol - the rover was
+    # not standing here then - so this station's silhouette, drawn into it, masked the very ground the context frame is
+    # there for: at Sol1454 the pairs of sols 1454 (S071D0006), 1461 and 1463, 5 m away, see 80 % of the ground under
+    # the rover unhidden, and none of it reached the panorama or the terrain texture.  Context frames keep their own
+    # mask only (their own rover).
     sources = [s_ for s_ in sources if not getattr(s_, "context", False)]
     if not sources:
         return []
@@ -795,34 +776,30 @@ SURFACE_CHECK = True              # 0.97.0, rover shown: see candidates()
 BROWN_FILL_8BIT = (150.0, 105.0, 70.0)   # RGB, 8-bit units: the fill where the check leaves a surface without a source and
 #                                          the panorama has no terrain to take the color from (else: the median terrain color)
 BROWN_FILL_DARKEN = 0.8                  # the fill a little darker than the terrain, so it reads as fill
-ROVER_GRAY_REL = 1.25                    # 0.98.12 (Christian, 15 Nov 2026: "The 3d rover models should not interpolate colors
-#                                          across the rover ... Make in images mars rover gray"): the rover model where no
-#                                          frame colored it is a neutral gray this much brighter than the terrain's median
-#                                          (the deck reads lighter than the ground); never filled from neighboring pixels
+ROVER_GRAY_REL = 1.25                    # 0.98.12: the rover model where no frame colored it is a neutral gray this much
+#                                          brighter than the terrain's median (the deck reads lighter than the ground); never
+#                                          filled from neighboring pixels
 
 
-# 0.97.8 (Christian, 13 Nov 2026, Van Zyl with the rover: "the 3d model rover looks just as bad"): on a surface this
-# near, a frame is weighted by how little parallax it has against the panorama's ray, far more steeply than on the
-# terrain, and its feather is the narrow one.  A frame whose camera lies on the panorama's ray shows exactly what the
-# panorama should show there, whatever the model's shape; the error on the picture is (camera's distance from the
-# ray) x (the model's depth error) / range^2 - at 1.2 m, 20 cm off the ray and 5 cm of model error are 23 pixels of a
-# 16K panorama.  The Navcam frames are 4 to 21 cm off the ray depending on where in the frame the surface is; the
-# wide feather chose the frame's middle, which is the worst place.  None: the same weights everywhere, as before.
-# 0.97.13 (Christian, 13 Nov, after 0.97.12: "The image blending could be smoother. The provenance should be a
-# smoother function when multiple images see the same surfaces. the mid and far distances terrain looks well
-# blended"): 0.97.8 gave near surfaces the narrow feather and the 4th power in both bands, switched on at 3 m: one
-# frame took nearly everything, with a hard change of frame where two were equally far from the ray, and a line on
-# the ground at 3 m.  Now the feathers are the terrain's everywhere (wide for the color, narrow for the detail), and
-# only the parallax term's power rises on near surfaces, gradually: from the terrain's 1 (color) and 3 (detail) at
-# NEAR_BLEND_M[1] to NEAR_LOW_POWER and NEAR_PARALLAX_POWER at NEAR_BLEND_M[0] and nearer.  The color of a near
-# surface is again a blend of the frames that see it; its detail still comes mostly from the frame nearest the ray.
+# 0.97.8 (Van Zyl with the rover): on a surface this near, a frame is weighted by how little parallax it has against
+# the panorama's ray, far more steeply than on the terrain, and its feather is the narrow one.  A frame whose camera
+# lies on the panorama's ray shows exactly what the panorama should show there, whatever the model's shape; the error
+# on the picture is (camera's distance from the ray) x (the model's depth error) / range^2 - at 1.2 m, 20 cm off the
+# ray and 5 cm of model error are 23 pixels of a 16K panorama.  The Navcam frames are 4 to 21 cm off the ray
+# depending on where in the frame the surface is; the wide feather chose the frame's middle, which is the worst
+# place.  None: the same weights everywhere, as before.
+# 0.97.13 (after 0.97.12): 0.97.8 gave near surfaces the narrow feather and the 4th power in both bands, switched on
+# at 3 m: one frame took nearly everything, with a hard change of frame where two were equally far from the ray, and
+# a line on the ground at 3 m.  Now the feathers are the terrain's everywhere (wide for the color, narrow for the
+# detail), and only the parallax term's power rises on near surfaces, gradually: from the terrain's 1 (color) and 3
+# (detail) at NEAR_BLEND_M[1] to NEAR_LOW_POWER and NEAR_PARALLAX_POWER at NEAR_BLEND_M[0] and nearer.  The color of
+# a near surface is again a blend of the frames that see it; its detail still comes mostly from the frame nearest
+# the ray.
 NEAR_BLEND_M: Optional[Tuple[float, float]] = (2.0, 4.0)
-TERRAIN_DETAIL_POWER = 2.0        # 0.98.0 (Christian, 14 Nov 2026: "When blending the images, make sure to preserve the noise
-#                                   canceling advantage of multiple frames seeing the same terrain"): the detail band's
-#                                   power on the parallax term for terrain.  3.0 until 0.97.24: with it the frame nearest
-#                                   the eye's ray took most of the weight inside about 20 m (two frames 0.4 m apart seen
-#                                   from 5 m: weights 1 : 0.11, 1.2 frames' worth; with 2.0: 1 : 0.23, 1.45), so the
-#                                   noise of one frame came through.  The cost of a lower power is a softer detail band
+TERRAIN_DETAIL_POWER = 2.0        # 0.98.0: the detail band's power on the parallax term for terrain.  3.0 until 0.97.24: with
+#                                   it the frame nearest the eye's ray took most of the weight inside about 20 m (two frames
+#                                   0.4 m apart seen from 5 m: weights 1 : 0.11, 1.2 frames' worth; with 2.0: 1 : 0.23, 1.45),
+#                                   so the noise of one frame came through.  The cost of a lower power is a softer detail band
 #                                   where the mesh is off.  ods.json records the frames' worth per pixel (effective_frames).
 NEAR_LOW_POWER = 2.0
 NEAR_PARALLAX_POWER = 4.0
@@ -846,8 +823,7 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     "k" (n, K) source index or -1, "uv" (n, K, 2), "dist" (n, K) edge distance in px, "short" (n, K) the source's
     short side, "ang" (n, K) the parallax term}.  Ranked by the wide feather x the parallax term.
 
-    ``surface_check`` (0.97.0; Christian, 12 Nov 2026: "nothing from the rover mask lands on the terrain and nothing
-    from the terrain mask lands on the rover"; default :data:`SURFACE_CHECK`): with the rover model in the mesh
+    ``surface_check`` (0.97.0; default :data:`SURFACE_CHECK`): with the rover model in the mesh
     (``scene.rover_triangles``) and a source that kept its rover mask (``rover_mask_file``: the rover-shown render),
     a source pixel inside the rover mask may color the rover model only, and one outside it anything but the model.
     ``"rejected"``: [rover pixels kept off the terrain, terrain pixels kept off the rover] (samples)."""
@@ -943,8 +919,7 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     best["k"][use, 0], best["uv"][use, 0], best["dist"][use, 0] = fb_k[use], fb_uv[use], fb_dist[use]
     best["short"][use, 0], best["ang"][use, 0] = fb_short[use], 1.0
     best["res"][use, 0] = 1.0
-    # 0.97.7 (Christian, 13 Nov 2026: "add the fhaz cam image pair taken with the navcams to cover the terrain under
-    # the arm"): a fill-only source colors what the regular ones do not see, and comes in as their feather goes out
+    # 0.97.7: a fill-only source colors what the regular ones do not see, and comes in as their feather goes out
     fill = np.array([bool(getattr(s_, "fill_only", False)) for s_ in sources] + [False])
     fw = np.ones((n, K), np.float32)
     if fill.any():
@@ -957,20 +932,18 @@ def candidates(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     return best
 
 
-# 0.97.13 (Christian, 13 Nov 2026: "we might need sky sphere at both 100 m, 200m and infinity and blend between them
-# favoring the sharpest one" ... "move the 200 m sphere to 300 m. and pay attention to the blending between the 100,
-# 300, and inf m spheres"): THE FAR FIELD.  What lies beyond the mesh and the ground plane - hills from 100 m to
-# kilometers, the sky - was painted on one sphere.  The frames' cameras are up to 0.4 m apart, so where two frames
-# overlap, a surface drawn at the wrong range is drawn twice: 0.4 m / 100 m against 0.4 m / infinity is 4 mrad, 5
-# pixels of an 8K panorama.  Before the eyes are rendered, the far directions are tried on each of FAR_RADII_M (the
-# sky sphere's radius is one of them; None = infinity): the frames that would be blended there are sampled, and the
-# cost of a radius is the spread of their detail bands (weighted as in the blend; of two frames: half the squared
-# difference), summed over a window of FAR_AGG_DEG.  The sharpest radius is the one with the least cost.  The
-# surface is one smooth field of 1 / radius per direction, not three shells with seams: a soft minimum over the
-# radii; where the costs do not tell the radii apart (one frame only, or sky without texture: FAR_DECISIVE) it
-# is the decided directions around (FAR_SPREAD_DEG), or the sky sphere's 1 / radius when there are none; smoothed
-# over FAR_SMOOTH_DEG, and equal to the sky sphere's at the ground
-# plane's rim, released over FAR_PIN_DEG above it - so plane and far field meet without a step in depth.
+# 0.97.13: THE FAR FIELD.  What lies beyond the mesh and the ground plane - hills from 100 m to kilometers, the sky
+# - was painted on one sphere.  The frames' cameras are up to 0.4 m apart, so where two frames overlap, a surface
+# drawn at the wrong range is drawn twice: 0.4 m / 100 m against 0.4 m / infinity is 4 mrad, 5 pixels of an 8K
+# panorama.  Before the eyes are rendered, the far directions are tried on each of FAR_RADII_M (the sky sphere's
+# radius is one of them; None = infinity): the frames that would be blended there are sampled, and the cost of a
+# radius is the spread of their detail bands (weighted as in the blend; of two frames: half the squared difference),
+# summed over a window of FAR_AGG_DEG.  The sharpest radius is the one with the least cost.  The surface is one
+# smooth field of 1 / radius per direction, not three shells with seams: a soft minimum over the radii; where the
+# costs do not tell the radii apart (one frame only, or sky without texture: FAR_DECISIVE) it is the decided
+# directions around (FAR_SPREAD_DEG), or the sky sphere's 1 / radius when there are none; smoothed over
+# FAR_SMOOTH_DEG, and equal to the sky sphere's at the ground plane's rim, released over FAR_PIN_DEG above it - so
+# plane and far field meet without a step in depth.
 FAR_FIELD = True
 FAR_RADII_M: Tuple[Optional[float], ...] = (100.0, None)     # with the sky sphere's radius: 100 m, 300 m, infinity
 FAR_EL_DEG = (-6.0, 30.0)        # the elevations tried (above: the sky sphere's radius held from the last row)
@@ -1194,16 +1167,15 @@ def estimate_gains(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence
 FILL_MATCH_MIN_SAMPLES = 300      # shared pixels a fill camera needs for its color factors
 FILL_MATCH_RANGE = (0.4, 2.5)     # the factors are clipped to this ...
 FILL_MATCH_BRIGHTNESS = (0.8, 1.2)   # ... and their brightness (the green factor) to this, the white balance kept (1.0.8,
-#                                   Christian, 26 Nov 2026: Overlook Mountain Z48 - fill frames at x 0.75 to x 1.53
-#                                   showed as pale and bright frames in the mosaic's gaps)
+#                                   Overlook Mountain Z48 - fill frames at x 0.75 to x 1.53 showed as pale and bright
+#                                   frames in the mosaic's gaps)
 FILL_MATCH_MAX_SCLK_S = 1800.0    # ... from regular frames taken within this many seconds of the fill frame
 FILL_MATCH_POINTS = 200_000       # terrain points tried
 FILL_MATCH_WITHIN_M = 12.0        # ... on the mesh within this distance of a fill camera
 
 
-FILL_FALLOFF = True              # 1.1.0 (Christian, 1 Dec 2026, Marble Mountain: "a dark ring around it possibly from a context
-#                                  or fhaz image. That image should probably get an adjusted gain"): a fill frame's gain
-#                                  grows from its center to its edge as exp(b r^2) where its points say so (fill_falloff)
+FILL_FALLOFF = True              # 1.1.0 (Marble Mountain): a fill frame's gain grows from its center to its edge as exp(b r^2)
+#                                  where its points say so (fill_falloff)
 FILL_FALLOFF_MAX = 0.8           # |b| at most (x2.2 at the corners)
 FILL_FALLOFF_MIN_SPREAD = 0.05   # the points' r^2 must spread this much (sd) to say anything about b
 FILL_FALLOFF_MIN_GAIN = 0.1      # ... and b is used only when it cuts the scatter of log r by this share
@@ -1244,10 +1216,7 @@ def estimate_fill_color(scene: Scene, sources: Sequence[SourceImage], pivot: Seq
                          up=(0, 0, 1), north=(0, 1, 0), east=(1, 0, 0), rows_per_chunk: int = 128, apply: bool = True,
                          n_points: int = FILL_MATCH_POINTS, within_m: float = FILL_MATCH_WITHIN_M) -> Dict[str, Any]:
     """Per fill camera (``FL``, ``FR``: the first two letters of the name) the factor per color channel that makes
-    its frames match the regular sources on the surface both see (0.97.7; Christian, 13 Nov 2026: "The front hazcams
-    need a different processing white balance for its colors to be consistent with the Navcams.  Please try to
-    estimate that without changing ncam.  Just make fhaz images taken at the same time of day projected onto the
-    same terrain to be more navcams").
+    its frames match the regular sources on the surface both see (0.97.7).
 
     0.97.8: the comparison is made on points of the terrain mesh itself (``n_points`` spread over the triangles
     within ``within_m`` of a fill camera, the rover model left out), not on the panorama's pixels - the first
@@ -1402,13 +1371,13 @@ def render_rows(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[fl
     return band
 
 
-# 1.0.9 (Christian, 28 Nov 2026: "find a way to solve the blurry rover deck mosaics"): on the rover model the frames
-# are not averaged.  A study of the deck seen from above (claude/rover-blur-2026-11-28-...; Sol0474, Sol1308) found
-# 62-67 % of the deck colored by two frames or more: the parallax term cannot tell the left frame from the right
-# one (the eyes sit either side of the pivot), and the frames land 1-2 mm apart on the model (4-7 mm at the worst
-# tenth) - more than a texel.  One frame per place, the best resolved (focal length / range), was 17 % sharper than
-# the average at Sol0474 and 13 % at Sol1308 (mean |Laplacian|; one frame alone: 20 % and 14 %).  Both bands take
-# the same weights there: (resolution / the best resolution among the ray's frames) ** this, times the narrow feather.
+# 1.0.9: on the rover model the frames are not averaged.  A study of the deck seen from above
+# (claude/rover-blur-2026-11-28-...; Sol0474, Sol1308) found 62-67 % of the deck colored by two frames or more: the
+# parallax term cannot tell the left frame from the right one (the eyes sit either side of the pivot), and the frames
+# land 1-2 mm apart on the model (4-7 mm at the worst tenth) - more than a texel.  One frame per place, the best
+# resolved (focal length / range), was 17 % sharper than the average at Sol0474 and 13 % at Sol1308 (mean |Laplacian|;
+# one frame alone: 20 % and 14 %).  Both bands take the same weights there: (resolution / the best resolution among
+# the ray's frames) ** this, times the narrow feather.
 ROVER_ONE_FRAME_POWER: Optional[float] = 64.0        # None: the rover blended as the terrain is
 
 
@@ -1422,13 +1391,12 @@ def _focal_px(src) -> float:
     return f * float(src.scale)
 
 
-# 1.1.0 (Christian, 1 Dec 2026: "Some z34 images are out of focus, so make sure that the rpv mosaicking prefers the
-# sharper image"): each Mastcam-Z frame gets a sharpness - its high-band to mid-band detail ratio (mean |Laplacian| of
-# the frame against that of the frame blurred by SHARP_BLUR_PX, on its textured half) over the median ratio of the
-# frames of its zoom at the station, at most 1.  Defocus takes the high band down more than the mid band, while the
-# scene's own contrast and haze divide out of the ratio.  A soft frame then loses where a sharper one sees the same
-# place: its effective resolution (focal length / range) is multiplied by it, and its detail-band weight by it **
-# SHARP_POWER (the low band, the brightness, only by it once).  Where it is alone it still colors the place.
+# 1.1.0: each Mastcam-Z frame gets a sharpness - its high-band to mid-band detail ratio (mean |Laplacian| of the frame
+# against that of the frame blurred by SHARP_BLUR_PX, on its textured half) over the median ratio of the frames of its
+# zoom at the station, at most 1.  Defocus takes the high band down more than the mid band, while the scene's own
+# contrast and haze divide out of the ratio.  A soft frame then loses where a sharper one sees the same place: its
+# effective resolution (focal length / range) is multiplied by it, and its detail-band weight by it ** SHARP_POWER
+# (the low band, the brightness, only by it once).  Where it is alone it still colors the place.
 SHARP_FAMILIES = "Z"              # the rated frames (the Navcam and Hazcams have fixed focus)
 SHARP_BLUR_PX = 2.0
 SHARP_POWER = 4.0                 # 0.7 sharp: weight x 0.24; 0.5: x 0.06
@@ -1498,18 +1466,18 @@ def rate_sharpness(sources: Sequence[SourceImage], families: str = SHARP_FAMILIE
     return out
 
 
-# 1.1.1 (Octavia E. Butler Landing, Sol0009 - Christian, 3 Dec 2026, the workspace "discoloration"): the pair
-# NLF/NRF_0009_0667756428 (half size, JPEG q95; 6.5 % of it saturated, 15.6 % at the 16-bit top) has purple and green
-# blotches 5-50 px wide over the descent-engine scour, and large casts besides (green, yellow, violet patches); the
-# render blended it into the ground at azimuth 255-320 deg.  Smoothing its chroma took the blotches away and left the
-# casts, so a frame like it is now made ONE color - every pixel the frame's median chroma at its own brightness (the
-# detail is in the brightness) - and its weight is multiplied by COLOR_RANK, so a clean frame colors what both see.
-# The measure: the band-pass (sigma 1.5 - 8 px at COLOR_WORK_PX wide) of the log-chroma log(R/G), log(B/G) against
-# that of log G, 90th percentiles over the textured half of the well-exposed pixels.  A power-law tone curve scales
-# every log alike, so it is (nearly) the same on a frame's 8-bit picture and its linear values; it is measured on the
-# 8-bit frame (``image_file``).  On 61 frames of seven stations (Sol0009, 0052, 0361, 0477, 1965, 2022: the full,
-# half and quarter sizes, Navcam and Hazcam) it is 0.13-0.30 (median 0.18; the highest, Sol2022's NCAM13022 pair,
-# is a clean frame with much sky), and 0.79 / 0.84 for the blotched pair.
+# 1.1.1 (Octavia E. Butler Landing, Sol0009, a discolored patch): the pair NLF/NRF_0009_0667756428 (half size, JPEG
+# q95; 6.5 % of it saturated, 15.6 % at the 16-bit top) has purple and green blotches 5-50 px wide over the
+# descent-engine scour, and large casts besides (green, yellow, violet patches); the render blended it into the
+# ground at azimuth 255-320 deg.  Smoothing its chroma took the blotches away and left the casts, so a frame like it
+# is now made ONE color - every pixel the frame's median chroma at its own brightness (the detail is in the
+# brightness) - and its weight is multiplied by COLOR_RANK, so a clean frame colors what both see. The measure: the
+# band-pass (sigma 1.5 - 8 px at COLOR_WORK_PX wide) of the log-chroma log(R/G), log(B/G) against that of log G, 90th
+# percentiles over the textured half of the well-exposed pixels.  A power-law tone curve scales every log alike, so
+# it is (nearly) the same on a frame's 8-bit picture and its linear values; it is measured on the 8-bit frame
+# (``image_file``).  On 61 frames of seven stations (Sol0009, 0052, 0361, 0477, 1965, 2022: the full, half and
+# quarter sizes, Navcam and Hazcam) it is 0.13-0.30 (median 0.18; the highest, Sol2022's NCAM13022 pair, is a clean
+# frame with much sky), and 0.79 / 0.84 for the blotched pair.
 COLOR_FAMILIES = "NF"             # the rated frames (Mastcam-Z: not measured yet)
 COLOR_BLOTCH_MAX = 0.5            # over this the frame's chroma is blotched
 COLOR_RANK = 0.05                 # its weight's factor
@@ -1611,8 +1579,7 @@ def shade_rays(scene: Scene, sources: Sequence[SourceImage], o: np.ndarray, d: n
     blended as before, so a change of frame changes no brightness.  The panoramas' eye rays keep the parallax weights
     (the frame nearest the eye's ray is the right one for stereo).
 
-    ``facing`` (1.0.9, the walls; Christian, 30 Nov 2026: "How can we minimize spikes from its overhang and strange
-    projections landing behind it"): rays whose direction is minus their surface's normal (a texture cell's) - a frame
+    ``facing`` (1.0.9, the walls): rays whose direction is minus their surface's normal (a texture cell's) - a frame
     colors such a ray only when it sees the surface within ``facing_min_cos`` of head on; a steeper view smears its
     pixels down the surface (the streaks on the rocks' walls).  What no frame sees so is left to the fill."""
     top = 4.0 * LINEAR_TOP if linear else 255.0
@@ -1796,8 +1763,8 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
     brown = np.zeros(label.shape, bool)
     checked = getattr(scene, "rover_triangles", None) is not None
 
-    def _brown(sel: np.ndarray, gray: bool = False) -> None:  # 0.97.0 (Christian, 12 Nov 2026: "where the disagreement is
-        if not sel.any():                                    # too much ... leave that a brown fill color")
+    def _brown(sel: np.ndarray, gray: bool = False) -> None:  # 0.97.0: where the disagreement is
+        if not sel.any():                                    # too much, a brown fill color
             return
         don = ground & (source >= 0)
         col = (np.median(rgb[don].reshape(-1, 3).astype(np.float32), axis=0) if don.sum() >= 50
@@ -1859,12 +1826,12 @@ def render_eye(scene: Scene, sources: Sequence[SourceImage], pivot: Sequence[flo
             "sky_weight": evened.pop("weight", None), "effective_frames": _effective_frames(neff_vals)}
 
 
-# 1.0.6 (Christian, 22 Nov 2026: "the white disc at Van Zyl's rock"): a spot the station's own frames do not see -
-# behind the rover's deck in the one frame that looks there - was colored by a context frame of sol 49, taken 8 m
-# away at another time of day: the spot is sunlit in it and in the rock's shadow in the station's frames, a light disc
-# in a dark ground.  An island of the panorama that only such frames color (context or fill-only), no larger than
-# ISLAND_MAX_DEG2 and ringed by the station's own frames over ISLAND_RING_SHARE of its rim, takes the colors of its
-# rim (pull-push) - a frame of another time would carry other light and shadow into it.
+# 1.0.6: a spot the station's own frames do not see - behind the rover's deck in the one frame that looks there - was
+# colored by a context frame of sol 49, taken 8 m away at another time of day: the spot is sunlit in it and in the
+# rock's shadow in the station's frames, a light disc in a dark ground.  An island of the panorama that only such
+# frames color (context or fill-only), no larger than ISLAND_MAX_DEG2 and ringed by the station's own frames over
+# ISLAND_RING_SHARE of its rim, takes the colors of its rim (pull-push) - a frame of another time would carry other
+# light and shadow into it.
 ISLANDS = True
 ISLAND_MAX_DEG2 = 0.6
 ISLAND_RING_SHARE = 0.75
@@ -1913,11 +1880,9 @@ GROUND_PAD_FRAC = 0.25           # the panorama wrapped by this share of its wid
 
 def fill_ground(rgb: np.ndarray, source: np.ndarray, donors: np.ndarray) -> np.ndarray:
     """Fill (in place) what no frame colored below the horizon - under the rover, behind the arm, through holes in
-    the rover - as plain terrain (Christian, 10 Nov: "the holes in the rover should be filled at ground level. Same
-    with the area occluded by the arm. It shouldn't be zero, but continuous with a planar terrain"): the colors of
-    the terrain pixels (``donors``: colored, on the ground plane or mesh at its level - not the rover) carried
-    inwards by a pull-push pyramid, so the fill is continuous with the terrain at its rim and smooth far from it.
-    ``source`` = -4 there.  Returns the mask of the pixels filled."""
+    the rover - as plain terrain: the colors of the terrain pixels (``donors``: colored, on the ground plane or
+    mesh at its level - not the rover) carried inwards by a pull-push pyramid, so the fill is continuous with the
+    terrain at its rim and smooth far from it. ``source`` = -4 there.  Returns the mask of the pixels filled."""
     import cv2
     H, W = source.shape
     rows = np.arange(H)
@@ -1948,9 +1913,7 @@ def fill_ground(rgb: np.ndarray, source: np.ndarray, donors: np.ndarray) -> np.n
     return holes
 
 
-POLE_BLEND_FROM_DEG = 70.0       # 0.99.52 (Christian, 20 Nov 2026: "the top pole in the ods and full 3d models are visible
-#                                   as a convergent discolored point. Make sure that the sky at the pole is blended"):
-#                                   above this elevation the sky is cross-faded into its azimuthal average ...
+POLE_BLEND_FROM_DEG = 70.0       # 0.99.52: above this elevation the sky is cross-faded into its azimuthal average ...
 POLE_SIGMA_DEG = 6.0             # ... a Gaussian of this many degrees on the sky (its width in azimuth grows as
 #                                   1 / cos(elevation)), the whole row's mean where that is wider than the row; the
 #                                   cross-fade a smoothstep from 0 at POLE_BLEND_FROM_DEG to 1 at the zenith, where
@@ -1958,8 +1921,7 @@ POLE_SIGMA_DEG = 6.0             # ... a Gaussian of this many degrees on the sk
 POLE_TOP_DEG = 88.0              # the rows above this all take the mean of the rows above it
 
 
-# 1.0 (Christian, 20 Nov 2026, Van Zyl: "the van zyl sky still has artifacts"; "Make sure to improve the horizon and sky
-# boundary problem"): the sky of an eye is one smooth sky above one skyline.
+# 1.0 (Van Zyl): the sky of an eye is one smooth sky above one skyline.
 # * THE SKYLINE is one row per column - the highest terrain: a pixel of the mesh or the ground plane, or a far pixel
 #   (beyond them: the sky or the hills) darker than midway (log) between the sky and the ground.  It is median
 #   filtered over SKYLINE_MEDIAN_DEG of azimuth, so a lone floater above the hills or a notch of sky in them goes.
@@ -1977,33 +1939,32 @@ SKY_MODEL_MARGIN_DEG = 0.8       # sky pixels this close above the skyline are n
 SKY_MODEL_EL_DEGREE, SKY_MODEL_AZ_ORDER = 3, 3
 SKYLINE_SPECK_DEG = 4.0          # the band below the skyline where sky-bright far pixels take the terrain's colors
 SKYLINE_GAP_DEG = 0.3            # gaps in the terrain up to this tall are bridged (sky specks between the hills)
-# 1.0 (Christian, 20 Nov 2026: "The sky example still removes some distant mountains near the horizon. It does remove
-# the high dark feature. it should have a softer touch near the horizon"): just above the skyline the picture is kept
-# and only higher up is the fit taken - the original up to SKY_KEEP_DEG above the skyline, the fit from SKY_FIT_DEG
-# (a smoothstep between); a pixel further than SKY_KEEP_MAX_LOG from the fit (a dark frame edge, a bright seam) is the
-# fit everywhere.  Distant, hazy mountains differ from the sky by a few percent and stay.
+# 1.0: just above the skyline the picture is kept and only higher up is the fit taken - the original up to
+# SKY_KEEP_DEG above the skyline, the fit from SKY_FIT_DEG (a smoothstep between); a pixel further than
+# SKY_KEEP_MAX_LOG from the fit (a dark frame edge, a bright seam) is the fit everywhere.  Distant, hazy mountains
+# differ from the sky by a few percent and stay.
 SKY_KEEP_DEG, SKY_FIT_DEG = 1.5, 6.0
 SKY_PRELIM_EL_DEG = 10.0         # the first fit (to tell the terrain) takes the bright far pixels this high and higher
 SKY_TERRAIN_DARK, SKY_TERRAIN_RED = 0.05, 0.05
 SKYLINE_SPECK_MAX_PX = 300       # a speck is at most this many pixels (on an 8k eye); a larger bright patch stays as it is
 SKY_KEEP_MAX_LOG = 0.12
-# 1.0.6 (Christian, 22 Nov 2026, Rockytop in the headset: "the top pole has artifacts in the sky"; Sol0461's panorama
-# has a dark red patch at 50-75 deg, Wildcat Ridge's a violet oval): the frames see the sky only up to about 33 deg
-# there, and the fit - a cubic in elevation with three azimuth harmonics - was evaluated to the zenith, where it is an
-# extrapolation: it ran to black-red and to white.  Above the highest fitted elevation (its SKY_HOLD_PCT percentile)
-# the fit is held at that elevation, and its azimuth terms fade out over SKY_HOLD_FADE_DEG: one color per row up there.
+# 1.0.6 (Rockytop's sky near the zenith in the headset; Sol0461's panorama has a dark red patch at 50-75 deg, Wildcat
+# Ridge's a violet oval): the frames see the sky only up to about 33 deg there, and the fit - a cubic in elevation with
+# three azimuth harmonics - was evaluated to the zenith, where it is an extrapolation: it ran to black-red and to
+# white.  Above the highest fitted elevation (its SKY_HOLD_PCT percentile) the fit is held at that elevation, and its
+# azimuth terms fade out over SKY_HOLD_FADE_DEG: one color per row up there.
 SKY_HOLD = True
 SKY_HOLD_PCT = 99.0
 SKY_HOLD_FADE_DEG = 15.0
-# 1.1.5.dev26 (Christian, 17 Dec 2026, Belva Sol0797: "a black ellipse high in the sky", Sol0805_Z34, Sol0181_Z34): the
-# hold above does not stop the cubic from leaving the sky the frames saw BELOW its hold elevation: in azimuths where
-# the frames saw only a low band (Sol0797 az 245-336 to about 30 deg, while other azimuths reach 56 deg) the fit fell
-# in log through 0 - the 16-bit eye was exactly 0 over 1,173 deg2 at el 37-54 (Sol0805_Z34: 16,154 deg2, all of the sky
-# above 29 deg; Sol0181_Z34: 875 deg2) and near black above 56 deg everywhere (498 of a 15,000 sky).  The clean-sky
-# step does not paint a 0 pixel (it reads 0 as nothing rendered), so the hole stayed black in the display.  The fit
-# now stays, per channel, within the brightness of the sky it was fitted to: no darker than its SKY_FIT_RANGE_PCT[0]
-# percentile less SKY_FIT_RANGE_LOG, no brighter than its SKY_FIT_RANGE_PCT[1] percentile plus SKY_FIT_RANGE_LOG
-# (log1p units).  Inside that range the fit is as it was.
+# 1.1.5.dev26 (a black ellipse high in the sky at Belva: Sol0797, Sol0805_Z34, Sol0181_Z34): the hold above does not
+# stop the cubic from leaving the sky the frames saw BELOW its hold elevation: in azimuths where the frames saw only a
+# low band (Sol0797 az 245-336 to about 30 deg, while other azimuths reach 56 deg) the fit fell in log through 0 - the
+# 16-bit eye was exactly 0 over 1,173 deg2 at el 37-54 (Sol0805_Z34: 16,154 deg2, all of the sky above 29 deg;
+# Sol0181_Z34: 875 deg2) and near black above 56 deg everywhere (498 of a 15,000 sky).  The clean-sky step does not
+# paint a 0 pixel (it reads 0 as nothing rendered), so the hole stayed black in the display.  The fit now stays, per
+# channel, within the brightness of the sky it was fitted to: no darker than its SKY_FIT_RANGE_PCT[0] percentile less
+# SKY_FIT_RANGE_LOG, no brighter than its SKY_FIT_RANGE_PCT[1] percentile plus SKY_FIT_RANGE_LOG (log1p units).  Inside
+# that range the fit is as it was.
 SKY_FIT_RANGE = True
 SKY_FIT_RANGE_PCT = (1.0, 99.9)
 SKY_FIT_RANGE_LOG = 0.10
@@ -2247,7 +2208,7 @@ def fill_sky(rgb: np.ndarray, source: np.ndarray, label: np.ndarray) -> np.ndarr
         col[~ok, k] = np.interp(idx[~ok], g, col[g, k], period=W)
     zenith = np.median(col[ok], axis=0)
     # the horizontal blur widens upwards as 1 / cos(elevation) - the same width on the sky at every elevation, so the
-    # column streaks do not converge at the pole (Christian, 10 Nov) - from levels sig * 2^k, interpolated per row
+    # column streaks do not converge at the pole - from levels sig * 2^k, interpolated per row
     levels = []
     sg = sig
     while True:
@@ -2272,9 +2233,9 @@ def fill_sky(rgb: np.ndarray, source: np.ndarray, label: np.ndarray) -> np.ndarr
     w = w * w * (3 - 2 * w)
     hole = sky & ((source == -1) | ~bright)
     w = np.where(hole & (R <= r_s[None, :] + 3 * feather), 1.0, w)      # dark leftovers near the boundary: the fill
-    edge = max(2, int(round(SKY_EDGE_ROWS_FRAC * H)))                    # the frames' top rows: the fill (Christian:
-    top_c = np.where(has, np.argmax(seen, axis=0), -1)                   # "a faint dark line where the extrapolation
-    w = np.where((top_c[None, :] >= 0) & (R >= top_c[None, :]) & (R < top_c[None, :] + edge), 1.0, w)   # starts")
+    edge = max(2, int(round(SKY_EDGE_ROWS_FRAC * H)))                    # the frames' top rows: the fill (there was
+    top_c = np.where(has, np.argmax(seen, axis=0), -1)                   # a faint dark line where the extrapolation
+    w = np.where((top_c[None, :] >= 0) & (R >= top_c[None, :]) & (R < top_c[None, :] + edge), 1.0, w)   # starts)
     w = np.where(sky, w, 0.0)
     changed = w > 1e-3
     ys, xs = np.nonzero(changed)
@@ -2304,16 +2265,14 @@ SKY_EVEN_SKYLINE_FRAC = 0.06     # ... taken as the highest within this share of
 
 
 def even_sky(rgb: np.ndarray, label: np.ndarray, sky: Optional[np.ndarray] = None, sure: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """Lift (in place) the dark patches of the sky (0.97.4; Christian, 13 Nov 2026: "dark splotches in the sky for
-    over saturated images looking into the sun").  A frame that clipped on the bright sky, or was matched darker than
-    its neighbors, leaves a patch darker than the sky around it; the real sky has no such holes.  The smoothed sky
-    brightness is closed morphologically (a maximum, then a minimum, over SKY_EVEN_AZ_FRAC of the width by
-    SKY_EVEN_EL_DEG; wrapped in azimuth): valleys smaller than that window are filled to their rim, slopes and bright
-    regions are unchanged.  Each sky pixel is multiplied by closed / smoothed (at least 1, at most SKY_EVEN_MAX_GAIN),
-    channel by channel (a patch's tint is lifted with it); fine texture stays.  ``sky``: the mask (default: far, above the horizon).
-    ``sure`` (1.1.1; the eye's size, bool): pixels the sky model is sure are sky (:func:`rover_photogrammetry.ibr.sky_model.sure_eye`) -
-    a sharp step there is a seam between two frames, not a skyline.
-    Returns {"pixels", "share_of_sky", "gain_p99", "gain_max"}."""
+    """Lift (in place) the dark patches of the sky (0.97.4).  A frame that clipped on the bright sky, or was matched darker than its
+    neighbors, leaves a patch darker than the sky around it; the real sky has no such holes.  The smoothed sky brightness is closed
+    morphologically (a maximum, then a minimum, over SKY_EVEN_AZ_FRAC of the width by SKY_EVEN_EL_DEG; wrapped in azimuth): valleys
+    smaller than that window are filled to their rim, slopes and bright regions are unchanged.  Each sky pixel is multiplied by closed /
+    smoothed (at least 1, at most SKY_EVEN_MAX_GAIN), channel by channel (a patch's tint is lifted with it); fine texture stays.
+    ``sky``: the mask (default: far, above the horizon). ``sure`` (1.1.1; the eye's size, bool): pixels the sky model is sure are sky
+    (:func:`rover_photogrammetry.ibr.sky_model.sure_eye`) - a sharp step there is a seam between two frames, not a skyline. Returns
+    {"pixels", "share_of_sky", "gain_p99", "gain_max"}."""
     import cv2
     from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_closing, minimum_filter1d
     H, W = label.shape
@@ -2410,12 +2369,12 @@ SKY_HEAL_RB_MIN_GAP = 0.06       # the sky is told from far hills by red / blue 
 
 
 def sky_to_skyline(rgb: np.ndarray, label: np.ndarray, weight: np.ndarray) -> np.ndarray:
-    """0.98.6 (Christian, 14 Nov 2026: the heal "needs to come down lower all the way to where the light sky meets
-    the horizon"): the sky's weight (at ``weight``'s size) carried down each column to the skyline.  :func:`even_sky`
-    stops 1.5 degrees above the highest edge nearby - and a frame's bright edge near the horizon is such an edge.
-    Here the sky is told from the far hills by color: red / blue of the sky well above the skyline against that of
-    the terrain; a "far" pixel on the sky's side of the middle, reached from above without a break, is sky.  The
-    last row above the hills is left out.  Returns ``weight`` unchanged when the two colors are too alike."""
+    """0.98.6 (the heal now reaches down to where the light sky meets the horizon): the sky's weight (at ``weight``'s
+    size) carried down each column to the skyline.  :func:`even_sky` stops 1.5 degrees above the highest edge nearby
+    - and a frame's bright edge near the horizon is such an edge. Here the sky is told from the far hills by color:
+    red / blue of the sky well above the skyline against that of the terrain; a "far" pixel on the sky's side of the
+    middle, reached from above without a break, is sky.  The last row above the hills is left out.  Returns
+    ``weight`` unchanged when the two colors are too alike."""
     import cv2
     h, w = weight.shape
     small = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -2454,15 +2413,13 @@ def sky_to_skyline(rgb: np.ndarray, label: np.ndarray, weight: np.ndarray) -> np
 
 
 def heal_sky(rgb: np.ndarray, weight: Optional[np.ndarray], label: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """0.98.4 (Christian, 14 Nov 2026: "The sky needs an extra check at the end to heal over any dark bands or other
-    artifacts"): the last step on the sky, in place.  The real sky has no edges and no bands; a frame that was
-    brighter, darker or tinted against its neighbors leaves both.  The sky (``weight``: 1 = sky well above the
-    skyline, from :func:`even_sky`, at its reduced size) is compared with its own smooth version - a Gaussian of
-    SKY_HEAL_SMOOTH_FRAC of the width along the azimuth and SKY_HEAL_SMOOTH_EL_DEG in elevation, of each row's running
-    median over SKY_HEAL_MEDIAN_DEG of azimuth (a patch narrower than half of that does not move it).
-    Where a pixel differs from it by more than SKY_HEAL_FROM (fully from SKY_HEAL_FULL), or lies on a brightness
-    step along the azimuth, it is replaced by the smooth sky; the replaced area is grown a little and has a soft rim.  A clean sky is
-    not touched.  Returns {"pixels", "share_of_sky", "max_log_difference"}."""
+    """0.98.4: the last step on the sky, in place.  The real sky has no edges and no bands; a frame that was brighter, darker or
+    tinted against its neighbors leaves both.  The sky (``weight``: 1 = sky well above the skyline, from :func:`even_sky`, at its
+    reduced size) is compared with its own smooth version - a Gaussian of SKY_HEAL_SMOOTH_FRAC of the width along the azimuth and
+    SKY_HEAL_SMOOTH_EL_DEG in elevation, of each row's running median over SKY_HEAL_MEDIAN_DEG of azimuth (a patch narrower than half
+    of that does not move it). Where a pixel differs from it by more than SKY_HEAL_FROM (fully from SKY_HEAL_FULL), or lies on a
+    brightness step along the azimuth, it is replaced by the smooth sky; the replaced area is grown a little and has a soft rim.  A
+    clean sky is not touched.  Returns {"pixels", "share_of_sky", "max_log_difference"}."""
     import cv2
     from scipy.ndimage import gaussian_filter, maximum_filter
     out = {"pixels": 0, "share_of_sky": 0.0, "max_log_difference": 0.0}
@@ -2566,12 +2523,11 @@ def _source_color(k: int) -> np.ndarray:
 
 
 def provenance_png(source: np.ndarray, out_png: PathLike, n_sources: int, mix: Optional[np.ndarray] = None) -> Path:
-    """Which frames colored each pixel (golden-angle hues), black = no data.  ``mix`` (0.97.13; Christian, 13 Nov
-    2026: "The provenance should be a smoother function when multiple images see the same surfaces"): the frames'
-    colors mixed by their weights in the blend (the mean of the color band's and the detail band's shares), (H,
-    W, 3) BGR - a pixel between two hues is a blend of the two frames; without it the strongest frame's color alone
-    (the picture before 0.97.13).  The fills keep their flat colors: gray cracks, light blue sky fill, brown
-    ground fill, dark brown where the surface check left no source."""
+    """Which frames colored each pixel (golden-angle hues), black = no data.  ``mix`` (0.97.13): the frames' colors
+    mixed by their weights in the blend (the mean of the color band's and the detail band's shares), (H, W, 3) BGR
+    - a pixel between two hues is a blend of the two frames; without it the strongest frame's color alone (the
+    picture before 0.97.13).  The fills keep their flat colors: gray cracks, light blue sky fill, brown ground
+    fill, dark brown where the surface check left no source."""
     import cv2
     img = np.zeros(source.shape + (3,), np.uint8)
     if mix is not None:
@@ -2594,10 +2550,9 @@ def provenance_png(source: np.ndarray, out_png: PathLike, n_sources: int, mix: O
 
 
 LINEAR_TOP = 65535.0 / 64.0      # the 16-bit ceiling in 8-bit units
-# 1.0.9 (Christian, 30 Nov 2026: "For the high-res navcam and Mastcam-Z sites, render the full-3d texture in 16k"): the
-# full 3D terrain's texture is HIGH_RES_TEXTURE_PX square when a regular source is a Mastcam-Z frame or a full-resolution
-# Navcam frame (at least HIGH_RES_MIN_WIDTH px wide as rendered), else rover_photogrammetry.ibr.station_mesh.TEXTURE_PX (8192).
-# RPP_TERRAIN_TEXTURE_PX_MAX caps it (memory).
+# 1.0.9: the full 3D terrain's texture is HIGH_RES_TEXTURE_PX square when a regular source is a Mastcam-Z frame or a
+# full-resolution Navcam frame (at least HIGH_RES_MIN_WIDTH px wide as rendered), else
+# rover_photogrammetry.ibr.station_mesh.TEXTURE_PX (8192). RPP_TERRAIN_TEXTURE_PX_MAX caps it (memory).
 HIGH_RES_TEXTURE_PX = 16384
 HIGH_RES_MIN_WIDTH = 4000
 
@@ -2615,12 +2570,11 @@ def terrain_texture_px(sources: Sequence[Any]) -> int:
     return min(px, cap) if cap > 0 else px
 
 
-PRE_SKY_STRIP = True             # 1.0.9 (Christian, 30 Nov 2026: far terrain "smoothed out like it was part of the sky"): the
-#                                  left eye's horizon strip (rover_photogrammetry.ibr.sky_labels: el +30 .. -8 deg) is kept as the frames
-#                                  colored it, BEFORE fill_sky, even_sky, heal_sky and skyline_sky - <prefix>_ods_left_
-#                                  presky_strip_16.png and ..._presky_strip_source.png (0 = no frame, else 255).  The sky
-#                                  labels are labels of directions: they apply to this strip pixel for pixel, so a sky /
-#                                  terrain model can be trained on what the frames show, not on the sky already painted in.
+PRE_SKY_STRIP = True             # 1.0.9 (far terrain): the left eye's horizon strip (rover_photogrammetry.ibr.sky_labels: el +30 .. -8
+#                                  deg) is kept as the frames colored it, BEFORE fill_sky, even_sky, heal_sky and skyline_sky -
+#                                  <prefix>_ods_left_ presky_strip_16.png and ..._presky_strip_source.png (0 = no frame, else 255).  The
+#                                  sky labels are labels of directions: they apply to this strip pixel for pixel, so a sky / terrain
+#                                  model can be trained on what the frames show, not on the sky already painted in.
 PRE_SKY_NAME = "ods_left_presky_strip"
 # 5 Dec 2026 (Bell Island Sol1454: pale slabs and a "wave" in the bright sky by the sun, az 260-340 deg, up to 19 deg):
 # the frames there disagree on the sky's brightness, their seams are sharp steps, and even_sky took the steps for a
@@ -2631,25 +2585,23 @@ PRE_SKY_FRAMES = True
 
 
 def eye_name(eye: str) -> str:
-    """The eye as messages print it: "center" for the panorama from the pivot (Christian, 30 Nov 2026) - its files and
-    records keep their older spelling (rover_photogrammetry.ondisk)."""
+    """The eye as messages print it: "center" for the panorama from the pivot - its files and records keep their older
+    spelling (rover_photogrammetry.ondisk)."""
     from ..ondisk import PIVOT_EYE
     return "center" if str(eye) == PIVOT_EYE else str(eye)
 
 
 SKY_WEIGHT_NAME = "ods_sky_weight.png"   # 0.97.13: 8-bit, small: 255 = sky well above the skyline (see even_sky)
 SAT_DOWNWEIGHT = 0.98            # a saturated source pixel keeps this much less weight in the blend
-STACK_NAME = "360_3DTD"              # .png and .jpg: the left eye on top of the right (Christian, 10 Nov: "put the left view on
-#                                      top"); 0.97.0 (Christian, 12 Nov 2026: "remove '_ods_stereo_square' and add '_360_3DTD' to every top
-#                                      down 360 image product so that meta knows how to project it"): <prefix>_360_3DTD.jpg, was
+STACK_NAME = "360_3DTD"              # .png and .jpg: the left eye on top of the right; 0.97.0: <prefix>_360_3DTD.jpg, was
 #                                      <prefix>_ods_stereo_square.jpg
 OLD_STACK_NAME = "ods_stereo_square"
 OLD_NAMES = ("ods_left.png", "ods_right.png", "ods_stereo_square.png", "ods_stereo_square.jpg")
 
 
 def ods_prefix(station_label: str, rover: bool = False) -> str:
-    """The file-name prefix of a station's panoramas (Christian, 10 Nov: "name the ods with a site and drive
-    prefix"): ``Sol0052_S003D2046`` / ``Sol0052_S003D2046_rover``."""
+    """The file-name prefix of a station's panoramas: ``Sol0052_S003D2046`` /
+    ``Sol0052_S003D2046_rover``."""
     return f"{station_label}_rover" if rover else str(station_label)
 
 
@@ -2666,29 +2618,25 @@ def stack_file(out_dir: PathLike, prefix: str = "", ext: str = ".png", suffix: s
 
 GEOMETRY_VIEWS = ("range_log", "range_linear", "normal")
 NORMAL_FILL_DIM = 0.45            # 0.99.32: the hole fill's normal colors times this in the normal panorama
-GEOMETRY_FRACTION = 2            # 0.99.51 (Christian, 20 Nov 2026: "The normal and range maps should be rendered at
-#                                   half the terrain resolution. So if the terrain is 16k, then the normal and range
-#                                   should be 8k"): the range and normal panoramas' width = the color one's / this
+GEOMETRY_FRACTION = 2            # 0.99.51: the range and normal panoramas' width = the color one's / this
 
 
 def geometry_width(width: int) -> int:
     return max(1, int(width) // GEOMETRY_FRACTION)
 
 
-GEOMETRY_WIDTH = 4096             # 0.98.12 - until 0.99.51 the width at most; now geometry_width(); 0.98.12 (Christian, 15 Nov 2026: "Make those extra channels 4k and the same with the range
-#                                   map ... It doesn't need to be as high res as the ods"): the range and normal panoramas'
-#                                   width (the color ones' until 0.98.11)
+GEOMETRY_WIDTH = 4096             # 0.98.12 - until 0.99.51 the width at most; now geometry_width(); 0.98.12: the range and normal panoramas' width
+#                                   (the color ones' until 0.98.11)
 
 
 def geometry_panorama(scene: Scene, station, out_dir: PathLike, prefix: str = "", width: int = 8192, ipd_m: float = 0.064,
                       azimuth0_deg: float = 0.0, pole_merge_deg="default", rows_per_chunk: int = 64, top: str = "left") -> Dict[str, str]:
-    """0.97.20 (Christian, 13 Nov 2026: "how hard would it be to render a ods of the range or normal map? that would
-    help checking the model during debugging and dev"): the model alone, seen through the panorama's own rays -
-    ``<prefix>_range_log_360_3DTD.jpg``, ``_range_linear_`` and ``_normal_`` (left eye on top, as the color ones).
-    Range: from each eye's ray origin, in the colors of the per-image depth pictures (:func:`raycast.depth_rgb`:
-    turbo, the ground plane darker, the sky white, nothing black).  Normal: in the station's frame,
-    [R, G, B] = 127.5 * (1 + [east, north, up]); the sky white, nothing black.  No source frame is used: a fault that
-    shows here is in the mesh, the plane, the rover model or the far field, not in the blending."""
+    """0.97.20: the model alone, seen through the panorama's own rays - ``<prefix>_range_log_360_3DTD.jpg``,
+    ``_range_linear_`` and ``_normal_`` (left eye on top, as the color ones). Range: from each eye's ray origin, in
+    the colors of the per-image depth pictures (:func:`raycast.depth_rgb`: turbo, the ground plane darker, the sky
+    white, nothing black).  Normal: in the station's frame, [R, G, B] = 127.5 * (1 + [east, north, up]); the sky
+    white, nothing black.  No source frame is used: a fault that shows here is in the mesh, the plane, the rover
+    model or the far field, not in the blending."""
     import cv2
     from .raycast import JPEG_QUALITY, depth_rgb
     height = width // 2
@@ -2712,13 +2660,12 @@ def geometry_panorama(scene: Scene, station, out_dir: PathLike, prefix: str = ""
             #                                                                   wound the other way showed olive green)
             nm = (nw @ enu.T).reshape(r1 - r0, width, 3)
             nimg = np.clip((nm * 0.5 + 0.5) * 255, 0, 255).astype(np.uint8)[..., ::-1].copy()      # BGR for OpenCV
-            nimg[lab != LABEL_MESH] = 0                      # 0.98.12 (Christian: "The normal map should not include the flat
-            #                                                    plane"): the mesh and the rover model only; the plane black
-            synth = _synthetic_surface(scene, h.get("tri"))  # 0.98.30 (Christian, 16 Nov 2026: "The normal map render should not
-            if synth is not None:                            # include the flat plane that extends out to the horizon. Somehow
-                sm_ = synth.reshape(r1 - r0, width)          # the normal map keeps show the pea green flat plane under the
-                # 0.99.32 (Christian, 18 Nov 2026: "Draw fill in the normal map with its real normal, dimmed, instead of
-                # black"): the flat extension is gone since 0.99.20, so what is left is the fill of the mesh's holes
+            nimg[lab != LABEL_MESH] = 0                      # 0.98.12: the mesh and the rover model only; the plane black
+            synth = _synthetic_surface(scene, h.get("tri"))  # 0.98.30: nor the flat plane that extends out
+            if synth is not None:                            # to the horizon
+                sm_ = synth.reshape(r1 - r0, width)
+                # 0.99.32: the flat extension is gone since 0.99.20, so what is left is the fill of the mesh's holes: drawn
+                # with its real normal, dimmed, instead of black
                 nimg[sm_] = (nimg[sm_].astype(np.float32) * NORMAL_FILL_DIM).astype(np.uint8)
             #                                                    rover"): the fill under the rover, the underlay and the apron
             #                                                    out to 200 m and the deck floors are mesh too - black as well
@@ -2763,8 +2710,7 @@ def _effective_frames(vals: Sequence[np.ndarray]) -> Optional[Dict[str, Any]]:
 
 
 def _radiance_record(frames: Sequence[Dict[str, Any]], exposure16: Optional[float]) -> Optional[Dict[str, Any]]:
-    """0.98.0 (Christian, 14 Nov 2026: "The 16 bit images should have a universal scale to radiance"): how a value of
-    the 16-bit panorama turns back into radiance.  A frame's 16-bit value is
+    """0.98.0: how a value of the 16-bit panorama turns back into radiance.  A frame's 16-bit value is
         radiance x white balance x brightness / zenith scale x scale_rad_to_int16
     with the block's settings (the same at every station) and the frame's own zenith scale (the sun's height, the
     opacity and, since 1.0.1, the Sun's distance, :func:`rover_photogrammetry.radiometry.zenith_scale`; one 360 is taken within minutes, so it hardly varies in a station).
@@ -2809,10 +2755,8 @@ def find_prefix(out_dir: PathLike) -> str:
 def stack_eyes(out_dir: PathLike, top: str = "left", jpeg_quality: int = 95, prefix: Optional[str] = None,
                square_prefix: Optional[str] = None, suffix: str = "") -> Dict[str, Any]:
     """``<prefix>_360_3DTD.png`` / ``.jpg`` (0.97.0; ``_ods_stereo_square`` before): the two eye images stacked into one square (W x W) - ``top``
-    eye above (Christian, 10 Nov: "make a version with the ods_right.png stacked on top of the ods_left so that it is
-    a square that I can upload").  ``prefix`` None: that of the eye images in ``out_dir``; ``square_prefix`` (default
-    ``prefix``): the square's, e.g. ``S003D2046`` for eye images still named without one.  Returns {"png", "jpg",
-    "size", "top"}."""
+    eye above.  ``prefix`` None: that of the eye images in ``out_dir``; ``square_prefix`` (default ``prefix``): the square's, e.g. ``S003D2046``
+    for eye images still named without one.  Returns {"png", "jpg", "size", "top"}."""
     import cv2
     out = Path(out_dir)
     if prefix is None:
@@ -2849,11 +2793,11 @@ DEPTH16_UNITS_PER_M = 500.0      # <prefix>_ods_centre_depth_16.png: uint16 = ra
 
 def write_center_depth(out_dir: PathLike, prefix: str, rng: np.ndarray, label: np.ndarray,
                        rover: Optional[np.ndarray] = None, unseen: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """0.97.0 (Christian, 12 Nov 2026: "also make a version projected from the center rotation with a depth map"): the
-    depth of the center panorama - the range from the pivot along each pixel's ray, on the panorama's own grid -
-    as ``<prefix>_ods_centre_depth.npz`` (float32 meters ``range``, uint8 ``label``; 0 = no surface, the sky inf),
-    ``_depth_16.png`` (uint16 = meters x DEPTH16_UNITS_PER_M; 0 = no surface, 65535 = the sky or beyond 131 m) and the
-    pictures ``_depth_linear.jpg`` / ``_depth_log.jpg`` (:func:`rover_photogrammetry.ibr.raycast.depth_rgb`)."""
+    """0.97.0: the depth of the center panorama - the range from the pivot along each pixel's ray, on the panorama's
+    own grid - as ``<prefix>_ods_centre_depth.npz`` (float32 meters ``range``, uint8 ``label``; 0 = no surface, the
+    sky inf), ``_depth_16.png`` (uint16 = meters x DEPTH16_UNITS_PER_M; 0 = no surface, 65535 = the sky or beyond 131
+    m) and the pictures ``_depth_linear.jpg`` / ``_depth_log.jpg``
+    (:func:`rover_photogrammetry.ibr.raycast.depth_rgb`)."""
     import cv2
     from .raycast import JPEG_QUALITY, SKY_RANGE_M, depth_rgb
     out = Path(out_dir)
@@ -2880,9 +2824,9 @@ def write_center_depth(out_dir: PathLike, prefix: str, rng: np.ndarray, label: n
 
 
 def expand_names(names: Optional[Sequence[str]], have) -> List[str]:
-    """0.98.19 (Christian, 16 Nov 2026: "add sol 609 with context from 606" - written before the block existed): a name
-    with * ? or [ is a pattern (fnmatch, case kept) over ``have``; the frames it matches, in name order, take its place.
-    A pattern matching nothing stays, so it is reported as not in the block."""
+    """0.98.19 (written before the block existed): a name with * ? or [ is a pattern (fnmatch, case kept) over ``have``;
+    the frames it matches, in name order, take its place. A pattern matching nothing stays, so it is reported as not in
+    the block."""
     import fnmatch
     out: List[str] = []
     for n in names or ():
@@ -2959,8 +2903,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                    rover_part_from: Optional[PathLike] = None) -> Dict[str, Any]:
     """0.99.46: ``rover_zcam`` - the Mastcam-Z frames color the rover too (a run with a dedicated Mastcam-Z deck pan in
     stereo, e.g. Three Forks North's ZCAM05086); else the rover is colored by the Navcam frames alone, in the panorama
-    and in the 3D rover (Christian, 19 Nov 2026: "the rover texture should come from the ncam images unless and there
-    is a dedicated zcam deck pan in stereo").
+    and in the 3D rover.
 
     0.99.40: ``width`` "auto" - :func:`auto_width` of the station's own frames (8192 or 16384).
 
@@ -3015,10 +2958,9 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
             fill_names = [n for n in fill_names if n not in lost]
             for n in lost:
                 lin_rep["missing"].pop(n, None)
-        # 0.99.41 (Christian, 19 Nov 2026: "the texture and ods projections should only be made from projections of the
-        # 16-bit images in the eod sequences and the specially identified context images"): a station frame without a
-        # 16-bit image is left out too - the panorama and its textures are never rendered from 8-bit frames (before: one
-        # such frame put the whole panorama in 8 bits); only when no station frame has one is it rendered in 8 bits
+        # 0.99.41: a station frame without a 16-bit image is left out too - the panorama and its textures are never
+        # rendered from 8-bit frames (before: one such frame put the whole panorama in 8 bits); only when no station
+        # frame has one is it rendered in 8 bits
         gone_own = [n for n in want if n in lin_rep["missing"]]
         if gone_own and len(gone_own) < len(want):
             for n in gone_own[:5]:
@@ -3317,8 +3259,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     v = tone_soft(lin8) if tone == "soft" else np.clip(lin8, 0, 255)
                 return np.clip(np.rint(v), 0, 255).astype(np.uint8)
             scape_done = False
-            if use_masks and _sm.SCAPE:                  # 0.99.51 (Christian, 20 Nov 2026: "The ..._station_mesh_terrain
-                try:                                     # should use the same texture as the ..._station_scape_terrain just
+            if use_masks and _sm.SCAPE:                  # 0.99.51: one texture for both files, the
+                try:                                     # local one with a smaller mesh:
                     try:                                 # 1.0.2: the sky of the full 3D texture is the panorama's (the
                         sky_pano = (res["rgb"], float(azimuth0_deg),     # eye rendered last: the sky is far, either serves;
                                     {"left": -0.5, "right": 0.5}.get(eye, 0.0) * float(ipd_m))   # 1.1.0: the land is not - its offset
@@ -3326,7 +3268,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                         sky_pano = None
                     if sky_pano is None and station_mesh == "only":      # 1.0.5: the model alone - the panorama of the
                         sky_pano = _pano_of_folder(out, prefix, k16_of, azimuth0_deg)      # run before, from its file
-                    part = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources),    # with a smaller mesh"):
+                    part = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources),
                                             target=_sm.TARGET_TRIANGLES, linear=linear,            # the full 3D part
                                             rows_per_chunk=rows_per_chunk, full=True, sky_pano=sky_pano,
                                             photometry_dir=Path(out) / "photometry")   # first; the local 3D
@@ -3347,8 +3289,7 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                     part, kind = _sm.terrain_part(scene, sources, station, pool, size=terrain_texture_px(sources), target=_sm.TARGET_TRIANGLES, linear=linear,
                                                      rows_per_chunk=rows_per_chunk, photometry_dir=Path(out) / "photometry"), "terrain"
                 elif rover_part_from and _sm.copy_part(rover_part_from, out, pf, "rover") is not None:
-                    # 1.0.6: the Navcam run's rover for a Mastcam-Z version (Christian, 22 Nov 2026: "The z34 full 3d
-                    # should use the ncam rover texture")
+                    # 1.0.6: the Navcam run's rover, with its texture, for a Mastcam-Z version
                     rec_out["station_mesh"] = json.loads((Path(out) / f"{pf + '_' if pf else ''}{_sm.PART['rover']}.json").read_text(encoding="utf-8"))
                     scape_done = True
                     log.info("ods: the rover part copied from %s", rover_part_from)
@@ -3392,8 +3333,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 log.warning("ods: no normal map of the full 3D model (%s)", e)
         return rec_out.get("station_mesh") or {}
     if center_depth and depth_rec is None:               # 0.97.11: the depth without the center panorama's colors
-        td = time.time()                                 # (Christian, 13 Nov 2026: "skip the center render because it
-        rng_c = np.zeros((height, width), np.float32)    # takes 1/3 more time"): rays only, no frame is sampled
+        td = time.time()                                 # (the center render takes a third more
+        rng_c = np.zeros((height, width), np.float32)    # time): rays only, no frame is sampled
         lab_c = np.zeros((height, width), np.uint8)
         rov_c = np.zeros((height, width), bool) if hasattr(scene, "on_rover") else None
         for r0 in range(0, height, rows_per_chunk):
@@ -3448,8 +3389,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
                 log.info("ods: removed the stale %s (now %s_%s)", n, prefix, n)
     rec_out["prefix"] = prefix
     if mark0 is not None and "nadir_mark" in rec_out:   # 0.98.19: not "mark" - the last eye (the pivot's, with the rover
-        #   shown) carries no mark, so the rover variant had no texture and the page no disc: the mark baked into
-        #   the panorama showed, and its text did not turn (Christian, 16 Nov 2026)
+        # shown) carries no mark, so the rover variant had no texture and the page no disc: the mark baked into
+        # the panorama showed, and its text did not turn
         try:                                             # 0.97.24: the mark seen from above, for a viewer's ground surface
             tex = out / f"{(prefix + '_') if prefix else ''}{_nadir.TEXTURE_SUFFIX}"
             _nadir.write_texture(mark0, tex)
@@ -3513,9 +3454,8 @@ def render_station(project, rec, station, scene: Scene, out_dir: PathLike, width
         from .xmp import tag_folder
         from .xmp import author_fields, tag_products
         rec_out.update(author_fields())                                     # 0.99.53: the author and the RPP version
-        # 1.0.1 (Christian, 21 Nov 2026: "Every PNG saved should have metadata with the provenances and scaling factors
-        # plus whatever info is useful downstream"): the station, its Mars position, the frame, the block and its
-        # model, the radiometric key and the levels of the 8-bit views, in every picture of the folder
+        # 1.0.1: the station, its Mars position, the frame, the block and its model, the radiometric key and the levels
+        # of the 8-bit views, in every picture of the folder
         tags = {"Station": str(getattr(station, "label", "") or prefix)}
         try:
             from ..sfm.dense import model_stamp

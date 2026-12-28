@@ -1,12 +1,10 @@
 """
 rover_photogrammetry.ibr.station_table - one table of every station: its frames, how it was made, its checks and its known issues.
 
-Christian, 28 Nov 2026: "Make and maintain a spreadsheet of every station, its primary images, context images,
-quality, known issues, etc."  The table is made from the stations' own records (``station.json``, ``ods.json``,
-``step_ods.json``, the model check, ``with_rover/rover_fit.json``) and the notes kept in
+One row a station: its primary images, its context images, its quality and known issues.  The table is made from the stations' own
+records (``station.json``, ``ods.json``, ``step_ods.json``, the model check, ``with_rover/rover_fit.json``) and the notes kept in
 ``rover_photogrammetry/data/station_notes.json`` (known issues, by station; edited by hand).  The finishing pass writes it after every
-station (``stations.csv`` and, with openpyxl, ``stations.xlsx`` in the stations' root), so it is as current as the
-products.
+station (``stations.csv`` and, with openpyxl, ``stations.xlsx`` in the stations' root), so it is as current as the products.
 
     python -m rover_photogrammetry.ibr.station_table D:\\rover_blocks_f3\\single_sites
 """
@@ -81,8 +79,8 @@ def _hm(h: Optional[float]) -> str:
 
 
 def primary_set(names: List[str], rows: Dict[str, Dict[str, Any]], sol: Optional[int]) -> List[str]:
-    """The primary frames (Christian, 29 Nov 2026: "the primary frames should be the EOD navcam images taken at one
-    time of day"): the station's Navcam frames of its sol; of those, the largest run with no gap over 90 minutes."""
+    """The primary frames: the station's Navcam frames of its sol; of those, the largest run with no gap over 90
+    minutes."""
     own = [n for n in names if n[:1].upper() == "N" and _sol(n) == sol]
     t = {n: _hours((rows.get(n) or {}).get("lmst")) for n in own}
     if not own or any(v is None for v in t.values()):

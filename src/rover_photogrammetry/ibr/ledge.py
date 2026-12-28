@@ -1,7 +1,5 @@
 """rover_photogrammetry.ibr.ledge - nothing but sky behind a ledge that is the skyline (1.2.1.dev9).
 
-Christian, 24 Dec 2026, 17:15: "we want to hide the top of unseen ledges by assuming there is just sky behind it."
-
 Behind a near ledge the model goes on over ground that no frame saw.  Its shape is measured or orbital, but its color is what the picture
 has in that direction from the mast: the ledge itself.  A step to the side showed the ledge a second time (Sol1883).  Where the ledge is
 the skyline - nothing farther was seen over it - that ground now takes the color of the sky just above the line, so there is only sky

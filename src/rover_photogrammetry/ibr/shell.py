@@ -1,12 +1,9 @@
 """1.0.7: the full 3D model's shell (the surface beyond the near terrain, to the horizon and the sky) made from the
 station's FINISHED panorama - its center depth (``<prefix>_ods_centre_depth.npz``) and its left eye.
 
-Christian, 23-24 Nov 2026: "the shell should hold the whole view so that the viewer does not need to hold another
-large res image as the sky sphere.  How can we ensure that the full-3d horizon should be nearly identical to the
-ods?" ... "If you need to use a separate horizon then use an 8k center projection" ... "make sure you carefully handle
-nearby hills or valleys where the terrain falls above or below the elevation 0 mark.  When carving out the sky do it
-from a vantage point above the pivot.  This will help prevent artifacts when the viewer raises above the pivot to peek
-over a hill a little and see jagged lines from the carving."
+The shell holds the whole view, so that the viewer needs no other large picture as its sky sphere.  Its horizon is to
+be nearly the panorama's own.  Nearby hills and valleys stand above and below elevation 0; the sky is carved out from
+a point above the pivot, so that an eye that rises over a hill sees no jagged edge of the carving.
 
 What was wrong with the shell of 0.99.32 - 1.0.6 (:func:`rover_photogrammetry.ibr.station_mesh.horizon_shell`):
 
@@ -52,8 +49,7 @@ import numpy as np
 PathLike = Union[str, Path]
 log = logging.getLogger("rover_photogrammetry.ibr")
 
-# 1.1.4: what is not the shell's own moved out before the shell goes (Christian, 11 Dec 2026: "move useful functions out
-# of shell.py before removing it"); the names stay importable from here until then
+# 1.1.4: what is not the shell's own moved out before the shell goes; the names stay importable from here until then
 from .sky import SKYLINE_FILE, SKYLINE_STEP_DEG, _left_eye, ground_joined, skyline_table            # noqa: E402,F401
 from .station_mesh import (CLOSE_HOLES, HOLE_MAX_RIM_M, HOLE_MAX_SPAN_M, HOLE_RIM_KEEP_M, HOLE_WELD_M,   # noqa: E402,F401
                            close_holes, eye_azimuth_shift_deg, terrain_faces)
@@ -88,12 +84,12 @@ DISC_MAXF_DEG = 2.0             # ... over this much azimuth either side ...
 DISC_SMOOTH_DEG = 0.6           # ... smoothed by this (a Gaussian)
 DISC_KNEE_MAX_DEG = 75.0        # ... and at most this high
 DISC_KNEE_SAMPLES = 1440        # the table of the circle's angle over azimuth
-# z110 (Christian, 7 Dec 2026: Bell Island's "vertical wrinkles" - a spike and streaks running up the sky, a folded band
-# at the crest): the circle's angle jumped up to 18 deg in one degree of azimuth at the hills (12 -> 30 -> 75 deg), and a
-# shell triangle (2 deg wide when the triangle share forces the coarse step) spans the jump: its texture coordinates,
-# interpolated straight across it, run through the land's texels, so land colors stand in the sky in narrow vertical
-# strips.  The table may now change by at most this many degrees per degree of azimuth (raised, never lowered, so no land
-# loses its place below the circle); across a 2 deg triangle that is at most 2 deg.
+# z110 (Bell Island's vertical wrinkles: a spike and streaks running up the sky, a folded band at the crest): the
+# circle's angle jumped up to 18 deg in one degree of azimuth at the hills (12 -> 30 -> 75 deg), and a shell triangle (2
+# deg wide when the triangle share forces the coarse step) spans the jump: its texture coordinates, interpolated straight
+# across it, run through the land's texels, so land colors stand in the sky in narrow vertical strips.  The table may now
+# change by at most this many degrees per degree of azimuth (raised, never lowered, so no land loses its place below the
+# circle); across a 2 deg triangle that is at most 2 deg.
 DISC_KNEE_MAX_SLOPE = 1.0
 DISC_FLOOR_DEG = 12.0           # ... and at least this high everywhere (6 % fewer texels a degree outward at a station whose
 #                                 old circle was at 5.75 deg): pale distant hills pass for sky in the panorama's skyline
@@ -158,8 +154,8 @@ def build_shell(rng: np.ndarray, azimuth0_deg: float = 0.0, from_m: float = FROM
         carry = np.where(fin, T0[i], carry)
         T[i] = carry
     sky = ~np.isfinite(T)
-    if far_m is not None and sky.any():                          # 1.0.9 (Christian, 28 Nov: the tall hills of Hippo Pools and
-        fr_ = np.asarray(far_m(EL[sky], AZ[sky]), float)          # Enchanted Lake "vertically exaggerated in the 3d", normal in
+    if far_m is not None and sky.any():                          # 1.0.9 (the tall hills of Hippo Pools and Enchanted
+        fr_ = np.asarray(far_m(EL[sky], AZ[sky]), float)          # Lake, too tall in the 3D model and right in
         T[sky] = np.where(np.isfinite(fr_) & (fr_ > from_m), fr_, np.inf)   # the ods): what the panorama put at 100 - 300 m
     T = np.minimum(T, dome_m)                                    # stood at 3 km - in a headset ten times as far, so as big
 
@@ -395,17 +391,17 @@ def cut_texture(eye: np.ndarray, tm: Dict[str, float]) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------------------------------- the disc (1.0.9)
-# Christian, 27 Nov 2026: "Shouldn't the full 3d out perform the ods in resolution almost everywhere?" - the study of
-# that day (scripts/dev/horizon_texture): the shell's own strip, 8192 px around at every station, is the 16k panorama of
-# a Mastcam-Z station at half its resolution and resamples the 8k one a second time; the terrain's disc has 40 texels
-# a degree outward and 63 around the horizon.  On the disc the far land of a Mastcam-Z station had 47 % more fine
-# detail (79 % of the panorama's), the Navcam's 29 % more (the panorama's own), and the step at the terrain's edge
-# (18 - 20 m) went.  But the disc's skyline circle came from the MESH's skyline: above it the disc has 1.5 texels a
-# degree outward, and in 32 of 47 stations land of the panorama stands more than 1 deg above it.  So the disc is
-# resampled here - no new model, no frames: its circle follows the panorama's land at each azimuth (the texels a
-# degree outward fall only where the land is high); below the old circle the texels are the old disc's (the frames'),
-# above it, and in every sky texel, the finished panorama's in their direction.  The terrain's texture coordinates
-# move with the picture (the same warp), the shell's are its directions on the new disc.
+# The full 3D model should be at least as sharp as the panorama almost everywhere.  The study of 27 Nov 2026
+# (scripts/dev/horizon_texture): the shell's own strip, 8192 px around at every station, is the 16k panorama of a
+# Mastcam-Z station at half its resolution and resamples the 8k one a second time; the terrain's disc has 40 texels a
+# degree outward and 63 around the horizon.  On the disc the far land of a Mastcam-Z station had 47 % more fine detail
+# (79 % of the panorama's), the Navcam's 29 % more (the panorama's own), and the step at the terrain's edge (18 - 20 m)
+# went.  But the disc's skyline circle came from the MESH's skyline: above it the disc has 1.5 texels a degree outward,
+# and in 32 of 47 stations land of the panorama stands more than 1 deg above it.  So the disc is resampled here - no new
+# model, no frames: its circle follows the panorama's land at each azimuth (the texels a degree outward fall only where
+# the land is high); below the old circle the texels are the old disc's (the frames'), above it, and in every sky texel,
+# the finished panorama's in their direction.  The terrain's texture coordinates move with the picture (the same warp),
+# the shell's are its directions on the new disc.
 
 def _old_knee(rec: Dict[str, Any], size: int) -> Tuple[float, float, float]:
     """(rpx, the old circle's angle from straight down, its share of rpx) of a full 3D terrain texture's record."""
@@ -546,12 +542,12 @@ def pano_gain(old: np.ndarray, pano: np.ndarray, rpx: float, tk_old: float, fr: 
     return np.clip(g, 0.8, 1.25)
 
 
-# 1.1.0 (Christian, 2 Dec 2026, the frames against the model through their cameras): above the old circle the disc took
-# the LEFT EYE's color of each direction from the pivot, but the left eye looks from 3.2 cm to the side of the pivot
-# (half the ODS separation): every land texel came from a point 3.2 cm / range off - in the renders the land beyond
-# about 5 m stood shifted (Van Zyl: 7 px at 5-10 m, 3.8 px at 10-20 m, 1.2 px at 36-60 m on a 2560-px Navcam frame,
-# 3.2-3.6 cm times the range in every frame, both eyes alike).  The eye is now read where it shows the point: its
-# column moved by eye_azimuth_shift_deg at the panorama's center range.
+# 1.1.0 (the frames against the model through their cameras): above the old circle the disc took the LEFT EYE's color
+# of each direction from the pivot, but the left eye looks from 3.2 cm to the side of the pivot (half the ODS
+# separation): every land texel came from a point 3.2 cm / range off - in the renders the land beyond about 5 m stood
+# shifted (Van Zyl: 7 px at 5-10 m, 3.8 px at 10-20 m, 1.2 px at 36-60 m on a 2560-px Navcam frame, 3.2-3.6 cm times
+# the range in every frame, both eyes alike).  The eye is now read where it shows the point: its column moved by
+# eye_azimuth_shift_deg at the panorama's center range.
 EYE_PARALLAX = True
 
 
@@ -807,13 +803,11 @@ def near_mask(rng: np.ndarray, shape: Tuple[int, int], from_m: float = FROM_M) -
 
 
 def behind_the_near(eye: np.ndarray, near: np.ndarray) -> np.ndarray:
-    """1.0.7 (Christian, 24 Nov 2026: "When carving out the sky do it from a vantage point above the pivot ... the viewer
-    raises above the pivot to peek over a hill a little and sees jagged lines from the carving"): the eye picture for
-    the shell, with the near terrain's pixels (``near``) painted with what is around them of the far side - the mean of
-    the far pixels within BEHIND_SIGMAS_DEG, the nearest scale that has any; then the far pixel above in the column.
-    From the pivot those pixels of the shell are behind the terrain part and never seen; from above it, the picture of a
-    ridge used to stay on the far shell behind the ridge itself - its rim as dark steps and dashes in the sky.  A copy;
-    rows without near pixels are not touched."""
+    """1.0.7: the eye picture for the shell, with the near terrain's pixels (``near``) painted with what is around them
+    of the far side - the mean of the far pixels within BEHIND_SIGMAS_DEG, the nearest scale that has any; then the far
+    pixel above in the column. From the pivot those pixels of the shell are behind the terrain part and never seen; from
+    above it, the picture of a ridge used to stay on the far shell behind the ridge itself - its rim as dark steps and
+    dashes in the sky.  A copy; rows without near pixels are not touched."""
     import cv2
     H, W = eye.shape[:2]
     rows = np.flatnonzero(near.any(axis=1))
@@ -879,9 +873,9 @@ def _made_from(d: Path, p: str, dep: Path, eye: Path, on_disc: bool) -> list:
 
 
 def shell_from_m(d: Path, p: str) -> float:
-    """1.1.0 (Christian, 1 Dec 2026: the fast pass over the hosted stations, whose terrain parts are not made again): the
-    shell starts as far inside the station's OWN terrain part as FROM_M is inside station_mesh.RADIUS_M - 15 m at a
-    terrain of 20 m (1.0.8 - 1.0.9 parts; 17 m then), 35 m at one of 40 m (1.1.0) - the terrain and the shell always overlap."""
+    """1.1.0 (the fast pass over the hosted stations, whose terrain parts are not made again): the shell starts as far inside
+    the station's OWN terrain part as FROM_M is inside station_mesh.RADIUS_M - 15 m at a terrain of 20 m (1.0.8 - 1.0.9 parts;
+    17 m then), 35 m at one of 40 m (1.1.0) - the terrain and the shell always overlap."""
     try:
         from . import station_mesh as SM
         r = float(json.loads((d / f"{p}station_scape_terrain.json").read_text(encoding="utf-8")).get("radius_m"))
@@ -1048,18 +1042,16 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
     return out
 
 
-# 1.0.9 (Christian, 30 Nov 2026: "by default, render the full-3d model without the shell"): the full 3D file holds the
-# terrain and the rover; the shell is still made (its files beside the model, for the check and for later) but left out.
-# 1.1.0 (Christian, 1 Dec 2026: "show the full full-3d mesh and horizon by default so that you don't need to load an
-# extra texture"): the shell is in the model again, on the terrain's disc (one picture, :data:`DISC_SUFFIX`) - the page
-# draws no panorama behind it.  The model checks of the seven 1.1.0 stations put the shell 0.47-1.11 levels off the
-# panorama (limit 4), no piece wrong
+# 1.0.9: the full 3D file holds the terrain and the rover; the shell is still made (its files beside the model, for the
+# check and for later) but left out.
+# 1.1.0: the shell is in the model again, on the terrain's disc (one picture, :data:`DISC_SUFFIX`) - the page draws no
+# panorama behind it.  The model checks of the seven 1.1.0 stations put the shell 0.47-1.11 levels off the panorama
+# (limit 4), no piece wrong
 SHELL_IN_MODEL = True
 
-# 1.2.1 (Christian, 22 Dec 2026: "remove the shell ... Use the real mesh as far as you can.  Make sure there is no gap
-# at the cut"): the model is one surface - the near terrain as it is, and the far surface cut where the terrain ends and
-# sewn to its rim edge for edge (rover_photogrammetry.ibr.one_surface).  No part of the far surface lies over the terrain, it has no back
-# layer, and the terrain does not fade at its rim (nothing is behind it there).  Off: ONE_SURFACE = False (the shell).
+# 1.2.1: the model is one surface - the near terrain as it is, and the far surface cut where the terrain ends and sewn to its rim edge
+# for edge (rover_photogrammetry.ibr.one_surface).  No part of the far surface lies over the terrain, it has no back layer, and the
+# terrain does not fade at its rim (nothing is behind it there).  Off: ONE_SURFACE = False (the shell).
 ONE_SURFACE = True
 SKY_BEHIND_LEDGES = True         # 1.2.1.dev9: hidden ground behind a ledge that is the skyline shows the sky's color (rover_photogrammetry.ibr.ledge)
 

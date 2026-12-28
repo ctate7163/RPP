@@ -1,6 +1,5 @@
-"""1.0.6 (Christian, 22 Nov 2026: "please upload drafts of the full 3d models with and without the rover ... make that
-part of the processing"): a station's full 3D model to Sketchfab, as DRAFTS (never published from here: the owner
-sets the camera limits in Sketchfab's editor and publishes).
+"""1.0.6: a station's full 3D model to Sketchfab, as DRAFTS (never published from here: the owner sets the camera
+limits in Sketchfab's editor and publishes).
 
 * two models per station: ``<prefix>_station_scape.glb`` as it is (terrain, horizon, rover) and the same without the
   rover part (assembled here, in a temporary folder);

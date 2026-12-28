@@ -1,5 +1,4 @@
-"""3 Dec 2026 (Christian: "Put hazcam texture on the ground. Should they get different color params to ensure they
-blend well?"): the ground in the rover's own shadow, colored from the frames that see it, relit.
+"""3 Dec 2026: the ground in the rover's own shadow, colored from the frames that see it, relit.
 
 The rover masks take the rover's shadow out of every frame together with the rover (the mask model was taught "not
 terrain" for both).  The ground next to the rover - in front of the wheels, where the front Hazcams look - is then
@@ -49,14 +48,13 @@ EDGE_PX = 24                    # the relit shadow's soft edge (across the model
 MIN_ADMIT = 0.01                # a frame takes part when this share of its pixels comes back
 MAX_FRAMES = 8                  # ... the frames giving back the most, at most this many (each relit copy is held in memory)
 
-# 4 Dec 2026, evening (Christian: "Use the comparison of the original and rendered images to know if the process is
-# really working and how to improve it"): Sol0474's renders against its frames.  Where the rover's shadow lies by
-# Betty's Rock the full 3D ground and the panorama were smeared streaks: the station's masks take the shadow out,
-# and 68 context frames of four other stations, 10 - 20 m off and at grazing angles, colored that ground before the
-# relit pass above came (it found 17 texels left to color).  The frame's own pixels, relit, are far better - but one
-# gain per frame left bright rims along the modeled outline (it is a few pixels off, and the 24 px soft edge put the
-# gain on lit pixels), dark rims of half-lit penumbra, and patches lighter or darker than their lit neighbors (the
-# sky the shadowed ground sees is not the same by the rover and in the open).  RELIGHT (relight_factors):
+# 4 Dec 2026, evening: Sol0474's renders against its frames.  Where the rover's shadow lies by Betty's Rock the full
+# 3D ground and the panorama were smeared streaks: the station's masks take the shadow out, and 68 context frames of
+# four other stations, 10 - 20 m off and at grazing angles, colored that ground before the relit pass above came (it
+# found 17 texels left to color).  The frame's own pixels, relit, are far better - but one gain per frame left
+# bright rims along the modeled outline (it is a few pixels off, and the 24 px soft edge put the gain on lit
+# pixels), dark rims of half-lit penumbra, and patches lighter or darker than their lit neighbors (the sky the
+# shadowed ground sees is not the same by the rover and in the open).  RELIGHT (relight_factors):
 SNAP_BAND_PX = 16               # the modeled outline is snapped to the frame's own within this: a pixel of the band is
 SNAP_RING_PX = 48               #   shadow when its log brightness is under the middle of the shadowed and lit levels
 SNAP_SIGMA_PX = 40              #   of the rings this wide beyond the band, smoothed over this

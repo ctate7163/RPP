@@ -1,6 +1,6 @@
 """
-rover_photogrammetry.ibr.free_space - the fused points that lie in space a camera saw through (Christian, 8 Dec 2026: "Add the free
-space check", after Rockytop Sol0474 kept 321 steep walls no MVS point carries).
+rover_photogrammetry.ibr.free_space - the fused points that lie in space a camera saw through (after Rockytop Sol0474 kept 321
+steep walls no MVS point carries).
 
 COLMAP's fusion keeps a point that two or more depth maps agree on.  Two maps can agree on a wrong surface (a slab
 floating behind a crest, a wall hung from a few stray points): they were made from nearby views and share the same
@@ -36,8 +36,8 @@ import numpy as np
 
 log = logging.getLogger("rover_photogrammetry.ibr")
 
-FREE_SPACE = True               # 9 Dec 2026 (Christian: "If you need a spike test ... run it in the rpv update"): on in
-                                # the station run; Sol0474 is made first and its model check is the test
+FREE_SPACE = True               # 9 Dec 2026: on in the station run; Sol0474 is made first and its model check is the
+                                # test
 DROPPED_POINTS_FILE = "fused_dropped.npy"   # beside mesh_report.json: every point the mesh step's filters dropped
 REL = 0.03                      # depth tolerance, share of the point's depth ...
 ABS_M = 0.05                    # ... and at least this (m)

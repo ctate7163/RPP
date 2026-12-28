@@ -1,7 +1,6 @@
 """rover_photogrammetry.ibr.normal_bake - a normal map of the full 3D model's actual surface, in its own texture layout (1.1.0).
 
-Christian, 30 Nov 2026: "The full-3d model should have a normal map of the actual mesh. this can extend into the sky."
-(26 Nov: "the full 3D normal view should be an actual normal texture of the mesh".)
+The full 3D model carries a normal map of the mesh itself, which goes on into the sky.
 
 Until 1.0.9 the viewer's normal view of the full 3D model drew each triangle of the *simplified* model with its own
 flat normal (a shader, no texture) and painted everything beyond 100 m black.  The simplified model has a few hundred
@@ -31,7 +30,7 @@ the model's ``<stem>.jpg``; :func:`rover_photogrammetry.ibr.station_mesh.skin_fi
 viewer wears it as the normal view's skin on the terrain (the rover keeps its per-triangle normals).
 
 Cost: one ray per texel in texture space and one nearest-point query per covered texel (Open3D Embree); at the default
-half resolution of a 16k texture (8192 px, the 20 Nov rule "normal and range maps at half the terrain resolution")
+half resolution of a 16k texture (8192 px, normal and range maps have half the terrain's resolution)
 that is 67 M rays in chunks of 4 M - about a minute.
 """
 from __future__ import annotations

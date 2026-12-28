@@ -1,7 +1,5 @@
 """
-rover_photogrammetry.ibr.nadir - the mark at the bottom of a station panorama (0.97.7; Christian, 13 Nov 2026: "the ods should have a
-black circle at the bottom with a white water mark that says Mars 2020 Perseverance Rover, Sol number, site name, and
-'made by C. Tate' with image credits").
+rover_photogrammetry.ibr.nadir - the mark at the bottom of a station panorama (0.97.7).
 
 Straight down a panorama from the mast shows no terrain: the mast itself (masked) and, without the rover, ground
 that was filled in.  The pixels within ``NADIR_MARK_DEG`` of the nadir become a light blue disc with two rows of black
@@ -9,13 +7,12 @@ text near its rim, ahead of the rover (:func:`make_mark`).  0.97.13: the disc li
 (:func:`on_ground`) - each eye sees it with that surface's disparity (until 0.97.12 it was the same picture in both
 eyes: at infinity).  ``ods.json`` records it ("nadir_mark"), ``rpp ods --no-nadir-mark`` leaves it out.
 
-1.0 (Christian, 20 Nov 2026: "Do not include the blue circle and text in the 360 images. That should only enter as the
-nadir_mark disk"): the mark is the picture ``<prefix>_nadir_mark.png`` alone (:func:`write_texture`, the mark seen
-from above), which the viewer lays on the ground as a disc; no panorama carries it (:data:`MARK_IN_PANORAMA`, 0.99.53).  From
-0.97.7 to 0.99.52 it was drawn into every color panorama (8-bit and 16-bit, eyes, stacked, enhanced).
+1.0: the mark is the picture ``<prefix>_nadir_mark.png`` alone (:func:`write_texture`, the mark seen from above), which the
+viewer lays on the ground as a disc; no panorama carries it (:data:`MARK_IN_PANORAMA`, 0.99.53).  From 0.97.7 to 0.99.52 it
+was drawn into every color panorama (8-bit and 16-bit, eyes, stacked, enhanced).
 
-Image credit (Christian, 13 Nov, the last word of three): NASA/JPL-Caltech/MSSS for Navcam (and Hazcam) products,
-NASA/JPL-Caltech/MSSS/ASU when Mastcam-Z frames are in.
+Image credit: NASA/JPL-Caltech/MSSS for Navcam (and Hazcam) products, NASA/JPL-Caltech/MSSS/ASU when Mastcam-Z
+frames are in.
 """
 from __future__ import annotations
 
@@ -23,31 +20,27 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-NADIR_MARK_DEG = 10.0                 # the disc: everything within this angle of the nadir.  0.97.24 (Christian, 14 Nov
-#                                       2026: "make the blue circle 50% of its current size"): 10 (20 since 0.97.9)
+NADIR_MARK_DEG = 10.0                 # the disc: everything within this angle of the nadir.  0.97.24: 10 (20 since
+#                                       0.97.9)
 TITLE = "Mars 2020 Perseverance Rover"
 AUTHOR = "made by C. Tate"
 CREDIT_NAVCAM = "NASA/JPL-Caltech/MSSS"
 CREDIT_ZCAM = "NASA/JPL-Caltech/MSSS/ASU"
-BACKGROUND_RGB = (176.0, 212.0, 238.0)       # 8-bit units: light blue (Christian, 13 Nov 2026: "the water mark background
-#                                              should be light blue"; before: the panorama's sky color, and black at first)
+BACKGROUND_RGB = (176.0, 212.0, 238.0)       # 8-bit units: light blue (before: the panorama's sky color, and black at
+#                                              first)
 BACKGROUND_LINEAR_FACTOR = 0.8               # in a linear 16-bit panorama: this x the 8-bit color, in 8-bit linear units
 TEXT_SEPARATOR = "   -   "
 TEXT_SPAN_OF_CIRCLE = 0.5                    # (kept: the first row's share; see TEXT_SPAN_OF_ROW)
 TEXT_ROWS_IN_BAND = (0.10, 0.27, 0.43)       # the rows' middles, as shares of the disc's radius from its rim (outer first).
-#                                              0.98.7 (Christian, 14 Nov 2026: "Make the second row of text larger put the
-#                                              made by C. Tate on a third line"): three rows - the rover and the image
-#                                              credit, the sol and the site, the author; (0.13, 0.36) for two until 0.98.6
+#                                              0.98.7: three rows - the rover and the image credit, the sol and the site,
+#                                              the author; (0.13, 0.36) for two until 0.98.6
 TEXT_MAX_HEIGHT_IN_BAND = (0.13, 0.125, 0.09)  # a row is at most this share of the disc's radius tall (the second: 0.15
-#                                              in 0.98.8-0.98.13 - Christian, 15 Nov 2026: "for the blue circle, make the
-#                                              middle line a little smaller font" -, 0.20 in 0.98.7, 0.16 in 0.97.24)
+#                                              in 0.98.8-0.98.13, 0.20 in 0.98.7, 0.16 in 0.97.24)
 TEXT_SPAN_OF_ROW = (0.5, 0.60, 0.30)         # a row takes at most this share of the full circle
 TEXT_INNER_EDGE_IN_DISC = 1.0 - (TEXT_ROWS_IN_BAND[-1] + 0.5 * TEXT_MAX_HEIGHT_IN_BAND[-1])     # where the text ends, toward the middle
-TEXT_AZIMUTH_FROM_FORWARD_DEG = 135.0        # 0.98.7 (Christian: "the blue circle with the blue text needs to rotate
-#                                              clockwise by 135 degrees"): the text's middle is this far clockwise (seen
-#                                              from above: north toward east) from the rover's forward direction
-COMPASS_RADIUS_IN_DISC = 0.45                # 0.97.24 (Christian: "Put a compass graphic ... in the center of the circle
-#                                              aligned with the true directions in the ods"); 0.50 until 0.98.6
+TEXT_AZIMUTH_FROM_FORWARD_DEG = 135.0        # 0.98.7: the text's middle is this far clockwise (seen from above: north
+#                                              toward east) from the rover's forward direction
+COMPASS_RADIUS_IN_DISC = 0.45                # 0.97.24; 0.50 until 0.98.6
 COMPASS_PX = 768
 SKY_FALLBACK_RGB = BACKGROUND_RGB            # (kept for callers of sky_color)
 SKY_MIN_VALUE_8BIT = 150.0
@@ -80,10 +73,9 @@ SIZE_WORDS = ("tiny", "small", "large", "huge")
 
 
 def block_name(site_key: Optional[str]) -> Optional[str]:
-    """The block's name for a station's products (0.97.17; Christian, 13 Nov 2026: "the name of the ods should just
-    be its block name without any large, huge, or tiny additions"): the site's label in the site definitions
-    without a size word at its end - ``witch_hazel_large`` -> ``Witch Hazel Hill`` (label "Witch Hazel Hill
-    Large"); a key that is not in the definitions: :func:`site_name`."""
+    """The block's name for a station's products (0.97.17): the site's label in the site definitions without a size
+    word at its end - ``witch_hazel_large`` -> ``Witch Hazel Hill`` (label "Witch Hazel Hill Large"); a key that is
+    not in the definitions: :func:`site_name`."""
     if not site_key:
         return None
     try:
@@ -99,24 +91,20 @@ def block_name(site_key: Optional[str]) -> Optional[str]:
     return " ".join(parts)
 
 
-MARK_IN_PANORAMA = False      # 0.99.53 (Christian, 20 Nov 2026: "Do not include the blue circle and text in the 360
-#                               images. That should only enter as the nadir_mark disk"): the eyes' panoramas carry no
-#                               mark; the viewer draws <prefix>_nadir_mark.png on the ground (True: as until 0.99.52)
+MARK_IN_PANORAMA = False      # 0.99.53: the eyes' panoramas carry no mark; the viewer draws <prefix>_nadir_mark.png
+#                               on the ground (True: as until 0.99.52)
 
 
 def mark_sols(names: Sequence[str]) -> List[int]:
     """The sols the mark gives: every sol of the frames, but with Mastcam-Z frames among them only the first sol of
-    those (0.99.36; Christian, 19 Nov 2026: 'the blue disk on the z34 Three Forks North should not have the ", 692"
-    on it. For this and the future, just give it the first sol of the zcam images')."""
+    those (0.99.36)."""
     z = sols_of([n for n in names if str(n)[:1].upper() == "Z"])
-    return z[:1] if z else sols_of(names)[:1]          # 0.99.51 (Christian, 20 Nov 2026: "the sol numbers on the blue
-    #                                                    plates should never be two. Only take the first sol")
+    return z[:1] if z else sols_of(names)[:1]          # 0.99.51: one sol number, the first
 
 
 def mark_lines(names: Sequence[str], site: Optional[str] = None, sols: Optional[Sequence[int]] = None) -> List[str]:
-    """The four lines: the rover, sol and site, the image credit, the author (0.97.16; Christian, 13 Nov 2026: "put
-    'made by C. Tate' after the 'image credit: NASA/JPL...'" - the author was before the credit).  The sols:
-    ``sols``, else :func:`mark_sols` of the frames."""
+    """The four lines: the rover, sol and site, the image credit, the author (0.97.16; the author was before the
+    credit).  The sols: ``sols``, else :func:`mark_sols` of the frames."""
     s = sorted({int(x) for x in sols})[:1] if sols else mark_sols(names)
     sol = "" if not s else (f"Sol {s[0]}" if len(s) == 1 else f"Sols {s[0]}-{s[-1]}" if s[-1] - s[0] == len(s) - 1
                             else "Sols " + ", ".join(str(x) for x in s))
@@ -157,8 +145,7 @@ def text_strip(text: str, height_px: int = 160) -> np.ndarray:
 def compass_rose(size: int = COMPASS_PX) -> np.ndarray:
     """The compass seen from above, north up and east to the right, as (size, size) float32 (1 = ink): a ring with a
     tick at each of the four directions and a four-pointed star whose north point is solid and longer (the other
-    three are outlines).  No letters (Christian, 14 Nov 2026: "the compass mark does not need the n,s,e,w ... those
-    letters can be sideways or upside down depending on how the viewer is seeing them"): the solid point is north."""
+    three are outlines).  No letters: the solid point is north."""
     from PIL import Image, ImageDraw
     S = int(size)
     c = 0.5 * S
@@ -195,15 +182,14 @@ def make_mark(width: int, height: int, lines: Sequence[str], radius_deg: Optiona
     "radius_deg", "lines", "text" (the two rows), "stretch", ...}.
 
     The text is two rows near the disc's rim, each over at most half the circle, centered on ``centre_azimuth_deg``
-    - the rover's forward direction (Christian, 13 Nov 2026: "two lines covering no more than half the circle ...
-    rotated to be read with the viewer facing the front of the rover and looking down").  The first row (the rover,
-    the sol and the site) is the outer one.  In the equirectangular image they are two straight lines along the
-    bottom strip, upright; looking down in a headset, facing the rover's front, they are two arcs ahead of the
-    nadir with the letters upright.  A letter cannot have its own shape in both: the strip is stretched
-    1 / cos(elevation) times (3.4 times at -73 degrees).  The letters are made the square root of that wider than
-    they are in the flat image (``stretch``), so they are as much too wide there as they are too narrow in the
-    headset.  ``stretch_power`` 1 gives the letters their own shape on the ground (for :func:`write_texture`: a
-    viewer that lays the mark on the ground as a surface), 0 in the flat image."""
+    - the rover's forward direction.  The first row (the rover, the sol and the site) is the outer one.  In the
+    equirectangular image they are two straight lines along the bottom strip, upright; looking down in a headset,
+    facing the rover's front, they are two arcs ahead of the nadir with the letters upright.  A letter cannot have
+    its own shape in both: the strip is stretched 1 / cos(elevation) times (3.4 times at -73 degrees).  The letters
+    are made the square root of that wider than they are in the flat image (``stretch``), so they are as much too
+    wide there as they are too narrow in the headset.  ``stretch_power`` 1 gives the letters their own shape on the
+    ground (for :func:`write_texture`: a viewer that lays the mark on the ground as a surface), 0 in the flat
+    image."""
     import cv2
     radius_deg = NADIR_MARK_DEG if radius_deg is None else float(radius_deg)
     row0 = int(np.ceil(height * (180.0 - radius_deg) / 180.0))
@@ -258,8 +244,7 @@ def make_mark(width: int, height: int, lines: Sequence[str], radius_deg: Optiona
             "rows": info, "stretch": info[0]["stretch"] if info else 1.0, "centre_azimuth_deg": float(center_azimuth_deg) % 360.0}
 
 
-TEXTURE_PX = 2048                     # 0.99.5 (Christian, 16 Nov 2026: "double the resolution on the blue circle so
-#                                       that there is less pixelation on the text"): 1024 until 0.99.4
+TEXTURE_PX = 2048                     # 0.99.5: 1024 until 0.99.4
 TEXTURE_SUFFIX = "nadir_mark.png"
 TEXTURE_ROWS_PER_PX = 0.75            # write_texture draws the mark with this many band rows per texture pixel of radius
 
@@ -287,9 +272,9 @@ def top_down(mark: Dict[str, Any], size: int = TEXTURE_PX) -> np.ndarray:
 
 
 def write_texture(mark: Dict[str, Any], path, size: int = TEXTURE_PX):
-    """0.97.24 (Christian, 14 Nov 2026: "in the VR viewer, make that a 3d surface on the ground"): the mark as an RGBA
-    PNG for a viewer to lay on the ground as a real surface - the light blue disc with the ink in black, clear
-    outside the disc; north up, east to the right.  Its radius on the ground is depth x tan(radius_deg)."""
+    """0.97.24: the mark as an RGBA PNG for a viewer to lay on the ground as a real surface - the light blue disc with
+    the ink in black, clear outside the disc; north up, east to the right.  Its radius on the ground is depth x
+    tan(radius_deg)."""
     import cv2
     w, h = mark.get("size") or (mark["alpha"].shape[1], 0)
     if h:                                 # the letters in their own shape on the ground, not the panorama's compromise
@@ -344,8 +329,7 @@ GROUND_MARGIN_DEG = 4.0               # an eye's mark is made for this many degr
 
 def on_ground(mark: Dict[str, Any], height: int, origins: np.ndarray, dirs: np.ndarray, rows: Sequence[int], pivot,
               up, north, east, depth_m: float, azimuth0_deg: float = 0.0):
-    """The mark as one eye sees it lying on the ground (0.97.13; Christian, 13 Nov 2026: "It should be placed on the
-    ground so that it has the same distances as the ground"): the disc is a drawing on the horizontal plane
+    """The mark as one eye sees it lying on the ground (0.97.13): the disc is a drawing on the horizontal plane
     ``depth_m`` below ``pivot``.  ``origins``, ``dirs`` (n, 3): the eye's rays for the image rows ``rows`` = (r0, r1)
     of a panorama ``height`` rows tall (all columns, row by row).  Each ray meets the plane at a point; the direction
     from the pivot to that point is where the point is in the mark's own drawing (:func:`make_mark`, the panorama

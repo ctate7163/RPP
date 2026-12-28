@@ -5,12 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Rover Photogrammetry Viewer (RPV)</title>
 <script>
-// 0.98.29 (Christian, 16 Nov 2026: "change https://ctate7163.github.io/RPP/ods/ to https://ctate7163.github.io/RPV/"):
-// the viewer lives in its own repository, ctate7163/RPV.  This page, still in the pipeline's docs at /RPP/ods/ (and
-// /MPPP/ods/ before the repository was renamed), sends the visitor there with the station link and any ?index=.
-// 0.99.13 (Christian, 17 Nov 2026: "let's make the website https://ctate7163.github.io/rpv have a lower case rpv instead of
-// RPV. Redirected https://ctate7163.github.io/RPV/ to https://ctate7163.github.io/rpv/"): the repository is ctate7163/rpv;
-// a copy of this page still served under /RPV/ sends the visitor on too.
+// 0.98.29: the viewer lives in its own repository, ctate7163/RPV.  This page, still in the pipeline's docs at
+// /RPP/ods/ (and /MPPP/ods/ before the repository was renamed), sends the visitor there with the station link and any
+// ?index=.
+// 0.99.13: the repository is ctate7163/rpv; a copy of this page still served under /RPV/ sends the visitor on too.
 if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.test(location.pathname)
                                                    || /^\/RPV(\/|$)/.test(location.pathname)))
   location.replace('https://ctate7163.github.io/rpv/' + location.search + location.hash);
@@ -62,77 +60,63 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   #bar { position: fixed; left: 0; right: 0; top: 0; padding: 8px 156px 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
          background: linear-gradient(#000c, #0000); z-index: 2; }
   #bar select, #bar button { background: #222; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 4px 8px; font: inherit; }
-  /* 0.99.40 (Christian, 19 Nov 2026: "The home icon, the o in the center of the NEWS cross and RPV banner text should be
-     orange. Use the brand orange used in the maps"): MAP_ORANGE, the station square's orange on the maps - then "on
-     second thought, leave the Rover Photogrammetry Viewer in white and written out without the abreviation": the bar's
-     name white, in full */
+  /* 0.99.40: the home icon and the O of the compass cross in MAP_ORANGE, the station square's orange on the maps; the
+     bar's name white, in full */
   #title { font-weight: 600; margin-right: 6px; color: #fff; }
   #bar button#home, #compass button#faceO { color: #ff9500; }
-  /* 1.0.1 (Christian, 21 Nov 2026: "The home button should be larger, the same size as the N and other buttons. It should
-     be white when you are home and orange when you are somewhere else"): 40 px, as #compass; the color set in show() */
+  /* 1.0.1: 40 px, as #compass; the color set in show() */
   #bar button#home { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
   #bar button#home.athome { color: #fff; }
   #VRButton.rpv-big { width: 160px !important; left: calc(50% - 80px) !important; padding: 16px 8px !important;
                       font: bold 18px sans-serif !important; }   /* 0.98.28: larger where VR is supported */
-  /* 0.99.1 (Christian, 16 Nov 2026: "make the made by and code text solid black (0.99.39: the code line removed). The Rover Pho Viewer font should
-     have blue fill and orange outsides, the same colors as used in the blue circle and the orange on the maps"):
-     the credit black, 9 px (11 px, gray until 0.98.29); the title in the welcome view light blue in orange */
+  /* 0.99.1: the credit black, 9 px (11 px, gray until 0.98.29); the title in the welcome view light blue in orange */
   #credit { position: fixed; left: 10px; bottom: 82px; color: #000; font-size: 9px; font-weight: 400; z-index: 2; }
   #credit a { color: #000; }
   #foot { position: fixed; left: 10px; bottom: 10px; right: 170px; color: #bbb; font-size: 12px; z-index: 2; text-shadow: 0 0 4px #000;
           display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
   #ver { color: #999; }
-  /* z114 (Christian, 7 Dec 2026: "Turn the text black when mouse goes over the lower left screen text"): its lines take
-     the pointer (the strip beside them still passes it to the view); over any of them, all four lines black */
+  /* z114: its lines take the pointer (the strip beside them still passes it to the view); over any of them, all four
+     lines black */
   #foot > div { pointer-events: auto; width: fit-content; }
   #foot.hover, #foot.hover > div { color: #000 !important; text-shadow: 0 0 3px #fff; }
-  /* 1.0.6, 22 Nov (Christian: "remove those statements. put a frames per second and resolution on the lower left on top
-     of the view version and 3d asset info ... Move the max texture note to the left side of the frame as a forth
-     line"): the lower left, top to bottom - frames per second and the drawing size (#perf); the viewer's version and
-     page date with the RPP version and date the station was made (#ver); the station line (#note); what the device
+  /* 1.0.6, 22 Nov: the lower left, top to bottom - frames per second and the drawing size (#perf); the viewer's version
+     and page date with the RPP version and date the station was made (#ver); the station line (#note); what the device
      can show (#dev).  The lower-right line (#diag: compressed formats, "16K eye as one texture") is gone */
   #perf, #dev { color: #888; font-size: 11px; }
   #timer { position: fixed; right: 10px; bottom: 8px; margin: 0; padding: 6px 9px; max-width: 92vw; white-space: pre-wrap; z-index: 2; pointer-events: none;
            color: #cde; background: rgba(0,0,0,0.6); font: 12px/1.5 ui-monospace, Consolas, monospace; border-radius: 6px; }   /* ?timer=1 */
-  /* and "Move the ENTER VR box a little higher so that it does not go infront of the the bottom line. Give the box an
-     orange outline" */
+  /* the VR button clear of the bottom line, with an orange outline */
   #VRButton { bottom: 48px !important; border: 1px solid #ff9500 !important; }
-  /* 1.0.6, 23 Nov (Christian: "Move the enter vr box up so that it's bottom is at the same level as the driving modes
-     icon bottom"): the steering wheel's bottom is the bar's (12 px) + a button (40 px; 44 on a phone) + 6 px */
+  /* 1.0.6, 23 Nov: the steering wheel's bottom is the bar's (12 px) + a button (40 px; 44 on a phone) + 6 px */
   #VRButton { bottom: 58px !important; }
   body[data-device="phone"] #VRButton { bottom: 62px !important; }
-  /* 0.99.37 (Christian, 19 Nov 2026: "Move the NEWSo buttons up a little so that the top of N box is level with the top left
-     bar"): the N button's top at the bar's buttons' top (8 px; 52 px before); the bar keeps clear of the cross */
+  /* 0.99.37: the N button's top at the bar's buttons' top (8 px; 52 px before); the bar keeps clear of the cross */
   #compass { position: fixed; right: 12px; top: 8px; z-index: 3; display: grid;     /* 0.98.28: upper right (was mid-right) */
              grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); gap: 4px; }
   #compass button { background: #222c; color: #eee; border: 1px solid #555; border-radius: 6px; font: inherit; font-weight: 700; }
   #compass button:hover { background: #444; }
-  /* 0.99.13 (Christian, 17 Nov 2026: "left arrow and right arrow buttons on the lower right to take the scene to the previous
-     and next station. In between those two arrows, put a little rover icon to toggle the rover deck view on and off") */
+  /* 0.99.13: the arrows to the previous and the next station, the rover button between them */
   #nav { position: fixed; right: 12px; bottom: 12px; z-index: 2; display: flex; gap: 6px; }
   #nav button { width: 44px; height: 40px; background: #222c; color: #eee; border: 1px solid #555; border-radius: 6px;
                 display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
   #nav button:hover { background: #444; }
   #nav button#driveBtn.on { border-color: #f90; color: #fc6; }
-  /* 0.99.41 (Christian, 19 Nov 2026: "make the home and rover icon orange too"; "the rover icon should be the way it is
-     now, orange when there is no rover and white when there is"): the rover hidden - orange; shown - white */
+  /* 0.99.41: the rover hidden - orange; shown - white */
   #nav button#roverBtn { color: #ff9500; }
   #nav button#roverBtn.on { color: #fff; border-color: #555; }
-  /* 0.99.40 (Christian, 19 Nov 2026: "Move drive mode to a steering wheel icon above the rover show/hide button. That is
-     experimental and should be hidden"): shown only with ?experimental=1, where the station has the drive */
+  /* 0.99.40: shown only with ?experimental=1, where the station has the drive */
   #roverWrap { position: relative; display: inline-flex; }
   #nav button#driveBtn { position: absolute; left: 0; bottom: calc(100% + 6px); display: none; }
-  /* 0.99.40 (Christian: "The steering wheel icon should have a Beta next to it indicating that it is an experimental
-     feature") */
-  /* 1.0.5 (Christian, 22 Nov 2026: "Move the beta icon to the right side of the drive mode button") */
+  /* 0.99.40: "Beta" beside the steering wheel: the drive is experimental */
+  /* 1.0.5: ... on its right side */
   #driveBeta { position: absolute; left: calc(100% + 6px); bottom: calc(100% + 18px); display: none; font-size: 11px;
                font-weight: 700; color: #fc6; background: #222c; border: 1px solid #f90; border-radius: 4px; padding: 1px 5px; }
   /* 1.0.1: a phone's fingers - larger targets for the buttons (the device class: body data-device) */
   body[data-device="phone"] #nav button, body[data-device="phone"] #compass button, body[data-device="phone"] #home { min-width: 44px; min-height: 44px; }
-  /* 1.0.6, 22 Nov (Christian: "some text overlaps on the smartphone view"): on a narrow screen the station line (#foot)
-     and the triangle count (#diag) met in the strip left of the buttons, under the VR button - on a phone the count is
-     left out and the station line sits above the VR button, its words wrapped within the strip */
-  /* 1.0.6, 23 Nov (Christian: "Move the lower left text down to the bottom. It can be behind the enter vr button") */
+  /* 1.0.6, 22 Nov: on a narrow screen the station line (#foot) and the triangle count (#diag) met in the strip left of
+     the buttons, under the VR button - on a phone the count is left out and the station line sits above the VR button,
+     its words wrapped within the strip */
+  /* 1.0.6, 23 Nov: at the bottom, behind the Enter VR button where they meet */
   body[data-device="phone"] #foot { bottom: 10px; right: 12px; max-width: calc(100% - 200px); }
   body[data-device="phone"] #credit { bottom: 100px; }
   #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1;
@@ -175,11 +159,10 @@ const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t || ''; };
 
 // ---------------------------------------------------------------- the kind of device (1.0.1)
-// 1.0.1 (Christian, 21 Nov 2026: "The browser should detect the PC, smartphone or headset and adapt features and welcome
-// instructions accordingly"): 'headset' (a headset's own browser: Quest, Pico, Wolvic, Vision Pro), 'phone' (a touch
-// screen without a mouse: phones and tablets) or 'pc' (a mouse and keys).  ?device=pc|phone|headset overrides it.
-// The welcome view shows that device's controls; a phone gets tilt, pinch zoom and touch driving; a headset the large
-// VR button and the controller list before it enters VR.
+// 1.0.1: 'headset' (a headset's own browser: Quest, Pico, Wolvic, Vision Pro), 'phone' (a touch screen without a mouse:
+// phones and tablets) or 'pc' (a mouse and keys).  ?device=pc|phone|headset overrides it. The welcome view shows that
+// device's controls; a phone gets tilt, pinch zoom and touch driving; a headset the large VR button and the controller
+// list before it enters VR.
 const DEVICE = (() => {
   const q = new URLSearchParams(location.search).get('device');
   if (q === 'pc' || q === 'phone' || q === 'headset') return q;
@@ -195,19 +178,17 @@ document.body.dataset.device = DEVICE;
 
 // ---------------------------------------------------------------- scene: one sphere per eye, the viewer at its center
 const renderer = new THREE.WebGLRenderer({ antialias: true });   // 0.98.14: the rover model's edges (false until then)
-// 1.0.9 (Christian, 26 Nov 2026: "add UASTC compressed textures to the standard processing" ... "use ETC1S and UASTC"):
-// opened with ?ktx2=uastc or ?ktx2=etc1s, the 3D files' pictures are taken from their KTX2 copies (entry.ktx2[mode]
-// ["img<N>"], rover_photogrammetry.ibr.ktx2) - GPU-compressed, so far less video memory and no JPEG decode on the main thread.  Without
-// the switch, or when a copy is missing or fails to load, the picture inside the .glb is used as before.
-// 1.1.2 z115 (Christian, 8 Dec 2026: "let's build KTX2 models and display them by default in the headset viewer"):
-// in a headset the 3D files' pictures are taken from their ETC1S copies by default - an 8192 px terrain texture is
-// about 45 MB on the GPU instead of 358 MB as RGBA (Sol0248) - and from the JPEGs where a station has none yet.
-// ?ktx2=uastc or ?ktx2=etc1s chooses a mode on any device; ?ktx2=off (or jpg) uses the JPEGs.
-// 12 Dec 2026 (Christian: "use the high quality compressed texture form"): UASTC in the headset (close to the JPEG;
-// an 8192 px texture is about 90 MB on the GPU as ASTC 4x4, against 45 MB as ETC1S), the ETC1S copy where a station has
-// no UASTC one, then the JPEG.  ?ktx2=etc1s goes back.
-// 26 Dec 2026 (Christian: "Use jpeg textures instead of the compressed textures by default"): the JPEGs on every device,
-// the headset too.  The compressed copies only when asked for: ?ktx2=uastc (or etc1s).
+// 1.0.9: opened with ?ktx2=uastc or ?ktx2=etc1s, the 3D files' pictures are taken from their KTX2 copies (entry.ktx2[mode] ["img<N>"],
+// rover_photogrammetry.ibr.ktx2) - GPU-compressed, so far less video memory and no JPEG decode on the main thread.  Without the switch,
+// or when a copy is missing or fails to load, the picture inside the .glb is used as before.
+// 1.1.2 z115: in a headset the 3D files' pictures are taken from their ETC1S copies by default - an 8192 px
+// terrain texture is about 45 MB on the GPU instead of 358 MB as RGBA (Sol0248) - and from the JPEGs where a
+// station has none yet. ?ktx2=uastc or ?ktx2=etc1s chooses a mode on any device; ?ktx2=off (or jpg) uses the
+// JPEGs.
+// 12 Dec 2026: UASTC in the headset (close to the JPEG; an 8192 px texture is about 90 MB on the GPU as ASTC 4x4,
+// against 45 MB as ETC1S), the ETC1S copy where a station has no UASTC one, then the JPEG.  ?ktx2=etc1s goes back.
+// 26 Dec 2026: the JPEGs on every device, the headset too.  The compressed copies only when asked for: ?ktx2=uastc (or
+// etc1s).
 const KTX2_HEADSET_DEFAULT = null;
 const KTX2_MODE = (() => {
   let m = null;
@@ -235,8 +216,8 @@ async function glbTexture(rs, src, decode) {                     // a .glb pictu
 }
 function fixCompressed(t) { if (t.isCompressedTexture) { t.generateMipmaps = false; t.flipY = false; } return t; }   // its own mipmaps
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-// 12 Dec 2026 (Christian: the rover "looks shimmering" in VR): ?xrscale=1.3 renders the headset's picture larger and
-// scales it down (supersampling; 1 = as before, the default; more costs frame rate).  A try-out switch, set before a session.
+// 12 Dec 2026 (the rover shimmered in VR): ?xrscale=1.3 renders the headset's picture larger and scales it down
+// (supersampling; 1 = as before, the default; more costs frame rate).  A try-out switch, set before a session.
 try { const xs = parseFloat(new URLSearchParams(location.search).get('xrscale')); if (xs >= 0.5 && xs <= 2) renderer.xr.setFramebufferScaleFactor(xs); } catch (e) { /* as before */ }
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -244,7 +225,7 @@ renderer.xr.setReferenceSpaceType('local');
 document.body.appendChild(renderer.domElement);
 const vrButton = VRButton.createButton(renderer);
 document.body.appendChild(vrButton);
-// 0.98.28 (Christian, 16 Nov 2026: "make the Enter VR button a little larger if supported")
+// 0.98.28: a larger Enter VR button where VR is supported
 if (navigator.xr && navigator.xr.isSessionSupported)
   navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok && DEVICE !== 'phone') vrButton.classList.add('rpv-big'); }).catch(() => {});
 // 1.0.1: a phone's browser may offer immersive-vr (a phone viewer) - the button stays, at its own size
@@ -254,8 +235,7 @@ const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerH
 // On a screen one eye's panorama is shown: the left (layer 1) or the right (layer 2), chosen in the bar (0.97.18).
 // In a headset three.js gives its left camera layer 1 and its right camera layer 2 ON TOP OF this camera's layers,
 // so this camera must carry neither while a session runs - else one eye would be given both panoramas.
-// 0.99.36 (Christian, 19 Nov 2026: "for the rpv browser layer, include center with the left and right eye if center is
-// available"): a third choice on a screen, the panorama from the pivot itself (layer 3), where the variant has one
+// 0.99.36: a third choice on a screen, the panorama from the pivot itself (layer 3), where the variant has one
 // (panos.json: "center": {view: file}); a headset still shows the two eyes.  wantEye is the choice, screenEye what is
 // shown: the left eye while the station, variant or view has no center picture.
 let screenEye = 'left', wantEye = 'left', centerOk = false;
@@ -348,10 +328,8 @@ markDisc.rotation.x = -Math.PI / 2;
 markDisc.visible = false;
 world.add(markDisc);
 let markOn = true, markId = 0, markTextAz = 0;
-// 1.0.6, 23 Nov (Christian: "The clicking for the next site, it takes some time to switch during which the blue disk
-// switches to the next site before the surrounding a change. Make sure those switch at the same time"): the mark's
-// picture is fetched when the station is chosen, and put on (or the old one taken off) only when show() swaps the
-// surroundings - prepareMark(gm) gives a function that does that
+// 1.0.6, 23 Nov: the mark's picture is fetched when the station is chosen, and put on (or the old one taken off)
+// only when show() swaps the surroundings - prepareMark(gm) gives a function that does that
 function prepareMark(gm) {
   const id = ++markId;
   if (!gm || !gm.file || !(gm.depth_m > 0) || !(gm.radius_m > 0)) return Promise.resolve(() => { if (id === markId) markDisc.visible = false; });
@@ -375,24 +353,21 @@ function putMark(gm, bmp) {
     markRadius = gm.radius_m; markDepth = gm.depth_m;
   }
 }
-// 1.0.6, 23 Nov (Christian: "Before the switch make the next blue disk appear where the next site is relative to the
-// present site. When pushing info or X, bring up all the blue circles in their relative locations scaled for distance.
-// The blue disks do not need to be textured, but flat blue disks"): plain light-blue discs on the ground at the other
-// stations' places (panos.json "map": m east and north), seen from this one.  Up to 25 m a station is at its own
-// distance, lying flat, the size of this station's mark; farther ones are drawn nearer (25 m x (1 + ln(d / 25)):
-// 100 m at 60 m, 1 km at 117 m, 10 km at 175 m) and larger with their drawn distance, and they turn up to face the eye
-// (a flat disc 100 m off is a sliver), so all of them can be seen and told apart by direction and distance
+// 1.0.6, 23 Nov: plain light-blue discs on the ground at the other stations' places (panos.json "map": m east and
+// north), seen from this one.  Up to 25 m a station is at its own distance, lying flat, the size of this station's
+// mark; farther ones are drawn nearer (25 m x (1 + ln(d / 25)): 100 m at 60 m, 1 km at 117 m, 10 km at 175 m) and
+// larger with their drawn distance, and they turn up to face the eye (a flat disc 100 m off is a sliver), so all of
+// them can be seen and told apart by direction and distance
 let markRadius = 0.8, markDepth = 1.9;
 const otherDiscs = new THREE.Group();
 otherDiscs.visible = false;
 world.add(otherDiscs);
 const discGeo = new THREE.CircleGeometry(1, 48);
 const discMat = new THREE.MeshBasicMaterial({ color: 0xb0d4ee, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-// 1.0.6, 23 Nov 21:22 (Christian: "The blue disk of the loading station should be where the next blue disk will be,
-// not at the center of the rover, but under the mast and on the terrain"): "map" is the rover's origin (between the
-// middle wheels); a station's mark is under its mast, MAST_FWD_RIGHT_M ahead and to the right of that
-// (rover_photogrammetry.ibr.rover_model.MAST_P_XY_RNAV_M) along the rover's heading there - so each end gets its own mast offset; and a
-// disc at its true distance sits on this station's terrain (a ray down onto the 3D surface) where there is one
+// 1.0.6, 23 Nov 21:22: "map" is the rover's origin (between the middle wheels); a station's mark is under its mast, MAST_FWD_RIGHT_M
+// ahead and to the right of that (rover_photogrammetry.ibr.rover_model.MAST_P_XY_RNAV_M) along the rover's heading there - so each end
+// gets its own mast offset; and a disc at its true distance sits on this station's terrain (a ray down onto the 3D surface) where there
+// is one
 const MAST_FWD_RIGHT_M = [0.8012, 0.5569];
 function mastOnMap(p) {                                          // m east and north
   const h = roverForward(p);
@@ -401,13 +376,11 @@ function mastOnMap(p) {                                          // m east and n
   return [p.map[0] + MAST_FWD_RIGHT_M[0] * s + MAST_FWD_RIGHT_M[1] * c, p.map[1] + MAST_FWD_RIGHT_M[0] * c - MAST_FWD_RIGHT_M[1] * s];
 }
 const discRay = new THREE.Raycaster(), discFrom = new THREE.Vector3(), discDir = new THREE.Vector3();
-// 1.0.6, 24 Nov (Christian: "Disks should always be tilted with the terrain normal. So a disk on the horizon should be
-// flattened and not appear as a circle. The disk should move up and down relative to the height of the next station.
-// This relative placement should also work in driving mode"): a disc lies on the ground - along the terrain's normal
-// where this station's 3D surface is under it, level elsewhere (no longer turned to the eye); its height is the
-// terrain's there, else the other station's height against this one's ("elev" in panos.json, m up, when both have it;
-// a far disc drawn nearer keeps its elevation angle), else this station's ground level; and with a 3D terrain up the
-// discs hang in the ground's group, which the drive moves and turns under the rover
+// 1.0.6, 24 Nov: a disc lies on the ground - along the terrain's normal where this station's 3D surface is under it,
+// level elsewhere (no longer turned to the eye); its height is the terrain's there, else the other station's height
+// against this one's ("elev" in panos.json, m up, when both have it; a far disc drawn nearer keeps its elevation
+// angle), else this station's ground level; and with a 3D terrain up the discs hang in the ground's group, which the
+// drive moves and turns under the rover
 function terrainAt(x, z) {                                       // this station's terrain at x east, z south: { y, n } or null
   const parts = roverParts.filter(m => m.userData.kind === 'terrain' && m.parent);
   const home = otherDiscs.parent || world;
@@ -451,7 +424,7 @@ function clearDiscs() { while (otherDiscs.children.length) otherDiscs.remove(oth
 let discsAll = false;
 function showDiscs(from, only) {                                 // only: the one station being opened; else all
   clearDiscs();
-  // 1.0.6, 23 Nov 22:04 (Christian: "In info mode don't show other sites more than 200 m away")
+  // 1.0.6, 23 Nov: no other station farther than 200 m in the info mode
   const far = q => !only && from && from.map && q.map && Math.hypot(q.map[0] - from.map[0], q.map[1] - from.map[1]) > 200;
   for (const q of only ? [only] : panos) { if (q === from || q.welcome || far(q)) continue; const m = placeDisc(from, q); if (m) otherDiscs.add(m); }
   otherDiscs.visible = otherDiscs.children.length > 0;
@@ -469,7 +442,7 @@ function showDiscs(from, only) {                                 // only: the on
 // (A file of 0.98.2-0.98.13 - a grid mesh with its own texture coordinates - is still shown, as it was.)
 const fixed = new THREE.Group();
 scene.add(fixed);
-let roverParts = [], roverOn = true, roverId = 0, anchored = false;   // 1.0.6, 24 Nov (Christian: "The rover should be visible by default"): true (false until then)
+let roverParts = [], roverOn = true, roverId = 0, anchored = false;   // 1.0.6, 24 Nov: true (false until then)
 //     // 0.99.40: roverOn - the rover shown (button R)
 renderer.xr.addEventListener('sessionstart', () => { anchored = false; });
 const ROVER_VERT = `
@@ -493,14 +466,14 @@ const ROVER_FRAG = `
     float dist = length(vP);
     vec3 d = vP / dist;
     float ua = (atan(d.x, -d.z) - az0) / 6.283185307179586;
-    // 1.0.6, 22 Nov (Christian: on a phone the rover "is still partially pixelated", the edge "stays on the same rover
-    // part", and at Sol0461 it lies "at a different axis 90 different"): until now u was u1 or u2 = u1 - 1, whichever
-    // had the smaller fwidth - but away from the seams the two are equal up to rounding, so on half the sphere
-    // (ua < 0, where u2 differs from u1 by 1) the rounding chose per pixel; a phone takes the derivatives per pixel, so
-    // within one 2 x 2 block some pixels read u and others u - 1, the mipmap level came out as the coarsest - the
-    // texture's average - and that half of the rover (a half fixed to the world: west of the mast's north-south
-    // line, so another axis of the rover at each station) was speckled.  Now the color is read at fract(ua), with
-    // the derivatives taken the short way round the seam (ua jumps by 1 there), and the texture's repeat at the edge.
+    // 1.0.6, 22 Nov (on a phone the rover stayed pixelated on one side of an edge that keeps to the same part of it):
+    // until now u was u1 or u2 = u1 - 1, whichever had the smaller fwidth - but away from the seams the two are equal
+    // up to rounding, so on half the sphere (ua < 0, where u2 differs from u1 by 1) the rounding chose per pixel; a
+    // phone takes the derivatives per pixel, so within one 2 x 2 block some pixels read u and others u - 1, the mipmap
+    // level came out as the coarsest - the texture's average - and that half of the rover (a half fixed to the world:
+    // west of the mast's north-south line, so another axis of the rover at each station) was speckled.  Now the color
+    // is read at fract(ua), with the derivatives taken the short way round the seam (ua jumps by 1 there), and the
+    // texture's repeat at the edge.
     float u = fract(ua);
     float row = (0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.141592653589793) * panoSize.y;
     float vt = (row - rows.x) / rows.y;
@@ -514,9 +487,9 @@ const ROVER_FRAG = `
                     mix(seen(i0 + vec2(0.0, 1.0), dist), seen(i0 + vec2(1.0, 1.0), dist), f.x), f.y);
     if (overOwn > 0.5) {                 // 1.0.6: over the 3D file's own rover - only where the pivot sees it
       if (lit < 0.5) discard;
-      // 1.0.6, 23 Nov (Christian, Sol1968_Z34: "The marble Mt zcam rover is mostly gray"): a Mastcam-Z panorama has no
-      // frames below its pan, and its rover rows are the flat fill gray (grey_rgb, 143) - there the file's own rover
-      // (the Navcam run's, textured from its frames) shows instead
+      // 1.0.6, 23 Nov (Sol1968_Z34): a Mastcam-Z panorama has no frames below its pan, and its rover rows are the flat
+      // fill gray (grey_rgb, 143) - there the file's own rover (the Navcam run's, textured from its frames) shows
+      // instead
       vec3 dg = abs(c0 - gray);
       if (max(dg.r, max(dg.g, dg.b)) < 0.018) discard;
       gl_FragColor = vec4(c, 1.0);
@@ -527,9 +500,8 @@ const ROVER_FRAG = `
     gl_FragColor = vec4(mix(g, c, lit), 1.0);
   }`;
 // 0.99.32: the textured surfaces of a station mesh file.  "terrain" fades out between fade.x and fade.y m from the
-// mast axis (Christian, 18 Nov 2026: "there should be fading where the mesh meets the sky sphere"): into the panorama
-// behind it (fourth mode) or into the surface that runs on to the horizon (fifth mode).  The textures are shown as
-// they are stored (no color conversion), like the rover surface's.
+// mast axis: into the panorama behind it (fourth mode) or into the surface that runs on to the horizon (fifth mode).
+// The textures are shown as they are stored (no color conversion), like the rover surface's.
 const MESH_VERT = `
   varying vec2 vUv; varying float vR;
   void main() { vUv = uv; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -538,21 +510,20 @@ const MESH_FRAG = `
   varying vec2 vUv; varying float vR;
   uniform sampler2D map; uniform vec2 fade; uniform vec3 gain;
   void main() { gl_FragColor = vec4(min(texture2D(map, vUv).rgb * gain, 1.0), fade.y > fade.x ? 1.0 - smoothstep(fade.x, fade.y, vR) : 1.0); }`;
-// 0.99.38 (Christian, 19 Nov 2026: "The 3d terrain and rover should have its own normal map which changes with view"):
-// in the normal-map view the 3D surfaces are drawn with their own normals - each triangle's, in the surface's frame
-// (x east, y up, z south), in the colors of the panoramas' normal map: RGB = (1 + [east, north, up]) / 2 - so the
-// shading moves with the eye like the surface does.  The sky dome of the fifth mode is black, as the panorama's sky.
-// 1.1.0 (Christian, 1 Dec 2026: "The normal map shows black lined triangles. remove those. The normal map should be for
-// the whole full-3d mesh including the sky"): the mesh's own vertex normals (computeVertexNormals, area-weighted over the
-// triangles at a vertex), interpolated - the screen-space normal (dFdx x dFdy) was wrong along every triangle edge and
-// zero (black) on sliver triangles; and no black beyond 100 m: the far land and the sky part show their normals too.
-// A vertex whose normal is zero (only degenerate triangles about it) falls back to the screen-space one.
+// 0.99.38: in the normal-map view the 3D surfaces are drawn with their own normals - each triangle's, in the surface's
+// frame (x east, y up, z south), in the colors of the panoramas' normal map: RGB = (1 + [east, north, up]) / 2 - so
+// the shading moves with the eye like the surface does.  The sky dome of the fifth mode is black, as the panorama's
+// sky.
+// 1.1.0: the mesh's own vertex normals (computeVertexNormals, area-weighted over the triangles at a vertex), interpolated
+// - the screen-space normal (dFdx x dFdy) was wrong along every triangle edge and zero (black) on sliver triangles; and
+// no black beyond 100 m: the far land and the sky part show their normals too. A vertex whose normal is zero (only
+// degenerate triangles about it) falls back to the screen-space one.
 const NORMAL_VERT = `
   varying vec3 vP; varying vec3 vN; varying float vR;
   void main() { vP = position; vN = normal; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-// z114 (Christian, 7 Dec 2026: "on the normal text, white out values above the skyline"): the horizon part above the
-// station's skyline (its list entry's skyline_deg, rover_photogrammetry.ibr.shell.skyline_table: per azimuth bin the highest land's
-// elevation from the pivot) is drawn white, as the panoramas' normal and distance maps draw the sky
+// z114: the horizon part above the station's skyline (its list entry's skyline_deg, rover_photogrammetry.ibr.shell.skyline_table:
+// per azimuth bin the highest land's elevation from the pivot) is drawn white, as the panoramas' normal and distance maps draw the
+// sky
 const SKY_GLSL = `
   uniform sampler2D skyT; uniform float skyOn;
   bool aboveSkyline(vec3 p) {
@@ -573,10 +544,9 @@ const NORMAL_FRAG = `
     vec3 c = 0.5 * (1.0 + vec3(n.x, -n.z, n.y));
     gl_FragColor = vec4(c, fade.y > fade.x ? 1.0 - smoothstep(fade.x, fade.y, vR) : 1.0);
   }`;
-// 0.99.41 (Christian, 19 Nov 2026: "The different color skins for the terrain should be visible in both modes ... the
-// normal and distance textures can be renered at half resolution"): the distance map of a 3D mode is drawn from the
-// surfaces themselves - the distance from the eye, turbo over log10 of 0.5-200 m as the distance panoramas
-// (raycast.depth_rgb), the sky white; like the normal map it needs no texture and follows the eye
+// 0.99.41: the distance map of a 3D mode is drawn from the surfaces themselves - the distance from the eye, turbo
+// over log10 of 0.5-200 m as the distance panoramas (raycast.depth_rgb), the sky white; like the normal map it needs
+// no texture and follows the eye
 const DIST_VERT = `
   varying vec3 vP; varying float vR; varying float vD;
   void main() { vP = position; vR = length(position.xz); vec4 e = modelViewMatrix * vec4(position, 1.0); vD = length(e.xyz);
@@ -606,11 +576,7 @@ const groundGroup = new THREE.Group(), roverGroup = new THREE.Group();
 fixed.add(groundGroup); fixed.add(roverGroup);
 
 // ---------------------------------------------------------------- the sixth mode: driving the rover (0.99.33)
-// Christian, 18 Nov 2026: "What if we could slowly control the rover's motion over the terrain. The forward and back axes
-// of the joysticks could move the rover up and back and around like it is on tank tracks" ... "Build a simple skid
-// steering option. Call it a sixth mode. It will be ride along so that the rover and pivot move with each other. Head
-// motion or walking moves away from the rover and the rover disappears after the viewer is one meter from the rover
-// pivot."  A SIMULATION: the model is moved over the measured terrain; nothing here was driven on Mars.
+// A SIMULATION: the model is moved over the measured terrain; nothing here was driven on Mars.
 //   * skid steering: each stick's forward / back axis is the speed of the track on its side; the rover's speed is
 //     their mean, its turn rate their difference over the track width.  On a screen: the arrow keys.
 //   * ride along: the viewer stays at the mast head, so it is the ground that is moved and turned under the rover;
@@ -713,10 +679,8 @@ function driveStep(dt, vl, vr) {                                 // vl, vr: the 
   _dv.set(0, -DRIVE.hm, 0);
   roverGroup.position.copy(_dv).sub(_dv.clone().applyQuaternion(DRIVE.tilt));
 }
-// 0.99.41 (Christian, 19 Nov 2026: "is there a way to speed up switching skins colors while in full 3d mode? presently it
-// takes a few seconds to load a new set of models"): a change of color view on the surfaces already up only puts the
-// other picture on the terrain and its shell - no file loaded again, no rover made again; the file's own texture is kept
-// for the way back, and one skin at a time
+// 0.99.41: a change of color view on the surfaces already up only puts the other picture on the terrain and its shell -
+// no file loaded again, no rover made again; the file's own texture is kept for the way back, and one skin at a time
 let surfState = null, skinTex = { url: null, t: null };
 function canSwap(sm, url) {
   if (!surfState || surfState.shader !== 'c' || !sm || surfState.file !== sm.file || surfState.noHorizon !== !!sm.noHorizon ||
@@ -734,8 +698,8 @@ function freeSkin(slot) {
   slot.t.dispose(); if (slot.t.image && slot.t.image.close) slot.t.image.close();   // 0.99.52: memory: three 8K textures
   slot.url = null; slot.t = null;                // at once did not fit a headset
 }
-// 27 Dec 2026 (Christian: "headsets, load 8k by default"): the address of a color view's skin - in a headset and on a
-// phone its 8192 px copy where the station has one; the full one is kept in mind, should the copy not load
+// 27 Dec 2026: the address of a color view's skin - in a headset and on a phone its 8192 px copy where the station
+// has one; the full one is kept in mind, should the copy not load
 const fullSkin = new Map();                      // the copy's address -> the full skin's
 function skinUrlOf(sm, k) {
   const full = sm && sm.skins && k !== 'raw color' && sm.skins[k], small = full && terrain8k() && sm.skins_8k && sm.skins_8k[k];   // 1.0.6: raw from the file's own
@@ -793,18 +757,14 @@ function dropRover() {
   }
   roverParts = [];
 }
-// 0.99.38: opt.normals - the normal-map shader on every part (above); opt.rover - another file for the rover (the
-// rover surface of the third mode, colored from the pivot's panorama at its full resolution), drawn in place of the
-// station mesh's own rover part (Christian: "The rover texture in the '3d terrain and rover' looks a lot worse than the
-// 'terrain with rover (3D model)' version")
-// 1.0.6 (Christian, 22 Nov 2026: "it takes too long to load the next site, and the vr screen is black while it
-// switches over. How can we keep the old site until the new one is ready to display? And how can we pre download the
-// next sites 3d assets so they are ready to go earlier?"): the old surfaces stay on until the new ones are made, then
-// the two are swapped in one frame; and the 3D files of the stations before and after this one are fetched in the
-// background once it is up (GLB_CACHE files kept, the oldest dropped)
+// 0.99.38: opt.normals - the normal-map shader on every part (above); opt.rover - another file for the rover (the rover
+// surface of the third mode, colored from the pivot's panorama at its full resolution), drawn in place of the station
+// mesh's own rover part
+// 1.0.6: the old surfaces stay on until the new ones are made, then the two are swapped in one frame; and the 3D
+// files of the stations before and after this one are fetched in the background once it is up (GLB_CACHE files kept,
+// the oldest dropped)
 const GLB_CACHE = 6;                                             // 1.0.6, 23 Nov: 4 until then (the rover surfaces too now)
-// 1.0.6, 23 Nov (Christian: "To speed loading, start downloading the next and previous site assets and have them ready
-// to load asap"): the pictures too - panorama, color skin, ground mark - kept as fetched (BLOB_CACHE, the oldest dropped)
+// 1.0.6, 23 Nov: the pictures too - panorama, color skin, ground mark - kept as fetched (BLOB_CACHE, the oldest dropped)
 const BLOB_CACHE = 8;
 const blobCache = new Map();                                     // url -> Promise<Blob>
 function fetchBlob(url) {
@@ -818,10 +778,9 @@ function fetchBlob(url) {
   while (blobCache.size > BLOB_CACHE) blobCache.delete(blobCache.keys().next().value);
   return pr;
 }
-// 27 Dec 2026 (Christian: "Are there efficient ways to compress the 3d shape itself?"): a 3D file's small copy
-// ("compact" beside "file": rover_photogrammetry.ibr.compact - the same triangles, the geometry packed by meshoptimizer, points rounded to
-// 0.06 mm, the rover's to 0.015) is loaded in its place; the file itself where there is none or it does not open.
-// ?compact=0 loads the files as before
+// 27 Dec 2026: a 3D file's small copy ("compact" beside "file": rover_photogrammetry.ibr.compact - the same triangles, the geometry packed
+// by meshoptimizer, points rounded to 0.06 mm, the rover's to 0.015) is loaded in its place; the file itself where there is none or it
+// does not open. ?compact=0 loads the files as before
 const COMPACT = !/^(0|off|no)$/.test(new URLSearchParams(location.search).get('compact') || '');
 // the Mastcam-Z and full-resolution Navcam stations have a 16384 px terrain picture: 1.4 GB of graphics memory with its mipmaps.
 // A headset and a phone (and a device that takes no picture that large) load the copy whose terrain picture is 8192 px
@@ -944,8 +903,7 @@ function fileOfStation(q) {                                      // the 3D file 
 }
 function picturesOfStation(q) {                                  // 1.0.6, 23 Nov: what the page would open at q besides
   if (!q) return { glbs: [], blobs: [] };                        // its 3D file, in this terrain mode and color view
-  // 1.0.6, 23 Nov (Christian: "No need to preload the other color versions"): standard color only - the view a new
-  // station opens in
+  // 1.0.6, 23 Nov: standard color only - the view a new station opens in
   const here = variants(panos[cur.s] || {})[cur.v] || {}, k = 'standard';
   const vs = variants(q), v = vs.find(x => x.key === here.key) || vs[0];
   if (!v) return { glbs: [], blobs: [] };
@@ -1027,10 +985,9 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         g.setIndex(index(prim.indices));
         const terrain = kind === 'terrain', horizon = kind === 'horizon', fade = new THREE.Vector2(0, 0);
         if (terrain && rs.fade_m) { fade.set(rs.fade_m[0], rs.fade_m[1]); fadeU = fade; }
-        // 1.1.0 (Christian, 30 Nov 2026: "The full-3d model should have a normal map of the actual mesh. this can extend
-        // into the sky"): where the station has its baked normal map (rover_photogrammetry.ibr.normal_bake: the measured surface's
-        // normals in the texture's layout, the sky dome's beyond), the terrain wears it as a picture - its values as they
-        // are (no color space), no gain - in place of the simplified triangles' flat normals and the black beyond 100 m
+        // 1.1.0: where the station has its baked normal map (rover_photogrammetry.ibr.normal_bake: the measured surface's normals
+        // in the texture's layout, the sky dome's beyond), the terrain wears it as a picture - its values as they are (no color
+        // space), no gain - in place of the simplified triangles' flat normals and the black beyond 100 m
         let mat, texs = [];
         if (opt.normalSkin && !opt.distance && (terrain || horizon) && prim.attributes.TEXCOORD_0 !== undefined) {
           g.setAttribute('uv', attr(prim.attributes.TEXCOORD_0, 2));
@@ -1100,12 +1057,11 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         // 1.0.7: the shell's own skin (opt.shellSkin; undefined: a file of before, whose shell wears the terrain's)
         const skinUrl_ = me.name === 'horizon' && opt.shellSkin !== undefined ? opt.shellSkin : opt.skin;
         const useSkin = !!skinUrl_ && (me.name === 'terrain' || me.name === 'horizon');
-        // 1.0.9 (Christian, 28 Nov 2026: "The rover is blurry in every station"): the rover's 8192 px picture in place
-        // of the file's 4096 one (the same texture coordinates) where the device takes it - see roverFullOk
+        // 1.0.9: the rover's 8192 px picture in place of the file's 4096 one (the same texture coordinates) where the
+        // device takes it - see roverFullOk
         upgrade = null;
         const fullUrl = (me.name || 'rover') === 'rover' && rs.rover_full && roverFullOk() ? rs.rover_full : null;
-        // 1.1.4 (Christian, 12 Dec 2026: "only load the 8k after the 4k is loaded and there is enough memory for
-        // it"): the file's own 4096 px picture first, always; the 8192 one comes after it (roverUpgrade, below)
+        // 1.1.4: the file's own 4096 px picture first, always; the 8192 one comes after it (roverUpgrade, below)
         const key = useSkin ? 'skin:' + skinUrl_ : src;
         let t = shared.get(key);
         textures = [];
@@ -1114,17 +1070,17 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
           t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true;
           t.colorSpace = rs.triangles != null ? THREE.NoColorSpace : THREE.SRGBColorSpace;
           t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-          // (Christian, 22 Nov 2026: "On smartphone, the rover is partially pixelated"): the rover's texture is
-          // an atlas of small separate pieces (one per seen triangle, a single texel for the unseen ones), so where two
-          // neighboring triangles take their colors from far-apart pieces the GPU picks a coarse mipmap level - an
-          // average of unrelated pieces - and the rover shows a speckle along every triangle edge (worst on a phone).
-          // Its texture is now read at full resolution only: no mipmaps.
-          // 1.1.4 (Christian, 12 Dec 2026: "reduce rover texture aliesing in the deck"): since 1.1.3 the rover's
-          // texture is laid out by xatlas - large charts with a gutter of bled color (4 texels at 8192, 2 at 4096) -
-          // so it can be read through mipmaps (clean down to a quarter of its size; below that only at a distance
-          // where a deck texel is far under a pixel) with anisotropic filtering for the deck seen at a slant.  Read
-          // without them, the 8192 px picture shimmered wherever the screen or headset showed it smaller than its
-          // texels.  A station's entry says so ("rover_layout": "xatlas"); ?rovermip=1 / 0 forces it on / off.
+          // The rover was partly pixelated on a phone: its texture is an atlas of small separate pieces (one per seen
+          // triangle, a single texel for the unseen ones), so where two neighboring triangles take their colors from
+          // far-apart pieces the GPU picks a coarse mipmap level - an average of unrelated pieces - and the rover shows
+          // a speckle along every triangle edge (worst on a phone). Its texture is now read at full resolution only: no
+          // mipmaps.
+          // 1.1.4: since 1.1.3 the rover's texture is laid out by xatlas - large charts with a gutter of bled color
+          // (4 texels at 8192, 2 at 4096) - so it can be read through mipmaps (clean down to a quarter of its size;
+          // below that only at a distance where a deck texel is far under a pixel) with anisotropic filtering for
+          // the deck seen at a slant.  Read without them, the 8192 px picture shimmered wherever the screen or
+          // headset showed it smaller than its texels.  A station's entry says so ("rover_layout": "xatlas");
+          // ?rovermip=1 / 0 forces it on / off.
           if (rs.triangles != null && me.name === 'rover' && !roverMipOk(rs)) {
             t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;
           } else if (rs.triangles != null && me.name === 'rover') {
@@ -1173,8 +1129,7 @@ function textPanel(lines, opt = {}) {                            // lines: [{tex
   const fit = l => { let px = l.px; g.font = font(l); space(l, px);   // the size at which a line fits the width
     while (g.measureText(l.text).width > W - 2 * pad && px > 12) { px -= 4; g.font = font({ ...l, px }); space(l, px); }
     return px; };
-  // 0.99.14 (Christian, 17 Nov 2026: "make the control instructions on the welcome page a uniform size font"): with
-  // opt.uniform every line takes the size of the line that needs the most shrinking
+  // 0.99.14: with opt.uniform every line takes the size of the line that needs the most shrinking
   const one = opt.uniform ? Math.min(...lines.map(fit)) : null;
   let y = pad;
   for (const l of lines) {
@@ -1209,18 +1164,12 @@ function place(m, azDeg, elDeg, dist, width) {                   // in the page'
 // directions in the sky in white, 40 m away, and the title a few meters ahead.  The words hang in "world", so they
 // keep their directions as the viewer turns.
 const WELCOME_AZ_DEG = 270;                     // 0.98.19: the welcome view opens looking west, its title there
-// 0.98.27 (Christian, 16 Nov 2026: 'the ods welcome page should read Rover Photogrammetry Viewer (RPV) followed by a line
-// about it being created by Christian Tate at MSSS for research purposes with the code available at the github link').
-// (0.99.39: the line with the code's link removed.)
-// 0.99.13 (Christian, 17 Nov 2026: 'The title on the rpv website should be "Mars rover panorama viewer (RPV)" instead of
-// the old list title'); 11:10 / 11:38: "rename welcome page name to rover photogrammetry viewer (RPV)" - the bar, the
-// tab and the welcome view all say Rover Photogrammetry Viewer (RPV).  0.99.39 (Christian, 19 Nov 2026: 'on the top
-// banner, replace "Rover Photogrammetry Viewer (RPV)" with "RPV"'): the bar said RPV; 0.99.40 ("leave the Rover
-// Photogrammetry Viewer in white and written out without the abreviation"): the bar says Rover Photogrammetry Viewer
+// 0.98.27: the welcome page gives the name and who made it. (0.99.39: the line with the code's link removed.)
+// 0.99.13: the bar, the tab and the welcome view all say Rover Photogrammetry Viewer (RPV).  0.99.39: the bar said RPV;
+// 0.99.40: the bar says Rover Photogrammetry Viewer
 const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
-// 0.99.36 (Christian, 19 Nov 2026: "please put the rpp-rpv viewer version number on the lower left above the site name,
-// images size, and version on which the site was rendered"): the page's own version (the RPP release that wrote it;
-// tests/test_station_mesh.py keeps it equal to rover_photogrammetry.__version__), above the station's line
+// 0.99.36: the page's own version (the RPP release that wrote it; tests/test_station_mesh.py keeps it equal to
+// rover_photogrammetry.__version__), above the station's line
 const RPV_VERSION = '1.2.2';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
@@ -1229,9 +1178,8 @@ function setVer(made) {                                           // made: "rend
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
 setVer('');
-const CREDIT = 'Created by Christian Tate at MSSS';   // 0.99.14 (Christian, 17 Nov 2026: 'remove the "for research purposes" phrase')
-// 0.99.39 (Christian, 19 Nov 2026: "remove the code: ... text from the welcome screen"): the credit alone, no link to
-// the repository (in the welcome view and on a screen)
+const CREDIT = 'Created by Christian Tate at MSSS';
+// 0.99.39: the credit alone, no link to the repository (in the welcome view and on a screen)
 {                                                 // on a screen the welcome view also gets the credit
   const c = $('credit');
   c.title = 'Malin Space Science Systems, San Diego'; c.append(CREDIT);
@@ -1243,16 +1191,11 @@ world.add(welcome);
 let welcomeBuilt = false;
 let ctlHeadset = null, ctlScreen = null;     // 0.99.37: the welcome view's two sets of controls
 let ctlPhone = null, ctlHeadsetOut = null;  // 1.0.1: a phone's, and a headset's browser before VR
-// 0.99.40 (Christian, 19 Nov 2026: "the North, West, etc. letters in the sky should be 75% their current size and have a
-// solid orange outline and come down a little. put a little more space between the letters so that they don't overlap.
-// Those should also become visible in info mode when I or X or pushed"): 10.5 m wide at 40 m (14 before), 24 deg up
-// (32), white in a solid orange outline, 0.12 em between the letters; their own group, shown in the welcome view and
-// while the info page is up (any station)
-// 1.1.0 (Christian, 30 Nov 2026: "move the rpv sky directions North ... down so that they are a little above the
-// horizon"): centered 4 deg up (24 before) - the words are 3.4 m tall at 40 m (+-2.4 deg), so their foot is about 1.6 deg
+// 0.99.40: 10.5 m wide at 40 m (14 before), 24 deg up (32), white in a solid orange outline, 0.12 em between the
+// letters; their own group, shown in the welcome view and while the info page is up (any station)
+// 1.1.0: centered 4 deg up (24 before) - the words are 3.4 m tall at 40 m (+-2.4 deg), so their foot is about 1.6 deg
 // above the horizon; drawn without the depth test, so a hill in front does not hide them
-// 1.1.0 (Christian, 1 Dec 2026: "move the north and other markers up to 10 degrees above the horizon"): the words'
-// center at 10 deg - their foot about 7.6 deg, their top about 12.4 deg above the horizon
+// 1.1.0: the words' center at 10 deg - their foot about 7.6 deg, their top about 12.4 deg above the horizon
 const SKY_WORDS_EL_DEG = 10;
 const skyWords = new THREE.Group();
 skyWords.visible = false;
@@ -1270,26 +1213,23 @@ function updateSkyWords() {
     }
   }
   skyWords.visible = on;
-  // 1.0.1 (Christian, 21 Nov 2026: "In the welcome scene, hide the west word in the sky. It should appear again with I
-  // or X, but it is a little distracting if it floats above the text"): WEST with the info page only
+  // 1.0.1: WEST with the info page only
   if (westWord) westWord.visible = infoPanel.visible;
 }
 function showWelcome(on) {
   if (on && !welcomeBuilt) {
     welcomeBuilt = true;
-    // 0.98.19 (Christian, 16 Nov 2026: 'change the text to "Rover Photogrammetry Viewer". Put the text under West, and
-    // make west the opening direction'): the title under WEST, which the page opens looking at
+    // 0.98.19: the title under WEST, which the page opens looking at
     welcome.add(place(textPanel([{ text: VIEWER_NAME, px: 190, weight: 900, color: MARK_BLUE, outline: MAP_ORANGE },
                                  { text: CREDIT, px: 56, weight: 400, color: '#000', plain: true },   // 0.99.1: smaller (80 px), solid black
-                                 { text: 'Mars 2020 Perseverance rover', px: 120, weight: 700, gap: 60, color: MARK_BLUE, outline: MAP_ORANGE }]), WELCOME_AZ_DEG, 14, 5, 4.2));   // 1.0.1 (Christian, 21 Nov 2026: "Move the Mars 2020.. text down a little and give it the same blue fill and orange outside as the Viewer text")
+                                 { text: 'Mars 2020 Perseverance rover', px: 120, weight: 700, gap: 60, color: MARK_BLUE, outline: MAP_ORANGE }]), WELCOME_AZ_DEG, 14, 5, 4.2));   // 1.0.1: a little lower, in the title's colors
     ctlHeadset = place(textPanel([{ text: 'trigger: next site   |   left trigger: back   |   stick: turn', px: 84, weight: 600 },
                                  { text: 'X: info and map   |   Y: home   |   A: view', px: 84, weight: 600 },
                                  { text: 'B: stereo / 3D   |   grip: rover on / off   |   hold Y: leave VR', px: 84, weight: 600 },
                                  { text: 'hold B: drive (beta)   |   driving: sticks forward / back, left / right turn', px: 84, weight: 600 }],
                                 { back: 'rgba(0,0,0,0.35)', uniform: true }), WELCOME_AZ_DEG, -6, 5, 3.6);   // 0.99.14: one size
-    // 0.99.37 (Christian, 19 Nov 2026: "In the browser 2d version. Show a differ set of controls, including using the
-    // space bar to change the color map"): on a screen the keys and the mouse instead
-    ctlScreen = place(textPanel([{ text: 'space: color map   |   \u2192: next site   |   \u2190: previous site   |   V: terrain', px: 84, weight: 600 },   // 1.0.3 (Christian, 21 Nov 2026: "put the space bar first, and split the right and left arrows to next site and previous site")
+    // 0.99.37: on a screen the keys and the mouse instead
+    ctlScreen = place(textPanel([{ text: 'space: color map   |   \u2192: next site   |   \u2190: previous site   |   V: terrain', px: 84, weight: 600 },   // 1.0.3: the space bar first, one entry for each arrow
                                  { text: 'drag or W A S D: look   |   wheel: zoom   |   N E S W O: face   |   L: eye', px: 84, weight: 600 },
                                  { text: 'I: info and map   |   H: home   |   B: stereo / full 3D   |   R: rover on / off', px: 84, weight: 600 },
                                  { text: 'P: motion   |   steering wheel button or hold B: drive (beta)   |   driving: arrow keys', px: 84, weight: 600 }],
@@ -1336,14 +1276,14 @@ for (let i = 0; i < 2; i++) {
   g.addEventListener('disconnected', () => { if (leftGrip === g) { leftGrip = null; if (infoPanel.parent === g) { scene.add(infoPanel); infoPanel.visible = false; updateSkyWords(); } } });
   scene.add(g);
 }
-// 0.98.19 (Christian, 16 Nov 2026): "The drop down list of ods should start with Sol 0xxx then have the site name. No
-// need for the site and drive index. put the site and drive numbers in the info window."
+// 0.98.19: an entry of the list starts with the sol, then the site's name; site and drive numbers stand in the info
+// window
 function solsOf(p) {
   const m = /^Sol(\d+)/.exec(p.id || '');
   return (p.sols && p.sols.length) ? p.sols : (m ? [parseInt(m[1], 10)] : []);
 }
-// 1.0.6, 22 Nov (Christian: "In the RPV list of sites, remove "Sid" from the titles"): "Chal Rocks and Sid" is
-// "Chal Rocks" (the stations published before the site list's change keep the old name in their entry)
+// 1.0.6, 22 Nov: "Chal Rocks and Sid" is "Chal Rocks" (the stations published before the site list's change
+// keep the old name in their entry)
 const tidyName = t => (t || '').replace(/\s+and\s+Sid\b/g, '');
 function siteName(p) {                                        // the title without the station label (lists before 0.98.19)
   const t = tidyName(p.site_name || (p.title || '').replace(p.id || '\u0000', '')).replace(/\s+/g, ' ').trim();
@@ -1360,7 +1300,7 @@ function infoLines() {
   const sols = solsOf(p);
   const sol = sols.length ? (sols.length > 1 ? `Sols ${sols[0]}-${sols[sols.length - 1]}` : `Sol ${sols[0]}`) : '';   // 0.98.28: capitalized
   const sd = /S(\d{3})D(\d{4})/.exec(p.id || '');
-  // 1.0.6, 23 Nov 22:54 (Christian: "The info subtitle should say if the images are navcam or mastcam-z plus navcam")
+  // 1.0.6: the subtitle says which cameras the pictures are from
   const cams = p.welcome ? '' : (/_Z\d+$/.test(p.id || '') ? 'Mastcam-Z + Navcam images' : 'Navcam images');
   return [p.welcome ? (p.site_name || '') : siteName(p), [sol, cams].filter(Boolean).join('  |  '),
           p.welcome || !sd ? '' : `Site ${parseInt(sd[1], 10)}, Drive ${parseInt(sd[2], 10)}`];
@@ -1392,7 +1332,7 @@ function drawInfo() {
   text(name, 100, 96, 800); text(sol, 215, 84, 700); text(id, 320, 56, 600, '#bcd');
   const lent = lentWords(p);
   if (lent) text(lent, 374, 34, 500, '#bcd');                    // between the site's line and the map
-  const cross = (mx, my) => {              // 0.98.19 (Christian, 16 Nov 2026: "instead of an orange x, make it square"):
+  const cross = (mx, my) => {              // 0.98.19:
     const r = 20;                          // an orange open square with a dark edge, the station at its center
     g.lineJoin = 'miter';
     for (const [color, w] of [['rgba(0,0,0,0.75)', 17], [MAP_ORANGE, 9]]) {
@@ -1443,10 +1383,10 @@ function drawInfo() {
   infoPanel.userData.aspect = Hh / W;
 }
 const fwd = new THREE.Vector3();
-const INFO_TILT_RAD = -1.2;      // 0.98.14 (Christian: "Tilt the info window back further so that it is easier to read from the
-//                                  wrist"): the page leans back 69 deg from upright on the controller (40 deg before)
-// 1.1.3 (Christian, 9 Dec 2026: "put the info panel farther from the viewer"): 3.5 m from the eyes (2 m until then),
-// the same size to the eye - 2.8 m wide in a headset (1.6 m at 2 m before), and on a screen the same share of the view
+const INFO_TILT_RAD = -1.2;      // 0.98.14: the page leans back 69 deg from upright on the controller (40 deg before),
+//                                  easier to read from the wrist
+// 1.1.3: 3.5 m from the eyes (2 m until then), the same size to the eye - 2.8 m wide in a headset (1.6 m at 2 m
+// before), and on a screen the same share of the view
 const INFO_DIST_M = 3.5;
 function toggleInfo() {
   if (infoPanel.visible) { infoPanel.visible = false; updateSkyWords(); discsAll = false; clearDiscs(); return; }
@@ -1461,13 +1401,13 @@ function toggleInfo() {
     cam.getWorldDirection(fwd);
     cam.getWorldPosition(infoPanel.position);
     const hlen = Math.hypot(fwd.x, fwd.z) || 1;                  // level with the eyes' heading, a little below the gaze line
-    // 0.99.37 (Christian, 19 Nov 2026: "Bring the info windows up a little"): on a screen 2 deg below the gaze line (7 before)
+    // 0.99.37: on a screen 2 deg below the gaze line (7 before)
     const el = Math.max(-0.6, Math.min(0.5, Math.atan2(fwd.y, hlen))) - (renderer.xr.isPresenting ? 0.12 : 0.035);
     const at = infoPanel.position.clone();
     infoPanel.position.x += INFO_DIST_M * Math.cos(el) * fwd.x / hlen; infoPanel.position.z += INFO_DIST_M * Math.cos(el) * fwd.z / hlen;
     infoPanel.position.y += INFO_DIST_M * Math.sin(el);
-    // 1.0.6, 23 Nov 22:54 (Christian: "The info map should be large"): on a screen the page fills 92 % of the view's
-    // width or 80 % of its height, whichever comes first (1 m wide at 2 m until then); in a headset 1.6 m wide
+    // 1.0.6, 23 Nov 22:54: on a screen the page fills 92 % of the view's width or 80 % of its height, whichever
+    // comes first (1 m wide at 2 m until then); in a headset 1.6 m wide
     let k = 1.6 * INFO_DIST_M / 2;
     if (!renderer.xr.isPresenting) {
       const vh = 2 * INFO_DIST_M * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), vw = vh * camera.aspect;
@@ -1486,14 +1426,14 @@ const startAz = p => p.yaw_deg != null ? p.yaw_deg : (p.welcome ? WELCOME_AZ_DEG
 const maxTex = renderer.capabilities.maxTextureSize;
 
 function variants(p) { return p.variants || []; }
-// 1.0.6, 23 Nov (Christian, Sol1968_Z34: "It's updated now, but the rover is blurry"): a Mastcam-Z station's own rover
-// is its Navcam run's, textured from all the frames (blurry where they disagree), and its panorama has no frames of the
-// rover - so its rover projected from the pivot is the Navcam station's at the same place (same map position, same RPP):
-// the same model about the same pivot (Sol1965 and Sol1968_Z34: every vertex the same), the Navcam pixels sharp
+// 1.0.6, 23 Nov (Sol1968_Z34): a Mastcam-Z station's own rover is its Navcam run's, textured from all the frames (blurry
+// where they disagree), and its panorama has no frames of the rover - so its rover projected from the pivot is the
+// Navcam station's at the same place (same map position, same RPP): the same model about the same pivot (Sol1965 and
+// Sol1968_Z34: every vertex the same), the Navcam pixels sharp
 const rppOf = p => p.rpp || p.mppp;          // the version a station was made with
-// 1.1.0 (Christian, 30 Nov 2026: "give the marble mountain mastcam-z station the ncam rover model and texture"): a station
-// whose page entry names "rover_from" (rover_photogrammetry.ibr.web: its rover part was copied from that Navcam station) already
-// carries that station's rover surface as its own - whatever version each was made with - and is not matched here
+// 1.1.0: a station whose page entry names "rover_from" (rover_photogrammetry.ibr.web: its rover part was copied from that Navcam
+// station) already carries that station's rover surface as its own - whatever version each was made with - and is not matched
+// here
     function navcamRover(p, vr) {
   if (!p || !/_Z34$/.test(p.id || '') || !p.map || p.rover_from) return null;
   const q = panos.find(o => o !== p && !/_Z34$/.test(o.id || '') && o.map && Math.abs(o.map[0] - p.map[0]) < 0.05 &&
@@ -1507,14 +1447,12 @@ function atLeast(v, w) {                         // version v (e.g. "1.0.6", "0.
   for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i];
   return !/rc|a|b/.test(String(v).split('.').pop().replace(/^\d+/, ''));
 }
-// 1.0.6, 23 Nov (Christian: "for now, just make the raw image from the rescaled standard image. Hold of on the enhanced
-// and toned images. For now remove the toned images from the viewer"): the original color is the standard picture
-// (file and skin) with each channel scaled - no picture of its own is loaded.  The standard view is the frames' linear
-// values x the white balance (rover_photogrammetry.ibr.linear16, value for value up to its knee at 235), and the original color divided
-// that balance out with the brightness of a gray kept (rover_photogrammetry.ibr.color_products.raw_divisor); so the scale is
-// 1 / raw_divisor in RGB: the Navcams' balance [1.1, 1.4, 1.8] and Mastcam-Z's [1.0, 1.3, 2.0] (every station's
-// ods.json linear16.white_balance; a station may give its own as "raw_gain" in panos.json).  The enhanced tone view is
-// left out.
+// 1.0.6, 23 Nov: the original color is the standard picture (file and skin) with each channel scaled - no picture of its own is
+// loaded.  The standard view is the frames' linear values x the white balance (rover_photogrammetry.ibr.linear16, value for value up to
+// its knee at 235), and the original color divided that balance out with the brightness of a gray kept
+// (rover_photogrammetry.ibr.color_products.raw_divisor); so the scale is 1 / raw_divisor in RGB: the Navcams' balance [1.1, 1.4, 1.8]
+// and Mastcam-Z's [1.0, 1.3, 2.0] (every station's ods.json linear16.white_balance; a station may give its own as "raw_gain" in
+// panos.json).  The enhanced tone view is left out.
 const RAW_GAIN = { navcam: [1.2215, 0.9598, 0.7465], zcam: [1.2518, 0.9629, 0.6259] };
 const GAIN = { value: new THREE.Vector3(1, 1, 1) };             // shared by the 3D surfaces' shaders
 const rawGain = p => (p && p.raw_gain) || (/_Z34$/.test((p && p.id) || '') ? RAW_GAIN.zcam : RAW_GAIN.navcam);
@@ -1525,48 +1463,39 @@ function setGain(p, k) {
   // the panorama spheres sample sRGB textures in linear light: a stored value x g is linear x g^2.2 (near enough)
   for (const m of [material, centerMaterial]) if (m.map) m.color.setRGB(g[0] ** 2.2, g[1] ** 2.2, g[2] ** 2.2);
 }
-// 0.99.40 (Christian, 19 Nov 2026: "The full 3d terrain model does not need the ods since the photo sphere is built into
-// the 3d model"): a whole variant (the full 3D terrain, and the drive on it) loads no panorama - its views are its own
-// texture (standard color) and the normal map
+// 0.99.40: a whole variant (the full 3D terrain, and the drive on it) loads no panorama - its views are its own texture
+// (standard color) and the normal map
 const isWhole = q => !!(q && q.station_mesh && q.station_mesh.whole);
 const SHOW_DISTANCE = false;
 function views(p, v) {
-  // 1.0.8 (Christian, 26 Nov 2026: "remove the distance map from the viewer for now"): the range views are not listed
-  // (they stay in panos.json and in the upload; SHOW_DISTANCE brings them back)
+  // 1.0.8: the range views are not listed (they stay in panos.json and in the upload; SHOW_DISTANCE brings them back)
   const q = variants(p)[v] || {}, ks = Object.keys(q.views || {}).filter(k => k !== 'enhanced tone' && (SHOW_DISTANCE || !/^(distance|range)/.test(k)));   // 1.0.6, 23 Nov
   if (!isWhole(q)) return ks;
   const sk = (q.station_mesh && q.station_mesh.skins) || {};     // 0.99.41: the color skins of the full 3D texture
   const w = ks.filter(k => k === 'standard' || k === 'raw color' || sk[k] || /^normal/.test(k) || k === 'range log' || k === 'distance map');
   return w.length ? w : ks.slice(0, 1);
 }
-// 0.98.30 (Christian, 16 Nov 2026: 'Change "normal" to "normal map" and "range log" to "distance map"'): the names of
-// entries published before, shown (and accepted in a link) by the new ones
-// 0.99.37 (Christian, 19 Nov 2026: "Replace the enhanced local with just enhanced"; the views "standard color, raw
-// color, enhanced color, enhanced tone, dcs color, normal map, distance map"): the keys of panos.json stay
-// 0.99.39 (Christian, 19 Nov 2026: "change dcs color to decorrelation stretch"; "instead of raw color, call it original
-// color"): the labels; the keys stay "dcs color" and "raw color"
+// 0.98.30: the names of entries published before, shown (and accepted in a link) by the new ones
+// 0.99.37: the keys of panos.json stay
+// 0.99.39: the labels; the keys stay "dcs color" and "raw color"
 const VIEW_LABEL = { 'normal': 'normal map', 'range log': 'distance map', 'range linear': 'distance map linear',
                      'standard': 'standard color', 'enhanced local': 'enhanced color', 'enhanced': 'enhanced (global)',
                      'dcs color': 'decor. stretch', 'raw color': 'original color' };   // 1.0.6, 22 Nov: "Abreviate "decorrelation stretch" to "decor. stretch"
 const viewLabel = k => VIEW_LABEL[k] || k;
 
-// 0.99.40 (Christian, 19 Nov 2026: "change the mode banner to be just for the terrain. the terrain can be terrain stereo,
-// terrain local 3D, or terrain full 3D. the rover is just visible or not. In stereo mode its the ods, and full 3D in the
-// others. Move drive mode to a steering wheel icon above the rover show/hide button. That is experimental and should be
-// hidden. Driver mode uses the full 3D terrain and rover"): the menu chooses the terrain; the rover button (R) shows or
-// hides the rover - in stereo the with-rover panorama, in the 3D modes the 3D rover; the drive is the steering wheel,
-// shown only with ?experimental=1.  panos.json keeps its variants: the terrain and the rover pick one of them.
-// 0.99.52 (Christian, 20 Nov 2026: "remove the terrain 3d local for now so that the viewer just shows terrain stereo or
-// terrain 3D"): two modes; a station without the full 3D file shows its station mesh (terrain3d) as terrain 3D
-// 1.0.9 (Christian, 30 Nov 2026: 'change "terrain stereo" and "terrain 3D" to "Stereo" and "Full 3D"')
+// 0.99.40: the menu chooses the terrain; the rover button (R) shows or hides the rover - in stereo the with-rover
+// panorama, in the 3D modes the 3D rover; the drive is the steering wheel, shown only with ?experimental=1.  panos.json
+// keeps its variants: the terrain and the rover pick one of them.
+// 0.99.52: two modes; a station without the full 3D file shows its station mesh (terrain3d) as terrain 3D
+// 1.0.9: "Stereo" and "Full 3D", until then "terrain stereo" and "terrain 3D"
 const TERRAIN_MODES = [['stereo', 'Stereo'], ['full', 'Full 3D']];
 const MODE_OF = { masked: 'stereo', rover: 'stereo', rover3d: 'stereo', terrain3d: 'full', scape3d: 'full', drive3d: 'drive' };
 const MODE_KEYS = { full: ['scape3d', 'terrain3d'], drive: ['drive3d'] };
 const MODE_FALLBACK = { drive: 'full', full: 'stereo' };   // where a station lacks the mode
 let mode = 'stereo';
-// 1.0.1 (Christian, 21 Nov 2026: "Make full 3D default"): the terrain mode asked for - full 3D until the visitor
-// chooses another (the menu, V, B, a link).  A station opens in it where it has it (pick falls back to the local 3D,
-// then stereo); the welcome view, a panorama, does not change it
+// 1.0.1: the terrain mode asked for - full 3D until the visitor chooses another (the menu, V, B, a link).  A station
+// opens in it where it has it (pick falls back to the local 3D, then stereo); the welcome view, a panorama, does not
+// change it
 let want = 'full';
 // 1.2.1 (22 Dec 2026): a Mastcam-Z station whose rover has a Navcam station's colors (rover_from) shows that rover in
 // Stereo; its own with-rover panorama, which came first, has a flat gray one
@@ -1600,15 +1529,13 @@ function modeLabel() {
   const m = mode === 'drive' ? 'full' : mode;
   return ((TERRAIN_MODES.find(x => x[0] === m) || [])[1] || '') + (mode === 'drive' ? ', driving the rover (simulation)' : roverShown() ? ' + rover' : '');
 }
-// 1.1.0 (Christian, 1 Dec 2026: "in the url, replace scape3d with full3d"): links say full3d; the stations' data keep
-// the key scape3d, and a link with scape3d still opens
+// 1.1.0: links say full3d; the stations' data keep the key scape3d, and a link with scape3d still opens
 const URL_KEY = {scape3d: 'full3d'};
 const KEY_OF_URL = {full3d: 'scape3d'};
 const hashOf = (p, vr) => `#${p.id}/${URL_KEY[vr.key] || vr.key}/${viewLabel(viewName())}${mode !== 'stereo' && !roverShown() ? '/no-rover' : ''}`;
 
-// 1.0.9 (Christian, 30 Nov 2026: "For each of the drop down boxes put a title in bold in the first entry when
-// expanded"): each list in an optgroup - its label is the list's bold, unselectable first line in every browser and
-// the headset's picker, and the closed box still shows the choice alone
+// 1.0.9: each list in an optgroup - its label is the list's bold, unselectable first line in every browser and the
+// headset's picker, and the closed box still shows the choice alone
 const MENU_TITLES = {station: 'Stations:', variant: 'View Mode:', view: 'Color:', eye: 'Eye:'};
 const titled = (id, opts) => `<optgroup label="${MENU_TITLES[id]}">${opts}</optgroup>`;
 
@@ -1628,10 +1555,9 @@ function fill() {
 }
 
 // 0.99.36: the center panorama of the station, variant and view shown, on its own sphere (layer 3, a screen only)
-// 0.99.36 (Christian, 19 Nov 2026: "the 2d rpv should show the 16k center panorama if the viewer's platform can handle
-// it"): "center_full" (16384 x 8192) where the GPU takes a 16K texture, the device reports 8 GB or more (or nothing)
-// and it is not a phone or a headset's browser - about 0.7 GB of GPU memory with its mipmaps; the 8K one otherwise,
-// and after a 16K picture failed to load.
+// 0.99.36: "center_full" (16384 x 8192) where the GPU takes a 16K texture, the device reports 8 GB or more (or
+// nothing) and it is not a phone or a headset's browser - about 0.7 GB of GPU memory with its mipmaps; the 8K one
+// otherwise, and after a 16K picture failed to load.
 let centerTex = null, centerUrl = null, centerId = 0, centerSize = '', fullFailed = false;
 // 1.0.9: the rover's 8192 px picture (about 0.27 GB of GPU memory, no mipmaps) where the GPU takes it - also in a
 // headset, where it is what the eye resolves at the deck (about 1 mm a texel at 1.5 m, the 4096 one 2.4 mm) - but
@@ -1725,8 +1651,8 @@ async function loadCenter() {
   }
 }
 const dayOf = iso => { const d = new Date(iso + 'T12:00:00Z'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
-// z114 (Christian, 7 Dec 2026: "add the time that the render complete as well as the date"): the station's "rendered"
-// (UTC, when its panoramas or full 3D model were last written) in the viewer's own time zone; the day alone without it
+// z114: the station's "rendered" (UTC, when its panoramas or full 3D model were last written) in the viewer's own time
+// zone; the day alone without it
 const whenOf = p => {
   const d = p.rendered ? new Date(p.rendered) : null;
   if (!d || isNaN(d)) return p.published ? dayOf(p.published) : '';
@@ -1742,13 +1668,13 @@ function setNote() {
 }
 
 let shownStation = null;                                         // 1.0.6, 23 Nov: the station whose surroundings are up
-// 1.0.6, 23 Nov 22:54 (Christian: "Fix the disk to the terrain"): with a 3D terrain up the mark and the other
-// stations' discs hang in `fixed` with it (they followed the eyes before, sliding on the terrain when the eye moved);
-// over a stereo panorama, which follows the eyes, they stay in `world`
-// 1.0.7, 24 Nov (the change of station in a headset - Christian: "A short fade would be great"): a black veil about
-// the head.  A change of station fades it in (VEIL_OUT_S) once the next station's files are in hand, the surfaces are
-// swapped behind it, and it fades out again (VEIL_IN_S) when the new station is up - no half-changed scene is seen.
-// On a screen nothing fades (veilTo resolves at once)
+// 1.0.6, 23 Nov 22:54: with a 3D terrain up the mark and the other stations' discs hang in `fixed` with it (they
+// followed the eyes before, sliding on the terrain when the eye moved); over a stereo panorama, which follows the
+// eyes, they stay in `world`
+// 1.0.7, 24 Nov (the change of station in a headset): a black veil about the head.  A change of station fades it in
+// (VEIL_OUT_S) once the next station's files are in hand, the surfaces are swapped behind it, and it fades out again
+// (VEIL_IN_S) when the new station is up - no half-changed scene is seen. On a screen nothing fades (veilTo resolves
+// at once)
 const VEIL_OUT_S = 0.18, VEIL_IN_S = 0.32;
 const veil = new THREE.Mesh(new THREE.SphereGeometry(0.3, 24, 16),
   new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
@@ -1782,8 +1708,7 @@ function afterSwitch(p, vr) {
   shownStation = p;
   if (discsAll) showDiscs(p); else clearDiscs();
 }
-// 1.1.0 (Christian, 30 Nov 2026: "For the RPV viewer, I'd like a way of tracking how many people visit the website and
-// how long they stay active and what sites they look for how long"): visitor counts without cookies or personal data.
+// 1.1.0: visitor counts without cookies or personal data.
 // Off unless the site holds analytics.json (written by rover_photogrammetry.ibr.web from RPP_ANALYTICS / --analytics):
 //   {"provider": "umami", "website_id": "...", "script": "https://cloud.umami.is/script.js"}   (Umami Cloud, free Hobby)
 //   {"provider": "goatcounter", "endpoint": "https://CODE.goatcounter.com/count"}             (GoatCounter, free)
@@ -1857,13 +1782,12 @@ const analytics = (() => {
     },
   };
 })();
-// 1.1.0 (Christian, 30 Nov 2026, on Sol 1965 in Full 3D: "Marble mount looks like this with a black outer" ... "fix
-// both"): since 1.0.9 the full 3D file holds the terrain (20 m, fading out from 18 m) and the rover, without the shell
-// that carried the far land and the sky (shell.SHELL_IN_MODEL = False), and nothing was drawn behind it: black, with
-// the disc's edge as a round false horizon.  Now, when the loaded 3D file has no horizon part, the station's stereo
-// panorama - the terrain-only variant, in the view (color skin) chosen - is drawn behind it on the eye spheres, at
-// infinity and per eye as in the Stereo mode: the real sky and far hills, the terrain fading into them.  A file with
-// its shell (older stations) keeps the shell as the whole view.
+// 1.1.0 (Sol 1965 in Full 3D stood in black): since 1.0.9 the full 3D file holds the terrain (20 m, fading out from 18
+// m) and the rover, without the shell that carried the far land and the sky (shell.SHELL_IN_MODEL = False), and
+// nothing was drawn behind it: black, with the disc's edge as a round false horizon.  Now, when the loaded 3D file has
+// no horizon part, the station's stereo panorama - the terrain-only variant, in the view (color skin) chosen - is
+// drawn behind it on the eye spheres, at infinity and per eye as in the Stereo mode: the real sky and far hills, the
+// terrain fading into them.  A file with its shell (older stations) keeps the shell as the whole view.
 let backdropId = 0, backdropUrl = null;
 function backdropFile(p, view) {
   const vs = variants(p);
@@ -1904,19 +1828,16 @@ async function show() {
   updateNav();
   const vr = variants(p)[cur.v], file = vr && (vr.views[fileView(names[cur.w])] || vr.views[names[cur.w]]);
   if (!file) { msg('no image for this choice'); return; }
-  // 1.1.0 (Christian, 30 Nov 2026: "the back arrow on the rpv browser take me to the last visited site not out of the
-  // site"): a change of station is a new entry in the browser's history, so Back returns to the station before it (and
+  // 1.1.0: a change of station is a new entry in the browser's history, so Back returns to the station before it (and
   // out of the page only from the first one); a change of mode, color or rover stays in the same entry.  A station
   // reached by Back, Forward or an edited address (hashchange) writes no new entry.
   if (histStation !== null && histStation !== p.id && !histTraverse) history.pushState(null, '', hashOf(p, vr));
   else history.replaceState(null, '', hashOf(p, vr));
   histStation = p.id; histTraverse = false;
-  // 1.0.6, 23 Nov 22:54 (Christian: "don't update the center every time the skin changes, but do recenter after every
-  // change of site"): the 3D surfaces are set again at the eyes' center only when the station or its terrain mode
+  // 1.0.6, 23 Nov 22:54: the 3D surfaces are set again at the eyes' center only when the station or its terrain mode
   // changes (afterSwitch) - since 0.99.41 every change of view did it
-  // 0.99.41 (Christian, 19 Nov 2026: "when switching skins in vr mode, bring the view back to the pivot without changing
-  // the look direction"): so a change of view - a skin too, which loads nothing - puts the 3D surfaces back with their
-  // pivot at the eyes in a headset, the heading as it was (only the position is set: see the render loop)
+  // 0.99.41: so a change of view - a skin too, which loads nothing - puts the 3D surfaces back with their pivot at the
+  // eyes in a headset, the heading as it was (only the position is set: see the render loop)
   const id = ++loadId, url = new URL(file, base).href, whole = isWhole(vr);
   const hop = renderer.xr.isPresenting && !!shownStation && shownStation !== p;   // 1.0.7: a change of station in a headset fades
   setGain(p, names[cur.w]);
@@ -1947,20 +1868,16 @@ async function show() {
     // 1.1.0: the baked normal map of the full 3D model (station_mesh.skins.normal), when the station has one
     const nmSkinFile = nmView && vr.station_mesh && vr.station_mesh.skins && vr.station_mesh.skins.normal;
     const nmSkinUrl = nmSkinFile ? new URL(nmSkinFile, base).href : null;
-    // 1.0.6, 22 Nov (Christian, two views of the black sphere: "There is gray on each side, meaning that the ncams
-    // projected on the sphere is from one point and does not include the paralax from a stereo pair. What I asked for
-    // earlier was that every surface seen by the navcams is textured by them"): the 3D file's own rover is textured
-    // from every frame that sees each surface - both Navcams of each pair, from their own places (rover_photogrammetry.ibr.station_mesh,
-    // rover texture charts) - but since 0.99.38 the viewer laid the rover projected from the pivot's panorama over it,
-    // which sees only what the pivot sees.  For two hours the file's own rover alone was shown; then (19:24: "It is
-    // very blurry where stereo pairs disagree" - on the deck, where the model and the rover differ by a centimeter or
-    // two and the cables are not in the model, the frames' colors blend into smears) both: the projected rover where
-    // the pivot sees the surface (sharp, as before), the file's own rover where it does not (the sides the Navcams see
-    // from their own places).
+    // 1.0.6, 22 Nov (two views of the black sphere): the 3D file's own rover is textured from every frame that sees each surface - both
+    // Navcams of each pair, from their own places (rover_photogrammetry.ibr.station_mesh, rover texture charts) - but since 0.99.38 the
+    // viewer laid the rover projected from the pivot's panorama over it, which sees only what the pivot sees.  For two hours the file's
+    // own rover alone was shown; then (blurred where the two eyes disagree - on the deck, where the model and the
+    // rover differ by a centimeter or two and the cables are not in the model, the frames' colors blend into smears) both: the projected
+    // rover where the pivot sees the surface (sharp, as before), the file's own rover where it does not (the sides the Navcams see from
+    // their own places).
     const ownRover = m => !!m && (!m.parts || m.parts.includes('rover'));
-    // 0.99.40 (Christian, 19 Nov 2026: "the 3d terrain should preferably use the same texture as the full 3d texture"):
-    // the local 3D terrain is the full 3D file's terrain - the same 20 m mesh and its texture, its shell to the horizon
-    // left out, the panorama behind it - where the station has the full 3D file; else the station mesh
+    // 0.99.40: the local 3D terrain is the full 3D file's terrain - the same 20 m mesh and its texture, its shell to
+    // the horizon left out, the panorama behind it - where the station has the full 3D file; else the station mesh
     const scape = null;                                          // 0.99.52: no local 3D mode
     const sm = scape ? Object.assign({}, scape.station_mesh, { whole: false, drive: undefined, noHorizon: true }) : vr.station_mesh;
     const dView = /^(distance|range)/.test(names[cur.w] || '');   // 0.99.41: a 3D mode's distance map from its surfaces
@@ -1978,12 +1895,11 @@ async function show() {
       const put = await markReady; if (id !== loadId) return;
       put(); afterSwitch(p, vr);                                   // 1.0.6: the mark and discs with the surfaces, one frame
     } else if (hop) { try { await surf; } catch (e) { /* the rover's surface: shown without it */ } if (id !== loadId) return; }
-    // 0.99.15 (Christian, 17 Nov 2026: "the north direction should be preserved when moving from site to site. I noticed
-    // this looks rotated for the welcome screen compared to the van zyl site"): until now every panorama set its own start
-    // heading (west for the welcome view, yaw_deg or north for a station), so a change of station turned the world under
-    // the viewer by the difference (270 degrees from the welcome view to Van Zyl).  The start heading is now set once,
-    // by the first panorama the page opens; after that a station change keeps the world as it is, so the viewer goes on
-    // looking the same way (the same azimuth east of north).  Home (H / Y) still turns to face west.
+    // 0.99.15: until now every panorama set its own start heading (west for the welcome view, yaw_deg or north for a
+    // station), so a change of station turned the world under the viewer by the difference (270 degrees from the welcome
+    // view to Van Zyl).  The start heading is now set once, by the first panorama the page opens; after that a station
+    // change keeps the world as it is, so the viewer goes on looking the same way (the same azimuth east of north).  Home
+    // (H / Y) still turns to face west.
     if (!headingSet) {
       yaw0 = THREE.MathUtils.degToRad(startAz(p));               // the azimuth (deg east of north) straight ahead at the start
       headingSet = true;
@@ -2013,7 +1929,7 @@ function step(what, d) {
     for (let i = 1; i <= names.length; i++) { const j = (cur.w + i) % names.length; if (color(names[j])) { cur.w = j; break; } }
     show(); return;
   }
-  // 1.0.6, 23 Nov (Christian: "Go back to standard color when switching sites"): a new station opens in standard color
+  // 1.0.6, 23 Nov: a new station opens in standard color
   if (what === 's') { const wn = 'standard'; cur.s = (cur.s + d + panos.length) % panos.length; pick(panos[cur.s], mode === 'drive' ? 'drive' : want, wn); }   // 0.99.40: the terrain mode and the rover kept
   if (what === 'v') {                                            // 0.99.40: the next terrain mode (V; headset: right grip)
     const ms = modesOf(p).map(x => x[0]), i = ms.indexOf(mode === 'drive' ? 'full' : mode);
@@ -2024,8 +1940,7 @@ function step(what, d) {
   show();
 }
 
-// 0.98.28 (Christian, 16 Nov 2026: "Button Y should take you to the welcome screen facing West. In the desktop version,
-// add a home icon for the same. Button B should take you to the terrain only view")
+// 0.98.28: button Y, and the home icon on a screen, lead to the welcome view, facing west
 let faceAfterLoad = null;                        // an azimuth (deg) to look at once the next panorama is up
 function faceAz(azDeg) {                         // on a screen: look there, level; in a headset: turn the world so that
   if (renderer.xr.isPresenting) {                // azimuth is where the viewer's head points now
@@ -2046,13 +1961,12 @@ function goHome() {
   faceAfterLoad = 270;                           // west
   show();
 }
-// 0.99.41 (Christian, 19 Nov 2026: "we need a way to change between ods and full 3d mode in VR. Maybe that should be
-// B"): B (headset and keyboard) - terrain stereo <-> terrain full 3D (the local 3D where a station has no full); the
-// view is kept by its name (the color skins are in both).  Terrain only with the rover hidden was B until 0.99.40:
-// the rover button, R or the left grip hides the rover now
-function stereoOrFull() {                        // 1.0 (Christian, 20 Nov 2026: "In vr mode, the B buttons should switch
-  const p = panos[cur.s] || {};                  // between the stereo and full 3d models. Every time it switches, go to
-  const ms = modesOf(p).map(x => x[0]);          // the standard color"): headset B and the B key
+// 0.99.41: B (headset and keyboard) - terrain stereo <-> terrain full 3D (the local 3D where a station has no full);
+// the view is kept by its name (the color skins are in both).  Terrain only with the rover hidden was B until
+// 0.99.40: the rover button, R or the left grip hides the rover now
+function stereoOrFull() {                        // 1.0: headset B and the B key switch between the stereo view and the
+  const p = panos[cur.s] || {};                  // full 3D model, each time to the standard color
+  const ms = modesOf(p).map(x => x[0]);
   const to = mode === 'stereo' ? (ms.includes('full') ? 'full' : 'stereo') : 'stereo';
   want = to;
   pick(p, to, 'standard');
@@ -2086,8 +2000,7 @@ function updateNav() {
   b.disabled = mode === 'drive' || (mode === 'stereo' && !(vs.some(q => q.key === 'masked') && vs.some(q => MODE_OF[q.key] === 'stereo' && isRoverVariant(q))));
   b.style.opacity = b.disabled ? 0.4 : 1;
   const d = $('driveBtn');
-  // 1.0 (Christian, 20 Nov 2026: "please re-enable driving mode using a button on the 2d browser"): the steering wheel
-  // wherever the station has the drive, no longer behind ?experimental=1
+  // 1.0: the steering wheel wherever the station has the drive, no longer behind ?experimental=1
   d.style.display = vs.some(q => q.key === 'drive3d') ? 'inline-flex' : 'none';
   $('driveBeta').style.display = d.style.display === 'none' ? 'none' : 'inline-block';
   d.classList.toggle('on', mode === 'drive');
@@ -2127,8 +2040,8 @@ const lookKeys = new Set();                     // 0.98.19: W A S D held - look 
 window.addEventListener('keyup', e => { lookKeys.delete(e.key.toLowerCase()); driveKeys.delete(e.key); });
 window.addEventListener('blur', () => { lookKeys.clear(); driveKeys.clear(); });
 window.addEventListener('keydown', e => {
-  // 0.99.37 (Christian, 19 Nov 2026: "using the space bar to change the color map"): space = the next view, Shift+space
-  // the one before (the menus give the keys back after a choice: see blurAfter)
+  // 0.99.37: space = the next view, Shift+space the one before (the menus give the keys back after a choice: see
+  // blurAfter)
   if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); step('w', e.shiftKey ? -1 : 1); return; }
   const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
   if ((e.shiftKey && 'NESWO'.includes(k) && k.length === 1) || (!e.shiftKey && (k === 'N' || k === 'O'))) { face(k); return; }
@@ -2138,13 +2051,13 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'v' || e.key === 'V') step('v', 1); else if (e.key === 'e' || e.key === 'E') step('w', 1);
   else if (e.key === 'l' || e.key === 'L') setEye(screenEye === 'left' ? 'right' : screenEye === 'right' && centerOk ? 'center' : 'left');   // 0.99.36: and the center
   else if (e.key === 'm' || e.key === 'M') { markOn = !markOn; markDisc.visible = markOn && !!markMaterial.map; }
-  else if (e.key === 'r' || e.key === 'R') roverToggle();             // 0.99.37 (Christian: "The r button should be the same as the Rover icon")
+  else if (e.key === 'r' || e.key === 'R') roverToggle();             // 0.99.37: R does what the rover button does
   else if (e.key === 'p' || e.key === 'P') { motionOn = !motionOn; }     // 0.99.32: the screen's eye movement on / off
   else if (e.key === 'i' || e.key === 'I') toggleInfo();
   else if (e.key === 'h' || e.key === 'H') goHome();                     // 0.98.28: as the headset's Y
   else if (e.key === 'b' || e.key === 'B') {                             // 0.98.28: as the headset's B (0.99.41: stereo / full 3D)
-    // 1.0.5 (Christian, 22 Nov 2026: "Enter it by holding B"): B held for HOLD_B_MS starts the drive where the station
-    // has it (or ends it); a short press is stereo / full 3D, done when the key comes up
+    // 1.0.5: B held for HOLD_B_MS starts the drive where the station has it (or ends it); a short press is stereo /
+    // full 3D, done when the key comes up
     if (!e.repeat && !bKey) bKey = { timer: setTimeout(() => { bKey.done = true; driveByHold(); }, HOLD_B_MS), done: false };
   }
 });
@@ -2166,17 +2079,13 @@ window.addEventListener('blur', () => {         // the page lost the keyboard wi
 
 // ---------------------------------------------------------------- looking around on a screen
 let yaw = 0, pitch = 0, drag = null;
-// 0.99.32 (Christian, 18 Nov 2026: "many users are going to start by just clicking on the link and seeing it on their
-// laptop browser ... making the pivot or orbit off axis so that whenever you rotate your view in the browser you also
-// move the camera position ... Add the off pivot motion, swaying, and the cursor directed motion"): on a screen the eye
-// moves a little, so the 3D rover and terrain shift against what is behind them -
+// 0.99.32: on a screen the eye moves a little, so the 3D rover and terrain shift against what is behind them -
 //   * it sits NECK_M in front of the point the view turns about (as the eyes are in front of the neck);
 //   * it follows the pointer by up to HOVER_M, eased (a mouse, no button needed);
 //   * (0.99.32-0.99.37: left alone for 3 s it circled slowly, 3 cm wide.)
 // P turns it off and on; ?still=1 opens with it off.  Only where there is a 3D surface to see it on.
-// 0.99.38 (Christian, 19 Nov 2026: "remove the swaying"): no sway.  0.99.39 (Christian: "the curser should move 5 cm"):
-// the pointer moves the eye by up to 5 cm again (2 cm in 0.99.38)
-// 1.0.6, 22 Nov (Christian: "Double the magnitude of the pc browser pivot motion following the curser"): 10 cm
+// 0.99.38: no sway.  0.99.39: the pointer moves the eye by up to 5 cm again (2 cm in 0.99.38)
+// 1.0.6, 22 Nov: 10 cm
 const NECK_M = 0.15, HOVER_M = 0.10;
 let motionOn = new URLSearchParams(location.search).get('still') !== '1';
 const hover = new THREE.Vector2(), hoverNow = new THREE.Vector2(), eyeMove = new THREE.Vector3();
@@ -2190,19 +2099,18 @@ window.addEventListener('pointermove', e => {
   if (e.buttons || Math.abs(e.movementX) + Math.abs(e.movementY) > 2) touched();
 }, { passive: true });
 document.documentElement.addEventListener('mouseleave', () => hover.set(0, 0));
-// 1.0.1 (Christian, 21 Nov 2026: "Rpv smartphone viewer should use the phone tilt to change the pivot"): on a phone the
-// tilt moves the eye about the pivot, as the mouse does on a PC - TILT_FULL_DEG of tilt from how the phone is held
-// moves it TILT_M along the screen's right or up; how it is held is followed slowly (TILT_RECENTER_S), so a new grip
-// becomes the middle again.  ?tilt=-1 turns the direction round, ?tilt=0 (or ?still=1, or P) turns it off.  iOS asks
-// for leave to read the tilt at the first touch.
-// 1.0.6, 22 Nov (Christian: "please double the pivot motion from tilting the phone"): TILT_M 0.08 -> 0.16 m
+// 1.0.1: on a phone the tilt moves the eye about the pivot, as the mouse does on a PC - TILT_FULL_DEG of tilt from how
+// the phone is held moves it TILT_M along the screen's right or up; how it is held is followed slowly
+// (TILT_RECENTER_S), so a new grip becomes the middle again.  ?tilt=-1 turns the direction round, ?tilt=0 (or ?still=1,
+// or P) turns it off.  iOS asks for leave to read the tilt at the first touch.
+// 1.0.6, 22 Nov: TILT_M 0.08 -> 0.16 m
 const TILT_M = 0.16, TILT_FULL_DEG = 15, TILT_RECENTER_S = 6;
 const tiltSign = (() => { const v = new URLSearchParams(location.search).get('tilt'); return v == null ? 1 : Number(v) || 0; })();
 let eyeReach = HOVER_M;
 const tilt = { base: null, t: 0, on: false, state: '', events: 0 };
-// 1.0.6, 23 Nov (Christian: "The viewers smartphone tilt feature is turned off. What happened there?"): the tilt's
-// state on the device line at the lower left of a phone - on, waiting for a tap (iOS asks), not allowed, no sensor
-// (the browser sends no angles), or off by the link - so a phone shows why it does not move
+// 1.0.6, 23 Nov: the tilt's state on the device line at the lower left of a phone - on, waiting for a tap (iOS
+// asks), not allowed, no sensor (the browser sends no angles), or off by the link - so a phone shows why it does
+// not move
 function tiltState(t) { tilt.state = t; if (window.rppDiagnostics) showDev(window.rppDiagnostics); }
 function onTilt(e) {
   if (e.beta == null || e.gamma == null) { if (tilt.state !== 'tilt: no sensor') tiltState('tilt: no sensor'); return; }
@@ -2305,12 +2213,11 @@ el.addEventListener('wheel', e => {
   camera.fov = Math.max(15, Math.min(100, camera.fov * (e.deltaY > 0 ? 1.1 : 0.9)));
   camera.updateProjectionMatrix();
 }, { passive: true });
-// 0.98.19 (Christian, 16 Nov 2026: "Make cross of N E S W with O in the middle to move the camera to that direction").
-// 0.98.28 (Christian: "O should take you to the looking straight ahead of where the rover is (the +x direction in rover
-// frame). This direction will be different every site"): O looks level along the rover's +x, the station's
-// ground_mark.rover_forward_azimuth_deg.  Until 0.98.27 O took the nadir text's middle for the front - but the text has
-// been turned 135 deg clockwise of the front since 0.98.7, so O looked 135 deg off; an entry published before 0.98.28
-// has only the text's middle, and the front is that less TEXT_FROM_FORWARD_DEG.  Without a mark: the opening direction.
+// 0.98.19: a cross of N, E, S and W with an O in the middle; each turns the view that way.
+// 0.98.28: O looks level along the rover's +x, the station's ground_mark.rover_forward_azimuth_deg.  Until 0.98.27 O
+// took the nadir text's middle for the front - but the text has been turned 135 deg clockwise of the front since
+// 0.98.7, so O looked 135 deg off; an entry published before 0.98.28 has only the text's middle, and the front is that
+// less TEXT_FROM_FORWARD_DEG.  Without a mark: the opening direction.
 let roverFrontAz = null;
 const TEXT_FROM_FORWARD_DEG = 135;
 function roverForward(p) {
@@ -2323,7 +2230,7 @@ function roverForward(p) {
   return null;
 }
 const FACE_AZ = { N: 0, E: 90, S: 180, W: 270 };
-const O_PITCH_DEG = -30;     // 0.99.38 (Christian, 19 Nov 2026: "on the 2d viewer, the o button should point the view 30 below the horizon")
+const O_PITCH_DEG = -30;     // 0.99.38: on a screen the O button looks 30 deg below the horizon
 function face(k) {
   if (renderer.xr.isPresenting) return;
   const azDeg = k === 'O' ? (roverFrontAz != null ? roverFrontAz : startAz(panos[cur.s] || {})) : FACE_AZ[k];
@@ -2351,8 +2258,7 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('selectstart', e => step('s', e.data && e.data.handedness === 'left' ? -1 : 1));   // right trigger: next
   //                                                                                       station; left trigger: the one before
   // 0.99.40: right grip - the next terrain mode; left grip - the rover shown or hidden (grip: the next variant before)
-  // 0.99.52 (Christian, 20 Nov 2026: "The grip button doesn't show and hide the rover like it used to"): either grip -
-  // the right one was the terrain mode since 0.99.40, which B is
+  // 0.99.52: either grip - the right one was the terrain mode since 0.99.40, which B is
   c.addEventListener('squeezestart', () => roverToggle());
   scene.add(c);
 }
@@ -2373,8 +2279,8 @@ function buttons(dt) {                           // xr-standard: button 4 is A (
     if (!gp) continue;
     const left = src.handedness === 'left';
     if (pressed(src, 4)) { if (left) toggleInfo(); else step('w', 1); }       // 0.98.13: X (left): info; A (right): the next view
-    // 0.99.52 (Christian, 20 Nov 2026: "want to escape the vr mode ... back to the 2d browser view" without the system's
-    // quit dialog, which the Meta button always shows): Y held for a second ends the session; a short press is home
+    // 0.99.52 (out of VR and back to the page without the system's quit dialog, which the Meta button always shows): Y
+    // held for a second ends the session; a short press is home
     if (left) {
       const down = !!(gp.buttons[5] && gp.buttons[5].pressed), now = performance.now();
       if (down && !yDown) { yDown = now; yDone = false; }
@@ -2386,18 +2292,16 @@ function buttons(dt) {                           // xr-standard: button 4 is A (
       if (down && !bDone && now - bDown > HOLD_B_MS) { bDone = true; driveByHold(); }
       if (!down && bDown) { if (!bDone) stereoOrFull(); bDown = 0; }
     }
-    // 0.99.40 (Christian, 19 Nov 2026: "In VR mode, enter driving/ steering mode with a click on the joystick. Left and
-    // right still rotate the view and forward and back on the left and right controler works in like skid steering"):
-    // a thumbstick click (xr-standard button 3) starts the drive where the station has it, and ends it
-    // 1.0.5 (Christian, 22 Nov 2026: "Enter it by holding B"): the stick's click no longer starts or ends the drive
+    // 0.99.40: a thumbstick click (xr-standard button 3) starts the drive where the station has it, and ends it
+    // 1.0.5: the stick's click no longer starts or ends the drive
     if (DRIVE.on) {                                              // 0.99.33: a stick's forward / back axis is its side's track
       const y = -(gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0));
       const t = Math.abs(y) > STICK_DEAD ? Math.sign(y) * (Math.abs(y) - STICK_DEAD) / (1 - STICK_DEAD) : 0;
       if (left) stickL = t; else stickR = t;
     }
     const x = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0);                          // thumbstick left / right
-    // 1.0 (Christian, 20 Nov 2026: "the left and right joystick should turn the rover instead of turn the view"): in the
-    // drive either stick's left / right turns the rover (one track against the other); the viewer rides along with it
+    // 1.0: in the drive either stick's left / right turns the rover (one track against the other); the viewer rides
+    // along with it
     if (DRIVE.on) {
       if (Math.abs(x) > STICK_DEAD) stickTurn += Math.sign(x) * (Math.abs(x) - STICK_DEAD) / (1 - STICK_DEAD);
     } else if (Math.abs(x) > STICK_DEAD) {                                                   // right: the view turns to the right
@@ -2421,19 +2325,18 @@ function turnMarkText() {                                        // the ring's t
   d = Math.atan2(Math.sin(d), Math.cos(d));
   markOuter.rotation.z += d * 0.15;                              // eased: it does not twitch with the head
 }
-// 0.99.26 (Christian, 18 Nov 2026: head motion "held within 1 m of the pivot"): in the station-mesh mode the textured
-// surface comes along when the head goes farther than move_limit_m from where it was anchored, so the viewer stays in
-// the space every surface was textured for
+// 0.99.26 (the head stays within 1 m of the pivot): in the station-mesh mode the textured surface comes along when
+// the head goes farther than move_limit_m from where it was anchored, so the viewer stays in the space every surface
+// was textured for
 const offHead = new THREE.Vector3();
 const HOLD_SIDE_M = 2.0, HOLD_UP_M = 0.10, HOLD_DOWN_M = 1.0;
 function holdNearPivot() {
   const vr = (variants(panos[cur.s] || {})[cur.v]) || {}, sm = vr.station_mesh;
   if (!sm || !anchored) return;
-  // 1.0.7, 24 Nov (Christian: "The height of the pivot should be limited to 10 cm above the ncam height. If the viewer
-  // raises above that, then bring the whole site down. The lateral extent of the pivot should be expanded from 1 m to
-  // 2 m"): the head may be HOLD_SIDE_M to the side of the pivot and HOLD_DOWN_M under it, but no more than HOLD_UP_M
-  // over it - an eye higher than the cameras were sees over the ridges, where no camera looked.  Past a limit the site
-  // comes along with the head (so the eye stays at most 10 cm over the cameras' height, however tall the viewer stands)
+  // 1.0.7, 24 Nov: the head may be HOLD_SIDE_M to the side of the pivot and HOLD_DOWN_M under it, but no more than
+  // HOLD_UP_M over it - an eye higher than the cameras were sees over the ridges, where no camera looked.  Past a limit
+  // the site comes along with the head (so the eye stays at most 10 cm over the cameras' height, however tall the
+  // viewer stands)
   offHead.subVectors(head, fixed.position);
   const side = Math.hypot(offHead.x, offHead.z), lim = Math.max(HOLD_SIDE_M, sm.move_limit_m || 0);
   if (side > lim) { const k = (side - lim) / side; fixed.position.x += offHead.x * k; fixed.position.z += offHead.z * k; }
@@ -2529,24 +2432,21 @@ let buildNote = '';                                  // 1.1.3: ?build= (the stat
     }
     const j = await r.json();
     panos = j.panos || j;
-    // 1.0.5 (Christian, 22 Nov 2026: "From the viewer, let's remove or hide all sites that don't have full-3d models"):
-    // a station without the full 3D model is left out of the page; the list keeps it, and it shows again once its
-    // model is made and uploaded.  ?all=1 shows every station of the list
+    // 1.0.5: a station without the full 3D model is left out of the page; the list keeps it, and it shows again once
+    // its model is made and uploaded.  ?all=1 shows every station of the list
     if (new URLSearchParams(location.search).get('all') !== '1') {
       const with3d = panos.filter(p => p.welcome || variants(p).some(q => q.key === 'scape3d'));
       if (with3d.some(p => !p.welcome)) panos = with3d;
-      // 1.0.6, 23 Nov (Christian: "Remove the and chal rocks and oeb sites until they are remade"): Chal Rocks and the
-      // Butler landing site (OEB) are left out until a station of theirs is made again with RPP 1.0.7 or later
+      // 1.0.6, 23 Nov: Chal Rocks and the Butler landing site (OEB) are left out until a station of theirs is made
+      // again with RPP 1.0.7 or later
       panos = panos.filter(p => p.welcome || !(/chal rocks|butler landing/i.test(p.title || '') && !atLeast(p.panorama_rpp || (p.rpp || p.mppp), '1.0.7')));
-      // 1.0.7, 25 Nov (Christian: "Belva crater models have a lot of problems. Take those down until they are reprocessed
-      // with 7"): Belva Crater until its PANORAMAS are made by RPP 1.0.7 or later - the far crater wall is a pale band
-      // floating over the skyline in the panorama itself (Sol0784, az 255-310), which the 1.0.7 finishing pass keeps
+      // 1.0.7, 25 Nov: Belva Crater until its PANORAMAS are made by RPP 1.0.7 or later - the far crater wall is a pale
+      // band floating over the skyline in the panorama itself (Sol0784, az 255-310), which the 1.0.7 finishing pass keeps
       panos = panos.filter(p => p.welcome || !(/belva/i.test(p.title || '') && !atLeast(p.panorama_rpp || (p.rpp || p.mppp), '1.0.7')));
     }
-    // 1.1.3 (Christian, 9 Dec 2026: "add a flag to the rpv url that only shows stations generated from the latest executed
-    // build. I need this to more easily see what is new and if bugs were fixed"): ?build=latest keeps the stations
-    // published by the newest RPP version in the list (1.1.3.dev6 is newer than 1.1.3.dev5); ?build=1.1.3.dev5 that
-    // version; ?build=1.1.3 every build of 1.1.3.  Nothing matches: the list stays whole and a line says so.
+    // 1.1.3: ?build=latest keeps the stations published by the newest RPP version in the list (1.1.3.dev6 is newer than
+    // 1.1.3.dev5); ?build=1.1.3.dev5 that version; ?build=1.1.3 every build of 1.1.3.  Nothing matches: the list stays
+    // whole and a line says so.
     const buildQ = new URLSearchParams(location.search).get('build');
     if (buildQ) {
       const ver = p => String(p.rpp || p.mppp || '');

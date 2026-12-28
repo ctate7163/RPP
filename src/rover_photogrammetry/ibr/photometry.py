@@ -11,10 +11,9 @@ The Sun per image comes from the project rows (``sun_enu`` from the label's SOLA
 the block frame with the block's rotation away from label ENU (``R_block_from_enu`` of the station, from
 ``error_input/block_frame.json`` or :func:`rover_photogrammetry.sun.block_rotation`).
 
-Output per image: ``photometry/<image>.npz`` (incidence, emission, phase as float16 degrees, shadow uint8:
-0 unknown, 1 lit, 2 shadow) - the **photometric cube** of the station (Christian, 9 Nov: "the per image depth maps
-and photometric cube from the cleaned up 3d mesh") - and, with ``colmap_bins`` (off since 0.97.13), the same as
-``photometry_maps/<image>.{incidence,emission,phase}.bin`` in COLMAP's dense-map format.
+Output per image: ``photometry/<image>.npz`` (incidence, emission, phase as float16 degrees, shadow uint8: 0
+unknown, 1 lit, 2 shadow) - the **photometric cube** of the station - and, with ``colmap_bins`` (off since
+0.97.13), the same as ``photometry_maps/<image>.{incidence,emission,phase}.bin`` in COLMAP's dense-map format.
 """
 from __future__ import annotations
 
@@ -92,9 +91,7 @@ def shadow_map(scene: Scene, X_world: np.ndarray, sun_world: Sequence[float], va
 
 
 HEAD_FROM_NAVCAM_WITHIN_S = 1800.0     # a Hazcam frame's shadows: the head as in a Navcam frame at most this far in time
-# 0.97.11 (Christian, 13 Nov 2026: "remove the shadow dilation.  Make sure that self occluded terrain and rover
-# occluded faces get sharp shadow masks.  The incidence angle threshold should have a few degrees [to] catch any
-# borderline faces"): the mask is what the rays say, pixel by pixel, plus every surface the Sun meets at more than
+# 0.97.11: the mask is what the rays say, pixel by pixel, plus every surface the Sun meets at more than
 # SHADOW_INCIDENCE_DEG.  The hatching of 0.97.7 came from where the shadow ray started: 2 cm from the surface along
 # the Sun's direction, which at grazing incidence is hardly off the surface at all (2 cm x cos i), so the ray met
 # its own facets on and off.  It now starts SHADOW_LIFT_M off the surface along the surface normal.
@@ -105,11 +102,9 @@ SHADOW_GROW_PX = 0
 
 def finish_shadow(shadow: np.ndarray, incidence: np.ndarray, grow_px: int = SHADOW_GROW_PX, close_px: int = SHADOW_CLOSE_PX,
                   incidence_deg: float = SHADOW_INCIDENCE_DEG) -> np.ndarray:
-    """The shadow map as it is stored (0.97.8; Christian, 13 Nov 2026: "dilate the shadowed areas by 3 pixels.  A
-    shadow can be defined as any surface with an incidence angle greater than 89 degrees.  Some borderline polygons
-    have hashmarks.  Those should be all shadow"): the cast shadow, or an incidence above ``incidence_deg``; gaps up
-    to 2 x ``close_px`` wide inside it closed; then grown by ``grow_px`` pixels.  Only pixels with a surface change
-    (0 stays 0).  0.97.11: no closing and no growing by default - the mask is sharp."""
+    """The shadow map as it is stored (0.97.8): the cast shadow, or an incidence above ``incidence_deg``; gaps up to
+    2 x ``close_px`` wide inside it closed; then grown by ``grow_px`` pixels.  Only pixels with a surface change (0
+    stays 0).  0.97.11: no closing and no growing by default - the mask is sharp."""
     import cv2
     sh = np.asarray(shadow)
     surface = sh != SHADOW_UNKNOWN
@@ -145,14 +140,11 @@ def photometric_maps(scene: Scene, maps: Dict[str, np.ndarray], R: np.ndarray, C
     return out
 
 
-# 1.1.0 (Christian, 2 Dec 2026, the photometry pictures: "The shadow mask does not need the rover hardware mask over it.
-# put blue where ever there is a shadow whether it is natural or cast from the rover. Include the rover mast in that
-# shadow model, preferably with the rsm pointed how it was when the frame taken. Same with the robotic arm"): every
-# pixel with a surface - the terrain mesh, the ground plane and the rover model posed for the frame (its arm at the
-# label's joint angles, its head at the label's RSM angles) - gets lit or shadow, without the rover mask.  Stored as
-# ``shadow_all`` (0 no surface, 1 lit, 2 shadow) and ``surface`` (0 none, 1 terrain, 2 ground plane, 3 rover) beside
-# the terrain-only ``shadow`` of before, which the photometric products keep using; the shadow picture shows
-# ``shadow_all``.
+# 1.1.0 (the photometry pictures): every pixel with a surface - the terrain mesh, the ground plane and the rover model
+# posed for the frame (its arm at the label's joint angles, its head at the label's RSM angles) - gets lit or shadow,
+# without the rover mask.  Stored as ``shadow_all`` (0 no surface, 1 lit, 2 shadow) and ``surface`` (0 none, 1 terrain,
+# 2 ground plane, 3 rover) beside the terrain-only ``shadow`` of before, which the photometric products keep using; the
+# shadow picture shows ``shadow_all``.
 SURFACE_NONE, SURFACE_TERRAIN, SURFACE_PLANE, SURFACE_ROVER = 0, 1, 2, 3
 ALL_SURFACES = True
 SEEN_WITHOUT = ("mast",)     # rover parts the frames do not see (the head is never in the seen model)
@@ -254,8 +246,7 @@ def write_colmap_array(path: PathLike, a: np.ndarray) -> Path:
     return p
 
 
-# 1.1.4.dev18 (Christian, 14 Dec 2026: "The photometry npz files should have every back plain in consistent units
-# specified somewhere in its metadata"): written into each cube's meta as "units".
+# 1.1.4.dev18: written into each cube's meta as "units".
 PHOTOMETRY_UNITS = {
     "incidence": "deg, float16: angle between the surface normal and the direction to the Sun; -1 = none",
     "emission": "deg, float16: angle between the surface normal and the direction to the camera; -1 = none",
@@ -335,15 +326,13 @@ SHADOW_PICTURE_LIT = (90, 200, 255)        # BGR: the lit surface yellow
 SHADOW_PICTURE_SHADOW = (120, 40, 20)      # BGR: shadow blue
 
 
-# 3 Dec 2026 (Christian: "For the photometry rendering include rover geometry in the range, normal, incidences,
-# emission, phase, and other maps. Include a another map for the rover mask. The the black should only be for the
-# invalid pixels. The shadow mask should have a white sky like the others"): where the frame's maps of every surface
-# are there (all_surfaces_shadow: the terrain, the ground plane and the rover model posed for the frame, its booms
-# included), the pictures show them - the depth, normal, incidence, emission and phase pictures with the rover in
-# them, the sky white in all of them and in the shadow picture, black only where the frame has no data or the camera
-# model no ray.  ``<prefix>_rover_mask.jpg``: the frame's own rover mask (hardware white, the rest gray) with the
-# outline of the rover model as the maps place it in red - where the two disagree is where the model's shape or
-# placement is off.  The terrain-only maps of before stay in the cube's npz (incidence, emission, phase, shadow).
+# 3 Dec 2026: where the frame's maps of every surface are there (all_surfaces_shadow: the terrain, the ground plane
+# and the rover model posed for the frame, its booms included), the pictures show them - the depth, normal,
+# incidence, emission and phase pictures with the rover in them, the sky white in all of them and in the shadow
+# picture, black only where the frame has no data or the camera model no ray.  ``<prefix>_rover_mask.jpg``: the
+# frame's own rover mask (hardware white, the rest gray) with the outline of the rover model as the maps place it in
+# red - where the two disagree is where the model's shape or placement is off.  The terrain-only maps of before stay
+# in the cube's npz (incidence, emission, phase, shadow).
 ROVER_MASK_HARDWARE = 255
 ROVER_MASK_OTHER = 96
 ROVER_MASK_MODEL_EDGE_BGR = (40, 40, 230)
@@ -389,10 +378,8 @@ def rover_mask_picture(pm: Dict[str, np.ndarray], mask_file: Optional[PathLike],
 
 def preview_jpg(pm: Dict[str, np.ndarray], out_prefix: PathLike, rad_image: Optional[PathLike] = None,
                 label: Optional[np.ndarray] = None, rover_mask_file: Optional[PathLike] = None) -> list:
-    """0.97.0 (Christian, 12 Nov 2026: "In the photometry outputs, change png to jpg to save space and include an 8bit
-    rad version of the other products for easy comparison"): ``<prefix>_incidence.jpg`` (0-90 degrees),
-    ``_emission.jpg`` (0-90), ``_phase.jpg`` (0-180), ``_shadow.jpg`` and ``<prefix>_rad.jpg`` - the block's 8-bit RAD
-    frame (``rad_image``) on the maps' pixel grid."""
+    """0.97.0: ``<prefix>_incidence.jpg`` (0-90 degrees), ``_emission.jpg`` (0-90), ``_phase.jpg`` (0-180),
+    ``_shadow.jpg`` and ``<prefix>_rad.jpg`` - the block's 8-bit RAD frame (``rad_image``) on the maps' pixel grid."""
     import cv2
     from .raycast import JPEG_QUALITY
     q = [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
@@ -420,7 +407,7 @@ def preview_jpg(pm: Dict[str, np.ndarray], out_prefix: PathLike, rad_image: Opti
         v = np.clip(np.nan_to_num(a, nan=0.0) / vmax, 0, 1)
         img = cv2.applyColorMap((v * 255).astype(np.uint8), cv2.COLORMAP_VIRIDIS)
         img[~np.isfinite(a)] = 0
-        if label is not None:                        # 0.97.8 (Christian, 13 Nov 2026: "make the sky white")
+        if label is not None:                        # 0.97.8
             img[np.asarray(label) == LABEL_FAR] = 255
         if no_data is not None:
             img[no_data] = 0
@@ -460,11 +447,10 @@ def photometric_cube(project, rec, station, scene: Scene, maps_dir: PathLike, ou
     :func:`rover_photogrammetry.ibr.raycast.cast_station`), the Sun per image from the project rows.  Writes ``photometry/<image>.npz``,
     the COLMAP ``.bin`` maps, previews and ``photometry_report.json``.
 
-    ``rover_pose`` (:func:`rover_photogrammetry.ibr.rover_deck.rover_pose`; 0.97.7, Christian 13 Nov 2026: "when rendering the
-    shadows, make sure to include the rover mast and booms"): the shadows are then also cast by the rover hardware
-    the mesh does not hold - the mast and its wind-sensor booms, the camera head turned to where the frame's own
-    camera was (:func:`rover_photogrammetry.ibr.rover_model.shadow_casters`), and with a terrain-only mesh the whole rover model.
-    The head of a frame is where that frame's camera had it; a Navcam pair is taken at one head pose."""
+    ``rover_pose`` (:func:`rover_photogrammetry.ibr.rover_deck.rover_pose`; 0.97.7): the shadows are then also cast by the rover
+    hardware the mesh does not hold - the mast and its wind-sensor booms, the camera head turned to where the frame's own camera
+    was (:func:`rover_photogrammetry.ibr.rover_model.shadow_casters`), and with a terrain-only mesh the whole rover model. The
+    head of a frame is where that frame's camera had it; a Navcam pair is taken at one head pose."""
     from .raycast import load_maps, pixel_rays
     out = Path(out_dir)
     rows_by_name = {r["name"]: r for r in project.images}

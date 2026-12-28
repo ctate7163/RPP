@@ -1,8 +1,6 @@
 """
 rover_photogrammetry.ibr.frame_views - the station's full 3D model seen through the cameras of its own frames (1.1.0).
 
-Christian, 2 Dec 2026, the photometry pictures: "I'd like to render the full-3d model through that virtual camera."
-
 For every frame of the station's photometric cube (``photometry/<frame>.npz``, which since 1.1.0 carries the frame's
 camera, rotation and center): the model as the viewer puts it together - the horizon shell behind, the terrain over it
 fading out between :data:`rover_photogrammetry.ibr.station_mesh.FADE_M`, the rover model in front where it is nearer - drawn by casting
@@ -29,19 +27,17 @@ import numpy as np
 
 log = logging.getLogger("rover_photogrammetry.ibr")
 PathLike = Union[str, Path]
-MODEL_SUFFIX = "_render.jpg"     # Christian, 2 Dec 22:11: "rename _rad_render with just _render" (20:54: _rad_render)
+MODEL_SUFFIX = "_render.jpg"
 RECORD = "frame_views.json"
 SKY_RANGE_M = 1.0e4
-# 3 Dec 2026 (Christian: "Include the wind sensor boom in the photometry renderings so that we accurately account for
-# that shape instead of just letting it fade in and out"): the renders draw the mast's wind-sensor booms
-# (rover_photogrammetry.ibr.rover_model.booms_in_block, at the station's fitted rover pose) in front of whatever the ray meets behind
-# them, in a flat white - they are not in the full 3D model, whose texture had them blended away
+# 3 Dec 2026: the renders draw the mast's wind-sensor booms (rover_photogrammetry.ibr.rover_model.booms_in_block, at the station's
+# fitted rover pose) in front of whatever the ray meets behind them, in a flat white - they are not in the full 3D model, whose
+# texture had them blended away
 RENDER_BOOMS = True
-# 3 Dec 2026 (Christian: "for the photometry images like this one, please render the missing terrain in the bottom half
-# the frame that was not captured" - NRF_1965_0841395295, a subframe whose lower half is the padding): the render covers
-# every pixel the camera model has a ray for, the frame's no-data area too, and a frame with more than FILLED_FROM_SHARE
-# of it gets <frame>_filled.jpg - the frame where it has data, the model's render where it has none.  The render's
-# difference from the frame is still measured over the frame's own pixels.
+# 3 Dec 2026 (NRF_1965_0841395295, a subframe whose lower half is the padding): the render covers every pixel the camera
+# model has a ray for, the frame's no-data area too, and a frame with more than FILLED_FROM_SHARE of it gets
+# <frame>_filled.jpg - the frame where it has data, the model's render where it has none.  The render's difference from
+# the frame is still measured over the frame's own pixels.
 RENDER_NO_DATA = True
 FILLED_SUFFIX = "_filled.jpg"
 FILLED_FROM_SHARE = 0.05
@@ -262,11 +258,10 @@ def _pair_key(name: str):
     return (n[:1].upper(), n[4:24]) if len(n) > 24 else None
 
 
-# 1.1.0 (Christian, 2 Dec 2026: "rendering the left and right images from the full-3d so that there is a before and after
-# comparison of the original image and its blended and projected reconstruction"): for every stereo pair of the cube one
-# picture - the frames on top (left eye, right eye), the model through the same two cameras below - at half size.
+# 1.1.0: for every stereo pair of the cube one picture - the frames on top (left eye, right eye), the model through the
+# same two cameras below - at half size.
 PAIR_SUFFIX = "_pair_vs_model.jpg"
-PAIR_PICTURES = False           # 4 Dec 2026 (Christian: "no need to generate the _pair_vs_model.jpg products")
+PAIR_PICTURES = False           # 4 Dec 2026
 PAIR_SHRINK = 2
 
 

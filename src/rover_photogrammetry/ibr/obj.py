@@ -1,6 +1,5 @@
 """
-A station's full 3D model in Wavefront OBJ form (1.1.3; Christian, 8 Dec 2026: "Save full-3d mesh in obj wavefront
-format too (no need to upload it for now)").
+A station's full 3D model in Wavefront OBJ form (1.1.3).
 
 :func:`glb_to_obj` reads a binary glTF written by :func:`rover_photogrammetry.ibr.station_mesh.glb_bytes` (one mesh per part:
 positions, texture coordinates, triangles, one JPEG texture) and writes, in ``<stem>_obj/``:

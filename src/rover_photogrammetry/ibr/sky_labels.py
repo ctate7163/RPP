@@ -1,7 +1,6 @@
 """
 rover_photogrammetry.ibr.sky_labels - sky / terrain labels painted on a station's horizon strip, carried to the full 3D model's
-texture and back into the original frames (1.0.9; Christian, 30 Nov 2026: "These annotations should be applicable to
-the full 3d texture and be able to be projected back into the original images").
+texture and back into the original frames (1.0.9).
 
 The strip is the panorama unrolled: a direction from the pivot per pixel (elevation ``STRIP_EL_DEG`` top to bottom,
 the full circle of azimuths left to right, the panorama's own column 0).  A label is therefore a label of a

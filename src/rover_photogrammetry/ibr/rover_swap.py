@@ -1,10 +1,9 @@
 """
 A station's rover shown with another station's texture (1.1.2).
 
-Christian, 5 Dec 2026, 10:39: "Leave the existing zcam sites and hide the rest until related remade. Give the zcam
-Rover texture is ugly, so swap out with the nearest sites good texture until they are remade."  A Mastcam-Z station's
-frames are not a deck pan, so its rover part (``<prefix>_station_mesh_rover.npz`` / ``.jpg``, :mod:`rover_photogrammetry.ibr.station_mesh`)
-is textured from few, oblique views; the Navcam stations remade by 1.1.1 and later carry a good one.
+Until a Mastcam-Z station is remade, its rover takes the good texture of the nearest station that has one.  A Mastcam-Z station's frames
+are not a deck pan, so its rover part (``<prefix>_station_mesh_rover.npz`` / ``.jpg``, :mod:`rover_photogrammetry.ibr.station_mesh`) is
+textured from few, oblique views; the Navcam stations remade by 1.1.1 and later carry a good one.
 
 The rover is the same Perseverance model at both stations, so the texture can be carried over on the parts that sit
 the same on the rover's body.  Both rovers are brought into the rover's own frame (``rover_deck.json``:
@@ -191,7 +190,7 @@ def swap(recipient: PathLike, donor: PathLike, out: Optional[PathLike] = None) -
            "rigid_fit_shift_mm": round(1e3 * float(np.linalg.norm(m["t"])), 2),
            "donor_texture": Path(dp["jpg"]).name, "donor_textured_share": dp["record"].get("textured_share"),
            "match_m": MATCH_M, "note": "the recipient's geometry; the donor's texture where the triangles sit the same on the "
-                                        "rover; the donor's light (1.1.2: Christian, 5 Dec 2026)"}
+                                        "rover; the donor's light (1.1.2)"}
     glb.write_bytes(mesh_glb(parts, {"rover_surface": {"source": "rover_swap", "frame": "meters about the pivot: x east, y up, z south",
                                                        "texture_from": dname}}))
     rec.update(file=glb.name, bytes=glb.stat().st_size, seconds=round(time.time() - t0, 1))

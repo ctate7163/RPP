@@ -1,11 +1,10 @@
 """
 rover_photogrammetry.ibr.pair_depth - a stereo pair's own per-pixel range, refined from the station's model (1.1.4.dev18).
 
-Christian, 14 Dec 2026 (the Mastcam-Z sway of Sol0518_Z34 had "a distracting wrinkle motion"; "can we set this up to use
-the frame's depth map?"): the sway warped each eye's pixels by the range of the station's model, a mesh whose facets are
-coarser than a 34 mm Mastcam-Z pixel.  Every patch moved with the facet under it, so neighboring patches slid by
-different amounts and the ground rippled.  The per-frame depth maps (``rpp depthmaps``) are cast from the same mesh, so
-they would ripple too.
+The Mastcam-Z sway of Sol0518_Z34 had a distracting wrinkle motion: the sway warped each eye's pixels by the range of
+the station's model, a mesh whose facets are coarser than a 34 mm Mastcam-Z pixel.  Every patch moved with the facet
+under it, so neighboring patches slid by different amounts and the ground rippled.  The per-frame depth maps (``rpp
+depthmaps``) are cast from the same mesh, so they would ripple too.
 
 **The method.**  The model's range r0 of each pixel is the starting guess.  For each relative step t in
 [-:data:`BAND`, +:data:`BAND`] the pixel's point at r0 (1 + t) is projected into the other eye, which is sampled there;

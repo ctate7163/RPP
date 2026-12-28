@@ -1,7 +1,5 @@
 """
-rpp.ibr.rover_deck - the rover's top deck as a floor for the with-rover station products (0.96, Christian 10 Nov 2026:
-"put a minimum height at the rover deck. Things can be above it, but not below ... It doesn't change, so it can be
-hardwired for the with rover parts").
+rover_photogrammetry.ibr.rover_deck - the rover's top deck as a floor for the with-rover station products (0.96).
 
 The deck is fixed in the rover frame, so it is hardwired here in the rover mechanical frame RMECH (aligned with the
 rover navigation frame RNAV: +x forward, +y right, +z down; RMECH origin at RNAV (+90.02, 0, -1133.38) mm, its z

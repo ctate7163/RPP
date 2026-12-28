@@ -1,7 +1,7 @@
 """rover_photogrammetry.ibr.gates - questions a finished station answers before its new version replaces the public one (1.2.1).
 
-Christian, 22 Dec 2026, 12:08: "Yes to all three", to: one skyline and one sky; the orbital horizon tested first; and when a new
-version fails a check, the last good version stays public and the new one goes on a review link.
+One skyline and one sky; the orbital horizon tested first; and when a new version fails a check, the last good version stays
+public and the new one goes on a review link.
 
 Each gate gives an answer and says why: ``pass``, ``fail``, or ``not checked`` (no terrain, no picture, no fit).  "Not checked" is
 never printed as a pass.  A gate reads finished products and changes nothing.

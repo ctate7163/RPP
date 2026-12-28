@@ -1,8 +1,8 @@
 """rover_photogrammetry.ibr.skyline - one skyline for a station (1.2.1).
 
-Christian, 22 Dec 2026, 12:08: "Yes to all three", to one skyline and one sky in place of the rules that told sky from land by
-color and lost far hills in the haze (or left slabs of a frame's own sky standing).  A line, per direction, says where the land
-ends.  Above it the display shows the fitted sky, below it nothing is painted (:mod:`rover_photogrammetry.ibr.sky`).
+One skyline and one sky in place of the rules that told sky from land by color and lost far hills in the haze (or left slabs of
+a frame's own sky standing).  A line, per direction, says where the land ends.  Above it the display shows the fitted sky,
+below it nothing is painted (:mod:`rover_photogrammetry.ibr.sky`).
 
 The witnesses:
 

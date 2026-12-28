@@ -28,24 +28,20 @@ STACK = "_360_3DTD.jpg"
 VIEWS = {"standard": "", "enhanced": "_enh", "enhanced local": "_enhlocal",      # view name -> file name part
          "raw color": "_raw", "enhanced tone": "_enhtone", "dcs color": "_dcs",        # 0.99.37 (rover_photogrammetry.ibr.color_products)
          "distance map": "_range_log", "distance map linear": "_range_linear", "normal map": "_normal"}   # 0.97.20: the model's
-# 0.98.30 (Christian, 16 Nov 2026: 'Change "normal" to "normal map" and "range log" to "distance map"'): the names the
-# viewer shows; panos.json entries published before keep their old names, which the page shows by the new ones
+# 0.98.30: the names the viewer shows; panos.json entries published before keep their old names, which the page shows
+# by the new ones
 OLD_VIEW_NAMES = {"normal": "normal map", "range log": "distance map", "range linear": "distance map linear",
                   "standard color": "standard", "enhanced color": "enhanced local"}     # 0.99.37: the page's names
-# 0.99.37 (Christian, 19 Nov 2026: "Replace the enhanced local with just enhanced"; the views "standard color, raw color,
-# enhanced color, enhanced tone, dcs color, normal map, distance map"): the page shows "standard" as "standard color"
-# and "enhanced local" as "enhanced color" (VIEW_LABEL in rover_photogrammetry/viewer/index.html); the keys stay, so links and the
-# entries published before keep working
+# 0.99.37: the page shows "standard" as "standard color" and "enhanced local" as "enhanced color" (VIEW_LABEL in
+# rover_photogrammetry/viewer/index.html); the keys stay, so links and the entries published before keep working
 GEOMETRY_PARTS = ("_range_log", "_range_linear", "_normal")
-VARIANTS = (("masked", "", "terrain only"), ("rover", "with_rover", "terrain with rover (projected)"))   # key, sub-folder, label.  0.98.5
-#   (Christian, 14 Nov 2026: "a third mode after the terrain only, terrain with rover, and terrain with 3D rover"): this
+VARIANTS = (("masked", "", "terrain only"), ("rover", "with_rover", "terrain with rover (projected)"))   # key, sub-folder, label.  0.98.5: this
 #   order, and a third variant "rover3d" - the terrain-only pictures with the rover's surface - where a surface was made
 ROVER_3D = ("rover3d", "terrain with rover (3D model)")
-# 0.99.26 (Christian, 18 Nov 2026: "Add this as a fourth mode in rpv as 3D terrain and rover. It should include the 3D
-# rover"): the terrain-only panorama as the backdrop, with the station mesh (rover_photogrammetry.ibr.station_mesh) in front of it
-TERRAIN_3D = ("terrain3d", "3D terrain and rover")     # 0.98.8 (Christian: "terrain only, terrain with rover proj, terrain with rover model")
-DEFAULT_VIEWS = ("standard", "raw color", "enhanced local", "enhanced tone", "dcs color", "normal map", "distance map")   # 0.99.37; 0.98.30 (Christian, 16 Nov 2026: "Include the
-#   enhlocal image versions in the upload and let it be viewable as one of the skins that button B shows"); 0.98.12 (Christian, 15 Nov 2026: "Uploaded the range map too in log scale"); ("standard", "normal") from 0.98.5 (Christian: "Uploaded the normal maps too"); ("standard",) since 0.97.18 (Christian, 13 Nov 2026: "don't upload the enhanced version to github");
+# 0.99.26: the terrain-only panorama as the backdrop, with the station mesh (rover_photogrammetry.ibr.station_mesh) in front of it
+TERRAIN_3D = ("terrain3d", "3D terrain and rover")     # 0.98.8
+DEFAULT_VIEWS = ("standard", "raw color", "enhanced local", "enhanced tone", "dcs color", "normal map", "distance map")   # 0.99.37; 0.98.30: the enhanced local view too;
+#   0.98.12: the distance map too; ("standard", "normal") from 0.98.5; ("standard",) since 0.97.18;
 #                                      ("standard", "enhanced") before; rpp single-sites --publish-views brings it back
 GEOMETRY_WIDTH = 16384             # 0.98.12: the range and normal views are published at most this wide (the color ones at
 #                                    width); 0.99.51: 4096 until now - they are made at half the color width
@@ -65,11 +61,10 @@ def station_files(folder: PathLike) -> Dict[str, Path]:
 
 
 MARK_SCALE = 1.30                  # the viewer's ground disc is this much wider than the mark in the panorama.  1.15
-#                                    until 0.98.3 (Christian, 14 Nov 2026: "The blue disk should be a little larger")
+#                                    until 0.98.3
 
 
-HIDDEN_FILE = "panos_hidden.json"   # 1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "Take down which hazel and Taylorfillet
-#                                    panaramas"): {"hidden": [labels]} beside panos.json - publish lists none of them
+HIDDEN_FILE = "panos_hidden.json"   # 1.1.2 z84: {"hidden": [labels]} beside panos.json - publish lists none of them
 
 
 def hidden_labels(web: Path) -> List[str]:
@@ -81,10 +76,9 @@ def hidden_labels(web: Path) -> List[str]:
 
 
 def unhide_remade(web: Path, remade_at: Dict[str, str]) -> List[str]:
-    """1.1.2 z91 (Christian, 5 Dec 2026, 21:18: "Upload all remade stations once complete and checked out. Don't make
-    me ask you to add them back in. If I spot a problem, I'll ask to take it down"): the labels of ``remade_at``
-    ({label: ISO time the station was remade}) remade after they were hidden leave ``panos_hidden.json`` - when each was
-    hidden is its "hidden_at" entry, else the file's own time.  Returns the labels let back in."""
+    """1.1.2 z91: the labels of ``remade_at`` ({label: ISO time the station was remade}) remade after they were hidden
+    leave ``panos_hidden.json`` - when each was hidden is its "hidden_at" entry, else the file's own time.  Returns the
+    labels let back in."""
     import datetime
     f = Path(web) / HIDDEN_FILE
     try:
@@ -123,8 +117,8 @@ def disc_site(lines: Sequence[str]) -> Optional[str]:
 
 def lent_credit(folder: Path) -> Optional[str]:
     """27 Dec 2026: the image credit of a station that holds land from the picture of the Mastcam-Z station on the same spot
-    (:mod:`rover_photogrammetry.ibr.same_place`; its skyline's record names it).  The credit names ASU when Mastcam-Z frames are in (Christian, 13 Nov 2026),
-    and then they are.  None for every other station.  ``folder``: the station's, or its ``with_rover``."""
+    (:mod:`rover_photogrammetry.ibr.same_place`; its skyline's record names it).  The credit names ASU when Mastcam-Z frames are in, and then they
+    are.  None for every other station.  ``folder``: the station's, or its ``with_rover``."""
     from .nadir import CREDIT_ZCAM
     from .same_place import lenders
     base = Path(folder).parent if Path(folder).name == "with_rover" else Path(folder)
@@ -140,12 +134,11 @@ def lent_credit(folder: Path) -> Optional[str]:
 
 
 def disc_named(folder: Path, mark: Dict[str, Any], name: Optional[str], dst_dir: Path, credit: Optional[str] = None) -> Optional[Path]:
-    """1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "The name in the station bar should match the blue circle name"): the
-    disc's picture drawn again with ``name`` in place of the site on its second line - the station list's name, which
-    the station bar shows - when the panorama was rendered under another one (Sol1412_Z34: "Witch Hazel Hill" on the
-    disc, "South Arm" in the bar).  Same size, text place and compass; written as ``<texture stem>_<name>.png`` so a
-    browser that holds the old picture takes the new one.  ``credit``: the image credit in place of the disc's own (:func:`lent_credit`).
-    None when both are as they were, or the record lacks what the drawing needs."""
+    """1.1.2 z84: the disc's picture drawn again with ``name`` in place of the site on its second line - the station list's name, which
+    the station bar shows - when the panorama was rendered under another one (Sol1412_Z34: "Witch Hazel Hill" on the disc, "South Arm" in
+    the bar).  Same size, text place and compass; written as ``<texture stem>_<name>.png`` so a browser that holds the old picture takes
+    the new one.  ``credit``: the image credit in place of the disc's own (:func:`lent_credit`). None when both are as they were, or the
+    record lacks what the drawing needs."""
     from . import nadir as _nadir
     lines = was = [str(x) for x in (mark.get("lines") or [])]
     old, slug = disc_site(lines), []
@@ -175,11 +168,10 @@ def disc_named(folder: Path, mark: Dict[str, Any], name: Optional[str], dst_dir:
 
 
 def ground_mark(folder: Path, web: Path, pano_dir: Optional[Path] = None, name: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """0.97.24 (Christian, 14 Nov 2026: "in the VR viewer, make that a 3d surface on the ground ... a circle a little
-    larger than how it appears in the ods at the level of the ground"): the nadir mark of one variant's folder for the
-    page - its picture from above copied into ``web/panos`` and {"file", "depth_m" below the eyes, "radius_m" of the
-    disc the page draws (MARK_SCALE x the mark's own, the picture stretched over it), "mark_radius_m"}.  None when the
-    panorama run wrote no texture (before 0.97.24, or --no-nadir-mark)."""
+    """0.97.24: the nadir mark of one variant's folder for the page - its picture from above copied into ``web/panos``
+    and {"file", "depth_m" below the eyes, "radius_m" of the disc the page draws (MARK_SCALE x the mark's own, the
+    picture stretched over it), "mark_radius_m"}.  None when the panorama run wrote no texture (before 0.97.24, or
+    --no-nadir-mark)."""
     for j in sorted(folder.glob("*ods.json")):
         try:
             m = json.loads(j.read_text(encoding="utf-8")).get("nadir_mark") or {}
@@ -210,11 +202,10 @@ def ground_mark(folder: Path, web: Path, pano_dir: Optional[Path] = None, name: 
 
 
 def rover_forward_azimuth(mark: Dict[str, Any]) -> Optional[float]:
-    """0.98.28 (Christian, 16 Nov 2026: "O should take you to the looking straight ahead of where the rover is (the +x
-    direction in rover frame)"): the azimuth (deg east of north) of the rover's +x from a station's ``nadir_mark``
-    record - its own field, or, for a station rendered before 0.98.28, the text's middle less the turn the text has
-    had from the front since 0.98.7 (``nadir.TEXT_AZIMUTH_FROM_FORWARD_DEG``, 135 deg; until 0.98.27 the page took the
-    text's middle itself for the front - 135 deg off).  None when the record has neither."""
+    """0.98.28: the azimuth (deg east of north) of the rover's +x from a station's ``nadir_mark`` record - its own
+    field, or, for a station rendered before 0.98.28, the text's middle less the turn the text has had from the front
+    since 0.98.7 (``nadir.TEXT_AZIMUTH_FROM_FORWARD_DEG``, 135 deg; until 0.98.27 the page took the text's middle
+    itself for the front - 135 deg off).  None when the record has neither."""
     if mark.get("rover_forward_azimuth_deg") is not None:
         return round(float(mark["rover_forward_azimuth_deg"]) % 360.0, 2)
     if mark.get("text_centre_azimuth_deg") is None:
@@ -242,11 +233,10 @@ def rover_layout(folder: Path) -> Optional[str]:
 
 
 def rover_full(folder: Path, dst_dir: Path) -> Optional[str]:
-    """1.0.9 (Christian, 28 Nov 2026: "The rover is blurry in every station"): the rover part's kept 8192 px picture
-    (``<prefix>_station_mesh_rover.jpg`` of the station's ``with_rover`` folder; 1.18 mm a texel at Enchanted Lake,
-    where the files carry it reduced to 4096) copied beside them - "panos/<name>" for the page, which puts it on the
-    rover in place of the file's own picture where the device takes it (the same texture coordinates).  None
-    without it."""
+    """1.0.9: the rover part's kept 8192 px picture (``<prefix>_station_mesh_rover.jpg`` of the station's
+    ``with_rover`` folder; 1.18 mm a texel at Enchanted Lake, where the files carry it reduced to 4096) copied
+    beside them - "panos/<name>" for the page, which puts it on the rover in place of the file's own picture where
+    the device takes it (the same texture coordinates).  None without it."""
     from .station_mesh import _part_files
     for d in (Path(folder), Path(folder) / "with_rover"):
         rp = _part_files(d, "rover") if d.is_dir() else None
@@ -261,13 +251,12 @@ def rover_full(folder: Path, dst_dir: Path) -> Optional[str]:
 
 
 def rover_source(with_rover: Path, out_root: Path) -> Tuple[Path, Optional[str]]:
-    """1.1.0 (Christian, 30 Nov 2026: "give the marble mountain mastcam-z station the ncam rover model and texture"): the
-    folder whose rover surface a station's page entry carries, and the station it is from.  A Mastcam-Z version whose
-    full 3D rover was copied from its Navcam station (``--rover-part-from``: the rover part's record says
-    ``copied_from``) shows that station's rover surface too - the Navcam frames' colors on the same model about the
-    same pivot - in place of its own, which its panorama (no frames of the rover) leaves gray.  The page matched the
-    two by map position and equal RPP versions, so a Navcam station made again by a newer RPP (Sol1965 by 1.0.9,
-    Sol1968_Z34 still 1.0.8) left the Mastcam-Z one with its own gray rover.  (``with_rover``, None) otherwise."""
+    """1.1.0: the folder whose rover surface a station's page entry carries, and the station it is from.  A Mastcam-Z
+    version whose full 3D rover was copied from its Navcam station (``--rover-part-from``: the rover part's record says
+    ``copied_from``) shows that station's rover surface too - the Navcam frames' colors on the same model about the same
+    pivot - in place of its own, which its panorama (no frames of the rover) leaves gray.  The page matched the two by
+    map position and equal RPP versions, so a Navcam station made again by a newer RPP (Sol1965 by 1.0.9, Sol1968_Z34
+    still 1.0.8) left the Mastcam-Z one with its own gray rover.  (``with_rover``, None) otherwise."""
     from .station_mesh import PART
     with_rover = Path(with_rover)
     recs = sorted(with_rover.glob(f"*_{PART['rover']}.json")) if with_rover.is_dir() else []
@@ -315,13 +304,12 @@ def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
     return out
 
 
-# 0.99.32 (Christian, 18 Nov 2026: "Build this as a fifth viewing mode"): one surface from under the rover to the sky
-# (rover_photogrammetry.ibr.station_mesh.assemble_scape), no panorama behind it
+# 0.99.32: one surface from under the rover to the sky (rover_photogrammetry.ibr.station_mesh.assemble_scape), no
+# panorama behind it
 SCAPE_3D = ("scape3d", "3D terrain to the horizon and rover")
 
 
-# 0.99.33 (Christian, 18 Nov 2026: "Build a simple skid steering option. Call it a sixth mode. It will be ride along"):
-# the fifth mode's file with the rover moved over the terrain by the page - a simulation, not a drive on Mars
+# 0.99.33: the fifth mode's file with the rover moved over the terrain by the page - a simulation, not a drive on Mars
 DRIVE_3D = ("drive3d", "Drive the rover (simulation)")
 DRIVE = {"track_m": 2.3,                    # between the left and the right wheels (about)
          "wheels_fwd_m": [1.10, 0.0, -1.07],    # the three axles ahead of the rover's center (about; ROVER_NAV x)
@@ -353,8 +341,8 @@ def compact_entry(glb: Path, dst_dir: Path) -> Dict[str, str]:
 
 def skins_8k(folder: Path, skins: Dict[str, str], dst_dir: Path) -> Dict[str, str]:
     """{color view: "panos/<skin>_8k.jpg"} of the terrain's color skins whose picture is larger than 8192 px: what a headset and a phone load
-    (:func:`rover_photogrammetry.ibr.compact.small_picture`; Christian, 27 Dec 2026: "headsets, load 8k by default").  Not of the raw view, which the
-    page makes from the file's own picture, nor of the normal map, which has 8192 px."""
+    (:func:`rover_photogrammetry.ibr.compact.small_picture`).  Not of the raw view, which the page makes from the file's own picture, nor of the
+    normal map, which has 8192 px."""
     from .compact import small_picture
     from .normal_bake import NORMAL_VIEW_KEY
     out = {}
@@ -505,10 +493,9 @@ WELCOME_ID = "welcome"
 WELCOME_STATION = "Sol0052"                # Van Zyl Overlook (1.0: the sol alone; Sol0052_S003D2046 before)
 WELCOME_WIDTH = 4096
 WELCOME_FIRST_VIEW = "raw color"           # 1.0.1: the welcome view opens in Van Zyl's original color, not muted
-WELCOME_MUTE = (0.60, 0.85, 0.08)          # the welcome picture (0.98.14; Christian, 15 Nov 2026: "the welcome screen should
-#                                            have color, just be a little more muted than the true van zyl ods"): the colors'
-#                                            distance from gray x the first, then x the second + the third x white
-#                                            (0.98.4-0.98.13: gray, 0.55 x gray + 0.20 x white)
+WELCOME_MUTE = (0.60, 0.85, 0.08)          # the welcome picture (0.98.14: in color, a little muted): the colors' distance
+#                                            from gray x the first, then x the second + the third x white (0.98.4-0.98.13:
+#                                            gray, 0.55 x gray + 0.20 x white)
 OLD_TEST_ID = "orientation_test"           # the labeled test pair of before 0.98.4: taken off the list
 
 
@@ -516,14 +503,10 @@ WELCOME_YAW_DEG = 270.0      # 0.98.19: the welcome view opens looking west, whe
 
 
 def welcome_pano(web: Path, station_entry: Optional[Dict[str, Any]], pano_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    """0.98.4 (Christian, 14 Nov 2026: "Remove the fake ods. In its stead put van zyl grayed out with north south and
-    east in the sky in white letters ... Rover Photogrammetry Viewer (0.98.19; was MPPP stereo viewer) for Mars 2020 Perseverance Rover in bold welcoming
-    letters a few meters from the viewer"): the list's first entry - Van Zyl Overlook's panoramas, their colors muted a
-    little (WELCOME_MUTE; gray until 0.98.13), reduced to WELCOME_WIDTH.  0.99.38 (Christian, 19 Nov 2026: "the welcome
-    screen should now have the same color products as Van zyl"): every view of its terrain-only variant (the standard
-    one alone before).  A view whose picture is not here (Van Zyl's pictures are on Hugging Face) keeps the welcome
-    picture made before.  The page draws the words over it (an entry with "welcome": true).  None when Van Zyl is not
-    published."""
+    """0.98.4: the list's first entry - Van Zyl Overlook's panoramas, their colors muted a little (WELCOME_MUTE; gray until 0.98.13), reduced to
+    WELCOME_WIDTH.  0.99.38: every view of its terrain-only variant (the standard one alone before).  A view whose picture is not here (Van Zyl's
+    pictures are on Hugging Face) keeps the welcome picture made before.  The page draws the words over it (an entry with "welcome": true).  None when
+    Van Zyl is not published."""
     if not station_entry:
         return None
     vs = station_entry.get("variants", [])
@@ -531,20 +514,18 @@ def welcome_pano(web: Path, station_entry: Optional[Dict[str, Any]], pano_dir: O
         next((v for v in vs if v.get("views", {}).get("standard")), None)
     if var is None:
         return None
-    # 1.0.1 (Christian, 21 Nov 2026: "remove the gray tone of the welcome screen version of vanzyl. Instead, use the Raw
-    # color as the first skin"): Van Zyl's own pictures, not muted copies (0.98.4 gray, 0.98.14-1.0 muted colors).
-    # The copies of before are removed
+    # 1.0.1: Van Zyl's own pictures, not muted copies (0.98.4 gray, 0.98.14-1.0 muted colors). The copies of before are
+    # removed
     for f in (web / "panos").glob(f"{WELCOME_ID}*{STACK}") if (web / "panos").is_dir() else ():
         f.unlink()
     return welcome_from(station_entry)
 
 
 def welcome_from(station_entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """1.0.1 (Christian, 21 Nov 2026: "the welcome screen should be the same as van zyl just with the original color and
-    the welcome text with the controls"): the welcome entry from Van Zyl's entry as it stands - every variant of it
-    (stereo, the rover, full 3D, the drive) with its own files; the page opens it in the original color (HOME_VIEW in
-    rover_photogrammetry/viewer/index.html) and draws the words.  Made again after an upload (:func:`rover_photogrammetry.ibr.hf.publish`), when Van
-    Zyl's files have their addresses on the dataset.  None without a variant with the standard view."""
+    """1.0.1: the welcome entry from Van Zyl's entry as it stands - every variant of it (stereo, the rover, full 3D, the drive) with its own files;
+    the page opens it in the original color (HOME_VIEW in rover_photogrammetry/viewer/index.html) and draws the words.  Made again after an upload
+    (:func:`rover_photogrammetry.ibr.hf.publish`), when Van Zyl's files have their addresses on the dataset.  None without a variant with the
+    standard view."""
     import copy
     vs = (station_entry or {}).get("variants", [])
     var = next((v for v in vs if v.get("key") == "masked" and v.get("views", {}).get("standard")), None) or \
@@ -566,7 +547,7 @@ def _welcome_entry(views) -> Dict[str, Any]:
     if isinstance(views, Path):
         views = {"standard": "panos/" + views.name}
     return {"id": WELCOME_ID, "title": "Welcome", "welcome": True, "site_name": "Rover Photogrammetry Viewer (RPV)",
-            "yaw_deg": WELCOME_YAW_DEG,                       # 0.98.19 (Christian, 16 Nov 2026): it opens looking west
+            "yaw_deg": WELCOME_YAW_DEG,                       # 0.98.19: it opens looking west
             "variants": [{"key": "welcome", "label": "welcome", "views": dict(views)}]}
 
 
@@ -574,9 +555,9 @@ TRAVERSE_POINTS = 400
 
 
 def traverse_map() -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
-    """0.98.5 (Christian, 14 Nov 2026: "a little page attached to the left hand that has a little x on the map"): the
-    rover's traverse for the page's small map - (the waypoint table, {"origin_en": [E, N] meters, "xy": [[x, y], ...]
-    meters east and north of the origin, about TRAVERSE_POINTS of them in drive order}).  (None, None) without the table."""
+    """0.98.5: the rover's traverse for the page's small map - (the waypoint table, {"origin_en": [E, N] meters, "xy": [[x,
+    y], ...] meters east and north of the origin, about TRAVERSE_POINTS of them in drive order}).  (None, None) without the
+    table."""
     try:
         from ..waypoints.table import load_waypoints, _props, _en
         wp = load_waypoints()
@@ -618,11 +599,11 @@ def ortho_sources(root: Optional[PathLike] = None) -> List[str]:
 
 def traverse_ortho(wp: Dict[str, Any], traverse: Dict[str, Any], web: Path, root: Optional[PathLike] = None,
                    size: int = ORTHO_PX, old: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
-    """0.98.14 (Christian, 15 Nov 2026: "Add low res ortho to the info map"): the orbital orthomosaic under the
-    traverse, ``size`` pixels a side, as ``web/panos/traverse_ortho.jpg`` - {"file", "extent": [x0, y0, x1, y1] in
-    the traverse map's meters (north up), "m_per_px", "source"}.  ``old``: the record of the list there; when it has
-    the same extent and its file is there, nothing is read again (the mosaic is 7 GB).  None without an orthomosaic,
-    rasterio or pyproj - the map is then the line alone."""
+    """0.98.14: the orbital orthomosaic under the traverse, ``size`` pixels a side, as
+    ``web/panos/traverse_ortho.jpg`` - {"file", "extent": [x0, y0, x1, y1] in the traverse map's meters (north up),
+    "m_per_px", "source"}.  ``old``: the record of the list there; when it has the same extent and its file is
+    there, nothing is read again (the mosaic is 7 GB).  None without an orthomosaic, rasterio or pyproj - the map is
+    then the line alone."""
     xy = np.asarray(traverse["xy"], float)
     c = 0.5 * (xy.min(axis=0) + xy.max(axis=0))
     h = 0.5 * float(np.ptp(xy, axis=0).max()) * (1.0 + 2.0 * ORTHO_MARGIN)
@@ -708,8 +689,7 @@ DEM_ROOTS_FALLBACK = (r"D:\rover_blocks\dem",)   # m20_dem_env.bat's default DEM
 
 def dtm_files(root: Optional[PathLike]) -> List[str]:
     """The HiRISE DTMs as m20_dem_env.bat (make_maps) finds them (msr_trn, then m2020_trn): under ``<root>/dem``, else
-    ``RPP_SCAPES``'s ``dem``, else D:\\rover_blocks\\dem, else ``M20_DEMS``.  1.1.3 (Christian, 9 Dec 2026: "The rpv info
-    map image should be rendered from the full res dtms just like the make_maps"): the stations' root
+    ``RPP_SCAPES``'s ``dem``, else D:\\rover_blocks\\dem, else ``M20_DEMS``.  1.1.3: the stations' root
     (D:\\rover_blocks_f3) has no ``dem`` folder, so the map was drawn on the ~70 m terrain."""
     dems = [Path(root) / "dem"] if root else []
     sc = rpp_env.get("RPP_SCAPES", "").strip()
@@ -778,14 +758,10 @@ def render_dtm_map(root: Optional[PathLike], key: Dict[str, Any]) -> Optional[Pa
 
 def traverse_dtm(wp: Dict[str, Any], traverse: Dict[str, Any], web: Path, root: Optional[PathLike] = None,
                  old: Optional[Dict[str, Any]] = None, render: bool = True) -> Optional[Dict[str, Any]]:
-    """0.98.19 (Christian, 16 Nov 2026: "The map in the info tab should be the same background as
-    m20_mars_to_rover_sites_dtm figure D. Render a blank version of that with the traverse and 2 km scale bar. Put an
-    orange x over the ods' particular location"): the blank panel D as ``web/panos/traverse_dtm.jpg`` - {"file",
-    "extent": [x0, y0, x1, y1] in the traverse map's meters (north up), "px", "source", "background"}.  The traverse and
-    the scale bar are in the picture; the page draws the x.  (Christian, 16 Nov 2026: "render it from the high res dtm on the
-    computer. If it isn't there then, have the ibr script render it once and save it for reuse until it changes"):
-    drawn once on the HiRISE DTMs of ``<root>/dem`` and kept in ``<root>/dem/ods_info_map``; drawn again
-    (``render``) when the DTM files or the traverse's last sol differ from the kept one's.  None without one - the page then draws the orthomosaic map of 0.98.14."""
+    """0.98.19: the blank panel D as ``web/panos/traverse_dtm.jpg`` - {"file", "extent": [x0, y0, x1, y1] in the traverse map's meters (north up),
+    "px", "source", "background"}.  The traverse and the scale bar are in the picture; the page draws the x.  It is drawn once on the HiRISE DTMs of
+    ``<root>/dem`` and kept in ``<root>/dem/ods_info_map``; drawn again (``render``) when the DTM files or the traverse's last sol differ from the
+    kept one's.  None without one - the page then draws the orthomosaic map of 0.98.14."""
     src = dtm_map_source(web, root)
     if render and not rpp_env.get("RPP_ODS_MAP", "").strip():
         key = dtm_map_key(wp, root)
@@ -879,16 +855,14 @@ def station_info(folder: Path) -> Dict[str, Any]:
 
 CENTER_JPG = "_360_center.jpg"     # 0.99.36: the panorama from the pivot (one eye, 2:1), for a screen
 CENTER_FULL_JPG = "_360_center_16k.jpg"
-CENTER_FULL_WIDTH = 16384          # 0.99.36 (Christian: "the 2d rpv should show the 16k center panorama if the viewer's
-#                                    platform can handle it"): the full-width copy, for a page whose GPU takes it
+CENTER_FULL_WIDTH = 16384          # 0.99.36: the full-width copy, for a page whose GPU takes it
 
 
 def center_view(folder: PathLike, pano_dir: PathLike, width: int, quality: int = 88,
                 full_width: int = CENTER_FULL_WIDTH) -> Optional[Dict[str, str]]:
-    """0.99.36 (Christian, 19 Nov 2026: "for the rpv browser layer, include center with the left and right eye if
-    center is available"): the 8-bit center panorama of one variant's folder (``<prefix>_ods_center.png``, written by
-    ``rpp ods --eyes ... center``: the with-rover variant has it when the rover surface is made) as JPEGs in
-    ``pano_dir``: ``<prefix>_360_center.jpg`` at most ``width`` wide, and - when the panorama is wider than that -
+    """0.99.36: the 8-bit center panorama of one variant's folder (``<prefix>_ods_center.png``, written by ``rpp ods
+    --eyes ... center``: the with-rover variant has it when the rover surface is made) as JPEGs in ``pano_dir``:
+    ``<prefix>_360_center.jpg`` at most ``width`` wide, and - when the panorama is wider than that -
     ``<prefix>_360_center_16k.jpg`` at most ``full_width`` wide (the page takes it where the GPU can hold it).
     Returns {"standard": "panos/<name>", "full": "panos/<name>" or absent}, or None without a center panorama."""
     import cv2
@@ -1001,8 +975,8 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         entry: Dict[str, Any] = {"id": d.name, "title": d.name, "variants": [], "mppp": __version__, "rpp": __version__, "author": "Christian Tate",
                                  "published": time.strftime("%Y-%m-%d")}
         entry.update({k: v for k, v in ((titles or {}).get(d.name) or {}).items() if v is not None})
-        # z114 (Christian, 7 Dec 2026: "in rpv viewer, add the time that the render complete as well as the date"): when
-        # the station's panoramas or full 3D model were last written (the newer of ods.json and *_station_scape.glb), UTC
+        # z114: when the station's panoramas or full 3D model were last written (the newer of ods.json and
+        # *_station_scape.glb), UTC
         try:
             ts = [f.stat().st_mtime for f in [d / "ods.json", *d.glob("*_station_scape.glb")] if f.is_file()]
             if ts:
@@ -1063,15 +1037,15 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
                         fifth = dict(var, key=SCAPE_3D[0], label=SCAPE_3D[1], station_mesh=sc, **extra)
                         if "rover" in (sc.get("parts") or []):    # 0.99.33: the sixth mode needs the rover in the file
                             sixth = dict(var, key=DRIVE_3D[0], label=DRIVE_3D[1], station_mesh=dict(sc, drive=drive_settings()), **extra)
-        # 0.98.4 (Christian, 14 Nov 2026: "always at ground level even when the rover is displayed"): with the rover in
-        # the picture the mark was put at the deck's depth under the mast; the page's disc lies on the terrain in both
-        # variants - the terrain-only variant's depth, the disc as wide there as it looks in the panorama
+        # 0.98.4: with the rover in the picture the mark was put at the deck's depth under the mast; the page's disc
+        # lies on the terrain in both variants - the terrain-only variant's depth, the disc as wide there as it looks
+        # in the panorama
         ground = next((v["ground_mark"] for v in entry["variants"] if v["key"] == "masked" and v.get("ground_mark")), None)
         for v in entry["variants"]:
             if ground and not v.get("ground_mark") and v["key"] != "masked":
-                # 0.98.19 (Christian, 16 Nov 2026: "the blue disk in the projected rover ods does not spin"): a rover
-                # panorama of 0.98.4-0.98.18 wrote no mark texture (its last eye, the pivot's, carries none) - the
-                # terrain-only variant's disc, at the terrain's level, covers the mark baked into the picture
+                # 0.98.19: a rover panorama of 0.98.4-0.98.18 wrote no mark texture (its last eye, the pivot's,
+                # carries none) - the terrain-only variant's disc, at the terrain's level, covers the mark baked into
+                # the picture
                 v["ground_mark"] = dict(ground)
             gm = v.get("ground_mark")
             if ground and gm and v["key"] != "masked" and ground["depth_m"] > gm["depth_m"]:
@@ -1114,8 +1088,8 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         for f in (web / "panos").glob(OLD_TEST_ID + "*"):
             f.unlink()
     old.pop(WELCOME_ID, None)
-    # 1.1.5.dev24 (Christian, 15 Dec 2026): each station's waypoint, block and product versions (rover_photogrammetry.ibr.stations_file),
-    # for every listed station whose folder is in out_root - also those not published by this run
+    # 1.1.5.dev24: each station's waypoint, block and product versions (rover_photogrammetry.ibr.stations_file), for every listed station
+    # whose folder is in out_root - also those not published by this run
     from . import stations_file
     if wp is None:
         try:
@@ -1197,11 +1171,10 @@ ANALYTICS_PROVIDERS = {"umami": ("website_id",), "goatcounter": ("endpoint",)}
 
 
 def install_analytics(web_dir: PathLike, source: Optional[PathLike] = None) -> Optional[Path]:
-    """1.1.0 (Christian, 30 Nov 2026: "a way of tracking how many people visit the website and how long they stay
-    active and what sites they look for how long"): ``analytics.json`` into the site from ``source`` or
-    ``RPP_ANALYTICS`` (a file: {"provider": "umami", "website_id": ...} or {"provider": "goatcounter", "endpoint": ...}).
-    Without either, a file already in the site stays as it is (the page counts nothing when there is none).  The file
-    is checked: an unknown provider or a missing key is refused (the page would load nothing anyway)."""
+    """1.1.0: ``analytics.json`` into the site from ``source`` or ``RPP_ANALYTICS`` (a file: {"provider": "umami",
+    "website_id": ...} or {"provider": "goatcounter", "endpoint": ...}). Without either, a file already in the site stays
+    as it is (the page counts nothing when there is none).  The file is checked: an unknown provider or a missing key is
+    refused (the page would load nothing anyway)."""
     src = source or rpp_env.get("RPP_ANALYTICS")
     web = Path(web_dir)
     if src and str(src).strip().lower() in ("none", "off", "-"):     # 1.1.0: no analytics in this site
@@ -1280,9 +1253,7 @@ def _git(repo: Path, *args: str, timeout: Optional[int] = None) -> Tuple[int, st
 
 def upload(web_dir: PathLike, stations: Sequence[str] = (), remote: str = "origin", tries: int = PUSH_TRIES,
            wait_s: float = PUSH_WAIT_S) -> Dict[str, Any]:
-    """0.97.21 (Christian, 13 Nov 2026: "I'd also like the option to upload the ods after the one bat file
-    completes"); 0.97.24 (14 Nov: "The ibr bat script should by default upload the latest ods and other files to
-    Github when it is done. how could this be made reliable?").
+    """0.97.21: an option; 0.97.24: by default when a run is done.
 
     ``web_dir/panos`` and ``web_dir/panos.json`` are committed in the repository that holds ``web_dir`` (those paths
     only; nothing else that is changed or staged goes into the commit), then the branch is pushed to ``remote`` -
@@ -1322,10 +1293,10 @@ def upload(web_dir: PathLike, stations: Sequence[str] = (), remote: str = "origi
     if (web / "mars2020_stations.json").is_file():                 # 1.1.5.dev24: the stations file beside it
         paths.append(str(web / "mars2020_stations.json"))
     paths += [str(web / n) for n in ("review.json", "panos_approved.json") if (web / n).is_file()]     # 1.2.1
-    # 0.99.36 (Christian, 19 Nov 2026: 'the rpv still has "Mars rover panorama viewer (RPV)" at the upper left'): the
-    # page itself too - since the viewer moved to its own repository (ctate7163/rpv, 0.99.13) publish copied the new
-    # index.html into it on every run, but only panos/ and panos.json were committed, so the live page stayed at the
-    # one of 17 Nov.  The page, its libraries and .nojekyll are committed with the panoramas when they changed.
+    # 0.99.36: the page itself too - since the viewer moved to its own repository (ctate7163/rpv, 0.99.13) publish
+    # copied the new index.html into it on every run, but only panos/ and panos.json were committed, so the live page
+    # stayed at the one of 17 Nov.  The page, its libraries and .nojekyll are committed with the panoramas when they
+    # changed.
     paths += [str(web / n) for n in PAGE_FILES if (web / n).exists()]
     rc, out = _git(repo, "add", "--", *paths)
     if rc:

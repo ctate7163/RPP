@@ -1,34 +1,32 @@
 """
-rpp.ibr.rover_fit - the rover model placed on the station's own frames, traceable to the deck survey (1.0.9).
+rover_photogrammetry.ibr.rover_fit - the rover model placed on the station's own frames, traceable to the deck survey (1.0.9).
 
-Christian, 28 Nov 2026: "Perform a study like the deck joint only you tweak the rover surfaces until multiple images
-hit the rover at the same points.  This should be traceable to the fiducial surveyed locations and to the VF
-locations.  Determine if it's the camera rig mast models or the NASA 3d model that is the issue" - then "Implement 1
-through 4" of the study's proposals (claude/rover-model-study-2026-11-28-...):
+From the rover model study (is the misfit in the cameras, the mast's models or NASA's 3D model? measured at the
+surveyed fiducials and VFs), its four proposals:
 
 1. **Placement.**  ``rpp mesh --rover`` places the model by one rigid fit of the frames' label CAHVOR poses to their
-   aligned poses (:func:`rpp.ibr.rover_deck.rover_pose`).  The label poses carry the label mast kinematics' pointing
+   aligned poses (:func:`rover_photogrammetry.ibr.rover_deck.rover_pose`).  The label poses carry the label mast kinematics' pointing
    errors (60-190 mdeg, varying with azimuth and elevation), so the fit lands 0.3-6 mm off at the deck (Sol0474:
    5.8 mm, 0.12 deg), and a few frames with odd label poses pull its mean rotation (Sol0052: six frames 0.47 deg and
    118 mm off).  Here the station's own Navcam frames are matched to each other on the rover (tangent-plane patches,
    phase correlation and NCC) and triangulated with their aligned poses; the model is then moved, rigidly, onto
    those points (robust point-to-plane fit on the body: the deck, placed on the model by the seven surveyed fiducial
    discs, 2.2 mm rms).  The vicarious fiducials and the surveyed targets (RNAV, from the deck-joint chain, tied to
-   the survey: ``rpp/data/rover/rover_vf_points.json``) are triangulated the same way and checked against the
+   the survey: ``rover_photogrammetry/data/rover/rover_vf_points.json``) are triangulated the same way and checked against the
    placement before and after (point-to-plane along their own surfaces): that is the traceability.
 2. **The model's refinements** (pieces moved, surfaces raised where the hardware stands proud of NASA's) are in
-   :mod:`rpp.ibr.rover_model` (``perseverance_rmech_refined.npz``), made by
+   :mod:`rover_photogrammetry.ibr.rover_model` (``perseverance_rmech_refined.npz``), made by
    ``scripts/dev/rover_model_study/build_refined.py`` from five stations.
 3. **The stowed arm** (two rigid groups fitted to the 63 stowed-arm VFs) is part of the same file.
 4. **The wheels.**  The model's suspension is in its level-ground pose; each wheel is moved (a translation, within
    ``WHEEL_PRIOR_M``) onto the triangulated points of that wheel.  The moves go into ``rover_deck.json`` ("moves")
-   and :func:`rpp.ibr.rover_model.model_in_block` applies them.
+   and :func:`rover_photogrammetry.ibr.rover_model.model_in_block` applies them.
 
 The fit writes ``rover_deck.json`` (the label fit kept as ``rover_deck_label.json``, always the starting point, so
 a fit made again does not drift) and ``rover_fit.json`` (the record).  The rover part of the full 3D model is made
-again from it by the finishing pass when :func:`model_stamp` changes (:mod:`rpp.ibr.single_sites`).
+again from it by the finishing pass when :func:`model_stamp` changes (:mod:`rover_photogrammetry.ibr.single_sites`).
 
-    python -m rpp.ibr.rover_fit <block> --out <station>/with_rover
+    python -m rover_photogrammetry.ibr.rover_fit <block> --out <station>/with_rover
 """
 from __future__ import annotations
 
@@ -46,7 +44,7 @@ PathLike = Union[str, Path]
 log = logging.getLogger("rpp.ibr")
 
 ROVER_FIT_VERSION = 3            # 2 (1.1.0): the stowed arm moved onto its own points (fit_arm); 3 (1.1.3): its joints on the masks
-ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rpp.ibr.ods.ROVER_ONE_FRAME_POWER)
+ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rover_photogrammetry.ibr.ods.ROVER_ONE_FRAME_POWER)
 LABEL_DECK_JSON = "rover_deck_label.json"
 FIT_JSON = "rover_fit.json"
 VF_FILE = Path(__file__).resolve().parents[1] / "data" / "rover" / "rover_vf_points.json"
@@ -58,20 +56,19 @@ MAX_SLIDE_M = 0.03              # ... within this distance of the model point
 FACING_MIN = 0.4                # |cos| of the view angle to the surface (grazing views out)
 VISIBLE_TOL_M = 0.003           # the model point is the first hit of the ray
 RESID_MAX_PX = 1.5              # a triangulated point: every observation within this (native px)
-# z90 (Christian, 5 Dec 2026, 20:45: "Hazcams are important and should not be dropped"): a Hazcam observation is
-# held to a limit of its own (the Hazcams' fisheye models and body-fixed poses are looser than the Navcams' at the
-# rover's own range), and the observation dropped first is the worst against ITS camera's limit - before, the
-# Hazcam was almost always the worst in pixels and went first, so its points never formed
+# z90: a Hazcam observation is held to a limit of its own (the Hazcams' fisheye models and body-fixed poses are
+# looser than the Navcams' at the rover's own range), and the observation dropped first is the worst against ITS
+# camera's limit - before, the Hazcam was almost always the worst in pixels and went first, so its points never
+# formed
 RESID_MAX_HAZCAM_PX = 3.0
 # z97: the remakes of 5-6 Dec counted where the Hazcam observations go (lost_at): of ~667 sample points a Hazcam sees,
 # 92 % were seen by that one frame only - the other Hazcam eye, 25 cm away, never "saw" the same wheel face.  The
 # visibility ray starts at the camera center, which on the Hazcams likely lies inside the CAD model's camera housing, so the
 # ray would hit the housing at once (to be confirmed by sees_by_frame).  It now starts VIS_START_M out along the ray.
 VIS_START_M = 0.10
-# 3 Dec 2026 (Christian: "Use the front hazcam images to place and texture the arm and wheels surfaces viewed from their
-# perspective"): the station's front Hazcam pair joins the fit's frames.  Its points (the turret, the stowed arm's
-# underside, the front wheels and their suspension) count for the arm's and the wheels' moves; the body's placement,
-# the fiducials and the surveyed targets stay on the Navcams (a point any Hazcam frame observed is left out of it)
+# 3 Dec 2026: the station's front Hazcam pair joins the fit's frames.  Its points (the turret, the stowed arm's
+# underside, the front wheels and their suspension) count for the arm's and the wheels' moves; the body's placement, the
+# fiducials and the surveyed targets stay on the Navcams (a point any Hazcam frame observed is left out of it)
 FIT_HAZCAM = "F"
 PLACE_PARTS = ("body",)         # the placement fit: the body (deck, sides); not the arm, the antenna (pointed every
 #                                 sol), the suspension or the wheels (articulated)
@@ -80,11 +77,9 @@ PRIOR_DEG, PRIOR_M = 0.3, 0.010           # the placement correction's priors (1
 HUBER_M = 0.003
 ACCEPT_MAX_DEG, ACCEPT_MAX_M = 1.0, 0.03  # a larger correction is not taken (recorded, label placement kept)
 WHEEL_PRIOR_M = 0.03
-# 1.1.0 (Christian, 1 Dec 2026: "The rover arm also look a little out of place. could it move forward a little? study a
-# better placement for the rover robotic arm and how to tweak and improve it for each station. The cross hash pattern
-# on the drill head also looks miss aligned"): the stowed arm is one rigid group fitted to the VFs of many stations; at
-# each station it is moved (a translation and a small turn about its own centroid) onto that station's triangulated
-# points of the arm - the stow repeats to a few millimeters and a fraction of a degree, the turret less well
+# 1.1.0: the stowed arm is one rigid group fitted to the VFs of many stations; at each station it is moved (a
+# translation and a small turn about its own centroid) onto that station's triangulated points of the arm - the stow
+# repeats to a few millimeters and a fraction of a degree, the turret less well
 ARM_PRIOR_M, ARM_PRIOR_DEG = 0.02, 1.0
 ARM_MAX_M, ARM_MAX_DEG = 0.04, 3.0
 ARM_MIN_POINTS = 30
@@ -98,14 +93,15 @@ FRAME_FLAG_PX = 3.0             # a frame whose median residual on the rover is 
 
 # --------------------------------------------------------------------------------------------- the stamp
 def model_stamp() -> str:
-    """What the rover part of the full 3D model is made from beside :func:`rpp.ibr.station_mesh.model_code`: this
+    """What the rover part of the full 3D model is made from beside :func:`rover_photogrammetry.ibr.station_mesh.model_code`: this
     module, the rover model's module and its data files.  A rover part made under another stamp is made again."""
+    from ..code_trace import same_code
     here = Path(__file__).resolve().parent
     h = hashlib.sha1()
     for f in [here / "rover_fit.py", here / "rover_model.py", here / "rover_deck.py"] + sorted((here.parent / "data" / "rover").glob("*")):
         if f.is_file():
             h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
-    return h.hexdigest()[:16]
+    return same_code(h.hexdigest()[:16])
 
 
 # --------------------------------------------------------------------------------------------- frames
@@ -225,8 +221,8 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
                     gap[ins] = th - L[ins]
                 why.setdefault(f.name, {"inside": ins, "facing": facing, "gap": gap})
     if stats is not None and len(why) >= 2:
-        # 1.1.3 (Christian, 10 Dec 2026: "why are the front hazcams not included?"; Sol1454: each eye sees ~360 sample
-        # points, 18 in common): for every pair of Hazcam frames, what the second does with the points the first sees
+        # 1.1.3 (the front Hazcams join the fit; Sol1454: each eye sees ~360 sample points, 18 in common): for every
+        # pair of Hazcam frames, what the second does with the points the first sees
         pairs = {}
         for a_ in why:
             for b_ in why:
@@ -266,8 +262,8 @@ def triangulate(frames: Sequence[Frame], X: np.ndarray, n: np.ndarray, scene, se
         return float(np.corrcoef(p, q)[0, 1])
 
     out = []
-    # 1.1.2 z89 (Christian, 5 Dec 2026: "Tell me about the hazcam 0 points issue"): where the Hazcam observations
-    # are lost - ``stats`` counts, for the sample points a Hazcam frame sees, each step they fail at (records only)
+    # 1.1.2 z89: where the Hazcam observations are lost - ``stats`` counts, for the sample points a Hazcam frame
+    # sees, each step they fail at (records only)
     st = stats if stats is not None else {}
     for k in ("hazcam_sees", "hazcam_only_view", "hazcam_ref_flat", "hazcam_is_ref", "hazcam_match_tried",
               "hazcam_match_failed", "hazcam_dropped_residual", "hazcam_kept"):
@@ -509,14 +505,14 @@ def fit_arm(points: List[Dict[str, Any]], pose: Dict[str, Any]) -> Dict[str, Any
             "forward_mm": round(1000 * float(x[0]), 1)}
 
 
-# 1.1.3 (Christian, 9 Dec 2026: "build the arm fix"): the stowed arm's joint angles fitted to the frames' rover masks.
-# On Van Zyl's NCAM00303 the posed model's arm stood a median 4.6 px (p90 14 px) past the mask on terrain - the
-# forearm plate's top edge most - and those texels took the terrain's colors.  The fit turns the five joints (about the
-# stow pose, NASA's chain: kinematics, no free moves) so that the arm's surface points fall inside the masks' hardware:
-# the cost of a point is its distance (px) from the hardware in each frame that has it in view, Huber beyond
-# ARM_JOINT_HUBER_PX, with a prior of ARM_JOINT_PRIOR_DEG per joint and at most ARM_JOINT_MAX_DEG.  Taken when the share
-# of points outside the hardware by more than 2 px falls by ARM_JOINT_MIN_GAIN or more.  A point behind the body or on
-# the arm's own far side falls on hardware and costs nothing: the cost only sees the arm standing out against terrain.
+# 1.1.3: the stowed arm's joint angles fitted to the frames' rover masks. On Van Zyl's NCAM00303 the posed model's arm
+# stood a median 4.6 px (p90 14 px) past the mask on terrain - the forearm plate's top edge most - and those texels took
+# the terrain's colors.  The fit turns the five joints (about the stow pose, NASA's chain: kinematics, no free moves) so
+# that the arm's surface points fall inside the masks' hardware: the cost of a point is its distance (px) from the
+# hardware in each frame that has it in view, Huber beyond ARM_JOINT_HUBER_PX, with a prior of ARM_JOINT_PRIOR_DEG per
+# joint and at most ARM_JOINT_MAX_DEG.  Taken when the share of points outside the hardware by more than 2 px falls by
+# ARM_JOINT_MIN_GAIN or more.  A point behind the body or on the arm's own far side falls on hardware and costs nothing:
+# the cost only sees the arm standing out against terrain.
 ARM_JOINT_SAMPLES = 6000
 ARM_JOINT_PRIOR_DEG = 1.0
 ARM_JOINT_MAX_DEG = 3.0
@@ -526,16 +522,15 @@ ARM_JOINT_MIN_GAIN = 0.2
 ARM_JOINT_PRIOR_PX2 = 0.5       # the prior's weight: a joint 1 sigma off costs as much as this mean squared px
 ARM_JOINT_PRIOR_PX2_FILL = 0.02  # 1.1.4.dev19: the prior with ARM_FILL - the data term is a mean over every arm point, most
 #                                  of them on the hardware, so 0.5 held a 1.5 deg joint error in place (rendered test masks)
-# 1.1.4.dev19 (Christian, 14 Dec 2026, NLF_0502's rover mask: "two parts on the drill need to come out a little to match
-# the images ... an offset that is probably in the arm placement"): the cost above only sees the arm standing OUT
-# against terrain, so nothing pulled the model out where the frame shows arm hardware the model does not cover - a
-# fit could even shrink the arm's outline into the hardware.  The fit now also costs the other side: the mask's
-# hardware within ARM_FILL_BAND_PX of the arm's outline at the stow pose, not covered by the rest of the rover model,
-# takes its distance (px) to the posed arm's outline (the arm's triangles drawn), Huber as above, ARM_FILL_WEIGHT of
-# the first term.  Taken when the two shares together (outside by more than 2 px; uncovered by more than 2 px) fall by
-# ARM_JOINT_MIN_GAIN.  The frames are worked at ARM_FILL_WORK_PX on their long side (distances in full-size px).
-# OFF until Christian has looked at the before / after overlays (arm_fit_test_v1, 14 Dec 2026): dev20 goes to the RPV
-# runners without it, so their stations' 3D products are unchanged.
+# 1.1.4.dev19 (NLF_0502's rover mask: two parts of the drill stand farther out in the image than in the model): the cost
+# above only sees the arm standing OUT against terrain, so nothing pulled the model out where the frame shows arm
+# hardware the model does not cover - a fit could even shrink the arm's outline into the hardware.  The fit now also
+# costs the other side: the mask's hardware within ARM_FILL_BAND_PX of the arm's outline at the stow pose, not covered
+# by the rest of the rover model, takes its distance (px) to the posed arm's outline (the arm's triangles drawn), Huber
+# as above, ARM_FILL_WEIGHT of the first term.  Taken when the two shares together (outside by more than 2 px; uncovered
+# by more than 2 px) fall by ARM_JOINT_MIN_GAIN.  The frames are worked at ARM_FILL_WORK_PX on their long side
+# (distances in full-size px). OFF until the before / after overlays have been looked at (arm_fit_test_v1, 14 Dec 2026):
+# dev20 goes to the RPV runners without it, so their stations' 3D products are unchanged.
 ARM_FILL = False
 ARM_FILL_BAND_PX = 24.0
 ARM_FILL_WEIGHT = 1.0
@@ -822,9 +817,9 @@ def vf_residual_mm(vf: Dict[str, Any], pose: Dict[str, Any]) -> Optional[float]:
 
 
 # --------------------------------------------------------------------------------------------- the surveyed targets
-# Christian, 29 Nov 2026: "Use the fiducials and vf to accurately align the rover in the primary images."  The body
-# fit above is point-to-plane, and the deck is mostly one plane: it holds the rover's tilt and height and little of
-# where it sits along the deck.  Against the surveyed deck targets found in the frames, the label placement stood
+# The body fit above is point-to-plane, and the deck is mostly one plane: it holds the rover's tilt and height and
+# little of where it sits along the deck.  Against the surveyed deck targets found in the frames, the label
+# placement stood
 # 4.6-8.9 full-resolution px off (2-4 mm at the targets) at four stations and the body fit 2.9-8.9 px.  The targets
 # are found here by the point symmetry of their quadrant pattern (the detector of the deck studies,
 # rpp_studies.calibration.fiducials.detect_target) and the pose is solved with them: their reprojection in every
@@ -976,10 +971,9 @@ def solve_with_targets(frames: Sequence[Frame], obs, pose: Dict[str, Any], body_
 # --------------------------------------------------------------------------------------------- the station
 def primary_frames(st: Dict[str, Any]) -> List[str]:
     """The station's primary Navcam frames - those of its own sol (the sol in its name, else its first sol) - and
-    (3 Dec 2026, FIT_HAZCAM) its front Hazcam frames of that sol.
-    Christian, 28 Nov 2026: "The rover model relative to the terrain should be set from the attitudes and positions
-    of primary images.  The site frame positions are not accurate enough": the placement takes the aligned poses of
-    these frames only (at Sol0052 the frames of sols 54-64 at the same drive carry label poses 0.2-0.5 deg off)."""
+    (3 Dec 2026, FIT_HAZCAM) its front Hazcam frames of that sol. The site frame positions are not accurate enough,
+    so the placement takes the aligned poses of these frames only (at Sol0052 the frames of sols 54-64 at the same
+    drive carry label poses 0.2-0.5 deg off)."""
     import re
     m = re.match(r"Sol(\d+)", str(st.get("station", "")))
     sol = int(m.group(1)) if m else (int(st["sols"][0]) if st.get("sols") else None)
@@ -1142,11 +1136,11 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     except Exception as e:                                        # noqa: BLE001 - the arm where the model has it
         arm = {"error": f"{type(e).__name__}: {e}"}
     rec["arm"] = arm
-    # 6. (1.1.3) the arm's joints on the masks - in place of the rigid move (kinematics only, Christian 7 Dec)
+    # 6. (1.1.3) the arm's joints on the masks - in place of the rigid move (kinematics only)
     try:
         label_arm = label_hga = None
         for fs_ in (out / "frame_states.json", out.parent / "frame_states.json"):
-            if fs_.is_file() and frames:                          # the label's arm angles (rpp.ibr.frame_state)
+            if fs_.is_file() and frames:                          # the label's arm angles (rover_photogrammetry.ibr.frame_state)
                 try:
                     sts = json.loads(fs_.read_text(encoding="utf-8"))
                     sts = sts.get("frames", sts) if isinstance(sts, dict) else {}
@@ -1244,7 +1238,7 @@ def _np(o):
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m rpp.ibr.rover_fit", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m rover_photogrammetry.ibr.rover_fit", description=__doc__.split("\n\n")[0])
     ap.add_argument("block", help="the block folder (with colmap/)")
     ap.add_argument("--out", required=True, help="the station's rover-shown folder (rover_deck.json)")
     ap.add_argument("--samples", type=int, default=SAMPLES)

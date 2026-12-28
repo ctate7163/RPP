@@ -1,8 +1,6 @@
 """
 rover_photogrammetry.ibr.scales - what the colors of the per-image pictures in ``photometry_jpg/`` mean, and the way back to numbers
-(0.97.7; Christian, 13 Nov 2026: "Do the photometry_jpg products have a constant scale so that we can take the jpg and
-get the actual range, normal vector, emission angle ... We would need to know the float with units to color mapping.
-Please make sure those mapping parameters are attached to the images and easy to read back into floats").
+(0.97.7).
 
 The scales are constants - the same for every image, station and run:
 

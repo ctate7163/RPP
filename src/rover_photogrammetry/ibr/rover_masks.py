@@ -1,7 +1,6 @@
 """
 rover_photogrammetry.ibr.rover_masks - rover masks from the mask model for the panoramas, for frames the block made without it
-(0.98.25, Christian 16 Nov 2026: "the z34 without the rover still has a lot of hardware. you may need to rerun those
-images with the mask inference enabled").
+(0.98.25).
 
 A block may process some frames with the mask model off (``no_mask_inference_at`` in sites.json: Three Forks north's
 ZCAM08692 and the sol 688 Navcam 360 keep the rover in for the deck-fiducial work).  Their ``masks/`` hold only the

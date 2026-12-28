@@ -1,12 +1,9 @@
 """
 ``mars2020_stations.json``: the viewer's station list with each station's waypoint, block and product versions.
 
-Christian, 15 Dec 2026 (14:35-14:51): "add the waypoint info now ... Call it mars2020_stations.json instead of
-panos.json ... Include also the date and version number on which the 3d products were generated ... and include the
-block name from which the 3d model was made ... Remove [the old name's] lines" - and "reads like it has one line.
-please add returns for each line".  1.1.5.dev24: :func:`rover_photogrammetry.ibr.web.publish` writes it at every publish (the one-off script of
-15 Dec, ``make_mars2020_stations_v3.py``, did it once).  ``panos.json`` is still written beside it, the same list,
-for one release (pages and links that read it keep working).
+One item stands on a line.  1.1.5.dev24: :func:`rover_photogrammetry.ibr.web.publish` writes it at every publish (the one-off script of 15 Dec,
+``make_mars2020_stations_v3.py``, did it once).  ``panos.json`` is still written beside it, the same list, for one release (pages and links
+that read it keep working).
 
 Each station entry gets, from its output folder and the mission's waypoint table:
 

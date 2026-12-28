@@ -55,9 +55,8 @@ def _station(project, rec, a):
                         pivot_height=getattr(a, "pivot_height", None) or "zcam")
     _same_place_frames(rec, st, a, fam)
     if "N" not in str(fam).upper():
-        # 1.0.1 (Christian, 21 Nov 2026: "render the Z34 from the exact same pivot point as the ncam"): a station
-        # rendered from Mastcam-Z frames takes the pivot of its Navcam frames - the point the Navcam station is
-        # rendered from in the same block - not one fitted to the Mastcam-Z centers
+        # 1.0.1: a station rendered from Mastcam-Z frames takes the pivot of its Navcam frames - the point the
+        # Navcam station is rendered from in the same block - not one fitted to the Mastcam-Z centers
         try:
             nav = select_station(project, rec, a.station, families="N",
                                  pivot_height=getattr(a, "pivot_height", None) or "zcam")
@@ -90,13 +89,12 @@ SAME_PLACE_M = 0.30      # a named frame of another site / drive index counts as
 
 
 def _same_place_frames(rec, st, a, fam) -> list:
-    """1.1.3 (Christian, 10 Dec 2026: "confirm that oeb zcam texture used all the z34 images including the ones taken on
-    sol 3"): it did not.  The sol 3 mosaic is named site 1 drive 52 (before the site counter moved to 3 with the rover
-    standing still), the station is site 3 drive 0, and ``--images`` kept only names among the station's own frames -
-    so z102's pattern for sol 3 matched nothing and the panorama was made from sol 11's 54 pairs alone.  Here: a
-    registered frame that an ``--images`` pattern names, of a family asked for, whose camera center lies within
-    SAME_PLACE_M of one of the station's own frames of the same eye, joins the station's frames (recorded in the
-    station's ``pivot_fit["same_place"]``).  Returns the names added."""
+    """1.1.3: it did not.  The sol 3 mosaic is named site 1 drive 52 (before the site counter moved to 3 with the rover
+    standing still), the station is site 3 drive 0, and ``--images`` kept only names among the station's own frames - so
+    z102's pattern for sol 3 matched nothing and the panorama was made from sol 11's 54 pairs alone.  Here: a registered
+    frame that an ``--images`` pattern names, of a family asked for, whose camera center lies within SAME_PLACE_M of one
+    of the station's own frames of the same eye, joins the station's frames (recorded in the station's
+    ``pivot_fit["same_place"]``).  Returns the names added."""
     pats = [str(n) for n in (getattr(a, "images", None) or []) if any(c in str(n) for c in "*?[")]
     if not pats:
         return []
@@ -214,7 +212,7 @@ def _rover_args(p) -> None:
     p.add_argument("--rover", action="store_true", help="the rover body and deck shown - the default since 0.96.1 "
                    "(kept for old command lines)")
     p.add_argument("--mask-rover", action="store_true", help="the rover masked out: the rover-masked cloud and the rover "
-                   "masks, products in ods/<station>/ (default since 0.96.1, Christian 10 Nov: the rover and its deck "
+                   "masks, products in ods/<station>/ (default since 0.96.1: the rover and its deck "
                    "shown - the cloud fused without the masks, rpp dense --fusion --keep-rover - products in "
                    "ods/<station>_rover/)")
 
@@ -343,7 +341,7 @@ def add_parsers(sub) -> None:
                    "C. Tate, the image credit)")
     p.add_argument("--nadir-mark-deg", type=float, default=None, help="the disc's angular radius (default 20)")
     p.add_argument("--scale", type=float, default=1.0, help="the Navcam frames sampled at this fraction of their own "
-                   "size (default 1, Christian 10 Nov: the half-resolution frames are 0.68 mrad a pixel, the 8K "
+                   "size (default 1: the half-resolution frames are 0.68 mrad a pixel, the 8K "
                    "panorama 0.77 - at 0.5 they were 1.36, coarser than the panorama)")
     p.add_argument("--zcam-scale", type=float, default=1.0)
     p.add_argument("--images", nargs="*", default=None, help="only these image names (default: the frames of the "
@@ -498,8 +496,7 @@ def cmd_mesh(a: argparse.Namespace) -> int:
     project = _project(a.work)
     rec = _model(project)
     st, out = _station(project, rec, a)
-    # 0.97.0 (Christian, 12 Nov 2026: "only rendering the terrain without the rover. then add the rover model in"):
-    # the rover-shown mesh is the terrain of the rover-masked cloud with the Perseverance model set on it;
+    # 0.97.0: the rover-shown mesh is the terrain of the rover-masked cloud with the Perseverance model set on it;
     # --rover-cloud: the 0.96 way, the mesh from the cloud fused with the rover in it
     old_way = bool(a.rover and getattr(a, "rover_cloud", False))
     pts_file = _points_file(project, a.points, st.key, rover=old_way)
@@ -524,8 +521,8 @@ def cmd_mesh(a: argparse.Namespace) -> int:
                  d["size_m"][0], d["size_m"][1], out / "rover_deck.json")
     rep = None
     if not old_way and getattr(a, "terrain_from", None) and (deck is not None or not a.rover):
-        # 0.97.0 (Christian, 12 Nov 2026: "Build the terrain mesh once"): the rover-masked variant's mesh is this
-        # variant's terrain - read it and set the model on it, no second Poisson run
+        # 0.97.0: the rover-masked variant's mesh is this variant's terrain - read it and set the model on it, no
+        # second Poisson run
         rep = _mesh_on_terrain(Path(a.terrain_from), out, deck if a.rover else None, st, a,
                                None if a.no_rover_model else (a.rover_model_parts or ROVER_MODEL_PARTS))
     if rep is None:                               # 0.97.2: the cloud and the tie points are read only when a surface is built
@@ -554,7 +551,7 @@ def cmd_mesh(a: argparse.Namespace) -> int:
                 one_rec = {"skipped": f"{type(e).__name__}: {e}"}
         fs_rec = None
         from . import free_space as _FS
-        if _FS.FREE_SPACE:                        # 1.1.3 (Christian, 8 Dec 2026: "Add the free space check")
+        if _FS.FREE_SPACE:                        # 1.1.3
             try:
                 drop, fs_rec = _FS.free_space_points(pts, pts_file.parent, st.pivot, st.up, progress=True)
                 for k in ("_conflicts", "_supports", "_index"):
@@ -602,8 +599,7 @@ def cmd_mesh(a: argparse.Namespace) -> int:
 
 
 def fitted_rover_pose(out: Path):
-    """1.1.0 (Christian, 2 Dec 2026: "model the shadows with the rover in the correct position it was in when the frame
-    taken"): the station's rover placement as the rover fit left it (``rover_deck.json`` of the station's rover-shown
+    """1.1.0: the station's rover placement as the rover fit left it (``rover_deck.json`` of the station's rover-shown
     folder or of ``out``: fitted on the station's own frames, with the wheel and stowed-arm moves), or None."""
     from .rover_deck import DECK_JSON
     for d in (Path(out) / "with_rover", Path(out), Path(out).parent / "with_rover"):

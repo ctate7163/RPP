@@ -1,10 +1,5 @@
 """
-rover_photogrammetry.ibr.color_products - three more color views of a station from its 16-bit eye panoramas (0.99.37; Christian, 19 Nov
-2026: "regenerate the color products from the 16-bit images ... The color channels should be: standard color, raw
-color (with the standard white balance reversed to show what the raw images look like), enhanced color (enhancement
-with local brightness correction), enhanced tone (tone enhanced color with local brightness correction), dcs color
-(decorrelation stretch on just the sunlit terrain with the sky white and the rover/shadow black), normal map, distance
-map").
+rover_photogrammetry.ibr.color_products - three more color views of a station from its 16-bit eye panoramas (0.99.37).
 
 The standard and the enhanced color views (``<prefix>_360_3DTD.jpg``, ``<prefix>_enhlocal_360_3DTD.jpg``) are made by
 :mod:`rover_photogrammetry.ibr.linear16`; this module adds, from the same ``<prefix>_ods_<eye>_16.png`` (linear: radiance x white
@@ -58,20 +53,18 @@ import numpy as np
 log = logging.getLogger("rover_photogrammetry.ibr.color_products")
 PathLike = Union[str, Path]
 
-MAKE_ENHTONE = False            # 4 Dec 2026 (Christian: "don't generate the ..._disc_enhtone type. the local enhance should be
-#                                 the only enhanced version"): no enhanced-tone view, panorama or skin
+MAKE_ENHTONE = False            # 4 Dec 2026: no enhanced-tone view, panorama or skin
 TAGS = {"raw": "raw color", "dcs": "dcs color"} if not MAKE_ENHTONE else {"raw": "raw color", "enhtone": "enhanced tone", "dcs": "dcs color"}
 BAND_DEG = (-30.0, -2.0)
 GAMMA = 2.2
 WHITE_PCT = 99.9                     # the band's luminance shown as white (enhanced tone, dcs)
 TONE_WORK_WIDTH = 4096
 TONE_RADIUS_DEG, TONE_EPS = 1.0, 0.04
-TONE_CONTRAST, TONE_DETAIL, TONE_RATIO_POWER, TONE_MID = 8.0, 2.5, 1.2, 0.22   # 0.99.38 (Christian: "The enhanced tone
-#   looks too bland"): 1.8, 1.15, 0.30 in 0.99.37 (the 18 Nov study's) - more detail, a little more color, darker
+TONE_CONTRAST, TONE_DETAIL, TONE_RATIO_POWER, TONE_MID = 8.0, 2.5, 1.2, 0.22   # 0.99.38: 1.8, 1.15, 0.30 in 0.99.37
+#   (the 18 Nov study's) - more detail, a little more color, darker
 TONE_OUT_CONTRAST = 1.35        # 0.99.38: then the display values stretched about the terrain band's median by this
 TONE_OUT_SATURATION = 1.2       # ... and the colors' distance from their gray (luma) x this
-DCS_SIGMA = 0.20                     # 0.075 in the 18 Nov study; Christian, 19 Nov 2026: "the dcs does not need to show the
-#                                      terrain's original colors underneath. It can be a colorful splotchy mess for now"
+DCS_SIGMA = 0.20                     # 0.075 in the 18 Nov study; the terrain's own colors need not show through
 DCS_MID = 0.5                        # every component centered on mid gray
 DCS_SKY_REF_EL_DEG = 15.0
 DCS_SKY_GROW_PX = 2                  # at TONE_WORK_WIDTH
@@ -268,9 +261,8 @@ def _mark_row(out: Path, H: int) -> Optional[int]:
     return int(r) if r is not None and 0 < int(r) < H else None
 
 
-RAW_KEEP_LUMA = True                 # 0.99.51 (Christian, 20 Nov 2026: "raw will look darker red and may need a slight
-#                                      brightness boost"): the raw view x luma(1) / luma(1 / white balance) - a gray keeps
-#                                      its brightness, the colors their raw ratios (x 1.19 for [1, 1.224, 1.569])
+RAW_KEEP_LUMA = True                 # 0.99.51: the raw view x luma(1) / luma(1 / white balance) - a gray keeps its
+#                                      brightness, the colors their raw ratios (x 1.19 for [1, 1.224, 1.569])
 
 
 def raw_divisor(wb: Optional[np.ndarray]) -> Optional[np.ndarray]:
@@ -299,14 +291,11 @@ DCS_HALO = 16                        # rows about a strip (even)
 
 
 def dcs_view(g: np.ndarray, mu: np.ndarray, T: np.ndarray, wrap: bool = False) -> np.ndarray:
-    """1.0.7 (Christian, 24 Nov 2026: "The decorrelation stretch should be smoothed at full resolution and binned to
-    one half resolution before running the stretch.  I think that will help reduce the graininess" - and of the two
-    ways offered, "half-res color, full-res detail"): the dcs view (0 ... 1) of the gamma view ``g`` (n, W, 3).  The
-    stretch amplifies the weak components - the color differences - 10 to 30 times and the pixel noise with them, so it
-    runs on ``g`` smoothed (DCS_PRE_SIGMA_PX) and binned 2 x 2; back at full size, the detail the binning took
-    (``g`` less the binned picture) is put in along the first principal component only - the brightness, the
-    component the stretch amplifies least - with that component's own gain.  ``wrap``: the columns close around a
-    panorama."""
+    """1.0.7 (of the two ways offered): the dcs view (0 ... 1) of the gamma view ``g`` (n, W, 3).  The stretch
+    amplifies the weak components - the color differences - 10 to 30 times and the pixel noise with them, so it runs on
+    ``g`` smoothed (DCS_PRE_SIGMA_PX) and binned 2 x 2; back at full size, the detail the binning took (``g`` less the
+    binned picture) is put in along the first principal component only - the brightness, the component the stretch
+    amplifies least - with that component's own gain.  ``wrap``: the columns close around a panorama."""
     import cv2
     n, W = g.shape[:2]
     if wrap:
@@ -435,14 +424,12 @@ if MAKE_ENHTONE:
 
 def texture_products(a16: np.ndarray, k16: float, folder: PathLike, levels_file: Optional[PathLike],
                      texels_per_deg: float) -> Dict[str, np.ndarray]:
-    """0.99.41 (Christian, 19 Nov 2026: "The different color skins for the terrain should be visible in both modes.
-    this means they should be rendered as in the full 3d projection too"): the color views of a 16-bit 3D texture
-    (BGR uint16 in the panoramas' encoding, :func:`rover_photogrammetry.ibr.station_mesh.write_part`) - {tag: BGR uint8} for the tags
-    of :data:`SKIN_TAGS` - with the station's own parameters from ``levels_file`` (the panoramas' shared values: the
-    same enhanced-color levels, white balance, enhanced-tone and dcs parameters, so a skin matches its panorama view);
-    the filters' radii are set in texels by ``texels_per_deg`` (the texture's texels a degree from its center) for
-    the panoramas' angles.  White texels (65535: the sky, unused) stay white; a view whose parameters the file does not
-    hold (no color products made yet) is left out."""
+    """0.99.41: the color views of a 16-bit 3D texture (BGR uint16 in the panoramas' encoding,
+    :func:`rover_photogrammetry.ibr.station_mesh.write_part`) - {tag: BGR uint8} for the tags of :data:`SKIN_TAGS` - with the
+    station's own parameters from ``levels_file`` (the panoramas' shared values: the same enhanced-color levels, white balance,
+    enhanced-tone and dcs parameters, so a skin matches its panorama view); the filters' radii are set in texels by
+    ``texels_per_deg`` (the texture's texels a degree from its center) for the panoramas' angles.  White texels (65535: the sky,
+    unused) stay white; a view whose parameters the file does not hold (no color products made yet) is left out."""
     import cv2
     from .linear16 import (ENH3_KEY, ENH_LOCAL_SIGMA_FRAC, local_contrast, tone_enhanced3, tone_pipeline)
     white = (a16 == 65535).all(axis=-1)

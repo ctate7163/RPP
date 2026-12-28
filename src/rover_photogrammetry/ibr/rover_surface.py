@@ -1,9 +1,7 @@
 """
 The rover as a 3D model colored by the Navcam images, for the viewer.
 
-0.98.14 (Christian, 15 Nov 2026: "The 3d model of the rover still has many occluded surfaces. The resolution of it
-looks good, but the edges look pixelated. the rover should not have a hole visible from any where within the 0.15 m
-radius"): the surface is the Perseverance model itself - the triangles ``rpp mesh --rover`` put on the terrain
+0.98.14: the surface is the Perseverance model itself - the triangles ``rpp mesh --rover`` put on the terrain
 (``mesh.ply``, the last ones: ``mesh_report.json`` "rover_triangles") - not a grid cut out of the panorama's depth.
 So every surface of the rover is there from every viewpoint, and its edges are the model's own.
 
@@ -177,11 +175,10 @@ def read_glb(data: bytes) -> Tuple[Dict[str, Any], bytes]:
 
 
 def gray_unseen(img: np.ndarray, unseen: np.ndarray, rover: Optional[np.ndarray] = None) -> int:
-    """0.98.12 (Christian, 15 Nov 2026: "The 3d rover models should not interpolate colors across the rover especially at
-    the bottom pole. Make in images mars rover gray"): the rover pixels no frame colored take, in place, one flat
-    neutral gray (:data:`rover_photogrammetry.ibr.ods.ROVER_GRAY_REL` x the ground's mean level below the horizon), as the panorama
-    paints them from 0.98.12 on - nothing is carried in from neighboring pixels.  (0.98.4-0.98.11 filled them with the
-    nearest colored pixel, smoothed: colors smeared across the rover, worst at the bottom pole.)  Returns their count."""
+    """0.98.12: the rover pixels no frame colored take, in place, one flat neutral gray
+    (:data:`rover_photogrammetry.ibr.ods.ROVER_GRAY_REL` x the ground's mean level below the horizon), as the panorama paints them
+    from 0.98.12 on - nothing is carried in from neighboring pixels.  (0.98.4-0.98.11 filled them with the nearest colored pixel,
+    smoothed: colors smeared across the rover, worst at the bottom pole.)  Returns their count."""
     from .ods import ROVER_GRAY_REL
     u = np.asarray(unseen, bool)
     n = int(u.sum())
@@ -215,11 +212,10 @@ SOURCE = "frames"               # 1.0.9: what the rover surface is colored from 
 
 
 def from_frames(folder: PathLike, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
-    """1.0.9 (Christian, 27 Nov 2026: "Best not to texture the rover from the ods"): the rover surface as the rover
-    part of the full 3D model - the Perseverance model with its texture made from the Navcam frames
-    (:mod:`rover_photogrammetry.ibr.station_mesh`, ``<prefix>_station_mesh_rover.npz`` / ``.jpg``) - instead of colored from the
-    pivot's panorama.  The panorama of 1.0.6 was rendered with the rover model of then (the two front deck cylinders
-    in it), so a rover colored from it kept their outlines.  A plain textured glTF: the viewer draws it as a mesh with
+    """1.0.9: the rover surface as the rover part of the full 3D model - the Perseverance model with its texture made from the
+    Navcam frames (:mod:`rover_photogrammetry.ibr.station_mesh`, ``<prefix>_station_mesh_rover.npz`` / ``.jpg``) - instead of
+    colored from the pivot's panorama.  The panorama of 1.0.6 was rendered with the rover model of then (the two front deck
+    cylinders in it), so a rover colored from it kept their outlines.  A plain textured glTF: the viewer draws it as a mesh with
     its own texture.  None without that part."""
     from .station_mesh import _part_files, glb_bytes as mesh_glb, glb_texture
     t0 = time.time()

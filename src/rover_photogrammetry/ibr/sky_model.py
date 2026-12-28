@@ -1,9 +1,9 @@
 """
 rover_photogrammetry.ibr.sky_model - where the far land ends and the sky begins, learned from painted strips (1.0.9).
 
-Christian, 30 Nov 2026: red marks "where large parts of the terrain was smoothed out like it was part of the sky", and
-"The distant hills to sky boundary can be very soft, so there should be a smooth transition from terrain to the sky
-where the sky keeps its original color and cleaning fades in gradually."
+The older steps smoothed large parts of the far terrain as if it were sky.  The boundary between distant hills and sky
+can be very soft, so the change from terrain to sky is smooth: the sky keeps its own color there, and the cleaning
+fades in.
 
 The sky steps of the render (``fill_sky``, ``even_sky``, ``heal_sky``, ``skyline_sky`` in :mod:`rover_photogrammetry.ibr.ods`) find
 the skyline from the measured surface and the brightness; on hazy far hills, which no depth reaches, they put it too
@@ -35,15 +35,15 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 MODEL_FILE = Path(__file__).resolve().parents[1] / "data" / "terrain_sky_model.npz"
-# 1.1.1 (5 Dec 2026): the model trained on every processing state of the painted strips, with features 2 (see
-# :func:`features`).  Used only when RPP_SKY_MODEL is 2 (the environment or rover_photogrammetry.env's file) until Christian makes it
-# the model in use: a new model changes every station's sky.
+# 1.1.1 (5 Dec 2026): the model trained on every processing state of the painted strips, with features 2 (see :func:`features`).
+# Used only when RPP_SKY_MODEL is 2 (the environment or rover_photogrammetry.env's file) until it is made the model in use: a new
+# model changes every station's sky.
 MODEL_FILE_2 = MODEL_FILE.with_name("terrain_sky_model_v2.npz")
 
 
 def model_file() -> Path:
-    """The model in use: MODEL_FILE_2 (1.1.2; Christian, 5 Dec 2026: "Sky model v2: promote because it looks better"),
-    or MODEL_FILE - the model of 1 Dec - when RPP_SKY_MODEL is 1 or the new file is not there."""
+    """The model in use: MODEL_FILE_2 (1.1.2), or MODEL_FILE - the model of 1 Dec - when RPP_SKY_MODEL is 1 or the new
+    file is not there."""
     from .. import env as rpp_env                                # 1.1.2 z83: through rover_photogrammetry.env only (the env-variable rule)
     want = str(rpp_env.get("RPP_SKY_MODEL") or "").strip()
     return MODEL_FILE if want == "1" or not MODEL_FILE_2.is_file() else MODEL_FILE_2
@@ -59,24 +59,24 @@ SMOOTH_AZ_DEG = 0.4              # the land's top smoothed around the strip (a m
 MIN_WIDTH = 2048                 # narrower eyes (previews, the tests' small renders) keep the cleaned sky
 EDGE_DEG = 1.0                   # at the strip's top and foot the weight goes to the cleaned eye over this (no seam)
 DROP = ("elevation", "L_vs_row", "label", "far_label", "far_label_s6", "sky_weight")
-# 1.1.1 (Christian, 5 Dec 2026: Bell Island's "pale sky patches should be smoothed" and "the sky does not need to be
-# tracible to the radiometric source images"): the model called the patches sky (P 1.00 from 2 to 28 deg, its land top
-# at 0.5 deg) but could only LOWER the eye's sky weight, and the sky steps took the seams between frames for a skyline
-# (up to 19 deg).  Where the model is sure of sky - SURE_ABOVE_DEG and more above its land top, its smoothed sky chance
-# SURE_P and more - the sky steps now take the pixel for sky whatever edges it has (:func:`sure_sky`).  Below that
-# the steps' own skylines stand, and :func:`restore` fades the frames' colors in as before - but not a sure-sky pixel
-# that is far from the cleaned sky (a slab's foot or a seam at the horizon: more than KEEP_FROM_LOG off, whole from
-# KEEP_MAX_LOG; hazy far hills differ from the sky by a few percent and keep their fade).
-# Only with a model of features 2 (SURE_MIN_FEATURES): the model of 1 Dec, asked about the strip before the sky steps,
-# called far ground sky where the frames end low (Sol0052: every painted terrain pixel it was asked about; 54 % of
-# them "sure sky").  SURE_ABOVE_DEG 2 and SURE_P 0.97: leaving one station out, the model of 5 Dec put no painted
-# terrain pixel in the sure sky at Sol0474, Sol0477, Sol1454, Sol1965 and Sol2009 with these (0.5 deg and 0.9: 0.9 %
-# at Sol0474 - a far hilltop at az 220-240 - and 0.6 % at Sol1965), and 64-84 % of the painted sky.
-# The 2 deg left the slabs' feet as a band along the horizon with a hard upper edge (Sol2009, Sol1965: the sky's steps
-# larger than before).  So the sure sky grows down each column to SURE_GROW_DEG above the land top, as far as the
-# chance holds and the strip's brightness has no step of SURE_STEP_LOG over two rows (a frame's own sky is smooth; the
-# far hilltop the model missed at Sol0474 is a step): leaving one station out, no painted terrain pixel in it at the
-# five stations and 86-96 % of the painted sky (without the step rule: 165 px of Sol0474's hilltop).
+# 1.1.1 (Bell Island's pale patches in the sky; the sky need not be traceable to the radiometric source images): the
+# model called the patches sky (P 1.00 from 2 to 28 deg, its land top at 0.5 deg) but could only LOWER the eye's sky
+# weight, and the sky steps took the seams between frames for a skyline (up to 19 deg).  Where the model is sure of sky
+# - SURE_ABOVE_DEG and more above its land top, its smoothed sky chance SURE_P and more - the sky steps now take the
+# pixel for sky whatever edges it has (:func:`sure_sky`).  Below that the steps' own skylines stand, and
+# :func:`restore` fades the frames' colors in as before - but not a sure-sky pixel that is far from the cleaned sky (a
+# slab's foot or a seam at the horizon: more than KEEP_FROM_LOG off, whole from KEEP_MAX_LOG; hazy far hills differ
+# from the sky by a few percent and keep their fade). Only with a model of features 2 (SURE_MIN_FEATURES): the model of
+# 1 Dec, asked about the strip before the sky steps, called far ground sky where the frames end low (Sol0052: every
+# painted terrain pixel it was asked about; 54 % of them "sure sky").  SURE_ABOVE_DEG 2 and SURE_P 0.97: leaving one
+# station out, the model of 5 Dec put no painted terrain pixel in the sure sky at Sol0474, Sol0477, Sol1454, Sol1965
+# and Sol2009 with these (0.5 deg and 0.9: 0.9 % at Sol0474 - a far hilltop at az 220-240 - and 0.6 % at Sol1965), and
+# 64-84 % of the painted sky. The 2 deg left the slabs' feet as a band along the horizon with a hard upper edge
+# (Sol2009, Sol1965: the sky's steps larger than before).  So the sure sky grows down each column to SURE_GROW_DEG
+# above the land top, as far as the chance holds and the strip's brightness has no step of SURE_STEP_LOG over two rows
+# (a frame's own sky is smooth; the far hilltop the model missed at Sol0474 is a step): leaving one station out, no
+# painted terrain pixel in it at the five stations and 86-96 % of the painted sky (without the step rule: 165 px of
+# Sol0474's hilltop).
 SURE = True
 SURE_MIN_FEATURES = 2
 SURE_ABOVE_DEG = 2.0
@@ -85,17 +85,17 @@ SURE_GROW_DEG = 0.5
 SURE_STEP_LOG = 0.02
 KEEP_FROM_LOG, KEEP_MAX_LOG = 0.06, 0.12
 
-# 1.1.3 (Christian, 10 Dec 2026, Sol2022 az 120-150: "the skyline still has a double appearance"): the frames' colors
-# come back whole up to FADE_FROM_DEG over the land's top and the sure sky takes the cleaned sky from its own edge on -
-# between the two the frames' OWN sky came back, 5-20 % darker and a little pinker than the cleaned sky: a second
-# skyline 0.3-0.6 deg over a far ridge, stepped on the grid.  The frames are now brought to the cleaned sky before they
-# come back (GAIN): their offset against it (log, each channel) is read inside the sure sky, smoothed over
-# GAIN_SIGMA_DEG and carried straight down each column, as is the cleaned sky itself.  A pixel whose color, the offset
-# out, is the cleaned sky's (GAIN_SKY_LOG) is the frames' sky and loses the offset; land keeps the frames' colors as
-# they are (the first form, 13:20, also gave the offset to everything above the land's top line: light rectangles on
-# far land where that line ran low, and a 12 % rim on a ridge's top row - Sol2022 on the PC, 15:41); never on the
-# measured surface.  The sky steps' own edge is a mix with the frames as they were, so it kept a 1-2 px dark line
-# along the old band's top: where the cleaned strip is darker than the frames' sky brought up, it takes that.
+# 1.1.3 (Sol2022 az 120-150: the skyline looked double): the frames' colors come back whole up to FADE_FROM_DEG over
+# the land's top and the sure sky takes the cleaned sky from its own edge on - between the two the frames' OWN sky came
+# back, 5-20 % darker and a little pinker than the cleaned sky: a second skyline 0.3-0.6 deg over a far ridge, stepped
+# on the grid.  The frames are now brought to the cleaned sky before they come back (GAIN): their offset against it
+# (log, each channel) is read inside the sure sky, smoothed over GAIN_SIGMA_DEG and carried straight down each column,
+# as is the cleaned sky itself.  A pixel whose color, the offset out, is the cleaned sky's (GAIN_SKY_LOG) is the
+# frames' sky and loses the offset; land keeps the frames' colors as they are (the first form, 13:20, also gave the
+# offset to everything above the land's top line: light rectangles on far land where that line ran low, and a 12 % rim
+# on a ridge's top row - Sol2022 on the PC, 15:41); never on the measured surface.  The sky steps' own edge is a mix
+# with the frames as they were, so it kept a 1-2 px dark line along the old band's top: where the cleaned strip is
+# darker than the frames' sky brought up, it takes that.
 GAIN = True
 GAIN_MAX_LOG = 0.35              # a sure-sky pixel farther than this from the cleaned sky is no sample
 GAIN_SIGMA_DEG = (1.0, 0.3)      # azimuth, elevation

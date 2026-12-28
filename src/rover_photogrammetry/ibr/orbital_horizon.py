@@ -1,7 +1,7 @@
 """rover_photogrammetry.ibr.orbital_horizon - the horizon a station should see, cast through the orbital terrain model (1.1.0).
 
-Christian, 30 Nov 2026: "for the rpv processing, try using the hirise dtm to project a long distance range map from a
-station perspective. Blend this with the local stereo range reconstruction to fill in long distant holes."
+A long-distance range map from the HiRISE terrain model, seen from the station, fills the holes of the station's own
+stereo range far away.
 
 Why: the sky rules and the learned sky model decide from the pictures alone where the land ends.  On hazy land 300 m
 to several km away (Belva, Taylorfjellet: layered hills fading into the sky) they fail, and a clipped hilltop or a
@@ -67,7 +67,7 @@ MARS_SPHERE_M = 3396190.0             # the DTM's projection sphere (IAU 2000)
 AZ_STEP_DEG = 0.05
 S0_M, S1_M, N_STEPS = 30.0, 40000.0, 2800
 NEAR_M = 100.0                        # within this the measured surface sets the skyline (the DTM misses rocks)
-SIGMA_POS_M = 1.0                     # the waypoint's position error (to be checked; Christian: "on the order of a meter")
+SIGMA_POS_M = 1.0                     # the waypoint's position error (to be checked: of the order of a meter)
 SIGMA_FIT_DEG = 0.02
 BAND_K = 3.0
 PIVOT_RNAV_M = (0.820, 0.553, -1.978)  # the Navcam pivot in the rover nav frame (x forward, y right, z down)
@@ -156,11 +156,10 @@ _TERRAIN: Dict[Any, "DemStack"] = {}
 
 
 class DemStack:
-    """1.1.1 (Christian, 5 Dec 2026: "look into using the msr dtm to improve the horizon location and a range map from
-    a given location"): several terrain models as one - the first that has a height at a place gives it.  The Mars
-    Sample Return HiRISE mosaic (USGS, DOI 10.5066/P13CPYYU; ``D:\\rover_blocks\\dem\\msr_trn``, longitude 77.058 to
-    77.381, latitude 18.136 to 18.588: the crater rim and the land west of it - every station from about sol 1000 on)
-    goes before the Mars 2020 landing mosaic (the crater floor and the delta), whose far field there is only its MOLA
+    """1.1.1: several terrain models as one - the first that has a height at a place gives it.  The Mars Sample Return
+    HiRISE mosaic (USGS, DOI 10.5066/P13CPYYU; ``D:\\rover_blocks\\dem\\msr_trn``, longitude 77.058 to 77.381,
+    latitude 18.136 to 18.588: the crater rim and the land west of it - every station from about sol 1000 on) goes
+    before the Mars 2020 landing mosaic (the crater floor and the delta), whose far field there is only its MOLA
     blend.  Both are 1 m posts on the same sphere and projection; each is cut by ``cut_dtm_tiles.py`` into its own
     folder."""
 

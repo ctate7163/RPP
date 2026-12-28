@@ -1,7 +1,5 @@
 """
-rover_photogrammetry.ibr.linear16 - the station's frames as 16-bit linear images for the panorama (0.96.1, Christian 10 Nov 2026:
-"please implement a 16-bit process so that I can color correct it later ... I would like to have more control over
-the color space").
+rover_photogrammetry.ibr.linear16 - the station's frames as 16-bit linear images for the panorama (0.96.1).
 
 A block holds 8-bit images (``images/``, from ``processed/images_png8``): the 16-bit linear product divided by 64 and
 clipped at 255, i.e. at a quarter of the 16-bit range - the bright rover deck and the sky toward the sun are flat
@@ -48,8 +46,8 @@ SAT_MIN_PIXELS = 200
 SAT_PILE_UP = 3.0                # ... and this many times the pixels of the band just below (a pile-up, not a slope)
 
 
-MAKE_GLOBAL_ENH = False         # 4 Dec 2026 (Christian: "the local enhance should be the only enhanced version"): no
-#                                 <prefix>_enh_360_3DTD.jpg; the enhanced local view is made from the same levels
+MAKE_GLOBAL_ENH = False         # 4 Dec 2026: no <prefix>_enh_360_3DTD.jpg; the enhanced local view is made from the
+#                                 same levels
 
 def saturation_mask(raw: np.ndarray, valid: Optional[np.ndarray] = None) -> np.ndarray:
     """Pixels on a plateau at the top of any channel of ``raw`` (H, W, C; the radiance before the white balance)."""
@@ -73,15 +71,13 @@ def saturation_mask(raw: np.ndarray, valid: Optional[np.ndarray] = None) -> np.n
     return out
 
 
-# 1.1.1 (Christian, 4 Dec 2026, the lavender patches on the rover deck: "It likely is saturated in either the original
-# images or in the png 16-bit version.  Add a saturation restoration making that white, meaning restore the approximate
-# clipping in the red and green"): it is the detector.  A white surface is strongest in the red before the white
-# balance, so the red saturates first, then the green, the blue last; from there the red and green stand still while
-# the blue still rises, and the white turns lavender, then purple (NRF_0052_0671564560: R / B 0.75, G / B 0.82 on the
-# sunlit deck; NLF_0052_0671568487: down to 0.62, 0.60 at the brightest).  The level the red stops at follows the
-# flat field (38,700 - 41,300 of 65,535 on most of that deck, to 55,000 in the corners), so neither the plateau test
-# above (within 1.5 % of a channel's top: 7,613 pixels of that frame) nor the 16-bit top (36,683) finds them; 550,000
-# pixels of it, 11 %, carried the tint.  Found here from the white-balanced 16-bit frame itself:
+# 1.1.1 (the lavender patches on the rover deck): it is the detector.  A white surface is strongest in the red before
+# the white balance, so the red saturates first, then the green, the blue last; from there the red and green stand
+# still while the blue still rises, and the white turns lavender, then purple (NRF_0052_0671564560: R / B 0.75, G / B
+# 0.82 on the sunlit deck; NLF_0052_0671568487: down to 0.62, 0.60 at the brightest).  The level the red stops at
+# follows the flat field (38,700 - 41,300 of 65,535 on most of that deck, to 55,000 in the corners), so neither the
+# plateau test above (within 1.5 % of a channel's top: 7,613 pixels of that frame) nor the 16-bit top (36,683) finds
+# them; 550,000 pixels of it, 11 %, carried the tint.  Found here from the white-balanced 16-bit frame itself:
 TINT_BLUE_OVER = (1.15, 1.05)    # clearly tinted: blue over red and over green by at least these factors (the sky's own
 #                                  blue is 1.10 over its red on Sol0052)
 TINT_BRIGHT = 0.5                # ... and red at least this share of the frame's brightest red (its 99.99th percentile):
@@ -312,11 +308,10 @@ def archive_roots(project, pds: Optional[PathLike] = None) -> List[Path]:
                 break
     except Exception:                                              # noqa: BLE001 - a hint only
         pass
-    # 0.98.24 (Christian, 16 Nov 2026: "for the z34 ods, why does it say: ods --bits 16: 214 of 214 frames have no
-    # 16-bit image ... If there are no 16-bit frames then it should generate them"): it does make them - when it
-    # finds the PDS products.  The Mastcam-Z products are not in the Navcam/Hazcam tree (D:\data\m2020\datadrive)
-    # but beside it (D:\data\m2020\zcam), and the roots above named only the datadrive: every Mastcam-Z frame was
-    # "missing".  Each root's archive siblings and children (datadrive, zcam) are searched too.
+    # 0.98.24: it does make them - when it finds the PDS products.  The Mastcam-Z products are not in the
+    # Navcam/Hazcam tree (D:\data\m2020\datadrive) but beside it (D:\data\m2020\zcam), and the roots above named
+    # only the datadrive: every Mastcam-Z frame was "missing".  Each root's archive siblings and children
+    # (datadrive, zcam) are searched too.
     more: List[Path] = []
     for r in roots:
         r = Path(r)
@@ -567,32 +562,29 @@ def tone_soft(x: np.ndarray, knee: float = 190.0, top: float = 255.0) -> np.ndar
 
 PIPELINE_FADE = 25.0             # 1.0.2: a highlight this far above PIPELINE_FADE_FROM (8-bit units) has lost 63 % of its color
 PIPELINE_KNEE = 170.0            # 0.98.0: the standard 8-bit view is the pipeline's own 8-bit scale (16-bit / 64) up to here ...
-# 1.1.0 (Christian, 2 Dec 2026, choosing "A: highlight roll-off" of three examples, Sol0090_Z34 and Sol0361): the knee
-# from 235 down to 170 and the 255 reached at PIPELINE_CEILING, not at the 16-bit ceiling.  At 235 the sky toward the
-# Sun (Sol0090_Z34, 20 deg up: 23,000-34,000 of 65,535 against 13,000 away from it) went flat white over most of the
-# panorama and the anti-Sun sky stood out as a darker block; now it shows as the gradient it is.  The fade to white
-# starts at PIPELINE_FADE_FROM, above any sky seen (530 at most), so the sky keeps its color and the deck's highlights
-# still go white through their own color
+# 1.1.0 (chosen from three examples, Sol0090_Z34 and Sol0361): the knee from 235 down to 170 and the 255 reached at
+# PIPELINE_CEILING, not at the 16-bit ceiling.  At 235 the sky toward the Sun (Sol0090_Z34, 20 deg up: 23,000-34,000
+# of 65,535 against 13,000 away from it) went flat white over most of the panorama and the anti-Sun sky stood out as a
+# darker block; now it shows as the gradient it is.  The fade to white starts at PIPELINE_FADE_FROM, above any sky
+# seen (530 at most), so the sky keeps its color and the deck's highlights still go white through their own color
 PIPELINE_CEILING = 700.0         # 1.1.0: 8-bit units (16-bit / 64) that reach 255
 PIPELINE_FADE_FROM = 600.0       # 1.1.0: the color fades to white above this (8-bit units)
 
 
 def tone_pipeline(x: np.ndarray) -> np.ndarray:
-    """0.98.0 (Christian, 14 Nov 2026: "the standard 8-bit version should be made from the 16 bit images and have the
-    same range as the standard pipeline 8-bit images"): linear values in 8-bit units (the 16-bit / 64) -> 0..255 on
-    the scale of the block's own 8-bit frames - value for value up to PIPELINE_KNEE; the 20 levels above it, where
-    those frames go flat white at 255, hold what the 16 bits have beyond.  Each channel is rolled off by itself, so
-    a highlight goes to white as it does in the pipeline's frames (rolled off together the channels keep the hue of
-    the white balance: the deck and the sky near the sun came out blue - Van Zyl, 14 Nov)."""
+    """0.98.0: linear values in 8-bit units (the 16-bit / 64) -> 0..255 on the scale of the block's own 8-bit frames
+    - value for value up to PIPELINE_KNEE; the 20 levels above it, where those frames go flat white at 255, hold what
+    the 16 bits have beyond.  Each channel is rolled off by itself, so a highlight goes to white as it does in the
+    pipeline's frames (rolled off together the channels keep the hue of the white balance: the deck and the sky near
+    the sun came out blue - Van Zyl, 14 Nov)."""
     x = np.asarray(x, np.float32)
     hi = 65535.0 / UNITS_PER_8BIT
-    # 1.0.2 (Christian, 21 Nov 2026, the brighter images of 1.0.1: "this sky artifact showed up" - a white band over the
-    # horizon and purple columns above it.  Van Zyl's sky sits at the knee: 83 % of its blue, 52 % of its red and
-    # 39 % of its green above 235, so rolled off channel by channel the sky changed hue from column to column; the
-    # 16 bits were never near their ceiling - 448 of 1024 at most).  The brightest channel is rolled off and the others
-    # with it (the hue kept), and the color fades to white with the height above the knee (PIPELINE_FADE), so a
-    # highlight still goes to white - the deck, the sky near the sun - but through its own color, not another's.
-    # Nothing changes where no channel is above the knee
+    # 1.0.2 (the brighter images of 1.0.1: a white band over the horizon and purple columns above it. Van Zyl's sky sits
+    # at the knee: 83 % of its blue, 52 % of its red and 39 % of its green above 235, so rolled off channel by channel
+    # the sky changed hue from column to column; the 16 bits were never near their ceiling - 448 of 1024 at most).  The
+    # brightest channel is rolled off and the others with it (the hue kept), and the color fades to white with the
+    # height above the knee (PIPELINE_FADE), so a highlight still goes to white - the deck, the sky near the sun - but
+    # through its own color, not another's. Nothing changes where no channel is above the knee
     m = x.max(axis=-1)
     hi = min(hi, PIPELINE_CEILING)                                    # 1.1.0: 255 at PIPELINE_CEILING
     t = np.clip((m - PIPELINE_KNEE) / (hi - PIPELINE_KNEE), 0.0, 1.0)
@@ -633,10 +625,9 @@ def auto_levels(x: np.ndarray, seen: Optional[np.ndarray] = None, low_pct: float
 
 
 def tone_levels(x: np.ndarray, lo: float, mid: float) -> np.ndarray:
-    """Linear values -> 0..255 for viewing (Christian, 10 Nov: "an 8bit version that has the high and low points
-    rescaled optimally to show detail"): ``lo`` -> 0 and the ground's median ``mid`` -> TERRAIN_GRAY, linear up to
-    KNEE; above it the brightest channel rolls off toward 255 (never clipped) and the color fades toward neutral,
-    as an overexposed white does."""
+    """Linear values -> 0..255 for viewing: ``lo`` -> 0 and the ground's median ``mid`` -> TERRAIN_GRAY, linear up
+    to KNEE; above it the brightest channel rolls off toward 255 (never clipped) and the color fades toward
+    neutral, as an overexposed white does."""
     x = np.asarray(x, np.float32)
     k = TERRAIN_GRAY / max(mid - lo, 1e-6)
     z = np.clip((x - lo) * k, 0.0, None)
@@ -652,9 +643,8 @@ def tone_levels(x: np.ndarray, lo: float, mid: float) -> np.ndarray:
 
 
 def shared_levels(path: Optional[PathLike], compute, scale: float = 1.0) -> Tuple[Tuple[float, float], str]:
-    """0.97.0 (Christian, 12 Nov 2026: "the scaling from 16 to 8 bits should be identical for the with and without
-    rover versions"): the (black point, ground level) of the 8-bit view from ``path`` when that file is there, else
-    from ``compute()`` - and then written to ``path``.  The file keeps them in 8-bit linear units (the 16-bit frame
+    """0.97.0: the (black point, ground level) of the 8-bit view from ``path`` when that file is there, else from
+    ``compute()`` - and then written to ``path``.  The file keeps them in 8-bit linear units (the 16-bit frame
     scale / 64); ``scale``: the caller's units per 8-bit unit (64 x exposure16 for the 16-bit panorama files).
     Returns (levels in the caller's units, "file" | "computed")."""
     import json as _json
@@ -681,15 +671,13 @@ def shared_levels(path: Optional[PathLike], compute, scale: float = 1.0) -> Tupl
 
 
 # ------------------------------------------------------------------ 0.97.0 (12 Nov): exposure and enhanced views
-# Christian, 12 Nov 2026: "the 16-bit images are little too dark. could we brighten them without saturating on the
-# brightest parts? When generating the 8-bit version ... try a gamma stretch and min max re normalization to fit as
-# much detail as possible in the 8-bits ... make sure it is roughly the same process from site to site."
+# The 8-bit version: a gamma stretch and a new minimum and maximum, for as much detail as 8 bits hold; the same
+# process from site to site.
 EXPOSURE16_TOP = 0.95            # auto exposure: the EXPOSURE16_PCT percentile of the brightest channel lands here
 EXPOSURE16_PCT = 99.99           #   (of 65535) - one linear gain per station, nothing clipped but 1 pixel in 10,000
 EXPOSURE16_RANGE = (0.5, 4.0)    #   within these factors of the frames' own 16-bit scale (0.5: the value before)
-# 12 Nov, third rule (Christian: "too bland ... the sky and rover deck can saturate at the expense of maximizing
-# contrast on the terrain"; then "maybe gamma correction is not the right move. Maybe we need to rescale the high and
-# low points of the stretch before gamma"; chosen from six treatments of the Van Zyl panorama side by side):
+# 12 Nov, third rule (the terrain gets the contrast, sky and rover deck may saturate; chosen from six treatments of the
+# Van Zyl panorama side by side):
 #   1. the display gamma first (ENH_GAMMA), on the linear values over the terrain's ENH_REF_PCT point;
 #   2. black and white at ENH_LOW_PCT / ENH_HIGH_PCT of the terrain band in that encoded space - the band of the
 #      panorama ENH_BAND_DEG below the horizon (past the deck, short of the sky); what is brighter clips;
@@ -701,15 +689,11 @@ ENH_GAMMA = 2.2
 ENH_REF_PCT = 99.9
 ENH_LOW_PCT, ENH_HIGH_PCT = 1.0, 97.0      # 99 until 0.97.24: with the rover shown the band's top 3 % is deck, not terrain
 ENH_S = 5.5                      # 6.0 until 0.97.24
-# 0.98.0 (Christian, 14 Nov 2026: "for the enhanced color, make sure that the bright rover and sky is compressed while
-# bringing out detail from the shadows and the terrain. The shadows should not be clipped to black"): nothing clips.
-# The terrain band's ENH_LOW_PCT..ENH_HIGH_PCT span takes ENH_OUT_LOW..ENH_OUT_HIGH of the 8 bits through the S-curve;
-# what is darker runs down a toe to black at zero radiance only; what is brighter (the deck, the sky) rolls off
-# toward white along a shoulder.  Both join the S-curve with its own slope.
-ENH_OUT_LOW = 0.16              # 0.99.38 (Christian, 19 Nov 2026: "the enhanced color has too much saturations and black
-#                                 clipping"): 0.10 until 0.99.37; 0.06 until 0.98.29 - 0.98.30 (Christian, 16 Nov 2026: "the enh and enhlocal should have a
-#                                 little less saturation and black clipping. Otherwise they look really good"): the
-#                                 terrain's darkest 1 % starts higher, and the toe below it with it
+# 0.98.0: nothing clips. The terrain band's ENH_LOW_PCT..ENH_HIGH_PCT span takes ENH_OUT_LOW..ENH_OUT_HIGH of the 8
+# bits through the S-curve; what is darker runs down a toe to black at zero radiance only; what is brighter (the deck,
+# the sky) rolls off toward white along a shoulder.  Both join the S-curve with its own slope.
+ENH_OUT_LOW = 0.16              # 0.99.38: less black clipping; 0.10 until 0.99.37; 0.06 until 0.98.29 - 0.98.30: the terrain's darkest 1 % starts
+#                                 higher, and the toe below it with it
 ENH_OUT_HIGH = 0.88
 ENH_SATURATION = 0.68            # 0.99.38: 0.85 until 0.99.37 (Sol 461, terrain band: saturation median 71 -> 48, the
 #                                 standard view's 54; pixels below 12 of 255: 3.2 % -> 0.4 %).  0.98.30: the color's distance from its gray (Rec. 601 luma) after the curve - the curve
@@ -808,11 +792,9 @@ ENH2_WHITE_PCT, ENH2_WHITE_OUT = 99.9, 0.975    # the brightest terrain: the ban
 
 
 def enhanced_levels2(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[float]:
-    """1.0.7 (Christian, 24 Nov 2026: "For the enhanced color, let's find the black level, clip just below it, then gamma
-    correct so that the brightest parts of the terrain are just barely not saturated.  You can estimate these low and
-    light levels from the 16 bit versions on an ods by ods basis"): [black, white] of a linear equirectangular panorama,
-    in its own units - black just under the terrain band's black level (ENH2_BLACK_UNDER x its ENH2_BLACK_PCT point of
-    the darkest channel), white the band's brightest terrain (its ENH2_WHITE_PCT point of the brightest channel)."""
+    """1.0.7: [black, white] of a linear equirectangular panorama, in its own units - black just under the terrain band's
+    black level (ENH2_BLACK_UNDER x its ENH2_BLACK_PCT point of the darkest channel), white the band's brightest terrain
+    (its ENH2_WHITE_PCT point of the brightest channel)."""
     t = _terrain_band(x, seen)
     if not len(t):
         return [0.0, 255.0]
@@ -841,10 +823,9 @@ ENH3_SATURATION = 1.45           # the colors' distance from their gray, after t
 
 
 def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[float]:
-    """1.0.7, 24 Nov 17:20 (Christian: "The enhanced version should stretch and white balance the colors more to make
-    the blues and reds pop"): [black B, G, R, white B, G, R, gamma] of a linear equirectangular panorama (in the
-    array's channel order) - each channel's OWN black (ENH2_BLACK_UNDER x its ENH2_BLACK_PCT point of the terrain band)
-    and white (its ENH2_WHITE_PCT point): the stretch balances the terrain to gray, so what is bluer or redder than the
+    """1.0.7, 24 Nov 17:20: [black B, G, R, white B, G, R, gamma] of a linear equirectangular panorama (in the array's
+    channel order) - each channel's OWN black (ENH2_BLACK_UNDER x its ENH2_BLACK_PCT point of the terrain band) and
+    white (its ENH2_WHITE_PCT point): the stretch balances the terrain to gray, so what is bluer or redder than the
     terrain's mean stands out; and the gamma that puts the stretched terrain's median at ENH3_MID (a scene already
     bright in linear values gets none: gamma 2.2 on Olifants left it pale)."""
     t = _terrain_band(x, seen)
@@ -852,21 +833,20 @@ def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[f
         return [0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 1.0]
     black = ENH2_BLACK_UNDER * np.percentile(t, ENH2_BLACK_PCT, axis=0)
     white = np.maximum(np.percentile(t, ENH2_WHITE_PCT, axis=0), black + 1e-3)
-    # 24 Nov 17:47 (Christian, the far plain at Olifants: "The lower right enhanced color is too blue"): the balance in
-    # part only (ENH3_BALANCE of the way from one level for the three channels to each channel's own).  In full it
-    # makes the terrain's MEAN gray - the near, red ground's - so the grayer far ground toward the Sun came out blue
-    # (blue 35 levels over red; at 0.35 they are level, and the near rocks still stand blue-gray against the sand)
+    # 24 Nov 17:47 (the far plain at Olifants): the balance in part only (ENH3_BALANCE of the way from one level for
+    # the three channels to each channel's own).  In full it makes the terrain's MEAN gray - the near, red ground's -
+    # so the grayer far ground toward the Sun came out blue (blue 35 levels over red; at 0.35 they are level, and the
+    # near rocks still stand blue-gray against the sand)
     bc, wc = float(black.min()), float(np.exp(np.log(white).mean()))
     black = bc + ENH3_BALANCE * (black - bc)
     own = white
     white = np.exp(np.log(wc) + ENH3_BALANCE * (np.log(white) - np.log(wc)))
     white = black + (white - black) * float(np.max((own - black) / (white - black)))   # no channel's brightest terrain over the white
-    # 24 Nov 19:43 (Christian: "The enhanced should see further into the shadows. Isn't that what gamma is supposed to
-    # do?"): it is - the gamma is ENH3_GAMMA for every station again (the rule that put the terrain's median at
+    # 24 Nov 19:43: it is - the gamma is ENH3_GAMMA for every station again (the rule that put the terrain's median at
     # mid-range gave Olifants 1.06: no lift at all).  It acts on the brightness only (tone_enhanced3), so the colors
-    # do not fade with it as they did under the first version's gamma 2.2
-    # the brightest terrain just not saturated AFTER the gamma and the saturation: the band's ENH2_WHITE_PCT point of
-    # the brightest channel as it comes out, brought to the white
+    # do not fade with it as they did under the first version's gamma 2.2 the brightest terrain just not saturated
+    # AFTER the gamma and the saturation: the band's ENH2_WHITE_PCT point of the brightest channel as it comes out,
+    # brought to the white
     n = np.clip((t - black) / (white - black), 0.0, None)
     lum = np.maximum(n.mean(axis=1, keepdims=True), 1e-6)
     g = n * lum ** (1.0 / ENH3_GAMMA - 1.0)
@@ -877,13 +857,11 @@ def enhanced_levels3(x: np.ndarray, seen: Optional[np.ndarray] = None) -> List[f
     return [float(v) for v in black] + [float(v) for v in white] + [float(ENH3_GAMMA)]
 
 
-# 1.1.0 (Christian, 1 Dec 2026: "the enhanced color images are a little too dark. brighten them so that they about the
-# same total brightness as the standard images. Try a CDF histogram equ for the enhanced versions"): the brightness
-# curve of the enhanced views goes ENH4_EQ of the way from the gamma curve to the equalization of the terrain band's
-# brightness (its cumulative histogram), the equalization's slope kept within ENH4_SLOPE of the gamma curve's (a
-# contrast-limited equalization: no flat ground stretched into noise, no range crushed), and is then lifted (a power
-# on the curve, so nothing clips) until the terrain band is as bright on average as in the standard view.  One curve
-# a station (the levels file), for both eyes, the with-rover panorama and the model's skins.
+# 1.1.0: the brightness curve of the enhanced views goes ENH4_EQ of the way from the gamma curve to the equalization
+# of the terrain band's brightness (its cumulative histogram), the equalization's slope kept within ENH4_SLOPE of the
+# gamma curve's (a contrast-limited equalization: no flat ground stretched into noise, no range crushed), and is then
+# lifted (a power on the curve, so nothing clips) until the terrain band is as bright on average as in the standard
+# view.  One curve a station (the levels file), for both eyes, the with-rover panorama and the model's skins.
 ENH4_EQ = 0.5
 ENH4_KNOTS = 33                  # the curve's knots, at top x (k / (K - 1)) ** 2 of the brightness (denser in the shadows)
 ENH4_SLOPE = (0.4, 2.5)
@@ -1035,12 +1013,11 @@ ENH_SKY_DITHER = 0.5             # ... with this much noise (8-bit levels, unifo
 
 def smooth_sky(x: np.ndarray, sky_weight: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """The linear panorama ``x`` (H, W, 3 float32; changed in place) with its sky replaced by the sky blurred over
-    ENH_SKY_SIGMA_DEG (0.97.13; Christian, 13 Nov 2026: "the enhanced product should smooth the sky to avoid
-    artifacts"): the enhanced views stretch the terrain's contrast, and with it the sky's - the frames' edges and the
-    steps of the sky fill, invisible in the plain view, show.  ``sky_weight``: the small map the render wrote (1 =
-    sky well above the skyline; it fades to 0 at the skyline, so hills and horizon stay as they are).  The blur
-    averages sky pixels only (weighted by the map) and wraps around the panorama.  Returns (x, the weight at full
-    size)."""
+    ENH_SKY_SIGMA_DEG (0.97.13): the enhanced views stretch the terrain's contrast, and with it the sky's - the
+    frames' edges and the steps of the sky fill, invisible in the plain view, show.  ``sky_weight``: the small map
+    the render wrote (1 = sky well above the skyline; it fades to 0 at the skyline, so hills and horizon stay as they
+    are).  The blur averages sky pixels only (weighted by the map) and wraps around the panorama.  Returns (x, the
+    weight at full size)."""
     import cv2
     H, W = x.shape[:2]
     w = min(ENH_SKY_WIDTH, W)

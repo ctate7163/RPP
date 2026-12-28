@@ -15,8 +15,7 @@ Cleanup, in order, each step counted in ``mesh_report.json``:
 3. support: triangles whose centroid is farther than tau(range) + half their longest edge from the nearest fused
    point are dropped (surface hallucinated over gaps);
 4. radius: terrain farther than ``radius_m`` (30 m; 20 m on 10 Nov morning) from the mast's axis - the vertical through the pivot,
-   horizontal distance - is dropped (Christian, 10 Nov 2026: "cut off at 20 m from the axis of the mast rotation", then 30 m);
-   the ground plane takes over beyond it;
+   horizontal distance - is dropped; the ground plane takes over beyond it;
 5. quadric decimation to ``target_triangles`` and five Taubin smoothing iterations (no shrinkage).
 
 Beyond the mesh (10 Nov 2026): **the ground plane** out to ``plane_radius_m`` (100 m) from the axis, then **the sky
@@ -50,9 +49,8 @@ PathLike = Union[str, Path]
 
 NAVCAM_HALF_IFOV_RAD = 0.68e-3       # Navcam at half resolution (8K ODS sampling)
 NAVCAM_BASELINE_M = 0.424
-DEFAULT_RADIUS_M = 75.0             # the mesh: horizontal distance from the mast axis (10 Nov: 20 m, then 30; 12 Nov, 0.97.0: 50 m - Christian: "make sure it extends all the way to 50. The mesh can be extra simplified at that distances")
-#                                     12 Nov, later: 75 m - "the terrain should go out further to maybe 75 m. the sky sphere can be at
-#                                     infinity, and a plane extending out to 200 m should blend between the terrain and sky")
+DEFAULT_RADIUS_M = 75.0             # the mesh: horizontal distance from the mast axis (10 Nov: 20 m, then 30; 12 Nov, 0.97.0: 50 m)
+#                                     12 Nov, later: 75 m; a plane out to 200 m blends the terrain into a sky at infinity
 DEFAULT_PLANE_RADIUS_M = 200.0      # the ground plane out to here (horizontal); then the sky at infinity
 DEFAULT_FAR_RADIUS_M = 100.0        # the 0.96.0 prototype's finite far sphere (rpp mesh --far-radius)
 PLANE_RINGS_M = (3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 30.0, 45.0, 65.0, 100.0, 140.0, 200.0)
@@ -61,10 +59,9 @@ PLANE_MAX_TILT_DEG = 20.0
 PLANE_MIN_BINS = 8
 PLANE_MIN_POINTS_PER_BIN = 5
 DEFAULT_TARGET_TRIANGLES = 6_000_000
-# 10 Nov (Christian: "The near and mid terrain needs a little more detail and higher polygon count"): Poisson per zone of
-# horizontal distance from the mast axis - each zone meshed from the points within its outer edge + 1 m, so its octree
-# box is small and depth 10 is ~1 cm at 0-4 m, ~2.5 cm at 4-12 m, ~4 cm at 12-20 m, ~6 cm at 20-30 m; the zones overlap by ZONE_OVERLAP_M
-# (no gap for a ray to fall through)
+# 10 Nov: Poisson per zone of horizontal distance from the mast axis - each zone meshed from the points within its outer edge + 1 m, so
+# its octree box is small and depth 10 is ~1 cm at 0-4 m, ~2.5 cm at 4-12 m, ~4 cm at 12-20 m, ~6 cm at 20-30 m; the zones overlap by
+# ZONE_OVERLAP_M (no gap for a ray to fall through)
 MESH_ZONES = ((0.0, 4.0, 10), (4.0, 12.0, 10), (12.0, 20.0, 10), (20.0, 30.0, 10), (30.0, None, 9))   # (inner m, outer m or None = the mesh radius, depth); 0.97.0: 30-50 m at depth 9 (~20 cm), "extra simplified"
 ZONE_OVERLAP_M = 0.3
 GRAZING = 0.10
@@ -213,12 +210,11 @@ def fit_ground_plane(points: np.ndarray, pivot: Sequence[float], up: Sequence[fl
     return rep
 
 
-SUPPORT_SLIVERS = True     # 1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "nip those in the bud wherever in the processing
-#                            chain those are added"; 3 Dec: not in the MVS -> not real): the support step judged a triangle
-#                            by its centroid less half its longest edge, so a 0.6 m sliver standing on one point passed
-#                            (Rockytop Sol0474: 147 tall slivers behind the rock in mesh.ply, none carried by the MVS).  A
-#                            steep triangle longer than twice the tolerance must have SLIVER_SUPPORT_SHARE of
-#                            SLIVER_SAMPLES points on it within the tolerance of a point.
+SUPPORT_SLIVERS = True     # 1.1.2 z84 (3 Dec: not in the MVS -> not real): the support step judged a triangle by its
+#                            centroid less half its longest edge, so a 0.6 m sliver standing on one point passed (Rockytop
+#                            Sol0474: 147 tall slivers behind the rock in mesh.ply, none carried by the MVS).  A steep
+#                            triangle longer than twice the tolerance must have SLIVER_SUPPORT_SHARE of SLIVER_SAMPLES
+#                            points on it within the tolerance of a point.
 SLIVER_STEEP_COS = 0.3
 SLIVER_SAMPLES = 10
 SLIVER_SUPPORT_SHARE = 0.5
@@ -394,8 +390,7 @@ def read_vis(vis: PathLike) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def one_place_points(points: np.ndarray, ply: PathLike, pivot: Sequence[float], up: Sequence[float],
                      radius_m: float = ONE_PLACE_RADIUS_M) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """1.0.9 (Christian, 29 Nov 2026: "The spikes coming from the 'repared' mesh look like a huge problem.  Go back in
-    the processing chain until you find the root cause and fix it there"): the fused points that no two PLACES saw.
+    """1.0.9: the fused points that no two PLACES saw.
 
     COLMAP's fusion keeps a point that two depth maps agree on (``min_num_pixels`` 2).  A station's Hazcams take the
     same view again on later sols with the rover standing still: two such frames agree on anything, sky included,
@@ -500,25 +495,22 @@ def poisson_arrays(points: np.ndarray, normals: Optional[np.ndarray] = None, dep
                   "normals": nsrc}
 
 
-# 0.99.32 (Christian, 18 Nov 2026: "Mesh the 0-4 m zone as a height field seen from the mast, which cannot curl or leave
-# patches"): the innermost zone is one height per cell of a horizontal grid - no surface can fold over a hole's rim
+# 0.99.32: the innermost zone is one height per cell of a horizontal grid - no surface can fold over a hole's rim
 HEIGHT_FIELD_TO_M = 4.0           # the zones that end within this of the mast axis are height fields (0: Poisson)
 HEIGHT_FIELD_CELL_M = 0.015       # the grid's cell (the cloud has a point every 6 mm or so there)
 HEIGHT_FIELD_MIN_POINTS = 3       # a cell with fewer points has no height of its own (0.99.38: 2 until 0.99.37)
 HEIGHT_FIELD_CLOSE = 2            # passes that give an empty cell with >= 5 of 8 neighbors their mean
-# 0.99.38 (Christian, 19 Nov 2026: "the rockytop mesh has some spiky artifacts. remove the spikes. the dark normal
-# patches ..."): the spikes (up to 4 m tall at 2-4 m from the mast, Sol 461) were cells of two points, whose "median"
-# was the higher one; the dark patches (fill, no measured surface) were cells the cloud thins out in beyond 2-3 m; the
+# 0.99.38: the spikes (up to 4 m tall at 2-4 m from the mast, Sol 461) were cells of two points, whose "median" was
+# the higher one; the dark patches (fill, no measured surface) were cells the cloud thins out in beyond 2-3 m; the
 # walls round the boulder at Sol 474 and 477 are what a height field makes of a rock face (one height per column).
 HEIGHT_FIELD_LEVELS = (2, 4, 8)   # coarser grids (x the cell) whose medians fill the empty cells and judge the sparse ones
 HEIGHT_FIELD_SPIKE_M = 0.10       # a cell of few points this far above or below the 4x grid's median there is dropped
 HEIGHT_FIELD_SPIKE_POINTS = 8     # ... "few"
 HEIGHT_FIELD_STEEP_M = 0.06       # a step between neighboring cells larger than this (about 76 deg at 1.5 cm) is a face:
 HEIGHT_FIELD_STEEP_GROW = 4       # the cells about it (grown this many cells, the enclosed ones too) are meshed by Poisson
-# 0.99.51 (Christian, 20 Nov 2026: "why does the mesh have these squares of low res triangles?"; "the normal map also has
-# these strange square artifacts"): one stray cell 6 cm off its neighbors on flat ground made a Poisson square (about 15
-# cm) with a crack round it - 12-14 % of the 0-4 m disc on the block clouds (sparser than a station's own, so many
-# cells take a coarser grid's height and a lone measured one stands out)
+# 0.99.51: one stray cell 6 cm off its neighbors on flat ground made a Poisson square (about 15 cm) with a crack round it
+# - 12-14 % of the 0-4 m disc on the block clouds (sparser than a station's own, so many cells take a coarser grid's
+# height and a lone measured one stands out)
 HEIGHT_FIELD_OUTLIER_M = HEIGHT_FIELD_STEEP_M   # a cell this far from the median of its 3 x 3 neighbors takes that median
 HEIGHT_FIELD_FACE_MIN_CELLS = 6   # a face: a connected run of at least this many step cells (fewer: the height field's)
 
@@ -683,9 +675,7 @@ def height_field_arrays(points: np.ndarray, pivot: Sequence[float], up: Sequence
                   "step_blobs_too_small_for_a_face": small_faces, "triangles": int(len(F))}
 
 
-# 1.1.4 (Christian, 12 Dec 2026, 13:18: "The full-3d terrain should be one surface made from the poisson mesh ... Mesh
-# once, not per zone.  Do a single Poisson pass in range-warped space ... Trim the Poisson underside in the same step, so
-# each vertical line through the ground crosses the surface once"): the zones of MESH_ZONES were meshed apart and kept
+# 1.1.4: the zones of MESH_ZONES were meshed apart and kept
 # 0.3 m past their edges, so every zone circle held two to four overlapping sheets (the black rings, and the stitch of
 # 1.1.4.dev3 that cut them open).  Now the cloud is meshed once, in a space where the range from the pivot is
 # compressed (:func:`range_warp`, the warp the direct surface simplifies in): one octree whose cells are ONE_CELL_M
@@ -1025,9 +1015,8 @@ def ground_height(X: np.ndarray, pivot: Sequence[float], ground: Dict[str, Any])
 def floating(X: np.ndarray, pivot: Sequence[float], up: Sequence[float], plane: Dict[str, Any],
              clearance_m: float = FLOAT_CLEARANCE_M, beyond_m: float = FLOAT_BEYOND_M,
              ground: Optional[Dict[str, Any]] = None, supported: bool = True) -> np.ndarray:
-    """Points that cannot be surface seen from the mast (Christian, 10 Nov: "floating polygons should be removed ...
-    everything above the cameras and every thing 1 meter below the camera beyond 3 meters"): above the cameras
-    anywhere, or beyond ``beyond_m`` of the mast axis and higher than ``clearance_m`` below the cameras.
+    """Points that cannot be surface seen from the mast: above the cameras anywhere, or beyond ``beyond_m`` of the
+    mast axis and higher than ``clearance_m`` below the cameras.
 
     Heights are above the ground.  Without ``ground`` that is the fitted plane (0.96).  On terrain that is not a
     plane the rule then removes the terrain itself: at Rockytop (plane rms 1.1 m, the camera 1.5 m above it) it took
@@ -1047,10 +1036,10 @@ def floating(X: np.ndarray, pivot: Sequence[float], up: Sequence[float], plane: 
     fl = ((r <= beyond_m) & (h > hc)) | ((r > beyond_m) & (hl > allow))
     far = r > beyond_m
     if supported and (fl & far).any():
-        # 0.97.0 (Christian, 12 Nov 2026, Rockytop: a 1.5 m boulder 8 m away, whole in the stereo depth map, had "a gap in
-        # its center"): a boulder is not floating - its surface goes down to the ground.  In columns of
-        # FLOAT_SUPPORT_CELL_M the points are followed upwards from the lowest one; while that one is within the allowed
-        # height and no step is larger than FLOAT_SUPPORT_GAP_M the points are supported and stay.
+        # 0.97.0 (Rockytop: a 1.5 m boulder 8 m away, whole in the stereo depth map, had a gap in its middle): a boulder
+        # is not floating - its surface goes down to the ground.  In columns of FLOAT_SUPPORT_CELL_M the points are
+        # followed upwards from the lowest one; while that one is within the allowed height and no step is larger than
+        # FLOAT_SUPPORT_GAP_M the points are supported and stay.
         P0 = np.asarray(pivot, float)
         u = np.asarray(up, float) / np.linalg.norm(up)
         e_ = np.cross([0.0, 1.0, 0.0], u); e_ = e_ / np.linalg.norm(e_)
@@ -1074,16 +1063,14 @@ def floating(X: np.ndarray, pivot: Sequence[float], up: Sequence[float], plane: 
     return fl
 
 
-# 0.99.19 (Christian, 17 Nov 2026: "the rockytop 3d model did not capture the tall rocks to the north very well and the
-# sky had many floating artifacts behind it" - "Replace the height rule with a connectivity rule"): THE SUPPORT RULE.
-# The height rule above keeps what is low and drops what is high: on the whole-block Rockytop cloud it kept nothing more
-# than about 2 m above the local ground within 30 m (70 % of what it dropped within 20 m lay to the north, the tall
-# rocks) while a floater low over a far horizon passed.  What tells a rock from a floater is not its height but
-# whether it stands on the ground: the cloud goes into voxels of SUPPORT_VOXEL_M, occupied voxels grow by
-# SUPPORT_BRIDGE voxels (stereo leaves gaps on a rock's face), and the connected sets of voxels are found.  A set
-# that holds SUPPORT_MIN_GROUND voxels of ground (points within SUPPORT_GROUND_BAND_M of the local ground) is terrain,
-# whatever its height; the rest floats and goes.  Above the cameras within FLOAT_BEYOND_M of the mast nothing stays
-# (the rover's own parts), as before.
+# 0.99.19: THE SUPPORT RULE. The height rule above keeps what is low and drops what is high: on the whole-block Rockytop
+# cloud it kept nothing more than about 2 m above the local ground within 30 m (70 % of what it dropped within 20 m lay
+# to the north, the tall rocks) while a floater low over a far horizon passed.  What tells a rock from a floater is not
+# its height but whether it stands on the ground: the cloud goes into voxels of SUPPORT_VOXEL_M, occupied voxels grow by
+# SUPPORT_BRIDGE voxels (stereo leaves gaps on a rock's face), and the connected sets of voxels are found.  A set that
+# holds SUPPORT_MIN_GROUND voxels of ground (points within SUPPORT_GROUND_BAND_M of the local ground) is terrain,
+# whatever its height; the rest floats and goes.  Above the cameras within FLOAT_BEYOND_M of the mast nothing stays (the
+# rover's own parts), as before.
 SUPPORT_VOXEL_M = 0.4
 SUPPORT_BRIDGE = 1
 SUPPORT_GROUND_BAND_M = 0.5
@@ -1156,41 +1143,39 @@ ROVER_FOOTPRINT_X_M = (-1.75, 1.60)   # RMECH x of the ground the rover stands o
 ROVER_FOOTPRINT_Y_M = (-1.50, 1.50)   # RMECH y: outside the wheels (track about 2.7 m)
 FILL_AZ_STEP_DEG = 1.0                # the fill's polar grid about the mast axis: azimuth step (0.99.20: 1 deg, was 2) ...
 FILL_RING0_M = 0.4                    # ... and rings from here, each FILL_RING_RATIO x the last, to the mesh radius
-FILL_RING_RATIO = 1.03                # 0.99.20 (Christian, 17 Nov 2026: "smoother hole filling on a finer grid"): was 1.06
+FILL_RING_RATIO = 1.03                # 0.99.20: was 1.06
 FILL_EXTRAPOLATE_NEIGHBORS = 24       # beyond the covered cells' hull: the plane through this many nearest covered cells
-# 0.99.20 ("remove the flat extension ... render the multi station full block mesh out to 75 instead"): the mesh ends
+# 0.99.20 (no flat extension: the mesh of the whole block, out to 75 m, takes its place): the mesh ends
 # at its radius - no apron falling to the regional ground plane, and the plane's reach for the rays is the mesh radius
 # too (it only catches a ray that slips through the mesh).  Beyond the mesh the far field takes over (rover_photogrammetry.ibr.ods).
 # (z110 prune: the switch FLAT_EXTENSION, off since 0.99.20, and its FILL_APRON_TO_M are gone; an apron is made only
 # when a caller passes apron_to_m.)
-# 0.97.0 (Christian, 12 Nov 2026, Van Zyl: "the mesh preview still has some holes near the horizon ... so that they
-# don't appear as holes in the stereo view"): far from the mast the Poisson mesh is ragged - gaps smaller than a grid
-# cell, which the hole rule below does not see.  From FILL_UNDERLAY_FROM_M on every cell of the grid gets its two
-# triangles, FILL_UNDERLAY_DROP_M below the cell heights: a ray through a gap ends on it, at the terrain's range.
-# Past the mesh radius the grid goes on to the caller's apron_to_m when one is given, its height falling to the plane's.
+# 0.97.0 (Van Zyl): far from the mast the Poisson mesh is ragged - gaps smaller than a grid cell, which the hole rule
+# below does not see.  From FILL_UNDERLAY_FROM_M on every cell of the grid gets its two triangles, FILL_UNDERLAY_DROP_M
+# below the cell heights: a ray through a gap ends on it, at the terrain's range. Past the mesh radius the grid goes on
+# to the caller's apron_to_m when one is given, its height falling to the plane's.
 FILL_UNDERLAY_FROM_M = 20.0
 FILL_UNDERLAY_DROP_M = 0.05
 # 0.97.13: nearer than FILL_UNDERLAY_FROM_M every cell gets a second sheet of the interpolated surface,
 # FILL_NEAR_DROP_M below the cell heights (deep enough not to cover a hollow beside a rock; a ray through a gap of the
 # mesh ends on it, not on the regional ground plane, which no longer reaches within raycast.PLANE_FROM_M of the axis).
 FILL_NEAR_DROP_M = 0.20
-# 0.99.32 (Christian, 18 Nov 2026: "Stitch the fill to the hole edges instead of overlapping its neighbors"): the fill's
-# sheet is hung from the LOW side of the measured surface around a hole (a covered cell's lowest triangles, not its
-# median) and a little under it, so it meets the hole's rim from below and never lies on top of the cells beside it
+# 0.99.32: the fill's sheet is hung from the LOW side of the measured surface around a hole (a covered cell's lowest
+# triangles, not its median) and a little under it, so it meets the hole's rim from below and never lies on top of the
+# cells beside it
 FILL_RIM_PERCENTILE = 5.0         # a covered cell's height for the fill: this percentile of its triangles' heights
 FILL_TUCK_M = 0.005               # ... less this
 FILL_MIN_COVER = 0.6              # a cell counts as covered when its triangles' area is this share of the cell's
 FILL_ROVER_REF_RADIUS_M = 5.0    # rover_keep_m: the ground's height from the triangles within this of the axis, off the footprint
 
 
-# 1.0.1 (Christian, 21 Nov 2026, on Van Zyl, Rockytop, Skinner Ridge, Wildcat Ridge and Chal Rocks: "a wrong large rounded
-# hill behind the rover", "mesh floaters and spikes" - "How can we prevent these sorts of misshapen mesh artifacts?"):
-# THE FILL MUST NOT CONTRADICT WHAT WAS SEEN.  The dark shapes in the normal maps were the hole fill: a smooth surface
-# over every cell without measured surface, interpolated from the cells around it.  Over a wide hole the cubic rose
-# well above its rim (Van Zyl: 2 m over a 40 deg sector nobody measured); behind an outcrop it climbed the occlusion
-# shadow to the ridge and stood in front of measured terrain (Skinner Ridge: a 20 m "cone"); at the mesh's edge it
-# rose above the skyline the cameras saw (Rockytop, Wildcat Ridge, Chal Rocks: dark "teeth" up to 30 m).  Three upper
-# rules on the fill's node heights, each one that real terrain meets by definition:
+# 1.0.1 (on Van Zyl, Rockytop, Skinner Ridge, Wildcat Ridge and Chal Rocks): THE FILL MUST NOT CONTRADICT WHAT WAS SEEN.
+# The dark shapes in the normal maps were the hole fill: a smooth surface over every cell without measured surface,
+# interpolated from the cells around it.  Over a wide hole the cubic rose well above its rim (Van Zyl: 2 m over a 40 deg
+# sector nobody measured); behind an outcrop it climbed the occlusion shadow to the ridge and stood in front of measured
+# terrain (Skinner Ridge: a 20 m "cone"); at the mesh's edge it rose above the skyline the cameras saw (Rockytop, Wildcat
+# Ridge, Chal Rocks: dark "teeth" up to 30 m).  Three upper rules on the fill's node heights, each one that real terrain
+# meets by definition:
 # - THE RIM: the nodes away from measured surface are a harmonic surface over the hole (harmonic_hole_fill), which
 #   cannot rise above its rim (the cubic overshot it; it was clipped only to the whole mesh's highest cell + 0.5 m);
 #   a first try, a cap at the highest covered cell within FILL_RIM_WINDOW_DEG x FILL_RIM_WINDOW_RINGS, made plateaus
@@ -1418,9 +1403,7 @@ def fill_terrain(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], up: Seque
                  underlay: bool = True, rover_keep_m: Optional[float] = None,
                  apron_to_m: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """
-    0.97.0 (Christian, 12 Nov 2026: "interpolate terrain under the rover so that it is flattish terrain without
-    holes. The far field should interpolate over hole in the terrain. This is especially important behind the
-    rover"): the terrain mesh made whole out to ``radius_m``.
+    0.97.0: the terrain mesh made whole out to ``radius_m``.
 
     A polar grid about the mast axis (``FILL_AZ_STEP_DEG`` x rings growing by ``FILL_RING_RATIO``).  A cell is
     *covered* when a triangle's centroid lies in it; its height is the median of those centroids above the plane.
@@ -1730,8 +1713,8 @@ def close_small_loops(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], max_
 
 def tidy_sheets(V: np.ndarray, F: np.ndarray, n_measured: int, pivot: Sequence[float], up: Sequence[float]
                 ) -> Tuple[np.ndarray, np.ndarray, int, Dict[str, Any]]:
-    """1.0.4 (Christian, 21 Nov 2026, Van Zyl: "the same rocks in van zyl have holes"; flaps and slits at rock edges):
-    the terrain as one sheet.  Of ``F`` = the measured triangles [0, ``n_measured``) then the fill:
+    """1.0.4 (Van Zyl: flaps and slits at rock edges): the terrain as one sheet.  Of ``F`` = the measured triangles
+    [0, ``n_measured``) then the fill:
 
     1. slivers within ``TIDY_SLIVER_TO_M``: long triangles seen edge-on from the pivot (the surface drawn across a
        depth edge) are dropped;
@@ -2029,10 +2012,10 @@ def build_station_mesh(points: np.ndarray, pivot: Sequence[float], out_dir: Path
 
 
 def fresh_rover(out_dir: PathLike, mesh, mrep: Dict[str, Any]):
-    """1.0.8 (Christian, 26 Nov 2026: "retexture the new rover 3d model that has been cleaned of two cylinders"): the
-    station's mesh with its rover-model triangles (the last ones of ``mesh.ply``, as the mesh step of an earlier version
-    left them) replaced by the model as this code has it, at the same rover pose (``rover_deck.json``).  (mesh,
-    rover_triangles), or None when the folder has no rover model at the end of its mesh, no pose, or no model file."""
+    """1.0.8: the station's mesh with its rover-model triangles (the last ones of ``mesh.ply``, as the mesh step of an
+    earlier version left them) replaced by the model as this code has it, at the same rover pose (``rover_deck.json``).
+    (mesh, rover_triangles), or None when the folder has no rover model at the end of its mesh, no pose, or no model
+    file."""
     from . import rover_model
     from .rover_deck import DECK_JSON
     V, F = mesh
@@ -2139,17 +2122,15 @@ def seat_scene_wheels(out_dir: PathLike, mesh, new_rt=None):
     return (V, F0), rec
 
 
-# 3 Dec 2026 (Christian, 08:33: "Take a very close look at the Spike-like triangles. If they aren't in the original mvs
-# mesh, then they are not real and should NOT be added by any subsiquent processing step"; 11:11, Bell Island: "some
-# really bad spikes"): THE WALL GATE.  The station mesh's top sheet keeps only what the fused points hold
+# 3 Dec 2026 (11:11, Bell Island): THE WALL GATE.  The station mesh's top sheet keeps only what the fused points hold
 # (rover_photogrammetry.ibr.station_mesh SUPPORT_GATE), but the scene - what the panoramas, their center depth and so the full 3D
-# shell are rendered from - is mesh.ply as the mesh step left it: Poisson skins and harmonic fill stretched over gaps,
-# among them steep walls standing where no fused point is (Sol0477: 474 spike-like triangles in mesh.ply, 345 of them
-# fill 15-40 m out, none with a fused point).  When the scene is loaded, a terrain triangle that is steep (|n . up| <
-# WALL_MAX_COS), large (longest edge over WALL_MIN_EDGE_M and WALL_MIN_EDGE_FRAC of its range) and held by the fused
-# points at fewer than WALL_SUPPORT_SHARE of its sample points (within tau(range)) is made degenerate - indices kept,
-# never hit by a ray - so a ray goes on to the surface behind it, the ground plane or the far field.  The rover
-# model's triangles are never touched; level fill (under the rover) is not steep.
+# shell are rendered from - is mesh.ply as the mesh step left it: Poisson skins and harmonic fill stretched over gaps, among them
+# steep walls standing where no fused point is (Sol0477: 474 spike-like triangles in mesh.ply, 345 of them fill 15-40 m out, none
+# with a fused point).  When the scene is loaded, a terrain triangle that is steep (|n . up| < WALL_MAX_COS), large (longest edge
+# over WALL_MIN_EDGE_M and WALL_MIN_EDGE_FRAC of its range) and held by the fused points at fewer than WALL_SUPPORT_SHARE of its
+# sample points (within tau(range)) is made degenerate - indices kept, never hit by a ray - so a ray goes on to the surface
+# behind it, the ground plane or the far field.  The rover model's triangles are never touched; level fill (under the rover) is
+# not steep.
 WALL_GATE = True
 WALL_MAX_COS = 0.35
 WALL_MIN_EDGE_M = 0.25
@@ -2244,8 +2225,7 @@ def mesh_preview(V: np.ndarray, F: np.ndarray, pivot: Sequence[float], out_png: 
                  radius_m: float = DEFAULT_RADIUS_M, scene=None, up=(0, 0, 1), north=(0, 1, 0), east=(1, 0, 0)) -> Path:
     """``mesh_preview.png``: two views from above - the vertices colored by height (left) and by range from the pivot
     (right), both linear, east to the right and north up, +/- ``PREVIEW_HALF_WIDTH_M`` - and under them the range
-    panorama from the pivot (0.97.8, Christian 13 Nov 2026: "two subplots in the top looking down ... height linear
-    on the left and range on the right.  The x and y limits should be +/- 50 meters")."""
+    panorama from the pivot (0.97.8)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

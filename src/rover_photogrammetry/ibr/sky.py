@@ -1,12 +1,11 @@
 """1.0.7: a finished panorama's sky side cleaned - the mesh that hangs in the sky found and taken out of the depth
 image, the full 3D model and the pictures.
 
-Christian, 23-24 Nov 2026: "the floating artifact in wildcat ridge is still there ... Try something new"; (a picture of
-stretched white triangles along a ridge) "here is one of those artifacts" - "I think olifants".  At Olifants (sol 1883)
-the masked mesh has skins that reach from the rock ridge 10 m away up into the sky.  The frames saw sky there, so the
-skins are painted with sky: nothing shows in the panorama, drawn from the pivot, but in the full 3D model they are
-white curtains as soon as the eye leaves the pivot, and the rock-colored slivers at their far ends are the dark
-dashes that float over the ridge.
+Stretched white triangles floated along the ridge at Wildcat Ridge and Olifants.  At Olifants (sol 1883) the masked
+mesh has skins that reach from the rock ridge 10 m away up into the sky.  The frames saw sky there, so the skins are
+painted with sky: nothing shows in the panorama, drawn from the pivot, but in the full 3D model they are white curtains
+as soon as the eye leaves the pivot, and the rock-colored slivers at their far ends are the dark dashes that float over
+the ridge.
 
 From the panorama's own center depth and its left eye (16-bit where it is there), nothing rendered:
 
@@ -192,14 +191,14 @@ def terrain_depth(V: np.ndarray, F: np.ndarray, shape: Tuple[int, int], azimuth0
 
 
 def off_terrain(rng: np.ndarray, td: np.ndarray) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    """1.0.7 (Wildcat Ridge - Christian: "the floating artifact in wildcat ridge is still there ... Try something new"):
-    the near surface of the center depth ``rng`` that is NOT the terrain part (``td``, :func:`terrain_depth`) - within
-    OFF_RADIUS_M of the pivot over the ground, and either in front of the terrain part (nearer than OFF_FRONT x its
-    depth) or where the terrain part has nothing.  The terrain part is the one sheet of ground within 20 m; a wall of
-    mesh that stands on it (Wildcat Ridge: 4 to 8 m from the pivot, from the ground to 7 deg over the horizon, painted
-    with the ground and sky the frames saw behind it) is in the masked mesh and so in the panorama's depth, but not in
-    that sheet.  Such pixels (pieces of OFF_MIN_DEG2 or more) take the terrain part's depth where it has one, else the
-    depth of what surrounds them (:func:`fill_behind`).  (the depth cleaned, the mask, a record)."""
+    """1.0.7 (Wildcat Ridge): the near surface of the center depth ``rng`` that is NOT the terrain part (``td``,
+    :func:`terrain_depth`) - within OFF_RADIUS_M of the pivot over the ground, and either in front of the terrain part
+    (nearer than OFF_FRONT x its depth) or where the terrain part has nothing.  The terrain part is the one sheet of
+    ground within 20 m; a wall of mesh that stands on it (Wildcat Ridge: 4 to 8 m from the pivot, from the ground to 7
+    deg over the horizon, painted with the ground and sky the frames saw behind it) is in the masked mesh and so in the
+    panorama's depth, but not in that sheet.  Such pixels (pieces of OFF_MIN_DEG2 or more) take the terrain part's depth
+    where it has one, else the depth of what surrounds them (:func:`fill_behind`).  (the depth cleaned, the mask, a
+    record)."""
     import cv2
     H, W = rng.shape
     el = 90.0 - (np.arange(H) + 0.5) / H * 180.0
@@ -512,18 +511,17 @@ LAND_PAINTED_WARN_DEG2 = 5.0      # 1.1.0: above this the self-check warns (Rock
 ZERO_SKY_WARN_DEG2 = 1.0         # 1.1.5.dev26: above this the self-check warns of sky rendered as 0 (Sol0797: 1,173)
 LAND_DARKER_LOG = 0.15             # 1.1.0: the self-check's "clearly darker than the sky" (log)
 BRIGHT_BELOW_EDGE_DEG = 0.5      # 1.1.0: sky brighter than the smooth sky is cleaned down to this far below the measured land's top
-# 1.1.5.dev24 bundle c (Christian, 16 Dec 2026: "Bell island still has a sky terrain confusion for the East high standing
-# horizon"): the bright-sky rule below rests on "far land under the hazy horizon sky is darker than the sky, never
-# brighter".  At Sol1454 the land east of the mast rises to 15-19 deg, the smooth sky up there is dark, and the sunlit
-# far slope beyond the mesh is brighter than it: 272 deg2 of far land under the sky model's own land top was painted
-# with sky in the display step (the 16-bit eye had it right; the sky model had it right).  Sky is smooth and land has
-# detail: the rule now leaves a pixel alone when its surroundings are textured - at least BRIGHT_TEXTURE_SHARE of the
+# 1.1.5.dev24 bundle c: the bright-sky rule below rests on "far land under the hazy horizon sky is darker than the sky,
+# never brighter".  At Sol1454 the land east of the mast rises to 15-19 deg, the smooth sky up there is dark, and the
+# sunlit far slope beyond the mesh is brighter than it: 272 deg2 of far land under the sky model's own land top was
+# painted with sky in the display step (the 16-bit eye had it right; the sky model had it right).  Sky is smooth and land
+# has detail: the rule now leaves a pixel alone when its surroundings are textured - at least BRIGHT_TEXTURE_SHARE of the
 # pixels within BRIGHT_TEXTURE_WINDOW_DEG differ from their own neighborhood (a Gaussian of BRIGHT_TEXTURE_FINE_DEG) by
-# BRIGHT_TEXTURE_LOG or more.  A share, not an rms: the edge of a frame's bright slab in the sky is one step, a thin
-# band of such pixels, and stays under the share, so the slab is still cleaned to its rim.  Measured at 8192 px on
-# Sol1454 with these values: the far land the rule painted has a share of 0.47 (1st percentile) to 0.56 (5th) and
-# more; the sky a degree off the land 0.02 (99th); a straight step of 25 % 0.23, its corner 0.40 (a few pixels).
-# On an eye narrower than about 4096 px a step is too wide a part of the window: a slab's rim may stay (previews).
+# BRIGHT_TEXTURE_LOG or more.  A share, not an rms: the edge of a frame's bright slab in the sky is one step, a thin band
+# of such pixels, and stays under the share, so the slab is still cleaned to its rim.  Measured at 8192 px on Sol1454
+# with these values: the far land the rule painted has a share of 0.47 (1st percentile) to 0.56 (5th) and more; the sky a
+# degree off the land 0.02 (99th); a straight step of 25 % 0.23, its corner 0.40 (a few pixels). On an eye narrower than
+# about 4096 px a step is too wide a part of the window: a slab's rim may stay (previews).
 BRIGHT_TEXTURE_LOG = 0.010
 BRIGHT_TEXTURE_FINE_DEG = 0.10
 BRIGHT_TEXTURE_WINDOW_DEG = 1.5
@@ -556,22 +554,21 @@ def textured_share(eye: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
     return cv2.resize(out, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
 
 
-# 1.2.1 (Christian, 22 Dec 2026, 12:08: "Yes to all three"): one skyline and one sky.  The rules below (the kept, the bright and the
-# dark-slab rule, the fringe, the gain) told sky from land by color, pixel by pixel; they took far hills in the haze for a frame's
-# dark slab (eight stations on bundle f), or left slabs standing.  A station's line (rover_photogrammetry.ibr.skyline: hand points, the measured
-# surface, the orbital terrain, the edge inside single frames) says once where the land ends: above it the smooth sky alone, below
-# it every pixel as rendered.  The older rules stay for a station without the strip of its frames (made before 1.0.9) or without the
-# orbital terrain, and for all with SKY_BY_LINE = False.
+# 1.2.1: one skyline and one sky.  The rules below (the kept, the bright and the dark-slab rule, the fringe, the gain) told sky from land by
+# color, pixel by pixel; they took far hills in the haze for a frame's dark slab (eight stations on bundle f), or left slabs standing.  A
+# station's line (rover_photogrammetry.ibr.skyline: hand points, the measured surface, the orbital terrain, the edge inside single frames) says
+# once where the land ends: above it the smooth sky alone, below it every pixel as rendered.  The older rules stay for a station without the
+# strip of its frames (made before 1.0.9) or without the orbital terrain, and for all with SKY_BY_LINE = False.
 SKY_BY_LINE = True
 LINE_FIT_DEG = 0.5               # the smooth sky is fitted on what the frames saw from this far above the line
 LINE_BLEND_DEG = 0.25            # ... and comes in over this much above it
 LINE_FOOT_DEG = (0.3, 0.9)       # the frames' own sky this far above the line: its color against the smooth sky's is taken out of the
 LINE_FOOT_SIGMA_DEG = 0.5        # blend (evened over this much azimuth), so no light or dark outline follows a crest
 LINE_FOOT_MAX_LOG = 0.6
-# 1.2.1.dev9 (Christian, 24 Dec 2026, 17:05: "Investigate the other seven").  Two faults toward the Sun, at 4 of 62 stations by themselves
-# and at about ten more beside others: the smooth sky passed the brightness from which the view fades to white, and stood there as a white
-# patch with an edge (Sol0090_Z34, Sol1889_Z34); and the sky is held at SKY_THIN_MAX_RATIO while the far land under it kept all the glare
-# of its frame, so that a hazy hill came out whiter than the sky (Sol0369_Z34) and the valley beside another frame's as a pale block.
+# 1.2.1.dev9.  Two faults toward the Sun, at 4 of 62 stations by themselves and at about ten more beside others: the smooth sky passed the
+# brightness from which the view fades to white, and stood there as a white patch with an edge (Sol0090_Z34, Sol1889_Z34); and the sky is
+# held at SKY_THIN_MAX_RATIO while the far land under it kept all the glare of its frame, so that a hazy hill came out whiter than the sky
+# (Sol0369_Z34) and the valley beside another frame's as a pale block.
 SKY_WHITE_FROM, SKY_WHITE_TOP = 450.0, 580.0     # the view's 8-bit units (linear16.PIPELINE_FADE_FROM: 600): bent from the first, never over the second
 HAZE_DEG = 5.0                   # far land this far below the line follows its sky, in full down to 0.6 of it
 HAZE_FROM_M = 150.0              # ... and only land at least this far off, or whose distance nobody measured
@@ -588,10 +585,9 @@ PROVENANCE_SKY_FILL_BGR = (230, 200, 160)   # rover_photogrammetry.ibr.ods: the 
 
 
 def imaged_sky(folder: PathLike) -> Optional[np.ndarray]:
-    """1.0.8 (Christian, 26 Nov 2026: "Sometimes the top pole has a dark color"): where the folder's panorama was
-    colored by a frame - False where the render filled the sky above the frames (one flat color up to the zenith: the
-    panorama's median sky, gray or blue under a sky the frames show white) - from its provenance picture.  None
-    without it."""
+    """1.0.8: where the folder's panorama was colored by a frame - False where the render filled the sky above the
+    frames (one flat color up to the zenith: the panorama's median sky, gray or blue under a sky the frames show
+    white) - from its provenance picture.  None without it."""
     import cv2
     f = Path(folder) / PROVENANCE_NAME
     if not f.is_file():
@@ -680,14 +676,13 @@ def sky_model_sym(eye: np.ndarray, weight: np.ndarray, imaged: Optional[np.ndarr
                    "fill_deg2": round(n_fill / 16.0, 1), "dark_cells_out": n_dark, "thin_band": thin}
 
 
-# 1.1.4.dev4 (Christian, 11 Dec 2026, Sol0369_Z34: "a white dome over most of the sky"): a Mastcam-Z pan sees the sky
-# only in a band a few degrees over the land (Sol0369_Z34: 603 one-degree cells, the band's top at about 5 deg).  The fill
-# above carried each column's band straight up to the pole, and the band is the sky's brightest part - toward the Sun
-# and along the hazy horizon - so a third of the sky went as bright as the horizon toward the Sun (2-2.5 times its
-# darkest part, over display white), with steps where the widening fill doubled its reach.  The sky over a thin band
-# now fades, above the band's top in its column, toward the band's darkest part (its SKY_THIN_ZENITH_PCT percentile of
-# brightness, in its own color): one SKY_THIN_FADE_DEG e-folding.  A sky the frames saw higher up keeps the fill as it
-# was (it reaches only a few degrees there).
+# 1.1.4.dev4 (Sol0369_Z34): a Mastcam-Z pan sees the sky only in a band a few degrees over the land (Sol0369_Z34: 603
+# one-degree cells, the band's top at about 5 deg).  The fill above carried each column's band straight up to the pole,
+# and the band is the sky's brightest part - toward the Sun and along the hazy horizon - so a third of the sky went as
+# bright as the horizon toward the Sun (2-2.5 times its darkest part, over display white), with steps where the widening
+# fill doubled its reach.  The sky over a thin band now fades, above the band's top in its column, toward the band's
+# darkest part (its SKY_THIN_ZENITH_PCT percentile of brightness, in its own color): one SKY_THIN_FADE_DEG e-folding.  A
+# sky the frames saw higher up keeps the fill as it was (it reaches only a few degrees there).
 SKY_THIN_TOP_DEG = 15.0          # a band whose top lies under this (median over the azimuth) is thin
 SKY_THIN_FADE_DEG = 12.0
 SKY_THIN_ZENITH_PCT = 20.0
@@ -765,12 +760,11 @@ SKY_FRINGE_SMOOTH_DEG = 0.5      # ... smoothed over this much azimuth (the weig
 
 
 def _fringe_floor(w: np.ndarray, lr: np.ndarray, surface: np.ndarray) -> np.ndarray:
-    """1.1.3 (Christian, 10 Dec 2026: "hippo pools and some others have a dark outline around the sky-terrain boundary.
-    Please shorten this"): the band the cleaning left as rendered above the skyline was the weight's own ramp (0 at the
-    skyline, 0.55 one degree up, 1 at 2.5 deg) plus what was "kept" up to 3 deg above the weight's 0.6 line - 1 to 4 deg
-    of the frames' darker horizon sky tracing every crest, ending in steps (the 1 deg azimuth reach of the limit).
-    Here the clean sky's least share by height above the skyline: 0 up to SKY_FRINGE_DEG[0], 1 from SKY_FRINGE_DEG[1],
-    a smooth step between - on no measured surface, and not over a pixel LAND_DARKER_LOG darker than the smooth sky."""
+    """1.1.3: the band the cleaning left as rendered above the skyline was the weight's own ramp (0 at the skyline, 0.55
+    one degree up, 1 at 2.5 deg) plus what was "kept" up to 3 deg above the weight's 0.6 line - 1 to 4 deg of the
+    frames' darker horizon sky tracing every crest, ending in steps (the 1 deg azimuth reach of the limit). Here the
+    clean sky's least share by height above the skyline: 0 up to SKY_FRINGE_DEG[0], 1 from SKY_FRINGE_DEG[1], a smooth
+    step between - on no measured surface, and not over a pixel LAND_DARKER_LOG darker than the smooth sky."""
     import cv2
     ah, aw = w.shape
     if not SKY_FRINGE_DEG:
@@ -823,16 +817,15 @@ def _under_edge(edge: np.ndarray, above_deg: float, az_reach_deg: float = 1.0) -
     return rows >= (top[None] - above_deg * ah / 180.0)
 
 
-# 1.1.3 (Christian, 10 Dec 2026, Hippo Pools: "a dark outline around the sky-terrain boundary. Please shorten this so
-# that it is less noticeable. Make sure that shortening this buffer does not make it worse"): the outline is the
-# frames' own sky, 5-20 % darker than the smooth sky, showing where the alpha is under 1 - the margin over the skyline
-# and whatever was kept as "something there".  Moving the alpha's edge only moved the step (the first tries, held).
-# The frames' sky is now brought to the smooth sky BEFORE the blend: its offset (log, the channels' mean) is read where
-# the picture is surely sky, smoothed over SKY_GAIN_SIGMA_DEG, carried straight down each column, and taken out of
-# everything above the column's first measured surface - sky and the far land under it alike, so a far hill keeps its
-# contrast against its own sky and no edge is made (the field is smooth in azimuth and constant down a column); it
-# fades out over SKY_GAIN_FADE_DEG into the measured terrain.  Sol2022: sky zone darker than the smooth sky by 4 %
-# 580 -> 11 deg2, the band 0.2-1 deg over the skyline -0.03 -> 0.000 (median), the largest steps in the sky smaller.
+# 1.1.3 (Hippo Pools): the outline is the frames' own sky, 5-20 % darker than the smooth sky, showing where the alpha
+# is under 1 - the margin over the skyline and whatever was kept as "something there".  Moving the alpha's edge only
+# moved the step (the first tries, held). The frames' sky is now brought to the smooth sky BEFORE the blend: its offset
+# (log, the channels' mean) is read where the picture is surely sky, smoothed over SKY_GAIN_SIGMA_DEG, carried straight
+# down each column, and taken out of everything above the column's first measured surface - sky and the far land under
+# it alike, so a far hill keeps its contrast against its own sky and no edge is made (the field is smooth in azimuth
+# and constant down a column); it fades out over SKY_GAIN_FADE_DEG into the measured terrain.  Sol2022: sky zone darker
+# than the smooth sky by 4 % 580 -> 11 deg2, the band 0.2-1 deg over the skyline -0.03 -> 0.000 (median), the largest
+# steps in the sky smaller.
 SKY_GAIN = True
 SKY_GAIN_SAMPLE_WEIGHT = 0.6     # surely sky: the render's weight over this, on no surface
 SKY_GAIN_MAX_LOG = 0.30          # ... and within this of the smooth sky (a hill in the sky zone is not a sample)
@@ -1227,10 +1220,10 @@ def the_line(folder: PathLike, prefix: str) -> Optional[Dict[str, Any]]:
 
 
 def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[Dict[str, Any]]:
-    """1.0.7 (Christian, 24 Nov 2026: each station gets "cleaning the sky without removing distant hill, Mt, and
-    valleys"): the station's clean sky, found once from its terrain-only left 16-bit eye and kept in
-    ``<prefix>_ods_sky_clean.npz`` - the smooth sky (:func:`sky_model_sym`) and an ALPHA, how much of it each pixel
-    takes.  The alpha is the render's own sky weight (1 well above the skyline, 0 at it and under it), and it is 0
+    """1.0.7 (the sky is cleaned, distant hills and valleys stay): the station's clean sky, found once from its
+    terrain-only left 16-bit eye and kept in ``<prefix>_ods_sky_clean.npz`` - the smooth sky
+    (:func:`sky_model_sym`) and an ALPHA, how much of it each pixel takes.  The alpha is the render's own sky
+    weight (1 well above the skyline, 0 at it and under it), and it is 0
 
     * where the center depth has a surface;
     * where the picture is SKY_OFF from the smooth sky - something is there - and that something is joined to the
@@ -1276,12 +1269,12 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
         thing &= cv2.resize(imaged.astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA) > 0.5
     edge = w < SKY_EDGE_WEIGHT
     kept = _joined(thing | edge, edge) & thing                   # joined to the skyline side: land, and its haze
-    # 1.1.0 (Christian, 1 Dec 2026: Marble Mountain, Hippo Pools, Van Zyl - gray slabs and arcs in the sky over the
-    # ridges): a frame's own sky that is a few percent off the smooth sky and touches the ridge was "joined to the
-    # skyline side" and kept as a hill - 3,725 deg2 at Sol1968_Z34, up to 25 deg above a land top of 5 deg.  The land's
-    # edge in each column (the weight under SKY_EDGE_WEIGHT, joined to the ground; the sky model's land top is in that
-    # weight) bounds it now: what is kept reaches at most KEPT_MAX_ABOVE_DEG above it (the far hills the sky model
-    # found are under the edge already)
+    # 1.1.0 (Marble Mountain, Hippo Pools, Van Zyl - gray slabs and arcs in the sky over the ridges): a frame's own sky
+    # that is a few percent off the smooth sky and touches the ridge was "joined to the skyline side" and kept as a
+    # hill - 3,725 deg2 at Sol1968_Z34, up to 25 deg above a land top of 5 deg.  The land's edge in each column (the
+    # weight under SKY_EDGE_WEIGHT, joined to the ground; the sky model's land top is in that weight) bounds it now:
+    # what is kept reaches at most KEPT_MAX_ABOVE_DEG above it (the far hills the sky model found are under the edge
+    # already)
     kept &= _under_edge(edge, KEPT_MAX_ABOVE_DEG)
     k = max(3, int(round(0.7 * aw / 360.0)) | 1)
     kept = cv2.dilate(kept.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
@@ -1306,10 +1299,10 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     bright &= ~textured
     bright = cv2.dilate(bright.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))) > 0
     bright &= ~textured                                                    # ... and the widening does not reach into it
-    # 1.1.0 (SKY_VERSION 4; Christian, 1 Dec 15:01, Rockytop Sol0461: "blurring on the terrain" along the ridge): the
-    # widening above reached 0.6-0.7 deg down into land the depth does not reach (the ridge's crest beyond 300 m, under a
-    # horizon haze brighter than the smooth sky) and painted the crest over with sky.  It reaches now only what is not
-    # darker than the smooth sky - the slab's own edge, never the land under it
+    # 1.1.0 (SKY_VERSION 4; Rockytop Sol0461: the terrain was blurred along the ridge): the widening above reached
+    # 0.6-0.7 deg down into land the depth does not reach (the ridge's crest beyond 300 m, under a horizon haze brighter
+    # than the smooth sky) and painted the crest over with sky.  It reaches now only what is not darker than the smooth
+    # sky - the slab's own edge, never the land under it
     bright &= lr > -SKY_OFF
     alpha = np.where(bright & ~surface & ~(kept & (lr < 0.0)), 1.0, alpha)      # (never into a kept hill darker than the sky)
     slab = _dark_slabs(es, ms, lr, share, surface) if DARK_SLAB else np.zeros((ah, aw), bool)
@@ -1363,30 +1356,28 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
 
 
 
-# 1.1.5.dev24 bundle e (Christian, 17 Dec 2026: "fix the belva blemish at the 280 az skyline"): Sol0797 has gray slabs
-# of a frame's own sky standing on the ridge at az 280-310, up to 11 deg (the measured land's top there is 4-5 deg),
-# 40 % darker than the smooth sky.  Their sharp edges are what the render's sky weight takes for the skyline, so the
-# weight is 0 under them and the clean sky never reached them; they are darker than the sky, so the bright rule did
-# not either.  A DARK SLAB: a piece darker than the smooth sky by SKY_OFF, sky-colored (its red/blue no more than
-# DARK_SLAB_RED_LOG redder than the smooth sky's; land is redder: Belva's hills 0.25-0.39), untextured
-# (BRIGHT_TEXTURE_SHARE), on no measured surface, at least 0.5 deg above the measured land's top (the highest within
-# +-1 deg of azimuth), rising DARK_SLAB_RISE_DEG or more above it - and only in columns where the measured land
-# reaches within DARK_SLAB_TOP_MIN_DEG of the horizon (where the rover hides the land, the land's top is unknown:
-# Bell Island's far hill).  From the slabs the clean sky reaches DARK_SLAB_REACH_DEG further through sky-colored
-# pixels at least DARK_SLAB_ZONE_DEG above the measured land (the slab's textured outline).  Measured on the
-# stations' own eyes: Sol0797 1,054 deg2 more sky cleaned (az 275-315 and the floaters), Van Zyl Sol0052 284 deg2
-# (its gray floater at az 43-56, el 2-8; its hills kept), Bell Island Sol1454 0.
+# 1.1.5.dev24 bundle e: Sol0797 has gray slabs of a frame's own sky standing on the ridge at az 280-310, up to 11 deg
+# (the measured land's top there is 4-5 deg), 40 % darker than the smooth sky.  Their sharp edges are what the
+# render's sky weight takes for the skyline, so the weight is 0 under them and the clean sky never reached them; they
+# are darker than the sky, so the bright rule did not either.  A DARK SLAB: a piece darker than the smooth sky by
+# SKY_OFF, sky-colored (its red/blue no more than DARK_SLAB_RED_LOG redder than the smooth sky's; land is redder:
+# Belva's hills 0.25-0.39), untextured (BRIGHT_TEXTURE_SHARE), on no measured surface, at least 0.5 deg above the
+# measured land's top (the highest within +-1 deg of azimuth), rising DARK_SLAB_RISE_DEG or more above it - and only
+# in columns where the measured land reaches within DARK_SLAB_TOP_MIN_DEG of the horizon (where the rover hides the
+# land, the land's top is unknown: Bell Island's far hill).  From the slabs the clean sky reaches DARK_SLAB_REACH_DEG
+# further through sky-colored pixels at least DARK_SLAB_ZONE_DEG above the measured land (the slab's textured
+# outline).  Measured on the stations' own eyes: Sol0797 1,054 deg2 more sky cleaned (az 275-315 and the floaters),
+# Van Zyl Sol0052 284 deg2 (its gray floater at az 43-56, el 2-8; its hills kept), Bell Island Sol1454 0.
 DARK_SLAB = True
 DARK_SLAB_RED_LOG = 0.17
 DARK_SLAB_RISE_DEG = 3.0
 DARK_SLAB_TOP_MIN_DEG = -2.0
 DARK_SLAB_REACH_DEG = 2.0
 DARK_SLAB_ZONE_DEG = 1.0
-# 1.1.5.dev24 bundle f (SKY_VERSION 9; Christian, 20 Dec 2026: "Fix this sky line effect in van zyl", "seitah overlook
-# has the same issue", "all of the dev24 rpv sites have this issue"): far hills in the haze are sky-colored too (Van
-# Zyl's red 0.09-0.16) and smooth, so bundle e took them for slabs - Van Zyl Sol0052 az 150-240 and Seitah Sol0116
-# az 180-262 painted with sky in ragged blocks (142 deg2 of land more than 0.26 log darker than the sky at Sol0052).
-# Three bounds, measured on Sol0052, Sol0116 and Sol0797:
+# 1.1.5.dev24 bundle f (SKY_VERSION 9): far hills in the haze are sky-colored too (Van Zyl's red 0.09-0.16) and
+# smooth, so bundle e took them for slabs - Van Zyl Sol0052 az 150-240 and Seitah Sol0116 az 180-262 painted with sky
+# in ragged blocks (142 deg2 of land more than 0.26 log darker than the sky at Sol0052). Three bounds, measured on
+# Sol0052, Sol0116 and Sol0797:
 #   * a piece as dark as far land (its mean DARK_SLAB_LAND_LOG or more under the smooth sky) that rises no more than
 #     DARK_SLAB_LAND_RISE_DEG above the measured land is a hill, not a slab (Belva's slabs: mean 0.05-0.23 under the
 #     sky, or 9-50 deg up; Van Zyl's and Seitah's hill pieces: 0.29-0.56 under it, 3-5 deg up);
@@ -1610,14 +1601,14 @@ def _left_eye(folder: Path, prefix: str) -> Optional[Path]:
     return None
 
 
-# z114 (Christian, 7 Dec 2026, 14:24: "on the normal text, white out values above the skyline"): the skyline of a station
-# as the viewer needs it to draw the sky white in the normal (and distance) view of the full 3D model - the shell's sky
-# part carries far-field or dome distances and its triangles' normals, which painted the sky in normal-map colors.  Per
-# SKYLINE_STEP_DEG of azimuth from north (east positive), the elevation (deg) of the highest land: what is not sky in
-# the panorama's center depth (no depth and above the panorama's own skyline - the hills beyond the far field have no
-# depth - as write_disc decides it) and not the clean sky's smooth sky.  The highest of each bin, so no land is above
-# its bin's value.  Kept in ``<prefix>_station_scape_skyline.json`` and made again when its inputs change.
-SKYLINE_STEP_DEG = 1.0                                           # 1.1.4.dev16 (Christian, 13 Dec 2026): every degree, not 0.5
+# z114: the skyline of a station as the viewer needs it to draw the sky white in the normal (and distance) view of the
+# full 3D model - the shell's sky part carries far-field or dome distances and its triangles' normals, which painted the
+# sky in normal-map colors.  Per SKYLINE_STEP_DEG of azimuth from north (east positive), the elevation (deg) of the
+# highest land: what is not sky in the panorama's center depth (no depth and above the panorama's own skyline - the hills
+# beyond the far field have no depth - as write_disc decides it) and not the clean sky's smooth sky.  The highest of each
+# bin, so no land is above its bin's value.  Kept in ``<prefix>_station_scape_skyline.json`` and made again when its
+# inputs change.
+SKYLINE_STEP_DEG = 1.0                                           # 1.1.4.dev16: every degree, not 0.5
 SKYLINE_FILE = "station_scape_skyline.json"
 
 

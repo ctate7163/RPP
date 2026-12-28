@@ -1,9 +1,6 @@
 """
 rover_photogrammetry.ibr.nzcolor - the color conversion between the Navcams and Mastcam-Z, from frames taken close in time (0.99.13).
 
-Christian, 17 Nov 2026: "what is the approximate color conversion between zcam and ncam? estimate the white balances and
-apply it to ncam and hazcams so that the ecams and zcams look like they are in more consistent color spaces."
-
 In an N+Z block (``mars2020_sol_*_zcam``), a 3D point seen by a Navcam frame and a Mastcam-Z frame taken within
 ``--max-dt-min`` of each other gives one sample of the radiance ratio per channel: both frames are read as the 16-bit
 linear images of the panorama (``<block>/colmap/images16``, made from the PDS products where missing), each divided

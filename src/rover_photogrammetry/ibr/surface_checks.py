@@ -1,10 +1,9 @@
 """rover_photogrammetry.ibr.surface_checks (1.1.3) - the full-3D terrain against the block mesh it was made from, in numbers.
 
-Christian, 10 Dec 2026: "the full-3d surface should be a simplified version of the block mesh.  This simplification
-must not add problematic geometry like the spikes.  It should mainly fill holes smoothly and decrease triangle count far
-from the viewer.  Besides that, it should look a lot like the block mesh."  The model check (rover_photogrammetry.ibr.model_check)
-compares the model with the panorama from a few eyes and saw none of the needles, black patches and walls of the
-bundle-i stations (flags [] on every one).  Here the surface itself is measured, with no rendering:
+The full 3D surface is a simplified block mesh: holes filled smoothly, fewer triangles far from the viewer, and no new geometry
+such as spikes.  The model check (rover_photogrammetry.ibr.model_check) compares the model with the panorama from a few eyes and
+saw none of the needles, black patches and walls of the bundle-i stations (flags [] on every one).  Here the surface itself is
+measured, with no rendering:
 
 * invented    full-3D surface farther than the tolerance from every block-mesh surface (area, m2 and share):
               ``invented_steep`` (slope over STEEP_DEG: needles, curtains, walls - the bad kind) and ``invented_gentle``

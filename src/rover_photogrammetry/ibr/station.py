@@ -55,8 +55,7 @@ class Station:
                 "east_block": [float(v) for v in self.east]}
 
 
-# 0.97.0 (Christian, 12 Nov 2026: "The vertical height on the axis of azimuth rotations should be at the Mastcam-Z height
-# even when rendering navcam.  This will give consistency."): the cameras on the mast head, in the mast frame of the
+# 0.97.0: the cameras on the mast head, in the mast frame of the
 # 8 Nov note (origin: the elevation axis on the azimuth axis; forward along the level boresight, up) - meters
 HEAD_FORWARD_UP_M = {"N": (0.1269, 0.05745), "Z": (0.0238, 0.06125)}     # Navcam (chain), Mastcam-Z 34 mm (5 stations)
 ZCAM_HEIGHT_M = HEAD_FORWARD_UP_M["Z"][1]                                 # the Mastcam-Z centers above the elevation axis, level
@@ -91,9 +90,8 @@ def mastcamz_height_pivot(pivot: np.ndarray, centers: np.ndarray, rotations: np.
 
 
 def station_code(site: int, drive: int, sol: Optional[int] = None) -> str:
-    """The station's code in product names (0.97.14; Christian, 13 Nov 2026: "Add _Sol{sol, zfill 0}_ to the station
-    codes. So S003D2046 should become Sol0052_S003D2046"): ``Sol0052_S003D2046`` - the sol of the frames the
-    product is made from (their first), then the site and the drive.  Without a sol: ``S003D2046``."""
+    """The station's code in product names (0.97.14): ``Sol0052_S003D2046`` - the sol of the frames the product is
+    made from (their first), then the site and the drive.  Without a sol: ``S003D2046``."""
     key = f"S{int(site):03d}D{int(drive):04d}"
     return key if sol is None else f"Sol{int(sol):04d}_{key}"
 
@@ -204,15 +202,13 @@ def fit_pivot(centers: np.ndarray, rotations: np.ndarray, groups: Sequence[str])
     return out
 
 
-# 1.0.9, rule 2 (Christian, 29 Nov 2026: "Be very careful where the pivot is placed relative to the primary images.
-# It must be at the center axis of the station's rotation axis even if that axis moves in the bundle adjustment.  The
-# pivot should move with the station rover location").  Rule 1 fitted the head's point to every frame at the site
-# and drive (other sols too) and moved it to the Mastcam-Z height along the block's vertical.  Measured against the
-# mast's azimuth axis (the deck-joint chain, through the rover placed on its frames): 24 mm off at Sol0474 and Sol1308
-# (the rover tilted 16 and 18 deg: 62-70 mm along gravity is not along the mast), 14 mm at Sol0052 (ten frames of
-# sols 54-64, their centers 10 cm higher, moved the fitted point 110 mm).  Rule 2: the point is fitted to the primary
-# frames (the sol with most frames at the station), in the block's current alignment, and it is moved to the
-# Mastcam-Z height along the mast's own azimuth axis, which the frames give (:func:`mast_axis`).
+# 1.0.9, rule 2.  Rule 1 fitted the head's point to every frame at the site and drive (other sols too) and moved it to
+# the Mastcam-Z height along the block's vertical.  Measured against the mast's azimuth axis (the deck-joint chain,
+# through the rover placed on its frames): 24 mm off at Sol0474 and Sol1308 (the rover tilted 16 and 18 deg: 62-70 mm
+# along gravity is not along the mast), 14 mm at Sol0052 (ten frames of sols 54-64, their centers 10 cm higher, moved
+# the fitted point 110 mm).  Rule 2: the point is fitted to the primary frames (the sol with most frames at the
+# station), in the block's current alignment, and it is moved to the Mastcam-Z height along the mast's own azimuth
+# axis, which the frames give (:func:`mast_axis`).
 PIVOT_RULE = 2
 
 

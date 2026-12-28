@@ -1,12 +1,11 @@
 """
 rover_photogrammetry.ibr.placed - Mastcam-Z frames the block's alignment dropped, placed at their station for its panorama.
 
-Christian, 25 Dec 2026 (Sol1155_Z48, a pale square on the ground at az 32 to 41: "There should be an image there. Was it
-not aligned?" ... "Use A"): the block's outlier test drops a frame whose solved position is more than 0.25 m from its
-station's (:mod:`rover_photogrammetry.sfm.reconstruction`, ``min_shift_m``) or that has too few tie points.  A Mastcam-Z frame of far
-ground holds its pointing well and its position badly, so whole views of a 360 were lost that way and the Navcam
-filled them, softer and in another brightness.  The rover does not move at a station, so the position is known: here
-the camera is held at the station's position and only the pointing is found, against the finished model.  The block, its
+Sol1155_Z48 had a pale square on the ground at az 32 to 41, where a frame was missing: the block's outlier test drops a frame whose
+solved position is more than 0.25 m from its station's (:mod:`rover_photogrammetry.sfm.reconstruction`, ``min_shift_m``) or that has
+too few tie points.  A Mastcam-Z frame of far ground holds its pointing well and its position badly, so whole views of a 360 were
+lost that way and the Navcam filled them, softer and in another brightness.  The rover does not move at a station, so the position is
+known: here the camera is held at the station's position and only the pointing is found, against the finished model.  The block, its
 cameras and every other frame stay as they are, and nothing is written into the block but the frames' 16-bit images.
 
 How a pair is placed:

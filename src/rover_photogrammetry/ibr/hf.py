@@ -1,9 +1,6 @@
 """
 rover_photogrammetry.ibr.hf - the panoramas on Hugging Face (0.99.3).
 
-Christian, 16 Nov 2026: "v0p99 should upload rpv products to hugging face near to where the mask CNN are", and
-"Prepare ibr run to reprocess everything and upload to hugging face".
-
 The pictures go to a public dataset next to the mask models (``ctate7163/rpp-rpv``; ``RPP_HF_DATASET``), one
 commit per station; the viewer's page, ``vendor/`` and ``panos.json`` stay on GitHub Pages (``ctate7163/rpv``),
 whose ``panos.json`` points at the dataset with addresses pinned to the station's commit
@@ -38,7 +35,7 @@ from .. import env as rpp_env
 
 log = logging.getLogger("rover_photogrammetry.ibr.hf")
 
-DATASET = "ctate7163/rpp-rpv"          # 0.99.12 (Christian, 17 Nov 2026: "there should be a separate rpp-rpv repository")
+DATASET = "ctate7163/rpp-rpv"          # 0.99.12
 OLD_DATASETS = ("ctate7163/rpv-panoramas",)    # 0.99.3-0.99.11: moved to DATASET by ensure_dataset (commits kept)
 LICENSE = "cc-by-4.0"              # the proposal of 16 Nov (the code is Apache-2.0); RPP_HF_LICENSE to choose another
 RESOLVE = "https://huggingface.co/datasets/{repo}/resolve/{rev}/{path}"

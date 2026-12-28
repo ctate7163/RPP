@@ -1,7 +1,5 @@
 """The panorama render on several cores (0.99.25).
 
-Christian, 18 Nov 2026: "rewrite the ibr ods pipeline to use multiple cores. Share memory between the workers."
-
 A panorama eye is rendered in bands of rows (:func:`rover_photogrammetry.ibr.ods.render_rows`), and a band needs nothing of another.
 :class:`RenderPool` gives the bands to worker processes:
 
