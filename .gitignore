@@ -28,7 +28,6 @@ scapes/
 .DS_Store
 Thumbs.db
 
-# 0.99.0: the same files under their names before the rename (rpp_env.bat still reads them)
 
 # v0p50: transfer from Claude (the bundle) and working copies of the notebooks (git holds the versions)
 _transfer/

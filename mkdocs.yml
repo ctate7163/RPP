@@ -55,9 +55,10 @@ nav:
       - Contributing: contributing.md
       - Citing: citing.md
 
-# The changelogs before 1.0 (docs/history/); not part of the site.
+# The changelogs before 1.0 (docs/history/) and the script that writes cli.md; not part of the site.
 exclude_docs: |
   history/
+  make_cli_page.py
 
 # Built and linkable, but not in the navigation.
 not_in_nav: |

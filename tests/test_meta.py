@@ -26,10 +26,10 @@ def test_every_file_the_manifest_includes_is_there():
     assert not missing, missing
 
 
-def test_the_stations_extra_declares_the_rover_texture_layout():
-    """xatlas is the rover texture layout by default since 1.1.3: an install of the stations extra must have it (CI
-    got the planar-chart fallback without it)."""
+def test_the_stations_extra_declares_what_its_defaults_use():
+    """xatlas is the rover texture layout by default since 1.1.3 (CI got the planar-chart fallback without it), and wasmtime packs the
+    viewer's 3D files since 1.2.1: without them an install falls back without a word."""
     t = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     m = re.search(r"^stations\s*=\s*\[([^\]]*)\]", t, re.M)
-    assert m and '"xatlas"' in m.group(1)
-    assert "xatlas" in (ROOT / "envs" / "rpp.yml").read_text(encoding="utf-8")
+    env = (ROOT / "envs" / "rpp.yml").read_text(encoding="utf-8")
+    assert m and all(f'"{p}"' in m.group(1) and f"- {p}\n" in env for p in ("xatlas", "wasmtime"))

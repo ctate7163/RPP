@@ -1,7 +1,7 @@
-# The static check of the CI: python -m flake8 --select F src/rpp scripts
+# The static check of the CI: python -m flake8 --select F src/rover_photogrammetry
 [flake8]
 max-line-length = 240
 # scripts/dev holds one-off study scripts kept for the record; they are not checked
 exclude = scripts/dev
-# 1.1.4.dev14: the per-file exceptions of rpp.ibr (unused names, two lambdas pyflakes misread) are gone: the unused
+# 1.1.4.dev14: the per-file exceptions of rover_photogrammetry.ibr (unused names, two lambdas pyflakes misread) are gone: the unused
 # names removed, the two lambdas marked on their own lines.

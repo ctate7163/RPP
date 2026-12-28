@@ -1,7 +1,8 @@
 # The 3D assets of a station: terms and how each is made
 
 This page fixes the words RPP and RPV use for a station's geometry, so code, logs, the viewer, paper 3 and the
-LPSC abstract describe the same things the same way. Numbers are Rockytop Sol0474 on RPP 1.1.2 (5–6 Dec 2026).
+LPSC abstract describe the same things the same way. Numbers are Rockytop Sol0474 on RPP 1.1.2 (5–6 Dec 2026); the full 3D model
+is described as 1.2.2 makes it.
 
 ## The chain
 
@@ -18,7 +19,7 @@ reconstruction mesh  (mesh.ply, `rpp mesh`)            full 3D, untextured, 75 m
         v
 viewer terrain mesh  (`<label>_station_mesh_terrain.*`, rover_photogrammetry.ibr.station_mesh)   mostly 2.5D, textured, 40 m
    + rover model (posed CAD, Navcam texture)            -> `<label>_station_mesh.glb`     (RPV mode 4)
-   + far-field shell/disc to the horizon                -> `<label>_station_scape.glb`    (RPV modes 5-6)
+   + the far land, sewn to its rim, to the skyline      -> `<label>_station_scape.glb`    (RPV modes 5-6)
 ```
 
 ## The terms
@@ -69,8 +70,16 @@ blend as the panoramas. Mostly 2.5D with 3D patches; shown in RPV modes 4–6.
 Navcams see it from within 1 m of the pivot. In the panoramas (mode 3) and in the glTF files (modes 4–6).
 
 **Full-3D model** (the glTF files). `<label>_station_mesh.glb` = viewer terrain mesh + rover model (mode 4, with the
-terrain-only panorama as the backdrop beyond 40 m); `<label>_station_scape.glb` = the same with the far-field
-shell/disc to the horizon and no panorama behind (modes 5 and 6).
+terrain-only panorama as the backdrop beyond 40 m); `<label>_station_scape.glb` = the same with the far land and no
+panorama behind (modes 5 and 6). Since 1.2.2 its terrain and far land are one surface, cut along the station's skyline
+(`rover_photogrammetry.ibr.one_surface`); before that the far land was a shell of its own that began inside the terrain. A terrain without one closed
+rim still gets the shell, and the model check says so.
+
+**Small copies for the viewer.** `<file>_compact.glb` beside a station's `*_station_scape.glb` and `*_rover_surface.glb` is
+what the page loads: the same triangles in a third of the size (`rover_photogrammetry.ibr.compact`; points rounded to 0.06 mm, the rover's to
+0.015 mm, pictures unchanged). `<file>_compact_8k.glb` is the one for headsets and phones where the terrain's picture is
+16384 px. `<skin>_8k.jpg` is the same for the color views (enhanced and DCS). The files
+without the suffix are the full ones: use these in Blender and other programs.
 
 ## Which asset a change reaches
 

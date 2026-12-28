@@ -3,20 +3,33 @@ Developed by Christian Tate, Malin Space Science Systems (MSSS).
 Released as open source under the Apache License, Version 2.0, with the approval of MSSS.
 
 Data provenance
-- Mars 2020 images: all images used by and distributed with RPP (tests/data/m20/, and the images the
-  mask model was trained on) are public products of the NASA Planetary Data System (PDS).
+- Mars 2020 images: all images used by and distributed with RPP (the example data, the pictures of the
+  documentation, and the images the mask model was trained on) are public products of the NASA Planetary Data System (PDS).
   Credits: Navcam NASA/JPL-Caltech; Mastcam-Z NASA/JPL-Caltech/ASU/MSSS.
 - Reconstruction masks, the mask model (rpp_mask_v1, rpp_mask_v2, rpp_mask_v3) and the camera models in
-  src/rpp/data/cmods/ (the Navcam cameras and stereo rig, the Hazcam cameras and rigs and the Mastcam-Z focus
+  src/rover_photogrammetry/data/cmods/ (the Navcam cameras and stereo rig, the Hazcam cameras and rigs and the Mastcam-Z focus
   models) are the author's own work.
-- The rover model (src/rpp/data/rover/perseverance_rmech.npz, docs/rover/perseverance_rmech.glb) is derived
+- The rover model (src/rover_photogrammetry/data/rover/perseverance_rmech.npz, docs/rover/perseverance_rmech.glb) is derived
   from NASA's "Mars Perseverance Rover, 3D Model"
   (https://science.nasa.gov/resource/mars-perseverance-rover-3d-model/). Credit: NASA/JPL-Caltech. It was
   modified by the author (docs/rover-model.md); NASA has not reviewed or endorsed this version.
-- The waypoint snapshot (src/rpp/data/M20_waypoints.json) is a copy of the public Mars 2020 rover
+- The waypoint snapshot (src/rover_photogrammetry/data/M20_waypoints.json) is a copy of the public Mars 2020 rover
   waypoint table.
 - The package contains no sensitive or non-public data.
 
-Third-party software distributed with the documentation
-- docs/ods/vendor/: three.js (https://threejs.org), Copyright 2010-2024 three.js authors, MIT License
-  (docs/ods/vendor/THREE_LICENSE). Used by the stereo panorama viewer (docs/ods/index.html).
+Third-party software distributed with the package
+- src/rover_photogrammetry/viewer/vendor/: the viewer's page (src/rover_photogrammetry/viewer/index.html) uses these.
+  - three.js r170 (https://threejs.org), Copyright 2010-2024 three.js authors, MIT License (THREE_LICENSE there): three.module.min.js,
+    VRButton.js, WorkerPool.js, ColorSpaces.js, and KTX2Loader.js, in which three import paths were changed.
+  - ktx-parse.module.js and zstddec.module.js, Copyright (c) 2020 Don McCurdy, MIT License, in the versions that three.js r170 comes with.
+    zstddec holds Zstandard, Copyright (c) 2016-present, Yann Collet, Facebook, Inc., BSD License.
+  - basis/: the transcoder of Basis Universal, in the version that three.js r170 comes with; see the next entry.
+  - meshopt_decoder.module.js: meshoptimizer; see below.
+- Basis Universal Supercompressed GPU Texture Compression Library (https://github.com/BinomialLLC/basis_universal): the transcoder above and
+  the encoder src/rover_photogrammetry/data/basisu_st.wasm (bin/ of its commit 32c7b74, 30 Oct 2026), unchanged. Copyright 2016-2026 Binomial LLC. All rights
+  reserved except as granted under the Apache License, Version 2.0 (src/rover_photogrammetry/data/basisu_st.LICENSE.txt). "Basis Universal" is a
+  trademark of Binomial LLC. The software is provided "as is", without warranty of any kind. They make and read the KTX2 pictures.
+- src/rover_photogrammetry/data/meshopt_encoder.wasm, src/rover_photogrammetry/data/meshopt_decoder.wasm and
+  src/rover_photogrammetry/viewer/vendor/meshopt_decoder.module.js: meshoptimizer 1.3
+  (https://github.com/zeux/meshoptimizer), Copyright (c) 2016-2026 Arseny Kapoulkine, MIT License
+  (src/rover_photogrammetry/data/meshopt.LICENSE.txt). They pack and unpack the viewer's small copies of the 3D files.

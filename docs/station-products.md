@@ -144,6 +144,11 @@ commit per station (`rover_photogrammetry.ibr.hf`):
 - `<station>/record/` (and `record/with_rover/`): the 16-bit stacked panoramas, the pivot's 16-bit depth, `ods.json`,
   `station.json`, the provenance picture and the tone levels (`--no-hf-record`: the viewer's pictures only).
 
+A Mastcam-Z station whose block dropped some of its views names them in `rover_photogrammetry.ibr.placed.PLACE` (or as `place_frames` in
+its configuration): its panorama step is then `rpp ods-placed`, which finds each view's pointing with the camera held at
+the station and records it in `placed_frames.json`. `--place-only` stops after that record. `"place_frames": "auto"`
+places every view of the station's own sequences that its block lost.
+
 `panos.json` stays in the viewer's GitHub checkout (`D:\code\RPV`, published at https://ctate7163.github.io/rpv/),
 committed and pushed as before; its addresses point at the station's commit on the dataset
 (`https://huggingface.co/datasets/ctate7163/rpp-rpv/resolve/<commit>/<station>/viewer/<file>`), so a link
@@ -276,6 +281,81 @@ The sky no frame saw is filled from the sky that was seen. Frames that clipped o
 brightness matching between frames, and dark patches in the sky smaller than 30 % of the panorama's width are lifted
 to the sky around them. The 16-bit product gets one exposure per station; the 8-bit views share their scaling
 between a station's two variants.
+
+**One skyline, one sky (1.2.2).** Each station has one line that says, for every direction, where the land ends
+(`<prefix>_skyline.json`, `rover_photogrammetry.ibr.skyline`). Above it the views show only a smooth sky fitted to what the frames saw;
+below it every pixel stays as the frames colored it. Where an earlier step of the panorama had painted sky over land, the land
+comes back from a strip of the horizon that is kept from before that step. The line comes from these witnesses:
+
+1. *Hand points* for the station (`src/rover_photogrammetry/data/skyline_points.json`), where someone has set them. They win.
+2. *The step in color.* Land is redder than the sky over it, also a faint hill in the haze, while a frame's own shading
+   and stray light have the sky's color. A strong step in brightness alone counts half. The step is looked for inside
+   single frames: a step between two frames is a seam, not a skyline. Over land farther off than 150 m it is looked for a
+   second time over 0.1 deg instead of 0.35: the line is the upper one of two crests that stand close over each other, also
+   a far ridge that is only a little redder and a little darker than the sky.
+3. *The orbital terrain*, cast from the rover's stop and seated on the picture (a small turn, tilt and height). Where it is
+   known out to 14 km, the line lies within 0.5 deg of it or less. Where its files end sooner it is only a floor, because
+   higher land may stand behind. The crests of that farther land (the far rim, and hills up to 90 km west) are in
+   `src/rover_photogrammetry/data/far_land.json`, placed from what stations up to 13 km apart see of them.
+4. *The measured surface* close by, for rocks and crests the orbital terrain does not have. It only leads the line to
+   them: over a near crest the mesh swells into the sky by up to 3 deg, and there the picture decides.
+
+Land has slopes. Where the line steps up by 0.4 deg or more over land farther off than 150 m, stays 0.5 deg above the terrain and steps
+down again within 6 deg, it stands on the border of a frame that was blended into the sky. It is looked for again under that step
+(`boxes`), unless the edge goes on past both sides at the same height: then it is a far crest that the line fell off.
+
+Where the frames end below the terrain's horizon, no frame saw the crest, whatever edge lies below. If another station stands on the
+same spot (the Mastcam-Z version of a Navcam station, or the other way round: same site and drive, the pivots within 5 mm) and its
+frames saw that land, the line and the picture there are its own, in this station's brightness and color (`rover_photogrammetry.ibr.same_place`; the
+line's record names it under `lent`, and `<prefix>_ods_left_presky_strip_lent.npz` holds the land). The two pictures are laid over each
+other first, on the land both saw: nothing is lent when they disagree. So a hilltop is never made up. The image credit names the
+Mastcam-Z too, then. Without such a station the line is the top of the picture, the stretch is listed (`unseen`), and the station fails
+the check below. Tried on hills that a station did see, cut off by hand (seven places at five stations): the lent line lay within
+0.15 deg of the station's own, 0.01 in the median, the brightness within 4 % in the median.
+
+A stretch with little evidence is listed too (`look`). To correct a station, add points to the hand-points file and run the station
+again: only its views and its model are made again.
+
+The orbital terrain is a set of tiles under `dem/` in the work folder. Without it, or where it does not fit the picture, the
+line is still written but nothing is painted by it, and the older sky rules hold: from the picture alone the line came down
+from far hills in the haze at 44 of 61 stations. The same goes for a station made before 1.0.9, which has no record of its
+frames' own sky.
+
+**The full 3D model ends at the line too (1.2.2).** The model is one surface: the near terrain as measured, and the far land
+sewn to its rim. No triangle of the terrain stands wholly above the line. The ground behind a crest is often a piece of its
+own, with a crack to the rest. Such cracks are closed, and every piece of ground beyond the rim is kept and sewn in. Where
+two pieces of the terrain overlap, nothing is sewn between them, because that would hide measured ground.
+
+**A check that needs no eyes (1.2.2).** `python -m rover_photogrammetry.ibr.gates FOLDER [FOLDER ...]` asks six things of a finished station.
+*Does it show sky where the orbital terrain has land?* This does not see land nearer than 150 m, hills beyond the terrain
+files, or pieces narrower than 1.5 deg. *Is the land that the frames saw in it?* Below the line the picture is compared with
+its frames as they came, brought to its scale by the display's own tone curve; where brightness and color have both gone over
+to the sky's, sky was painted on land. Land in the glare that kept less than half of its contrast is a place to look at. The answer is
+`pass`, `fail` with the azimuths and square degrees, or `not checked`. Where the terrain is missing or does not fit the frames, only the
+questions that need it are not checked. A stretch the terrain marks where no frame saw the hill, or where the frames saw it as
+bright as the sky, is not a failure; it is listed as a place to look at. *Do both eyes show the same hills?* Clear land in the left eye that
+the right one lacks fails; faint land in either that the other lacks is a place to look at. *Do the sky, the views and the normal map come from the
+same skyline?* A product of an older one fails. *Is there land that no frame saw?* A patch of 3 square degrees or more is listed as a
+place to look at, never as a failure, because no remake can mend it. *Can land have the skyline's shape?* A box on a far crest fails, and
+so does a hill that the terrain continues where the frames end (more than 0.3 deg over 1.5 deg of azimuth). The first two questions
+pass both. A finished station is checked as it is made; the answer is printed and kept in `post_display.json`.
+
+**A failed station is not published (1.2.2).** Before a station goes to the viewer its checks are asked again (`<label>_gates.json`). If
+one fails, or if a check itself breaks, the version that is public stays, and the new one goes to `review.json` beside `panos.json`. The
+viewer opens it at `https://ctate7163.github.io/rpv/?index=review.json#Sol0422`. The public version may be the worse of the two, so the checks
+are asked about its picture as well, and the answer stands beside the new one's. A station with `not checked`, or with a place to look at,
+goes live and is put on a second list in the same file.
+
+```bash
+python -m rover_photogrammetry.ibr.review list                       # what waits, and why; what is public and should be looked at
+python -m rover_photogrammetry.ibr.review approve Sol0422 --upload   # that version goes live as it is; nothing is made again
+python -m rover_photogrammetry.ibr.review seen Sol0009 --upload      # looked at: off the second list
+```
+
+A later version that passes takes the station off both lists. An approval is for one version: a later one is asked again.
+
+**A hill from another picture is named (1.2.2).** Where a hilltop was taken from the Mastcam-Z panorama of the same spot, the information
+panel says from which sol and at which azimuths.
 
 ## The viewer
 

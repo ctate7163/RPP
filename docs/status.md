@@ -4,7 +4,7 @@ RPP is a validated pipeline with an experimental viewer. This page says which pa
 was checked, and which parts are still research.
 
 !!! note "Version"
-    This page describes RPP 1.2.0 (December 2026). The shipped camera models are the post-freeze-3 set
+    This page describes RPP 1.2.2 (December 2026). The shipped camera models are the post-freeze-3 set
     (pf3, 2 December 2026); the freeze-3 numbers below are from the six blocks reviewed on 20 November 2026 and have
     not been redone for pf3.
 
@@ -26,9 +26,9 @@ and none failed. The root-mean-square reprojection error is 0.40 to 0.70 pixels 
 of each block's images registered, except at Seitah Overlook (89 %).
 
 The independent checks are kept in the authors' calibration study, in a ledger with one entry per claim of the
-camera and rig models, with the test, the value, its standard error and whether it agrees. For example, the Navcam
-stereo baseline of the model is 423.53 mm at -20 °C, and a length surveyed on the rover deck gives
-423.66 ± 0.07 mm; the ledger lists the two as consistent.
+camera and rig models, with the test, the value, its standard error and whether it agrees. For example, the shipped Navcam
+stereo baseline is 423.73 mm, set so that the surveyed deck targets agree in both eyes (5 December 2026), and a length
+surveyed on the rover deck gives 423.66 ± 0.07 mm.
 
 ## First models
 
@@ -66,5 +66,6 @@ These parts are useful, change quickly, and have not been validated. Their file 
 ## Version policy
 
 From 1.0.0 the command line, the `rover_photogrammetry.pipeline` functions, the camera-model file format and the names RPP writes
-into a work folder are stable within the 1.x series. Experimental parts may change in a minor release; the
+into a work folder are stable within the 1.x series, with one exception: 1.2.2 changed the import name from `rpp` to
+`rover_photogrammetry`. Experimental parts may change in a minor release; the
 [changelog](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md) says when they do.

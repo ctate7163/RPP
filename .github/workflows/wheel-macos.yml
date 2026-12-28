@@ -1,0 +1,15 @@
+# The install check of tests.yml, on macOS.  It has a workflow of its own because GitHub is at times short of macOS
+# machines: on 23 December 2026 it never started this one job, and the whole test run of 1.1.5 and 1.2.0 was marked failed.
+# When that happens rerun-unstarted.yml starts it again; from the third attempt on it asks for an Intel Mac, another pool.
+name: wheel on macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  macos:
+    uses: ./.github/workflows/wheel.yml
+    with:
+      os: ${{ github.run_attempt >= 3 && 'macos-15-intel' || 'macos-latest' }}

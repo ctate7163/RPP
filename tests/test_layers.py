@@ -98,3 +98,12 @@ def test_the_commands_of_the_studies_are_there_only_with_the_studies():
     except ImportError:
         there = False
     assert set(STUDY_COMMANDS) <= set(sub.choices) if there else not set(STUDY_COMMANDS) & set(sub.choices)
+
+
+def test_every_data_file_of_the_package_has_a_layer_and_a_maker():
+    """docs/architecture.md says of each file in ``rover_photogrammetry/data`` which layer reads it and who makes it."""
+    page = (SRC.parent / "docs" / "architecture.md").read_text(encoding="utf-8")
+    table = page[page.index("/data/` | Layer that reads it |"):page.index("**What a model file may say.**")]
+    have = {f.name + ("/" if f.is_dir() else "") for f in (SRC / PKG / "data").iterdir() if f.name != "__pycache__"}
+    named = {w for line in table.splitlines()[2:] if line for w in line.split("|")[1].split("`")[1::2]}
+    assert have == named, sorted(have ^ named)

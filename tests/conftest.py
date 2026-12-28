@@ -34,6 +34,19 @@ if os.environ.get("LOCALAPPDATA"):
     _atexit.register(_shutil.rmtree, _scratch, True)    # removed when the test run ends
 from rover_photogrammetry.paths import checkpoints_dir  # noqa: E402
 
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """The source distribution has no documentation pages, workflows or environment files; a test that reads one is skipped there."""
+    try:
+        return (yield)
+    except FileNotFoundError as e:
+        f = Path(str(e.filename or ""))
+        if (ROOT / "mkdocs.yml").is_file() or ROOT not in f.parents or f.relative_to(ROOT).parts[0] in ("src", "tests"):
+            raise
+        pytest.skip(f"{f.relative_to(ROOT).as_posix()} comes with a clone of the repository")
+
+
 # 0.91: Rockytop, the waypoint of sols 461-464 (site 26 drive 630) - a Navcam tile of sol 461 and a full 34 mm Mastcam-Z
 # frame of ZCAM03381 (sol 464).
 # 1.1.5 (23 Dec 2026): the Navcam product is one the PDS has.  The one before it (NLF_0461_0707870987 ..._0A0195J02) was a

@@ -42,8 +42,9 @@ out any Hazcam images in `processed/`, and its run key leaves out the Hazcam set
   written as 16-bit linear PNG (and 8-bit previews). The PDS file name is kept.
 - **Masks**: the terrain mask from the released ConvNeXt mask model named by `config["masking"]["checkpoint"]`
   (`rpp_mask_v6` since 1.1.3; see [Masks](masks.md) for the models and which runs used which), stored in the PNG
-  alpha channel. The model masks rover hardware and rover shadows; the sky is not masked.
-- **Cameras**: the promoted models of `rover_photogrammetry.calib` (Navcam, Mastcam-Z 34 mm) or the label CAHVOR start models;
+  alpha channel. The alignment keeps terrain and the ground in the rover's shadow, and leaves out the rover, its arm and mast,
+  and the sky (`masking.keep_classes`).
+- **Cameras**: the models of `rover_photogrammetry.calib` (Navcam, Hazcam, every Mastcam-Z zoom with a model) or the label CAHVOR start models;
   every image is padded to the full detector frame so that one camera serves all sub-frames of an eye.
 - **Pose priors**: the label pose (CAHV) placed in East-North-Up meters of the landing-site frame through the
   waypoint table.
@@ -54,10 +55,11 @@ configuration are reused. Details: [Methods](methods.md), sections 1-7.
 
 ## 3. Project, features and matching
 
-`build_project` creates the COLMAP project: one camera per Navcam eye, one per Mastcam-Z eye and focus bin (30 focus
+`build_project` creates the COLMAP project: one camera per Navcam eye, one per Mastcam-Z eye, sequence and focus bin (30 focus
 counts by default), and stereo rigs (Navcam left is the rig reference).
 
-`extract_and_match` extracts SIFT features (up to 32768 per image, at native resolution) and matches them:
+`extract_and_match` extracts SIFT features at native resolution (up to 65,536 for a Navcam image, 16,384 at 63 and 79 mm, 8,192 at
+110 mm, 32,768 for the others: `max_num_features`) and matches them, at most 32,768 of an image:
 
 | `match_mode` | matcher |
 |---|---|
@@ -73,6 +75,19 @@ out) falls inside the other image, so a narrow zoom inside a wide Navcam frame c
 partners are always kept. The pairs only choose which images are compared: the matcher still compares all of the
 features of both images. Geometric verification runs in full-resolution pixels
 (6 px threshold). Features and matches are reused while the images and matching settings are unchanged.
+
+**A block that comes out in pieces can be tied together** (`connect_pieces=true`; off by default, experimental). The list above ends at 60 m
+between the cameras, so a stop farther than that from all others is never compared with them, and only its waypoint and its
+label attitude hold it. When the adjusted block has stations that share fewer than 50 tie points with the rest,
+`rover_photogrammetry.sfm.connect` compares each stop of such a piece with those around it that can share the most features with it, up to four
+within 60 m and four beyond. It takes image pairs that look the same way, and between far stops only the features beyond 10 m,
+because the ground at the wheels holds most features and no match. A piece is rigid, so
+all its matches must agree on one turn and one shift; their number is held against what chance gives. The matches that agree
+go into the database, and the block is adjusted once more. `connect.json` says what was tied and what stays loose, and the
+health report warns of every loose station. The ties are kept in `ties.npz`, so a later run starts with them. Land
+a kilometer away fixes how a piece is turned; its place stays known about as well as its waypoint. The step has been shown to tie
+pieces; how well a tied piece stands has not been measured on a block where the truth is known, so it is off unless you ask for it.
+Switched on for a finished block, it aligns that block again, with its features and matches.
 
 COLMAP's matcher runs in a child process: the CUDA environment named by `RPP_GPU_PYTHON` when set, otherwise the
 current Python on the CPU.

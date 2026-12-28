@@ -1,6 +1,8 @@
 # RPP: Rover Photogrammetry Pipeline
 
-**Version 1.2.0**, 23 December 2026 ([what is new](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md))
+**Version 1.2.2**, 28 December 2026 ([what is new](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md))
+
+**New in 1.2.2:** in Python the package is imported as `rover_photogrammetry`, no longer as `rpp`. The command is still `rpp`.
 
 **Mars rover images to true-scale 3D, across many rover stops.**
 

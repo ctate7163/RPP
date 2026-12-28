@@ -29,7 +29,8 @@ TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cf
 # 1.1.5.dev35: "to fix the grey rover" is Christian's own message of 17 Dec 2026, quoted in the station list
 # (src/rover_photogrammetry/data/single_sites.json, bundle e) and the CHANGELOG; the station list stays byte for byte as the RPV
 # runners have it
-KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements", "to fix the grey rover")
+# 27 Dec 2026: "center,centre}" is the old spelling that `rpp ods --eyes` still takes, on the page that prints its --help (docs/cli.md)
+KEEP_TOKENS = ("colour-demosaicing", "colour_demosaicing", "colour-science", "# Acknowledgements", "to fix the grey rover", "center,centre}")
 SPAN = re.compile(r"``[^`\n]+``|`[^`\n]+`|\"[A-Za-z0-9_.\-/:]+\"|'[A-Za-z0-9_.\-/:]+'|\\\"[A-Za-z0-9_.\-/:]+\\\"")
 
 

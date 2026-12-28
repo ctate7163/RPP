@@ -9,16 +9,15 @@ place on Mars, trust it, and show it to others.
 
 ## Now
 
-- **1.2.2** makes RPP a smaller repository under its own name. The package is imported as `rover_photogrammetry` (the
+- **1.2.2** (28 Dec 2026) makes RPP a smaller repository under its own name. The package is imported as `rover_photogrammetry` (the
   command stays `rpp`), and the authors' studies - the code that makes the camera models and the mask - have left the
-  repository. No algorithm, default, setting or model changes.
-- **Better station pictures** (decided on 22 Dec 2026):
-    - *One skyline, one sky:* each station gets one skyline, set by hand points, the measured surface and the
-      horizon cast from orbital terrain, in that order. Above it only a fitted sky is shown; below it nothing is
-      painted. This replaces the sky repair rules, which had erased far hills at eight stations.
-    - *Five checks before a station is published:* the skyline against the orbital horizon, the same line in every
-      view, ground no image saw, the rover's color, and changes against the last good version. A station that fails
-      keeps its last good version public; the new one goes to a review link.
+  repository. A station gets one skyline and one sky, its full 3D model is one surface, and its pictures are checked before they are
+  published. The [changelog](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md) says what changed in each layer.
+- **Better station pictures,** what is still open of the decisions of 22 Dec 2026:
+    - *Two more checks before a station is published:* the rover's color, and changes against the last good version.
+    - *The skyline where there is no orbital terrain:* it needs the terrain files, which are not in the package; until they, or each
+      stop's horizon, can be downloaded, the older rules hold elsewhere.
+    - *Measured terrain out to about 100 m* when the meshes are next rebuilt.
     - *One pass over all panoramas, after the above:* ground that no image saw, rover leftovers in the sky and on
       the ground (hardware and arm classes of the mask), the sky class of the mask in place of color rules.
 - **Better masks:** a model with finer edges for Navcam and Hazcam frames, trained on cleaner labels. It becomes the
@@ -41,8 +40,8 @@ In this order within each part. Each item says what it is for.
 
 **Viewer (RPV)**
 
-- **A fast first load.** Compressed geometry (meshopt with quantized positions), 2048 px textures shown first and the
-  full ones swapped in, and the rover's duplicate textures and mesh removed. Measured on Marble Mountain: the first
+- **A fast first load.** Compressed geometry (built on 27 Dec: `rover_photogrammetry.ibr.compact`), 2048 px textures shown first and the
+  full ones swapped in, and the rover's duplicate textures and mesh removed (the mesh: 27 Dec, at the Navcam stations). Measured on Marble Mountain: the first
   view drops from about 125 MB to about 15 MB, one minute instead of eight on a slow link. The GPU-compressed KTX2
   textures, an option since 1.1, become the default after a headset test.
 - **Measurement.** Distance between two picked points first, then height and slope, each with its uncertainty, with
@@ -162,9 +161,8 @@ In this order within each part. Each item says what it is for.
 - Fix `open_in_metashape.bat` (the command that opens an aligned block in Agisoft Metashape).
 - Add `open_in_nerfstudio.bat`, the same for Nerfstudio.
 - The FiLM Sun prior in the mask model: tested twice, inert as built (per-pixel inputs come first; see the audit).
-- CAHVOR(E) export: built as `rpp cmod build`; the models' covariance stays parked.
+- The covariance of the CAHVOR(E) models that `rpp cmod build` writes.
 - Zoom blocks aligned on one Navcam set (the first step of freeze 4).
-- A shipped Z100 model.
 - Time estimates from the last run's logs, not from guesses.
 - The info map as a 2.5D map (Christian, 9 Dec 2026): a circular relief model of the traverse, turned to the station's
   local north, from the same full-resolution HiRISE DTMs as the 9 Dec info map - a square mesh at 4096 px centered on

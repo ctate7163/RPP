@@ -6,7 +6,7 @@ WebXR), so it needs no server-side code and no installation.
 [Open RPV](https://ctate7163.github.io/rpv/){ .md-button .md-button--primary target="_blank" rel="noopener" }
 
 !!! note "Experimental"
-    RPV is experimental in 1.0. The stereo panoramas are the most tested view. See
+    RPV is experimental. The stereo panoramas are the most tested view. See
     [What is validated and what is experimental](status.md).
 
 ## What it shows
@@ -89,6 +89,15 @@ https://ctate7163.github.io/rpv/#Sol0052/rover/enhanced
 `?experimental=1` before the `#` shows features that are still being tried, such as the simulated rover drive.
 
 The full 3D mode is `full3d` in a link (`#Sol0052/rover/full3d`).
+
+Switches for tests, before the `#`:
+
+| Switch | What it does |
+|---|---|
+| `?timer=1` | a box at the lower right with the seconds each station's loading took: download, unpacking, pictures, first frame |
+| `?compact=0` | loads the full 3D files, not their small copies |
+| `?terrain=16k` | the 16384 px terrain pictures in a headset or on a phone too (`8k`: the smaller ones on a PC) |
+| `?ktx2=etc1s` | the GPU-compressed pictures where a station has them (`uastc`: the better ones) |
 
 ## Visitor counts
 

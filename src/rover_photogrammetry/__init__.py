@@ -27,7 +27,7 @@ that spelling (:mod:`rover_photogrammetry.ondisk`), so earlier blocks are read a
 Until 1.2.0 this package was imported as ``rpp``, the name of another project on PyPI.
 """
 
-__version__ = "1.2.2.dev1"
+__version__ = "1.2.2"
 
 import logging as _logging                                       # noqa: E402
 _logging.getLogger(__name__).parent = _logging.getLogger("rpp")  # RPP's loggers are named rpp.*; those named after a module too go there

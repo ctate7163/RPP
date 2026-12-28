@@ -21,10 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # --- where the old spelling may stay ---------------------------------------------------------------------------
 WHOLE_FILES = ("docs/history/", "paper/", "CHANGELOG.md", "src/rover_photogrammetry/data/cmods/",
                "src/rover_photogrammetry/ondisk.py", "src/rover_photogrammetry/env.py", "src/rover_photogrammetry/mask_names.py", "src/rover_photogrammetry/data/models.json",
-               "tests/test_rename.py",
-               # 1.1.5.dev35: the freeze-4 deck-joint code as the f4 queue runs it, a byte copy (its package imports
-               # mppp.* through its own shim); tests/test_f4_deck_snapshot.py holds it to its recorded checksums
-               "src/rpp_studies/calibration/f4_deck_v1/")
+               "tests/test_rename.py")
 KEPT = [
     # names in WORK folders, roots and records (rover_photogrammetry.ondisk)
     r"_?mppp_(?:manifest|config|settings|status|dense|sfm_log|stereo|stopped|batch|pipeline|regen)\w*",
@@ -93,7 +90,7 @@ def test_the_old_name_is_left_only_where_it_is_kept():
 
 def test_no_file_name_says_mppp_outside_the_kept_ones():
     names = [f for f in _tracked() if re.search(r"(?i)mppp", f)]
-    allowed = ("docs/history/", "src/rpp_studies/calibration/f4_deck_v1/shim/src/mppp/")   # 1.1.5.dev35: the f4 snapshot's shim
+    allowed = ("docs/history/",)
     assert all(f.startswith(allowed) for f in names), [f for f in names if not f.startswith(allowed)]
 
 
@@ -281,3 +278,21 @@ def test_xmp_reader_reads_old_products(tmp_path):
     got = xmp.read_fields(p)
     assert got["Scale"] == "2" and "Unit" not in got and b"xmlns:rpp=" in xmp.read_xmp(p)
     assert got["Software"].startswith("RPP ") and b"<dc:creator>" in xmp.read_xmp(p)       # 0.99.53
+
+
+def test_nothing_starts_the_package_by_its_old_name():
+    """1.2.2: ``python -m rpp`` went with the import name, also where the program writes a batch file or tells what to type (the dense
+    step's batch file had kept it and left the rover masks out).  Every module that a file of the package names after ``-m`` is there."""
+    import rover_photogrammetry
+    root, seen = Path(rover_photogrammetry.__file__).resolve().parent, 0
+    AS_IT_WAS = ("CHANGES.md", "rover_fit.py", "rover_model.py", "rover_deck.py", "station_mesh.py")      # a history; and four files whose bytes
+    top_ = Path(__file__).resolve().parents[1]                                  # are a stamp (test_station_keys.py): their comments keep the old name
+    for f in sorted(root.rglob("*")) + sorted((top_ / "docs").glob("*.md")) + [q for q in (top_ / "README.md", top_ / "CONTRIBUTING.md") if q.is_file()]:
+        if f.suffix not in (".py", ".json", ".md", ".txt", ".html") or "vendor" in f.parts or f.name in AS_IT_WAS:
+            continue
+        for m in re.finditer(r"""-m["']?,?\s+["']?((?:rpp|rover_photogrammetry)(?:\.\w+)*)\b""", f.read_text(encoding="utf-8")):
+            top, *rest = m.group(1).split(".")
+            p = root.joinpath(*rest)
+            assert top == "rover_photogrammetry" and ((p / "__main__.py").is_file() or p.with_suffix(".py").is_file()), f"{f.name}: {m.group(0)}"
+            seen += 1
+    assert seen > 40

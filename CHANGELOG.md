@@ -2,15 +2,34 @@
 
 All notable changes to RPP from 1.0 on. The format follows [Keep a Changelog](https://keepachangelog.com/), and the
 versions follow [Semantic Versioning](https://semver.org/): within 1.x the command line, the `rpp.pipeline`
-functions, the camera-model file format and the names RPP writes into a work folder stay compatible. Parts marked
+functions, the camera-model file format and the names RPP writes into a work folder stay compatible. The one exception
+is 1.2.2, from which on the package is imported as `rover_photogrammetry` and no longer as `rpp`. Parts marked
 experimental in the documentation may change in a minor release.
 
 The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
-## 1.2.2.dev1 - Its own name, and a smaller repository (23 Dec 2026)
+## 1.2.2 - a smaller repository under its own name, one skyline and one surface for a station (28 Dec 2026)
 
+**`import rpp` no longer works: the package is imported as `rover_photogrammetry`.** The command is still `rpp`. In your own code change the
+imports, for example `from rpp.pipeline import run_site` to `from rover_photogrammetry.pipeline import run_site`; `pip install -U` does not
+say so. Two batch files that an earlier version wrote into a block (`dense_reconstruct.bat`, `open_in_metashape.bat`) start the package by
+its old name; the first then goes on without the rover masks. `rpp gui WORK` writes them again. A saved copy of 1.2.0's tutorial notebook
+installs the newest version and then stops at `rpp.notebook`: take the new one.
+
+**Layers: core, station products, documentation and tests**, in this order below. The development steps in between were numbered 1.2.1 and
+were not released.
+
+No block is aligned again: with the shipped camera models and the default settings a block comes out as in 1.2.0. No mesh or depth map is
+made again. The sky, the views and the full 3D model of a finished station are made again from what the station has
+(`rpp single-sites --finish-made VERSION --fast`), and a few Mastcam-Z stations make their panoramas again.
+
+*The repository*
+
+- **The package's name in Python is `rover_photogrammetry`,** the name it has on PyPI. Until 1.2.0 it was `rpp`, which is another project's
+  package there. The environment variables (`RPP_...`), the loggers, the settings and every name in a work folder stay as they were. There
+  is no alias, because an alias would be the other project's name again.
 - **The authors' studies are not in this repository any more:** camera calibration, mask training, the
   reconstruction-error study, the site maps, the Curiosity block runner, the batch files and one-off scripts, and their
   tests. They make the camera models and the mask that RPP ships, and nobody needs them to use RPP. They are kept in a
@@ -18,16 +37,58 @@ The development history before 1.0 is in
 - `rpp calib`, `rpp zcam-states` and `rpp maps` are there only where the package `rpp_studies` is installed. The extras
   `error`, `maps`, `rover` and `release` are gone; `all` is the pipeline, the station products, the notebooks and the
   tests.
-- The pages on running the calibration, training the mask, releasing a mask model and the Windows batch files left with
-  them. "Camera models and calibration" says how the shipped models were measured. The roadmap page says what is ahead
-  and no longer what was done.
-- `docs/architecture.md` and `tests/test_layers.py`: two layers, and what RPP uses and does not make.
-- **The package is imported as `rover_photogrammetry`,** the name it has on PyPI. Until 1.2 it was `rpp`, which is another project's
-  package there. The command stays `rpp`, and so do the environment variables (`RPP_...`), the loggers, the settings and
-  every name in a work folder. In your own code: `from rpp.pipeline import run_site` becomes
-  `from rover_photogrammetry.pipeline import run_site`. There is no alias, because an alias would be the other project's name again.
-- **Nothing is made again:** no algorithm, default, setting or model changed. Two functions of the command line that every
-  station step passes through got a shorter text; the stations keep their keys (`rpp.code_trace.KEYED_AS`).
+
+*Core*
+
+- **An alignment refuses a camera or rig file that says something it does not apply.** Every entry has a name in `rover_photogrammetry.calib.forms`; an
+  unknown entry, a number under an unknown name and an unknown word for the rig's translation stop the run and are named. A term that
+  is known and not applied yet (`NOT_APPLIED`: the entrance pupil) stops it too.
+- **The Navcam rig can follow the Sun.** A rig file may hold Sun terms for its three angles, and one for the difference of the two
+  cameras' temperatures; a block turns its rigs by them. No shipped file has them.
+- **`rpp cmod build`:**
+    - The file begins with the model in the form of JPL's `cmod` library, so mrcal and JPL's own reader open it. The PDS label group follows,
+      as before.
+    - A Navcam's CAHVORE is of the general type, with its linearity fitted: 0.12 px rms from RPP's camera and at most 1.5 px in the far
+      corners, where it was 0.36 and 4.8.
+    - The right Navcam stands at the mean of the two cameras' temperatures, as the calibration fits it. Mastcam-Z frames have the
+      right eye's early principal point and the backlash state that the calibration found.
+    - The comparison with the label's own model is made at far points, over the whole frame.
+- `rpp cmods promote` and `rpp cmods ship` take the mast file along.
+- **Stations that no tie point holds are named** in the health report (`loose_stations`): only their waypoints and label attitudes place them.
+  The setting `connect_pieces` (off, experimental) looks for ties through far land and adjusts the block once more. It has been shown to tie
+  such pieces, not yet how well a tied piece stands.
+- `zcam_free_f_zooms` (none by default): a Mastcam-Z zoom with few images may refine its focal length. The shipped 26 mm model is 4 to 6 % too
+  long.
+- Two health limits are wider: a block fails below 0.4 % of points seen from more than one station (0.5 % before) and above 3 degrees of
+  pointing scatter at the 95th percentile (2 before). The warnings are where they were.
+
+*Station products* (experimental)
+
+- **One skyline for a station** (`rover_photogrammetry.ibr.skyline`), from hand points, the step from sky to land in the frames, the horizon cast from orbital
+  terrain and the measured surface close by. It replaces the rules that told sky from land by color, which had erased far hills. It needs
+  the orbital terrain files; without them the older rules hold.
+- **One sky.** Above the line the views show a smooth sky fitted to what the frames saw, never white; below it every pixel is as the frames
+  colored it. Far land under a frame's glare follows its sky.
+- **The full 3D model is one surface,** without a shell behind it: the near terrain as measured, and the far land sewn to its rim and cut
+  along the skyline. What was sewn over ground nobody measured is counted in the model's record.
+- **A station is checked before it is published** (`python -m rover_photogrammetry.ibr.gates`): sky over land, land the frames saw, both eyes, one line
+  for all products, ground no frame saw, and the skyline's shape. A station that fails, or whose check breaks, keeps its public version, and the
+  new one goes to a review list (`python -m rover_photogrammetry.ibr.review`).
+- **A hill that the frames cut off** is taken from the Mastcam-Z panorama of the same spot where there is one, and the viewer says so.
+- **`rpp ods-placed`:** Mastcam-Z frames that the alignment left out are placed at the station's position, and only their pointing is found.
+- **The viewer** loads small copies of the 3D files (about half their size) and takes JPEG pictures in a headset; headsets and
+  phones get 8192 px terrain pictures and color views. Stereo opens the colored rover at the Mastcam-Z stations.
+- A run of named stations takes those and no others. A station takes the block of its own site.
+
+*Documentation and tests*
+
+- [`docs/cli.md`](https://github.com/ctate7163/RPP/blob/main/docs/cli.md) is made from the program: 8 of its commands and about 150 options had
+  been missing. "Camera models and calibration" says how the shipped models were measured, and
+  [How the code is organized](https://github.com/ctate7163/RPP/blob/main/docs/architecture.md) who made each shipped file. The pages
+  on running the studies left with them.
+- `NOTICE` names all third-party software that the package holds, with Basis Universal's own notice, which had been missing since 1.1.
+- Python 3.10 to 3.13; on 3.14 without the station products.
+- A plain `pytest` passes in PyPI's source archive. The install check on macOS is a workflow of its own (`wheel-macos.yml`).
 
 ## 1.2.0 - a tutorial, an install that works as written, and the code's layers (23 Dec 2026)
 

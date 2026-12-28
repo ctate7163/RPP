@@ -1,6 +1,8 @@
 # RPP: Rover Photogrammetry Pipeline
 
-**Version 1.2.0**, 23 December 2026 ([what is new](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md))
+**Version 1.2.2**, 28 December 2026 ([what is new](https://github.com/ctate7163/RPP/blob/main/CHANGELOG.md))
+
+**New in 1.2.2:** in Python the package is imported as `rover_photogrammetry`, no longer as `rpp`. The command is still `rpp`.
 
 [![docs](https://github.com/ctate7163/RPP/actions/workflows/docs.yml/badge.svg)](https://ctate7163.github.io/RPP/)
 [![PyPI](https://img.shields.io/pypi/v/rover-photogrammetry.svg)](https://pypi.org/project/rover-photogrammetry/)
@@ -23,13 +25,15 @@ stop at a time. RPP combines the images of nearby stops: it turns the public ima
 ## Just want a camera model?
 
 You do not need the pipeline, a GPU, COLMAP or the mask model. Three commands give RPP's camera model for one
-Navcam, Hazcam or Mastcam-Z frame as a CAHVOR(E) text file laid out like the camera-model group of a PDS label:
+Navcam, Hazcam or Mastcam-Z frame as a CAHVOR(E) text file that JPL's camera-model library, mrcal and PDS readers open:
 
 ```
 pip install rover-photogrammetry
 rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
 type ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor
 ```
+
+(`cat` in place of `type` on Linux and macOS.)
 
 `rpp cmod` needs RPP 1.1.5 or later (`rpp --version`); `pip install --upgrade rover-photogrammetry` updates an older
 install. The command needs only numpy, scipy and the Planetary Data Reader (`pip install numpy scipy pdr pvl`, then
@@ -74,7 +78,7 @@ numbers.
 
 ## Install
 
-RPP needs Python 3.10 or later. Install it into a conda environment of its own (Miniforge, Miniconda or Anaconda).
+RPP needs Python 3.10 to 3.14 (3.10 to 3.13 for the station products). Install it into a conda environment of its own (Miniforge, Miniconda or Anaconda).
 The commands are the same in a Windows Anaconda Prompt, PowerShell, and a Linux or macOS shell.
 
 ```bash
@@ -84,7 +88,7 @@ pip install "rover-photogrammetry[pipeline]"
 rpp doctor
 ```
 
-This page describes RPP 1.2.0; `rpp --version` prints the version you have.
+This page describes RPP 1.2.2; `rpp --version` prints the version you have.
 
 The package is imported as `rover_photogrammetry`; the command is `rpp`. `rpp doctor` reports what is
 installed and what is missing, and its last line names the next step.

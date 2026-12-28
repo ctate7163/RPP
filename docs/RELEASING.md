@@ -30,7 +30,8 @@ has the commands.
    `README.md` and `docs/index.md` (a test compares it with `CITATION.cff`), and add `## 1.0.0` to
    `CHANGELOG.md`. Remove the release-candidate note in `docs/status.md`. Run `pytest -q` and
    `mkdocs build --strict`.
-4. **GitHub.** Merge into `main` and push. Check that the `tests`, `docs` and `release` workflows pass (Pages
+4. **GitHub.** Merge into `main` and push. Check that the `tests`, `docs` and `release` workflows pass (`wheel on macOS` too, when GitHub
+   has a macOS machine for it) (Pages
    source: GitHub Actions, section 7).
 5. **TestPyPI rehearsal.** *Actions > release > Run workflow* publishes to TestPyPI (section 8). Install it in a
    clean conda environment and run the quick start.

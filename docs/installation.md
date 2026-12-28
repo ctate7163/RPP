@@ -1,12 +1,13 @@
 # Installation
 
-RPP needs Python 3.10 or later. It runs on Windows, Linux and macOS. A GPU is optional.
+RPP needs Python 3.10 to 3.14 (3.10 to 3.13 for the station products). It runs on Windows, on 64-bit Linux, and on a Mac with
+Apple silicon and macOS 14 or later. A GPU is optional.
 
 If all you want is RPP's camera model for a frame, the base install without the pipeline is enough: see
 [Just want a camera model?](camera-model.md).
 
 !!! note "Which version"
-    This documentation describes RPP 1.2.0. `rpp --version` prints the version you have;
+    This documentation describes RPP 1.2.2. `rpp --version` prints the version you have;
     `pip install --upgrade rover-photogrammetry` updates it.
 
 ## Install
@@ -34,6 +35,8 @@ rpp doctor
   or without git, with `https://github.com/ctate7163/RPP/archive/refs/heads/main.zip` as the address.
 - Until version 1.2.0 the import name was `rpp`, which is also the name of another project on PyPI (a REAPER file
   parser). Since 1.2.2 both can be installed. In code written for earlier versions, `rpp` becomes `rover_photogrammetry` in the imports.
+  Two batch files that an earlier version wrote into a block (`dense_reconstruct.bat`, `open_in_metashape.bat`) start the
+  package by its old name: `rpp gui WORK` writes them again.
 
 **GPU.** PyTorch is the largest download. For a CUDA build, install torch first with the command
 <https://pytorch.org> gives for your system; pip then keeps the torch that is there. See also
@@ -86,7 +89,7 @@ The base install reads and processes PDS products. The other parts of the pipeli
 | `mask` | torch, timm, safetensors | mask inference |
 | `sfm` | pycolmap 4.2, pyceres 2.6, torch, kornia | the COLMAP alignment; kornia for SIFT + LightGlue |
 | `plots` | matplotlib, pillow | health and camera plots |
-| `stations` | open3d, huggingface_hub, xatlas | station products and the viewer (`ibr` is the name of this group before 1.0) |
+| `stations` | open3d, huggingface_hub, xatlas, wasmtime | station products and the viewer (`ibr` is the name of this group before 1.0) |
 | `notebooks` | jupyterlab, matplotlib, pillow | the notebooks in `notebooks/` |
 | `dev` | pytest, flake8, nbformat, pillow | tests and static checks |
 | `docs` | mkdocs, mkdocs-material, mkdocstrings | this documentation site |

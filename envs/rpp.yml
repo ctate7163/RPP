@@ -31,5 +31,6 @@ dependencies:
       - open3d>=0.20
       - huggingface_hub
       - xatlas
+      - wasmtime
       - pytest
       - nbformat

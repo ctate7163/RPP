@@ -105,6 +105,9 @@ def test_notebooks_compile_and_have_a_parameters_cell():
     import ast
     import json
     import re
+    import pytest
+    if not (ROOT / "notebooks").is_dir():
+        pytest.skip("the notebooks come with a clone of the repository")                  # the source archive on PyPI has none
     files = sorted((ROOT / "notebooks").glob("*.ipynb"))
     tutorial = [f for f in files if f.name == "van_zyl_tutorial.ipynb"]     # 1.2.0: commands only (tests/test_tutorial.py)
     files = [f for f in files if f not in tutorial]
@@ -265,3 +268,14 @@ def test_the_tests_see_the_package_not_the_machine():
     from rover_photogrammetry.pipeline import Settings
     assert not rpp_env.is_set("RPP_CMODS") and not rpp_env.is_set("RPP_GPU_PY")
     assert Settings().gpu_python is None
+
+
+def test_the_files_that_the_notices_name_are_there():
+    """1.2.2: NOTICE and the notes beside the data files say where a thing of others lies; the folder has another name since."""
+    import re
+    root, seen = Path(__file__).resolve().parents[1], 0
+    for f in ("NOTICE", "src/rover_photogrammetry/data/cmods/README.md"):
+        for p in re.findall(r"\bsrc/[\w./-]*\w", (root / f).read_text(encoding="utf-8")):
+            assert (root / p).exists(), f"{f} names {p}"
+            seen += 1
+    assert seen >= 13

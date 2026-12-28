@@ -1,0 +1,33 @@
+# Starts a run's jobs again when GitHub had no machine for them (1.2.2).  Only then: a job that ran and failed is a result
+# and stays red.  A job that never got a machine has no steps.  At most four attempts in all.
+name: rerun jobs that never started
+
+on:
+  workflow_run:
+    workflows: ["tests", "wheel on macOS"]
+    types: [completed]
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Look for jobs without a machine and run them again
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" > jobs.json
+          bad='[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")]'
+          jq -r "$bad"' | .[] | "\(.conclusion)  steps \(.steps | length)  \(.name)"' jobs.json
+          # every job that did not pass must be one that never started, or the failed ones would hide behind a new attempt
+          if [ "$(jq "$bad"' | length > 0 and all((.steps | length) == 0)' jobs.json)" = "true" ]; then
+            sleep 300
+            gh run rerun "$RUN" --failed
+          else
+            echo "a job ran and did not pass: nothing is run again"
+          fi

@@ -73,8 +73,7 @@ Mastcam-Z frames lose 22 columns on the left and 16 on the right, the dark edge 
 Extra options go to `ns-train` (`train-ns.bat --max-num-iterations 30000`). See
 [rpp nerfstudio](cli.md#rpp-nerfstudio).
 
-## What comes next
+## Panoramas and 3D station models
 
-Image-based rendering of stereo panoramas (ODS) from the block's own images is planned: a Navcam-only dense subset,
-a cleaned mesh with a far-field sphere, and per-image depth and normal maps ray-cast through each image's exact
-camera model. See the [roadmap](roadmap.md).
+These are not exports of a whole block. RPP makes them itself, for one rover station at a time, with
+`rpp single-sites`: see [Station products](station-products.md).
