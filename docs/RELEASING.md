@@ -41,4 +41,5 @@ Between the push to `main` and the approval, the documentation asks for a versio
 - **The documentation** is built by the workflow `docs` and published with GitHub Pages (*Settings > Pages > Source: GitHub Actions*).
 - **Zenodo** archives every published GitHub release (the repository is switched on in the Zenodo profile, under *GitHub*). It reads `CITATION.cff`.
 - **JOSS** reviews the software and a paper together ([how to submit](https://joss.readthedocs.io/en/latest/submitting.html)). It wants the paper in the
-  repository, a tagged release of the reviewed state, and that release's own DOI.
+  repository, a tagged release of the reviewed state, and that release's own DOI. Ours is on the branch `joss-paper`, which JOSS accepts: a push there
+  checks it and builds the draft.

@@ -18,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 # --- where the old spelling may stay ---------------------------------------------------------------------------
-WHOLE_FILES = ("paper/", "CHANGELOG.md", "src/rover_photogrammetry/data/cmods/",
+WHOLE_FILES = ("CHANGELOG.md", "src/rover_photogrammetry/data/cmods/",
                "src/rover_photogrammetry/ondisk.py", "src/rover_photogrammetry/env.py", "src/rover_photogrammetry/mask_names.py", "src/rover_photogrammetry/data/models.json",
                "tests/test_rename.py")
 KEPT = [

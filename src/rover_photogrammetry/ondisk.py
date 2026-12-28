@@ -8,7 +8,7 @@ They change in a later version, after freeze-3, with a one-time ``rpp migrate`` 
 
 ``tests/test_rename.py`` checks that the old spelling appears only in these names, in the compatibility code
 (``rover_photogrammetry.env``, the ``mppp`` / ``mppp_studies`` alias packages, ``scripts/windows/mppp_env.bat``) and in history
-(``CHANGELOG.md``, ``docs/history/``, ``paper/``, the packaged camera models ``data/cmods``).
+(``CHANGELOG.md``, the packaged camera models ``data/cmods``).
 """
 from __future__ import annotations
 

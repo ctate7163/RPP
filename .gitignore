@@ -36,10 +36,9 @@ notebooks/*_v0p*.ipynb
 notebooks/* - Copy*.ipynb
 Claude outputs/
 /data/
-paper/paper.pdf
 # documentation site built by mkdocs (mkdocs.yml; deployed by .github/workflows/docs.yml)
 site/
 docs/ods/upload_pending.json
 
-# a manuscript in work
-paper/paper2/
+# the software paper is on the branch joss-paper; manuscripts in work stay on the author's computer
+/paper/

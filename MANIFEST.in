@@ -1,6 +1,7 @@
 # The source distribution on PyPI: the package with its data and the viewer page, the tests (they fetch their two PDS
 # products, see tests/conftest.py; some of them need the repository's docs as well), and the documents a reviewer looks
-# for. The notebooks, the paper and the documentation site stay in the git repository (https://github.com/ctate7163/RPP).
+# for. The notebooks and the documentation site stay in the git repository (https://github.com/ctate7163/RPP), the paper on
+# its branch joss-paper.
 include LICENSE NOTICE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md pyproject.toml
 graft src/rover_photogrammetry/data
 graft src/rover_photogrammetry/viewer

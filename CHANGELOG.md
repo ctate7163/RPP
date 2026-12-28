@@ -10,6 +10,12 @@ Three versions before 1.2.2 are on PyPI: 1.0.6, 1.1.5 and 1.2.0. The diary of ev
 repository as it was at version 1.2.0 ([`CHANGELOG.md`](https://github.com/ctate7163/RPP/blob/v1.2.0/CHANGELOG.md)), and so is the history
 before 1.0 ([`docs/history/`](https://github.com/ctate7163/RPP/tree/v1.2.0/docs/history)).
 
+## Unreleased
+
+**Layer: documentation.**
+
+- The software paper has a branch of its own, `joss-paper`. GitHub's zip file and a shallow clone are 43 MB smaller.
+
 ## 1.2.2 - RPP and its studies are two repositories; one skyline and one surface for a station (28 Dec 2026)
 
 **`import rpp` no longer works: the package is imported as `rover_photogrammetry`.** The command is still `rpp`. In your own code change the

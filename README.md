@@ -156,8 +156,9 @@ imports it, so an experiment there cannot change what RPP does for you.
 | `src/rover_photogrammetry/` | the installed package: the pipeline, the camera models, the station products, the viewer page |
 | `notebooks/` | the tutorial, and the pipeline from Python |
 | `docs/` | the documentation site |
-| `paper/` | the software paper |
 | `tests/` | the test suite (`pytest -q`) |
+
+The software paper is on a branch of its own, [`joss-paper`](https://github.com/ctate7163/RPP/tree/joss-paper/paper).
 
 ## Roadmap
 
