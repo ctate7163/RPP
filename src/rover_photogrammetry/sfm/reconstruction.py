@@ -62,9 +62,8 @@ ATTITUDE_PRIOR_DEG = 1.0      # weak CAHV attitude prior per frame (holds the bl
 # 1 m prior.  Project settings unsurveyed_prior_sigma_m / unsurveyed_attitude_prior_deg override these.
 UNSURVEYED_PRIOR_SIGMA_M = 10.0
 UNSURVEYED_ATTITUDE_PRIOR_DEG = 3.0
-# 1.1.0 (pf3 test 4, Christian 1 Dec 2026: "look at how much the priors pull"): every position prior's sigma is
-# multiplied by PRIOR_SCALE["position"] (0 or less: the prior left out) and every attitude prior's by "attitude" -
-# set by a calibration run for its sweep, 1 everywhere else
+# 1.1.0 (pf3 test 4): every position prior's sigma is multiplied by PRIOR_SCALE["position"] (0 or less: the prior left out) and every attitude prior's
+# by "attitude" - set by a calibration run for its sweep, 1 everywhere else
 PRIOR_SCALE = {"position": 1.0, "attitude": 1.0}
 
 
@@ -74,7 +73,7 @@ def is_unsurveyed(row: Optional[Dict[str, Any]]) -> bool:
     :meth:`rover_photogrammetry.image.RPPImage._position`)."""
     src = str((row or {}).get("position_source") or "")
     return src.startswith("waypoint") and ("ORIGIN_OFFSET_VECTOR" in src or "station alias" in src)   # 1.0.1: aliases
-K2_LIMIT = 10.0                  # v0p85 (Christian): a camera's k2 is kept within +-10 (set to +-10 when beyond)
+K2_LIMIT = 10.0                  # v0p85: a camera's k2 is kept within +-10 (set to +-10 when beyond)
 BOGUS_MAX_EXTRA_PARAM = 1.0e6    # COLMAP's "bogus camera" limits off (default 1.0, 10, 0.1) - see triangulate()
 BOGUS_MAX_FOCAL_RATIO = 1.0e3
 BOGUS_MIN_FOCAL_RATIO = 1.0e-3
@@ -428,13 +427,12 @@ def unlocalized_stations(project: SfmProject, min_images: int, rec=None,
 POSE_GUIDED_MAX_BEYOND_GROUND_RISE = 0.02    # undo the pose-guided stage above this rise (fraction of points)
 ISOLATED_POINTS_FACTOR = 4.0     # 0.94.4: before the final stage-2 adjustment, two-view points this many times the median
 ISOLATED_POINTS_K = 8            # neighbor spacing at their range (mean distance to the K nearest points / range) are dropped
-ISOLATED_POINTS_RADII = 1.5      # ... only within this many radii of the cameras' bounding sphere (Christian, 23 Oct)
+ISOLATED_POINTS_RADII = 1.5      # ... only within this many radii of the cameras' bounding sphere
 NAVCAM_ASPECT_SIGMA = 2e-5      # 1-sigma of the fy / fx prior (relative; 0.03 px of a 1500 px focal length)
-# 2 Nov 2026 (Christian: "yes to the per-bin aspect hold"): every Mastcam-Z bin camera's fy / fx held at its zoom
-# model's pixel aspect (the pixel aspect is the detector's; free per bin it took up geometry errors - Chal Rocks,
-# Rockytop ZCAM03415/03416, Seitah ZCAM08114: -3,000 to -21,000 ppm).  A zoom whose model aspect is more than
-# ZCAM_ASPECT_MAX_DEV from the eye's detector aspect (the median of its ZCAM_ASPECT_ZOOMS models; 110 mm: 0.993)
-# is held at the detector aspect instead.  The joints (rover_photogrammetry.calib) keep the aspect free: they estimate the models.
+# 2 Nov 2026: every Mastcam-Z bin camera's fy / fx held at its zoom model's pixel aspect (the pixel aspect is the detector's; free per bin it took up
+# geometry errors - Chal Rocks, Rockytop ZCAM03415/03416, Seitah ZCAM08114: -3,000 to -21,000 ppm).  A zoom whose model aspect is more than
+# ZCAM_ASPECT_MAX_DEV from the eye's detector aspect (the median of its ZCAM_ASPECT_ZOOMS models; 110 mm: 0.993) is held at the detector aspect
+# instead.  The joints (rover_photogrammetry.calib) keep the aspect free: they estimate the models.
 ZCAM_ASPECT_SIGMA = 2e-5        # relative 1-sigma (0.3 px of a 14,700 px 110 mm focal length)
 ZCAM_ASPECT_ZOOMS = (34, 48, 63)
 ZCAM_ASPECT_MAX_DEV = 0.002
@@ -856,8 +854,7 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
     if navcam_aspect is None:
         navcam_aspect = str(project.settings.get("navcam_aspect") or "free")
     aspect_costs = []
-    # 2 Nov 2026 (Christian: "soften the aspect hold to about 1000 ppm. same for the ecams"): the priors' relative
-    # sigmas come from the run (navcam_aspect_sigma / zcam_aspect_sigma, set by reconstruct), else the defaults
+    # 2 Nov 2026: the priors' relative sigmas come from the run (navcam_aspect_sigma / zcam_aspect_sigma, set by reconstruct), else the defaults
     if aspect_sigma is None:
         aspect_sigma = float(project.settings.get("navcam_aspect_sigma") or NAVCAM_ASPECT_SIGMA)
     zcam_aspect_sigma = float(project.settings.get("zcam_aspect_sigma") or ZCAM_ASPECT_SIGMA)
@@ -1008,8 +1005,7 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
             if hz_mode == "rotation" and not weak_h:
                 prob.set_manifold(arr, pyceres.SubsetManifold(7, [3, 4, 5, 6]))
             elif hz_mode == "full" and not weak_h:
-                # 4 Nov 2026 (Christian: "the hazcams might not have correct baselines, so let those refine too"):
-                # rotation and translation, with the Navcam rig's prior on the right center (rig_translation_sigma_m)
+                # 4 Nov 2026: rotation and translation, with the Navcam rig's prior on the right center (rig_translation_sigma_m)
                 q0, t0 = rig_start[key][:4], rig_start[key][4:7]
                 C0 = -Rotation.from_quat(q0 / np.linalg.norm(q0)).as_matrix().T @ t0
                 prob.add_residual_block(cf.AbsolutePosePositionPriorCost(
@@ -1113,8 +1109,8 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
         # (no free global term - every global held, e.g. the pointing pass: the ties hold the units on the law already)
         # 0.94.4: Levenberg-Marquardt on with the ties as exact constraints (rover_photogrammetry.calib.tiesolve)
         from ..calib.tiesolve import exact_tie_refine
-        # 0.95.0 (Christian, 27 Oct): the ties' share of the cost first - already met, nothing for the exact step to
-        # gain (it ran four times for 4 min each on the 27 Oct Navcam joint and never lowered the cost)
+        # 0.95.0: the ties' share of the cost first - already met, nothing for the exact step to gain (it ran four times for 4 min each on the 27 Oct
+        # Navcam joint and never lowered the cost)
         met_share = float((extra_info or {}).get("exact_met_share") or 0.0)
         tie_share = None
         try:
@@ -1145,9 +1141,8 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
     cov_out = None
     zrig_cov = {}
     if covariance and (extra_info or {}).get("cov_blocks") is not None:
-        # 0.95.0 (Christian, 29 Oct: the Mastcam-Z rig translation refined, "keeping a close eye on its significance"):
-        # a refined Mastcam-Z rig gets a covariance of its own ("extra:zrig|<zoom>", tangent space: rotation x, y, z
-        # then translation x, y, z)
+        # 0.95.0 (the Mastcam-Z rig's translation is refined, with its significance reported): a refined Mastcam-Z rig gets a covariance of its own
+        # ("extra:zrig|<zoom>", tangent space: rotation x, y, z then translation x, y, z)
         zrig_cov = {f"zrig|{fam}": arr for fam, arr in vblocks.items()
                     if prob.has_parameter_block(arr) and not prob.is_parameter_block_constant(arr)}
         if zrig_cov:
@@ -1240,9 +1235,9 @@ def bundle_adjust(rec, project: SfmProject, sigma_px: float = 0.5, loss_scale: f
 
 
 def clamp_k2(rec, limit: float = None) -> Dict[int, float]:
-    """v0p85 (Christian, 19 Oct): every camera's ``k2`` within +-``limit`` (default :data:`K2_LIMIT`, 10): a value
-    beyond it is set to +-limit.  The Mastcam-Z 34 mm bins reach k2 ~2 in a 25-degree field (r <= 0.22, so k2 r^4
-    is a few pixels); Z63 and Z110 will go higher.  Returns {camera_id: value before} of the cameras changed."""
+    """v0p85: every camera's ``k2`` within +-``limit`` (default :data:`K2_LIMIT`, 10): a value beyond it is set to +-limit.  The Mastcam-Z 34 mm bins
+    reach k2 ~2 in a 25-degree field (r <= 0.22, so k2 r^4 is a few pixels); Z63 and Z110 will go higher.  Returns {camera_id: value before} of the
+    cameras changed."""
     lim = float(K2_LIMIT if limit is None else limit)
     out = {}
     for cid, cam in rec.cameras.items():
@@ -1469,11 +1464,9 @@ def register_stations(rec, project: SfmProject, min_inliers: int = 40, max_error
 
 
 def native_residuals(rec, project: SfmProject) -> Dict[str, np.ndarray]:
-    """Per observation: residual in native pixels, image id, point id, 2-D index (vectorized per image).
-    0.99.8 (Christian, 16 Nov: "report all ecam projection errors in high-res pixels"): ``residual_fullres_px`` too,
-    in the pixels of the full detector frame (5120 x 3840 for a Navcam or Hazcam: the keypoints' and the models'
-    frame), whatever the product's downsampling; ``residual_native_px`` is that times the image's downsample
-    scale (a medium-resolution Navcam frame: half)."""
+    """Per observation: residual in native pixels, image id, point id, 2-D index (vectorized per image). 0.99.8: ``residual_fullres_px`` too, in the
+    pixels of the full detector frame (5120 x 3840 for a Navcam or Hazcam: the keypoints' and the models' frame), whatever the product's downsampling;
+    ``residual_native_px`` is that times the image's downsample scale (a medium-resolution Navcam frame: half)."""
     scale = _scales(rec, project)
     iid_l, pid_l, idx_l = [], [], []
     for pid, pt in rec.points3D.items():
@@ -1523,10 +1516,9 @@ def filter_observations(rec, project: SfmProject, max_residual_native_px: float 
     return n
 
 
-# v0p86 (Christian, 19 Oct): a point seen by Navcam and Mastcam-Z needs a third view.  In the 19 Oct diagnostic
-# 36-47 % of the two-view Navcam + Mastcam-Z points sat more than 0.25 m off the terrain (Rochette 4 699, South Arm
-# 9 706: low reprojection error, wrong place - epipolar-consistent false matches, mostly from the pose-guided
-# Navcam-Mastcam-Z matching), against ~1 % of the two-view points of one camera type (the stereo pairs, kept)
+# v0p86: a point seen by Navcam and Mastcam-Z needs a third view.  In the 19 Oct diagnostic 36-47 % of the two-view Navcam + Mastcam-Z points sat more
+# than 0.25 m off the terrain (Rochette 4 699, South Arm 9 706: low reprojection error, wrong place - epipolar-consistent false matches, mostly from
+# the pose-guided Navcam-Mastcam-Z matching), against ~1 % of the two-view points of one camera type (the stereo pairs, kept)
 MIN_MIXED_TRACK_LENGTH = 3
 HAZCAM_ZCAM_NEED_NAVCAM = True   # 0.94.4: a Hazcam + Mastcam-Z point needs a Navcam image in its track too
 
@@ -1568,16 +1560,13 @@ def drop_isolated_points(rec, factor: float = ISOLATED_POINTS_FACTOR, k: int = I
                          min_points: int = 1000, two_view_only: bool = True, range_bin_ratio: float = 1.5,
                          min_bin_points: int = 200, within_radii: float = ISOLATED_POINTS_RADII) -> Dict[str, Any]:
     """
-    Delete the 3-D points far from every other point (0.94.4, Christian 23 Oct: "a few points scattered above and
-    below the terrain").  Isolation is the mean distance to the ``k`` nearest points divided by the point's range
-    (from the nearest camera that sees it), compared with the median isolation of the points at a similar range
-    (bins of ``range_bin_ratio`` in range; a bin of fewer than ``min_bin_points`` takes its neighbors too): ground
-    seen at a grazing angle thins out faster than the range, so one block-wide median deleted a third of the points
-    beyond 40 m (Christian's question, 14:36).  A point more than ``factor`` x its range bin's median isolation is
-    deleted - only a two-view point with ``two_view_only`` (a point that a third image confirms stays, so no
-    Navcam - Mastcam-Z point, which needs three, is ever deleted).  Only points within ``within_radii`` x the radius
-    of the cameras' bounding sphere (centered on the mean camera center) are judged (Christian, 14:39: the false points
-    are near the rover, the far ground is left alone); 0 = everywhere.
+    Delete the 3-D points far from every other point (0.94.4).  Isolation is the mean distance to the ``k`` nearest points divided by the point's
+    range (from the nearest camera that sees it), compared with the median isolation of the points at a similar range (bins of ``range_bin_ratio`` in
+    range; a bin of fewer than ``min_bin_points`` takes its neighbors too): ground seen at a grazing angle thins out faster than the range, so one
+    block-wide median deleted a third of the points beyond 40 m.  A point more than ``factor`` x its range bin's median isolation is deleted - only a
+    two-view point with ``two_view_only`` (a point that a third image confirms stays, so no Navcam - Mastcam-Z point, which needs three, is ever
+    deleted).  Only points within ``within_radii`` x the radius of the cameras' bounding sphere (centered on the mean camera center) are judged (the
+    false points are near the rover, the far ground is left alone); 0 = everywhere.
 
     The scattered points are false matches at the wrong range along their rays (pose-guided matching above all;
     73-94 % two-view, median isolation 9-16x the others').  On the Chal Rocks tiny / Seitah Overlook tiny SIFT blocks
@@ -1646,15 +1635,13 @@ THIN_GRID = (8, 6)        # cells across and down a frame for the per-image cap 
 
 def thin_points(rec, project: SfmProject, cap_per_image: int, grid: Tuple[int, int] = THIN_GRID) -> Dict[str, Any]:
     """
-    0.95.0 (Christian, 28 Oct, study S2): the 3-D points to leave out of a bundle adjustment so that each image keeps
-    at most ``cap_per_image`` of its two-view, same-family, same-station points - the ones that only fix the
-    terrain between two neighboring frames (4-5 M points at Chal Rocks, mean track 2.8).  Every tie is kept:
-    a track of three or more images, one that joins two camera families (Navcam-Mastcam-Z, Navcam-Hazcam) or two
-    stations.  The cap is filled per image on a ``grid`` of cells, round-robin over the cells in keypoint order, so
-    the kept points spread over the frame; a point kept for one of its images counts for the other.  ``cap_per_image``
-    0 or less: nothing left out.  Returns {"skip": set of point ids, "points", "ties", "candidates", "kept",
-    "cap", "grid"}.  The points stay in the model (the export, the next triangulation); only the adjustment skips them.
-    """
+    0.95.0 (study S2): the 3-D points to leave out of a bundle adjustment so that each image keeps at most ``cap_per_image`` of its two-view,
+    same-family, same-station points - the ones that only fix the terrain between two neighboring frames (4-5 M points at Chal Rocks, mean track
+    2.8).  Every tie is kept: a track of three or more images, one that joins two camera families (Navcam-Mastcam-Z, Navcam-Hazcam) or two stations.
+    The cap is filled per image on a ``grid`` of cells, round-robin over the cells in keypoint order, so the kept points spread over the frame; a
+    point kept for one of its images counts for the other.  ``cap_per_image`` 0 or less: nothing left out.  Returns {"skip": set of point ids,
+    "points", "ties", "candidates", "kept", "cap", "grid"}.  The points stay in the model (the export, the next triangulation); only the adjustment
+    skips them. """
     out = {"skip": set(), "points": len(rec.points3D), "ties": 0, "candidates": 0, "kept": 0,
            "cap": int(cap_per_image), "grid": list(grid)}
     if cap_per_image is None or int(cap_per_image) <= 0 or not len(rec.points3D):
@@ -1771,7 +1758,7 @@ def hazcam_coverage(rec, project: SfmProject) -> Dict[str, Any]:
 # block; fewer, and it is held at its start (the label fit).  Rockytop (22 Oct, the example set): the front eyes had
 # 3000-5000 observations and refined f by 0.25 %; the rear eyes 60-300 (quarter-resolution frames looking at the
 # rover's shadow) and, refined, moved fx 2.3 % and fy 4.6 %, and one rear frame 1 m from its station
-HAZCAM_MIN_REFINE_OBSERVATIONS = 500           # 0.93.5 (Christian, 22 Oct): was 1000
+HAZCAM_MIN_REFINE_OBSERVATIONS = 500           # 0.93.5: was 1000
 
 
 def hazcam_weak_eyes(cov: Dict[str, Any], min_observations: int = HAZCAM_MIN_REFINE_OBSERVATIONS) -> List[str]:
@@ -1800,10 +1787,9 @@ def reset_cameras_to_start(rec, project: SfmProject, keys) -> List[str]:
 # for its station (the rover's localization error) and tightens to this sigma per axis.  Rockytop (22 Oct): with the
 # 1 m waypoint prior, a rear Hazcam pair tied by 48 points slid 1.3 m from its station (0.12 m for the Navcam frames)
 HAZCAM_STATION_PRIOR_SIGMA_M = 0.1
-# 0.94.5 (Christian, 27 Oct: South Arm ZCAM09468, Marble Mountain ZCAM04469 - horizon frames with no strongly
-# triangulated points wandered 1-2 m): a Mastcam-Z frame sits on the same mast as its station's Navcam frames (its
-# label CAHV places it to cm), so its prior moves with the station's Navcam shift and tightens to this sigma per
-# axis; well-tied frames are held by their thousands of observations, far-field ones by the prior.  0: off.
+# 0.94.5 (South Arm ZCAM09468, Marble Mountain ZCAM04469 - horizon frames with no strongly triangulated points wandered 1-2 m): a Mastcam-Z frame sits
+# on the same mast as its station's Navcam frames (its label CAHV places it to cm), so its prior moves with the station's Navcam shift and tightens to
+# this sigma per axis; well-tied frames are held by their thousands of observations, far-field ones by the prior.  0: off.
 ZCAM_STATION_PRIOR_SIGMA_M = 0.1
 
 
@@ -1853,13 +1839,13 @@ def hazcam_line(cov: Dict[str, Any]) -> str:
             + f"; Navcam-Hazcam tie points {cov['navcam_hazcam_points']}")
 
 
-# 0.95.0 (Christian, 28 Oct): stage 2 stops freeing the Mastcam-Z bins once a refit moves the focus lines by less
-# than this (px at the fitted bins) - two rounds instead of three on a settled block
+# 0.95.0: stage 2 stops freeing the Mastcam-Z bins once a refit moves the focus lines by less than this (px at the fitted bins) - two rounds instead
+# of three on a settled block
 ZCAM_LINE_SETTLE_PX = 0.1
 # a frame without tie points whose label boresight points more than this above the horizon is noted as a likely
 # sky or far-field frame (0.95.0)
 SKY_ELEVATION_DEG = 3.0
-OUTLIER_DEFAULTS = {"residual_factor": 3.0, "min_residual_px": 2.0,   # 2.0 px (Christian, 22 Oct 2026; 1.6 since v0p61, v0p50 1.2)
+OUTLIER_DEFAULTS = {"residual_factor": 3.0, "min_residual_px": 2.0,   # 2.0 px (1.6 since v0p61, v0p50 1.2)
                     "shift_mad_factor": 5.0, "min_shift_m": 0.25,
                     "attitude_mad_factor": 5.0, "min_attitude_deg": 0.5, "min_observations": None,
                     "min_navcam_ties": None, "lenient_zooms": (),
@@ -1867,8 +1853,8 @@ OUTLIER_DEFAULTS = {"residual_factor": 3.0, "min_residual_px": 2.0,   # 2.0 px (
                     # many observations, is dropped (Three Forks North: 1100 observations, 0.9 m)
                     "hazcam_shift_m": 0.3, "hazcam_strong_observations": 3000}
 # a Mastcam-Z frame needs at least this many valid tie points with an anchor camera (points seen by the frame and by an
-# anchor image with a third look, MIN_MIXED_TRACK_LENGTH) - fewer, and it is excluded like an outlier (Christian,
-# 20 Oct).  The anchors (21 Oct): Navcam for 34 and 48 mm; Navcam or a Mastcam-Z image at a wider zoom (shorter focal
+# anchor image with a third look, MIN_MIXED_TRACK_LENGTH) - fewer, and it is excluded like an outlier.
+# The anchors: Navcam for 34 and 48 mm; Navcam or a Mastcam-Z image at a wider zoom (shorter focal
 # length) for 63 mm and longer, whose pixels are 5-10x finer than Navcam's and rarely match it directly
 ZCAM_MIN_NAVCAM_TIES = 10
 ZCAM_NAVCAM_ONLY_MAX_ZOOM = 48
@@ -1903,11 +1889,10 @@ def _zoom_of(name: str) -> Optional[int]:
         return None
 
 
-# 0.94.4 (Christian, 24 Oct; Chal Rocks: 136 of the 214 79 mm frames excluded with "0 tie points with Navcam or a
-# wider zoom"): a tie with a wider zoom counts with two looks (a 79 mm point seen by one 34 mm image); and a frame of a
-# long zoom with fewer direct ties is anchored through its own mosaic - ZCAM_MOSAIC_TIES tie points with frames of its
-# zoom that are anchored (directly or so).  At Chal Rocks a 79 mm frame shares a median 13,400 points, nearly all with
-# the other 79 mm frames, and 1-2 with a 34 mm one: 57 of 170 were anchored directly, the other 113 through the mosaic.
+# 0.94.4 (Chal Rocks: 136 of the 214 79 mm frames excluded with "0 tie points with Navcam or a wider zoom"): a tie with a wider zoom counts with two
+# looks (a 79 mm point seen by one 34 mm image); and a frame of a long zoom with fewer direct ties is anchored through its own mosaic -
+# ZCAM_MOSAIC_TIES tie points with frames of its zoom that are anchored (directly or so).  At Chal Rocks a 79 mm frame shares a median 13,400 points,
+# nearly all with the other 79 mm frames, and 1-2 with a 34 mm one: 57 of 170 were anchored directly, the other 113 through the mosaic.
 MIN_WIDER_ZOOM_TRACK_LENGTH = 2
 ZCAM_MOSAIC_TIES = 50
 
@@ -1948,10 +1933,9 @@ def zcam_anchor_ties(rec, min_mixed_track_length: int = MIN_MIXED_TRACK_LENGTH,
                 out[i] += 1
             elif long_zoom and L >= min_wider_track_length and widest is not None and widest < zoom[i]:
                 out[i] += 1                                   # tied through a wider Mastcam-Z zoom
-            # 0.98.18 (Christian, 16 Nov: "ZCAM08051 needs to align if at all possible. Same with ZCAM00033 and
-            # ZCAM00034"): every zoom is anchored through the Mastcam-Z frames it shares points with, of any zoom -
-            # a stare test's 34 / 48 mm frame through its own 63-110 mm frames (Chal Rocks sol 92-93: the long
-            # zooms anchored through the short ones, the short ones then dropped for want of Navcam ties)
+            # 0.98.18: every zoom is anchored through the Mastcam-Z frames it shares points with, of any zoom - a stare test's 34 / 48 mm frame
+            # through its own 63-110 mm frames (Chal Rocks sol 92-93: the long zooms anchored through the short ones, the short ones then dropped for
+            # want of Navcam ties)
             for j in zs:
                 if j != i:
                     d = share.setdefault(i, {})
@@ -2134,9 +2118,8 @@ def find_outlier_frames(rec, project: SfmProject, **thresholds) -> List[Dict[str
                 f["reasons"].append(f"shift {d:.2f} m from its station's median")
             if f["family"] == "N" and a > max(th["min_attitude_deg"], th["attitude_mad_factor"] * amad):
                 f["reasons"].append(f"attitude {a:.2f} deg from its station's median")
-    # 1.1.0 (Christian, 1 Dec 2026: "rerun seitah overlook zcam making sure those frames are not eliminated late in the
-    # alignment process"): outlier_thresholds {"keep": [name patterns]} - a frame with tie points whose image matches
-    # stays in whatever the tests say (its reasons are logged); a frame without tie points still goes
+    # 1.1.0: outlier_thresholds {"keep": [name patterns]} - a frame with tie points whose image matches stays in whatever the tests say (its reasons
+    # are logged); a frame without tie points still goes
     keep = [str(k) for k in (th.get("keep") or ())]
     if keep:
         import fnmatch
@@ -2154,19 +2137,16 @@ def find_outlier_frames(rec, project: SfmProject, **thresholds) -> List[Dict[str
     return sorted(out, key=lambda f: f["frame_id"])
 
 
-# 0.95.0 (Christian, 27 Oct; Marble Mountain ZCAM04469, 26 Oct: 63 mm at the horizon from a station 2 m off tied to
-# the far field - the bin's focal length +7.9 %, its frames 1.7 m from the station, the block failed on the station
-# spread): a Mastcam-Z bin whose refined focal length is more than ZCAM_MISTIE_FOCAL_PCT off its start (the model)
-# while its frames sit more than ZCAM_MISTIE_SHIFT_M from where the station's Navcam shift puts them is a mis-tie:
-# its frames are dropped and the bin reset to the model before the final adjustment, instead of failing the block
+# 0.95.0 (Marble Mountain ZCAM04469, 26 Oct: 63 mm at the horizon from a station 2 m off tied to the far field - the bin's focal length +7.9 %, its
+# frames 1.7 m from the station, the block failed on the station spread): a Mastcam-Z bin whose refined focal length is more than
+# ZCAM_MISTIE_FOCAL_PCT off its start (the model) while its frames sit more than ZCAM_MISTIE_SHIFT_M from where the station's Navcam shift puts them
+# is a mis-tie: its frames are dropped and the bin reset to the model before the final adjustment, instead of failing the block
 ZCAM_MISTIE_FOCAL_PCT = 2.0
 ZCAM_MISTIE_SHIFT_M = 0.5
-# 0.95.3 (Christian, 1 Nov: "Catch small mis-tied Mastcam-Z sequences automatically"): a bin camera of at most
-# ZCAM_MISTIE_SMALL_FRAMES frames whose focal length moved more than ZCAM_MISTIE_FOCAL_PCT is a mis-tie whatever its
-# shift - Rockytop ZCAM03391 (79 mm, 1 frame, no tie points, f +9.9 %), ZCAM03400 (79 mm, 2 frames, f +3.1 %) and two
-# ZR 79 mm frames of Seitah Overlook ZCAM08114 (260 px) were found by hand.  The backlash states differ by ~1 %, so a
-# 2 % change of a few frames is not a state.  Checked before and again after the final adjustment (then the frames
-# go, the bins are reset to the model and the final adjustment runs once more).
+# 0.95.3: a bin camera of at most ZCAM_MISTIE_SMALL_FRAMES frames whose focal length moved more than ZCAM_MISTIE_FOCAL_PCT is a mis-tie whatever its
+# shift - Rockytop ZCAM03391 (79 mm, 1 frame, no tie points, f +9.9 %), ZCAM03400 (79 mm, 2 frames, f +3.1 %) and two ZR 79 mm frames of Seitah
+# Overlook ZCAM08114 (260 px) were found by hand.  The backlash states differ by ~1 %, so a 2 % change of a few frames is not a state.  Checked before
+# and again after the final adjustment (then the frames go, the bins are reset to the model and the final adjustment runs once more).
 ZCAM_MISTIE_SMALL_FRAMES = 3
 
 
@@ -2446,40 +2426,31 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
     (the baseline study: translation free) the final Navcam adjustment also estimates the rig covariance, and
     ``project.settings["reconstruction"]["rig_fit"]`` holds the baseline, its sd and the per-epoch rotations.
 
-    ``zcam_backlash`` (v0p40, notebook 03 ``ZCAM_BACKLASH``): ``"split"`` - after the final adjustment each
-    Mastcam-Z focus group (eye, sol, sequence, focus count) is classified into the dominant backlash focus state
-    (f about 1 % above the label) or the regular state (f about the label) from its images' own focal lengths, the
-    regular images get their own cameras and the block is adjusted again (:func:`rover_photogrammetry.sfm.backlash.backlash_stage`;
-    groups within ``zcam_backlash_z`` standard errors of the midpoint stay backlash); ``"report"`` classifies only;
-    None: off.  The report is ``project.settings["zcam_backlash"]``.
-    ``zcam_focus_line`` (v0p61, notebook 03 ``ZCAM_FOCUS_LINE``; staged runs): stage 2 starts with every Mastcam-Z
-    camera held at its start (the focus model), then ``zcam_line_cycles`` times lets the focus-bin focal lengths free
-    for one round and puts them back on one line per eye and zoom fitted to them
-    (:func:`rover_photogrammetry.sfm.zcam.refit_focus_lines`: f0 and slope in focus count; outlier bins reported, not followed);
-    the remaining rounds and the final adjustment hold them on the line.  ``zcam_line_settle_px`` (0.95.0,
-    Christian, 28 Oct): when a refit moves no line by more than this (px at the fitted bins,
-    :func:`rover_photogrammetry.sfm.zcam.focus_line_change_px`), the remaining rounds are skipped - two stage-2 rounds instead
-    of three on a block whose lines have settled; 0: never.  ``ba_points_cap`` (0.95.0, study S2): at most this many
-    two-view same-family same-station points per image in every adjustment of the run, every tie kept
-    (:func:`thin_points`); 0: all points.  Distortion, principal point (linear in
-    focus from the model) and the zoom's rig stay one per eye / zoom.  The lines are in
-    ``project.settings["zcam_focus_lines"]``.  ``pose_guided`` (v0p64, notebook 03 ``POSE_GUIDED``; staged runs with
-    Mastcam-Z): after the stage-2 rounds, matches guided by the poses (:mod:`rover_photogrammetry.sfm.guided`; a dict overrides
-    ``GUIDED_DEFAULTS``) go into ``<project>/database_guided.db``, the block is triangulated from it and adjusted
-    once more; the report (Navcam-Mastcam-Z tie points before / after) is in ``project.settings["pose_guided"]``.
-    0.95.0 (Christian, 28 Oct): its ``scope`` - "weak" (default): only the Mastcam-Z frames with fewer than
-    ``weak_navcam_ties`` (50) anchor ties, or none, are matched, in the round ``exclude_after_round`` before the
-    exclusion that would drop them (``project.settings["pose_guided_weak"]``); "all": that pass and the every-frame
-    pass after the rounds; "final": the every-frame pass only (0.94).
-    ``navcam_aspect`` (v0p65, notebook 03 ``NAVCAM_ASPECT``): "hold" (default) keeps every Navcam camera's fy / fx at
-    its start (the consensus pixel aspect) in all bundle adjustments of the run, the thermal stage included;
-    "free" refines fx and fy independently.  ``thermal_after_stage1``: with ``staged``, the Navcam thermal
-    stage runs at the end of stage 1, so the Mastcam-Z frames are added to the final Navcam cameras (temperature bins).
-    ``localize_min_images`` (v0p35.1, notebook 03 ``LOCALIZE_MIN_IMAGES``): stations (site, drive) with fewer images
-    than this are not held by their waypoint position (see :func:`unlocalized_stations`, :func:`bundle_adjust`).
-    Before the first round they are moved onto the rest of the block as rigid stations
-    (:func:`register_stations` with ``only``), so that triangulation can join their tracks; then every adjustment
-    leaves out their position priors.  Recorded in ``project.settings["localize_min_images"]`` and
+    ``zcam_backlash`` (v0p40, notebook 03 ``ZCAM_BACKLASH``): ``"split"`` - after the final adjustment each Mastcam-Z focus group (eye, sol, sequence,
+    focus count) is classified into the dominant backlash focus state (f about 1 % above the label) or the regular state (f about the label) from its
+    images' own focal lengths, the regular images get their own cameras and the block is adjusted again
+    (:func:`rover_photogrammetry.sfm.backlash.backlash_stage`; groups within ``zcam_backlash_z`` standard errors of the midpoint stay backlash);
+    ``"report"`` classifies only; None: off.  The report is ``project.settings["zcam_backlash"]``. ``zcam_focus_line`` (v0p61, notebook 03
+    ``ZCAM_FOCUS_LINE``; staged runs): stage 2 starts with every Mastcam-Z camera held at its start (the focus model), then ``zcam_line_cycles`` times
+    lets the focus-bin focal lengths free for one round and puts them back on one line per eye and zoom fitted to them
+    (:func:`rover_photogrammetry.sfm.zcam.refit_focus_lines`: f0 and slope in focus count; outlier bins reported, not followed); the remaining rounds
+    and the final adjustment hold them on the line.  ``zcam_line_settle_px`` (0.95.0): when a refit moves no line by more than this (px at the fitted
+    bins, :func:`rover_photogrammetry.sfm.zcam.focus_line_change_px`), the remaining rounds are skipped - two stage-2 rounds instead of three on a
+    block whose lines have settled; 0: never.  ``ba_points_cap`` (0.95.0, study S2): at most this many two-view same-family same-station points per
+    image in every adjustment of the run, every tie kept (:func:`thin_points`); 0: all points.  Distortion, principal point (linear in focus from the
+    model) and the zoom's rig stay one per eye / zoom.  The lines are in ``project.settings["zcam_focus_lines"]``.  ``pose_guided`` (v0p64, notebook
+    03 ``POSE_GUIDED``; staged runs with Mastcam-Z): after the stage-2 rounds, matches guided by the poses (:mod:`rover_photogrammetry.sfm.guided`; a
+    dict overrides ``GUIDED_DEFAULTS``) go into ``<project>/database_guided.db``, the block is triangulated from it and adjusted once more; the report
+    (Navcam-Mastcam-Z tie points before / after) is in ``project.settings["pose_guided"]``. 0.95.0: its ``scope`` - "weak" (default): only the
+    Mastcam-Z frames with fewer than ``weak_navcam_ties`` (50) anchor ties, or none, are matched, in the round ``exclude_after_round`` before the
+    exclusion that would drop them (``project.settings["pose_guided_weak"]``); "all": that pass and the every-frame pass after the rounds; "final":
+    the every-frame pass only (0.94). ``navcam_aspect`` (v0p65, notebook 03 ``NAVCAM_ASPECT``): "hold" (default) keeps every Navcam camera's fy / fx
+    at its start (the consensus pixel aspect) in all bundle adjustments of the run, the thermal stage included; "free" refines fx and fy
+    independently.  ``thermal_after_stage1``: with ``staged``, the Navcam thermal stage runs at the end of stage 1, so the Mastcam-Z frames are added
+    to the final Navcam cameras (temperature bins). ``localize_min_images`` (v0p35.1, notebook 03 ``LOCALIZE_MIN_IMAGES``): stations (site, drive)
+    with fewer images than this are not held by their waypoint position (see :func:`unlocalized_stations`, :func:`bundle_adjust`). Before the first
+    round they are moved onto the rest of the block as rigid stations (:func:`register_stations` with ``only``), so that triangulation can join their
+    tracks; then every adjustment leaves out their position priors.  Recorded in ``project.settings["localize_min_images"]`` and
     ``project.settings["reconstruction"]["unlocalized_stations"]``.  0 (default) keeps every prior.
 
     ``navcam_intrinsics``: ``"refine"`` (default since the
@@ -2903,9 +2874,9 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
             if k + 1 == min(int(exclude_after_round), len(schedule)):
                 if (pose_guided and zkeys and guided_scope in ("weak", "all")
                         and Path(topts2.get("database") or project.database).is_file()):
-                    # 0.95.0 (Christian, 28 Oct): the weak Mastcam-Z frames (few anchor ties, or none at all) get
-                    # their pose-guided matches now, before the exclusion that would drop them (Overlook Mountain:
-                    # 101 frames "no tie points" lost in round 2, then 735 k guided Navcam-Z matches they could not use)
+                    # 0.95.0: the weak Mastcam-Z frames (few anchor ties, or none at all) get their pose-guided matches now, before the exclusion that
+                    # would drop them (Overlook Mountain: 101 frames "no tie points" lost in round 2, then 735 k guided Navcam-Z matches they could
+                    # not use)
                     from .guided import _family_ties, pose_guided_matching, weak_zcam_images
                     n_weak = int(guided_opts.get("weak_navcam_ties", GUIDED_DEFAULTS["weak_navcam_ties"]))
                     weak = weak_zcam_images(rec, project, n_weak)
@@ -3095,9 +3066,8 @@ def _reconstruct(project: SfmProject, sigma_px: float = 0.5,
                         hold_cameras=sorted(hold | zkeys) if zcam_focus_line else sorted(hold), linear_solver=linear_solver,
                         refine_zcam_rig=zfit if zcam_focus_line else None)
         ba = bundle_adjust(rec, project, **final_kw)
-        # 0.95.3 (Christian, 1 Nov): the mis-ties again after the final adjustment - a small sequence can move past
-        # the limit only there (Rockytop ZCAM03400: 79 mm, +3.1 % in the final model) - their frames out, their bins
-        # reset to the model, and the final adjustment once more
+        # 0.95.3: the mis-ties again after the final adjustment - a small sequence can move past the limit only there (Rockytop ZCAM03400: 79 mm, +3.1
+        # % in the final model) - their frames out, their bins reset to the model, and the final adjustment once more
         if any(str(k).startswith("Z") for k in (project.settings.get("database") or {}).get("cameras") or {}):
             mis2 = find_mistied_bins(rec, project,
                                      focal_pct=float(mt_th.get("mistie_focal_pct", ZCAM_MISTIE_FOCAL_PCT)),

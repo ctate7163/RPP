@@ -68,9 +68,8 @@ ZCAM_BIN_REFINE_SETTINGS = ("focal", "all", "model", "focal_pp")  # "model": f h
 # "focal_pp": a bin refines fx, fy - and on the right eye (ZR) also cx, cy, the R-L boresight that the narrow field
 # makes observable (ZL keeps its principal point: the Mastcam-Z reference eye, like NL); the regular-state bins too
 ZCAM_HOLD_F_IMAGES = 2                              # focus bins with <= this many images hold f at the model
-# 0.95.0 (Christian, 27 Oct; Taylorfjellet's one 48 mm pair: the bin held f but ZR's free principal point went +90 px
-# and failed the block): an eye and zoom with fewer than this many images at a site keeps every bin at the model -
-# nothing refined (``held_at_model``), nothing to fail on
+# 0.95.0 (Taylorfjellet's one 48 mm pair: the bin held f but ZR's free principal point went +90 px and failed the block): an eye and zoom with fewer
+# than this many images at a site keeps every bin at the model - nothing refined (``held_at_model``), nothing to fail on
 ZCAM_MIN_ZOOM_IMAGES = 6
 NAVCAM_RIG = "consensus"                            # Navcam rig rotation starts from the promoted rig ("cahv": the labels)
 NAVCAM_RIG_FILE = calib.models.RIG_FILE["N"]
@@ -98,8 +97,7 @@ NAVCAM_RIG_EPOCH_GAP_SOLS = calib.constrain.RIG_EPOCH_GAP_SOLS    # Navcam visit
                                                                  # apart get their own rig rotation
 NAVCAM_RIG_EPOCH_BREAKS_SOLS = calib.constrain.RIG_EPOCH_BREAK_SOLS
 NAVCAM_RIG_EPOCH_MAX_SPAN_SOLS = calib.constrain.RIG_EPOCH_MAX_SPAN_SOLS   # an epoch spanning more sols is split
-ZCAM_RIG_EPOCH_MAX_SPAN_SOLS = 100.0   # 0.97.0 (Christian, 12 Nov 2026: "the sol span of one z34 rig in a block is not
-#                                        longer than 100 sols"): a Mastcam-Z rig spanning more sols is split
+ZCAM_RIG_EPOCH_MAX_SPAN_SOLS = 100.0   # 0.97.0: a Mastcam-Z rig spanning more sols is split
 ZCAM_RIG_EPOCH_MIN_PAIRS = 4           # an epoch with fewer stereo pairs gets no rig of its own: joined to the nearest
 NAVCAM_RIG_EPOCH_MIN_IMAGES = 16     # 0.91: an epoch with fewer Navcam images (8 stereo frames) ...
 NAVCAM_RIG_EPOCH_MIN_STATIONS = 2    # ... or a single station gets no rig of its own: joined to the nearest epoch
@@ -487,11 +485,9 @@ class SfmProject:
             images.append({
                 "name": name, "stem": stem, "instrument": key, "eye": fn["eye"],
                 "sclk_key": fn["sclk_key"], "sol": fn["sol"], "site": m.get("site"), "drive": m.get("drive"),
-                # 1.1.0 (Christian, 2 Dec 2026: "tie sols 3 to 12 to one station position"): a station that is the
-                # same rover position as another (rover_photogrammetry.waypoints.table.STATION_ALIASES: the landing frames, site 1 drive
-                # 52, and site 3 drive 0) is that station - one set of pairs, one station shift from its Navcam frames
-                # for the Hazcam and Mastcam-Z priors, one row in the health report.  station_own keeps its own name;
-                # site and drive stay the label's.
+                # 1.1.0: a station that is the same rover position as another (rover_photogrammetry.waypoints.table.STATION_ALIASES: the landing
+                # frames, site 1 drive 52, and site 3 drive 0) is that station - one set of pairs, one station shift from its Navcam frames for the
+                # Hazcam and Mastcam-Z priors, one row in the health report.  station_own keeps its own name; site and drive stay the label's.
                 "station": _station_of(m["site"], m["drive"]),
                 "station_own": f"S{int(m['site']):03d}D{int(m['drive']):04d}",
                 "sequence": fn["sequence"], "downsample_scale": s, "native_size": [iw, ih],
@@ -520,8 +516,8 @@ class SfmProject:
         from .backlash import (FOCUS_BELOW_FILE, is_focus_from_below, is_low_backlash, load_focus_below,
                                load_low_backlash, low_backlash_fingerprint)
         _lb = load_low_backlash(zcam_low_backlash, found=zcam_low_backlash_found)
-        # 0.94.4 (Christian, 26 Oct): the focus approach - frames whose focus came into place from below, the list
-        # next to the found list (<scapes>/zcam_focus_from_below.csv); they get their own bin cameras (``_fb``)
+        # 0.94.4: the focus approach - frames whose focus came into place from below, the list next to the found list
+        # (<scapes>/zcam_focus_from_below.csv); they get their own bin cameras (``_fb``)
         _fb_file = (Path(zcam_low_backlash_found).parent / FOCUS_BELOW_FILE) if zcam_low_backlash_found else None
         _fb = load_focus_below(found=_fb_file) if _fb_file is not None else None
         n_low = n_fb = 0
@@ -860,9 +856,8 @@ def _split_by_focus(images: List[Dict[str, Any]], cameras: Dict[str, Dict[str, A
         rows = [r for r in images if r["camera_group"] == group]
         # 0.95.0: too few images of this eye and zoom at the site - every bin held at the model
         held_zoom = bool(min_zoom_images) and 0 < len(rows) < int(min_zoom_images)
-        # 1.2.1.dev18 (Christian, 25 Dec 2026: "The 26 mm really is that variable, so let its focal length move by that
-        # amount"): held at a focal length 4 to 6 % too long, the 26 mm frames of Seitah Overlook and Chal Rocks slid 0.7
-        # to 2.2 m and 0.17 m back along their line of sight
+        # 1.2.1.dev18: held at a focal length 4 to 6 % too long, the 26 mm frames of Seitah Overlook and Chal Rocks slid 0.7 to 2.2 m and 0.17 m
+        # back along their line of sight
         free_f = forms.zcam_key_zoom(group) in {int(z) for z in free_f_zooms or ()}
         bins = focus_bins([r["focus_count"] for r in rows], width)
         gm = (model or {}).get("cameras", {}).get(group)
@@ -1101,17 +1096,14 @@ def zcam_rig_epochs(images: List[Dict[str, Any]], zrig: Dict[str, Any], families
                     max_span: float = ZCAM_RIG_EPOCH_MAX_SPAN_SOLS, min_pairs: int = ZCAM_RIG_EPOCH_MIN_PAIRS,
                     ) -> Optional[Dict[str, Any]]:
     """
-    0.97.0 (Christian, 12 Nov 2026: "mastcam-Z 34mm rigs should be split every 100 sols ... so that the sol span of
-    one z34 rig in a block is not longer than 100 sols"; Chal Rocks large: sols 72-100 and 361-378 on one rig).
-    Splits each zoom's virtual rig ``zrig["Z0nn"]`` into one rig per *epoch*: the stereo pairs' sols clustered so
-    that no cluster spans more than ``max_span`` sols (:func:`rover_photogrammetry.calib.sol_epochs`: visits more than ``max_span``
-    apart are separate, a longer visit is cut at its middle sol).  An epoch with fewer than ``min_pairs`` pairs joins
-    the neighbor nearest in sol.  The first epoch in sol order keeps the key ``Z0nn``; the later ones get a copy
-    ``Z0nn#k`` (same start rotation and translation, refined on their own), and every Mastcam-Z image row of that
-    zoom gets ``zcam_rig_epoch`` = k, which the bundle adjustment reads to pick the rig of a pair.  The intrinsics
-    are untouched: the focus bins are shared by the epochs.  Returns {"max_span_sols", "min_pairs", "zooms":
-    {"Z0nn": [{"index", "rig_key", "sols", "sol_median", "pairs"}]}} with the zooms that were split, else None.
-    """
+    0.97.0 (no Mastcam-Z 34 mm rig of a block spans more than 100 sols; Chal Rocks large had sols 72-100 and 361-378 on one). Splits each zoom's
+    virtual rig ``zrig["Z0nn"]`` into one rig per *epoch*: the stereo pairs' sols clustered so that no cluster spans more than ``max_span`` sols
+    (:func:`rover_photogrammetry.calib.sol_epochs`: visits more than ``max_span`` apart are separate, a longer visit is cut at its middle sol).  An
+    epoch with fewer than ``min_pairs`` pairs joins the neighbor nearest in sol.  The first epoch in sol order keeps the key ``Z0nn``; the later
+    ones get a copy ``Z0nn#k`` (same start rotation and translation, refined on their own), and every Mastcam-Z image row of that zoom gets
+    ``zcam_rig_epoch`` = k, which the bundle adjustment reads to pick the rig of a pair.  The intrinsics are untouched: the focus bins are shared by
+    the epochs.  Returns {"max_span_sols", "min_pairs", "zooms": {"Z0nn": [{"index", "rig_key", "sols", "sol_median", "pairs"}]}} with the zooms
+    that were split, else None. """
     import copy
     table: Dict[str, Any] = {}
     for fam in [k for k in list(zrig) if "#" not in k]:

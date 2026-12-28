@@ -88,7 +88,7 @@ class Settings:
     scapes_root: Optional[Path] = field(default_factory=lambda: _env_path("RPP_SCAPES"))  # one WORK folder per site below it (RPP_SCAPES)
     gpu_python: Optional[str] = field(default_factory=lambda: _default_gpu_python())  # python.exe of a CUDA pycolmap environment for features and matching (RPP_GPU_PYTHON, else RPP_GPU_PY, %LOCALAPPDATA%\mppp\gpu_python.txt from install_lightglue.bat, <conda>\envs\rpp_gpu); None: the CPU
     colmap_bat: Optional[str] = field(default_factory=lambda: _env_str("COLMAP_BAT"))      # COLMAP.bat for open_in_colmap.bat; None: search the usual places (COLMAP_BAT)
-    workers: int = 8                              # image-processing worker processes (8 since 0.94.4, Christian)
+    workers: int = 8                              # image-processing worker processes (8 since 0.94.4)
     gui_files: bool = True                        # write colmap_gui.ini and open_in_colmap.bat into the project (22 Oct: on by default - batch runs had none)
 
     # --- site ----------------------------------------------------------------------------------------------------
@@ -109,7 +109,8 @@ class Settings:
     lmst_window_h: Optional[Tuple[float, float]] = (6.0, 18.0)   # images taken outside this local mean solar time window are not processed
     max_saturated_fraction: Optional[float] = 0.2  # images with more than this fraction of their valid pixels saturated are not processed
     navcam_min_frame_fraction: Optional[float] = 1 / 3   # sub-frames / tiles covering less of the detector frame are left out (the full frame is kept)
-    subframe_families: Tuple[str, ...] = ("N", "Z")   # the camera families the sub-frame rule applies to (the Hazcams of a run are added); 1.1.0 (Christian, 2 Dec 2026: "Mastcam-Z should get the 1/3 frame rule" - a very small 100 mm sub-frame of sol 474 was aligned): Mastcam-Z too
+    subframe_families: Tuple[str, ...] = ("N", "Z")   # the camera families the sub-frame rule applies to (the Hazcams of a run are added); 1.1.0 (a
+                                                      # very small 100 mm sub-frame of sol 474 was aligned): Mastcam-Z too
     min_included_fraction: Optional[float] = None  # images whose mask keeps less than this share of the image are left out of the alignment; None: keep all
     max_exposure_ms: Optional[float] = 40.0       # Navcam frames with a longer exposure are not processed (the long member of the exposure brackets)
     max_centre_tint: Optional[float] = 1.2        # nor frames whose center is bluer than the edge by more than this (B/R ratio)
@@ -133,44 +134,60 @@ class Settings:
     navcam_distortion_fit: str = "hold"           # Navcam distortion held at the models in every block ("hold") or fitted per block ("refine")
     navcam_pp: str = "hold"                       # the Navcam principal point held at the models ("hold") or refined per block ("refine")
     navcam_aspect: str = "hold"                   # every Navcam camera keeps fy / fx at its start ("hold") or refines fx, fy apart ("free")
-    navcam_aspect_sigma: float = 1e-3             # 2 Nov 2026 (Christian: "soften the aspect hold to about 1000 ppm. same for the ecams"): the relative 1-sigma of the Navcam / Hazcam fy / fx prior (2e-5 before: 20 ppm)
+    navcam_aspect_sigma: float = 1e-3             # 2 Nov 2026: the relative 1-sigma of the Navcam / Hazcam fy / fx prior (2e-5 before: 20 ppm)
     zcam_aspect_sigma: float = 1e-3              # 2 Nov 2026: likewise for the Mastcam-Z bins - room for about 1 px of tangential-like effect per bin, while the 3,000-21,000 ppm sequence outliers are 3-20 sigma
-    zcam_aspect: str = "hold"                     # 2 Nov 2026 (Christian): every Mastcam-Z bin camera's fy / fx held at its zoom model's pixel aspect (the eye's detector aspect where the model's is > 0.2 % off it: 110 mm) - "free": fx, fy apart per bin (before 0.95.4)
+    zcam_aspect: str = "hold"                     # 2 Nov 2026: every Mastcam-Z bin camera's fy / fx held at its zoom model's pixel aspect (the eye's
+                                                  # detector aspect where the model's is > 0.2 % off it: 110 mm) - "free": fx, fy apart per bin
+                                                  # (before 0.95.4)
     round1_hold: bool = True                      # round 1 adjusts poses and points only; the cameras refine from round 2 on
     rig_translation_sigma_m: float = 0.005        # with navcam_rig_refine "full": the prior on the right camera center per axis (m)
     tangential: str = "refine"                    # Navcam p1, p2 when the distortion is refined: "refine" or "zero"
     zcam_k3: str = "label"                        # Mastcam-Z k3: "label" (the start camera's, held) or "zero"
     zcam_tangential: Optional[str] = "refine"     # Mastcam-Z p1, p2: "refine" (0.91, zcam-v2: per eye, constant over focus), "zero" (zcam-v1), or None (as tangential)
-    hazcams: Tuple[str, ...] = ("F", "R")         # 0.93: the Hazcam frames of the block's stations: "F" (front), "R" (rear); () = Navcam only (Christian 22 Oct: in every Navcam block)
+    hazcams: Tuple[str, ...] = ("F", "R")         # 0.93: the Hazcam frames of the block's stations: "F" (front), "R" (rear); () = Navcam only (the
+                                                  # front pair is in every Navcam block since 22 Oct)
     hazcam_intrinsics: str = "radial"             # what a block refines of each Hazcam eye: "radial" (fx, fy, k1, k2), "focal", "all" or "hold" (the start is the label CAHVORE fit)
     hazcam_rig_refine: str = "rotation"           # the Hazcam stereo rigs: "rotation" (refined when the Hazcams come in; a pair of weak eyes stays at its start) or "hold"
     include_zcam: bool = False                    # add the Mastcam-Z frames of the same sols (folder ..._zcam)
-    deck_in_ba: Any = False                       # 4 Nov 2026 (Christian): the surveyed rover-deck targets in one more adjustment after the alignment, a step that RPP itself does not have (rover_photogrammetry.extra_steps): sparse/cahv_ba_deck and colmap/deck/; False: off; True or "station": one rover pose per station; "sol": per station and sol
+    deck_in_ba: Any = False                       # 4 Nov 2026: the surveyed rover-deck targets in one more adjustment after the alignment, a step
+                                                  # that RPP itself does not have (rover_photogrammetry.extra_steps): sparse/cahv_ba_deck and
+                                                  # colmap/deck/; False: off; True or "station": one rover pose per station; "sol": per station and
+                                                  # sol
     zcam_zooms: Any = None                        # their zooms (mm), e.g. [34, 48]; None: the site's "zcam" list ([34] without one); "all": every zoom
-    zcam_zooms_only: Any = None                   # 0.95.0 (Christian, 28 Oct: 79/110 mm made Chal Rocks 4.7x longer): keep only these zooms of the site's list, e.g. [34, 48, 63] for the freeze runs (run_pipeline --zooms passes its list); None: all of the site's
+    zcam_zooms_only: Any = None                   # 0.95.0 (79/110 mm made Chal Rocks 4.7x longer): keep only these zooms of the site's list, e.g.
+                                                  # [34, 48, 63] for the freeze runs (run_pipeline --zooms passes its list); None: all of the site's
     zcam_intrinsics: str = "focus_model"          # Mastcam-Z start: "focus_model" (the promoted model) or "label"
     zcam_focus_model: Optional[Path] = None       # a focus-model JSON to start from; None: the one in use
     zcam_focus_bin: Optional[float] = 30          # focus motor counts per Mastcam-Z camera (None: one camera per eye)
-    zcam_bin_by: str = "sequence"                 # 0.94.4: the Mastcam-Z cameras - "focus" (focus bins), "sequence" (focus bins of each sol and sequence), "image" (one camera per image: its own focal length - the states run); 0.95.0 (Christian, 27 Oct): "sequence" - each sequence's bins carry its own focus offset (rpp_studies.calibration.ztied)
+    zcam_bin_by: str = "sequence"                 # 0.94.4: the Mastcam-Z cameras - "focus" (focus bins), "sequence" (focus bins of each sol and
+                                                  # sequence), "image" (one camera per image: its own focal length - the states run); 0.95.0:
+                                                  # "sequence" - each sequence's bins carry its own focus offset (rpp_studies.calibration.ztied)
     zcam_bin_refine: str = "focal_pp"             # a focus-bin camera refines fx, fy and on ZR cx, cy ("focal_pp"); "focal", "all", "model"
     zcam_line_params: Dict[str, List[str]] = field(default_factory=lambda: {"ZL": ["fx", "fy", "k1", "k2", "p1", "p2"],
                                                                             "ZR": ["fx", "fy", "cx", "cy", "k1", "k2", "p1", "p2"]})   # the focus parameters stage 2 puts on a line per eye
     zcam_hold_f_images: int = 2                   # focus bins with at most this many images hold f at the focus model
-    zcam_min_zoom_images: int = 6                 # 0.95.0 (Christian, 27 Oct): an eye and zoom with fewer images at a site keeps every bin at the model (Taylorfjellet's one 48 mm pair: a free principal point went +90 px)
-    # 0.93.6 (Christian, 23 Oct): a frame is in the high backlash state unless it is on the low-state list - the
-    # list's frames get their own (low-state) cameras; a block's focal fits only report groups that look low
+    zcam_min_zoom_images: int = 6                 # 0.95.0: an eye and zoom with fewer images at a site keeps every bin at the model (Taylorfjellet's
+                                                  # one 48 mm pair: a free principal point went +90 px)
+    # 0.93.6: a frame is in the high backlash state unless it is on the low-state list - the list's frames get their own (low-state) cameras; a
+    # block's focal fits only report groups that look low
     zcam_backlash: Optional[str] = "list"         # focus backlash states: "list", "list_split", "split", "report" or None
     zcam_low_backlash: Any = None                 # the low-backlash observation list; None: the shipped CSV; False: none
-    # 0.94.4 (Christian, 25 Oct: "always use this list"): the found list again, with the shipped one - curated by
-    # hand and by `rpp zcam states --apply` ("-" lines take frames off; 0.93.6 had it off after Seitah Overlook's
-    # high-state pointings 2 and 4 of ZCAM08114 got in); "auto" = <scapes_root>/zcam_low_backlash_found.csv
+    # 0.94.4: the found list again, with the shipped one - curated by hand and by `rpp zcam states --apply` ("-" lines take frames off; 0.93.6 had it
+    # off after Seitah Overlook's high-state pointings 2 and 4 of ZCAM08114 got in); "auto" = <scapes_root>/zcam_low_backlash_found.csv
     zcam_low_backlash_found: Any = "auto"
     zcam_focus_line: bool = True                  # stage 2 puts the focus-bin cameras on lines in focus count (False: f per bin)
-    zcam_uncalibrated_matching: bool = True       # 0.95.0 (Christian, 28 Oct): verify the Mastcam-Z pairs uncalibrated (fundamental matrix) from the start - COLMAP's calibrated estimators abort on a pair whose keypoints fail to unproject, and the pass before the retry was lost; False: calibrated with the retry (a Mastcam-Z setting: Navcam keys stay)
-    zcam_line_zooms: Any = (34, 48, 63)           # 0.95.0 (Christian, 28 Oct): the zooms whose bins go on focus lines; 79 and 110 mm keep their refined values per bin until they have real models (Chal Rocks ZR079 fy 42 px rms)
+    zcam_uncalibrated_matching: bool = True       # 0.95.0: verify the Mastcam-Z pairs uncalibrated (fundamental matrix) from the start - COLMAP's
+                                                  # calibrated estimators abort on a pair whose keypoints fail to unproject, and the pass before the
+                                                  # retry was lost; False: calibrated with the retry (a Mastcam-Z setting: Navcam keys stay)
+    zcam_line_zooms: Any = (34, 48, 63)           # 0.95.0: the zooms whose bins go on focus lines; 79 and 110 mm keep their refined values per bin
+                                                  # until they have real models (Chal Rocks ZR079 fy 42 px rms)
     zcam_line_cycles: int = 2                     # rounds of freeing the bins and refitting the lines
-    ba_points_cap: int = 0                        # 0.95.0 (Christian, 28 Oct; study S2): at most this many two-view same-family same-station points per image in the bundle adjustments, every tie kept (rover_photogrammetry.sfm.reconstruction.thin_points); 0: every point (4-5 M at Chal Rocks)
-    zcam_line_settle_px: float = 0.1              # 0.95.0 (Christian, 28 Oct): the remaining stage-2 rounds are skipped once a refit moves the focus lines by less than this (px at the bins) - two rounds instead of three on a settled block; 0: never (a Mastcam-Z setting: Navcam keys stay)
+    ba_points_cap: int = 0                        # 0.95.0 (study S2): at most this many two-view same-family same-station points per image in the
+                                                  # bundle adjustments, every tie kept (rover_photogrammetry.sfm.reconstruction.thin_points); 0: every
+                                                  # point (4-5 M at Chal Rocks)
+    zcam_line_settle_px: float = 0.1              # 0.95.0: the remaining stage-2 rounds are skipped once a refit moves the focus lines by less than
+                                                  # this (px at the bins) - two rounds instead of three on a settled block; 0: never (a Mastcam-Z
+                                                  # setting: Navcam keys stay)
     zcam_station_prior_sigma_m: float = 0.1       # 0.94.5 (27 Oct): a Mastcam-Z frame's position prior moves with its station's Navcam shift, +-this per axis (m); 0: the waypoint prior (prior_sigma_m)
     zcam_line_form: Optional[Dict[str, Any]] = None   # the form of each focus line {eye: {param: form}} for a study; None: the shipped form
     zcam_rig: bool = True                         # the two Mastcam-Z eyes of an exposure form a stereo rig, one per zoom
@@ -184,11 +201,20 @@ class Settings:
     navcam_rig_epoch_breaks_sols: Tuple[float, ...] = (300,)   # images on both sides of these sols get separate rig rotations
 
     # --- features and matching -----------------------------------------------------------------------------------
-    max_num_features: Any = field(default_factory=lambda: {"N": 65536, "Z063": 16384, "Z079": 16384, "Z110": 8192, "*": 32768})   # SIFT features per image, by family ("*": the rest); 0.95.0 (Christian, 27 Oct): twice the 32768 on the full-resolution Navcam frames, for the Mastcam-Z ties; 0.95.2 (Christian, 30 Oct): 16384 at 63 and 79 mm, 8192 at 110 mm (COLMAP keeps the larger-scale features, which make the ties to the wider cameras; the finer ones tie only frames of the same zoom)
+    # SIFT features per image, by family ("*": the rest); 0.95.0: twice the 32768 on the full-resolution Navcam frames, for the Mastcam-Z ties; 0.95.2:
+    # 16384 at 63 and 79 mm, 8192 at 110 mm (COLMAP keeps the larger-scale features, which make the ties to the wider cameras; the finer ones tie only
+    # frames of the same zoom)
+    max_num_features: Any = field(default_factory=lambda: {"N": 65536, "Z063": 16384, "Z079": 16384, "Z110": 8192, "*": 32768})
     sift: Dict[str, Any] = field(default_factory=lambda: dict(domain_size_pooling=False, estimate_affine_shape=False,
                                                               num_octaves=None, first_octave=-1))   # num_octaves None: 6 with Mastcam-Z, else 4
-    match_mode: str = "exhaustive"                # the matcher (0.94.4, Christian 23 Oct: SIFT again - the LightGlue A/B on Chal Rocks tiny: 13.6k Navcam-Mastcam-Z ties with SIFT, 7.6k with LightGlue, residual median 0.22 vs 0.37 px; 0.93.9 had LightGlue): "lightglue" (SIFT + LightGlue on the GPU; COLMAP's SIFT matcher when torch / kornia are missing or it would take over 3 h), "exhaustive" (COLMAP's SIFT matcher), "sift+lightglue" (0.94.4: both, LightGlue's inliers added to SIFT's) or "prior_pairs" (quick / CPU); over max_exhaustive_images images the prior-overlap pairs
-    max_exhaustive_images: int = 300              # 21-22 Oct: above this many images "exhaustive" matches the prior-overlap pairs instead (Issole Z34: 2713 images, 3.7 M pairs, > 9 h; 300 from 22 Oct, Christian); 0 = never (not in the run key)
+    match_mode: str = "exhaustive"                # the matcher (0.94.4: SIFT again - the LightGlue A/B on Chal Rocks tiny: 13.6k Navcam-Mastcam-Z
+                                                  # ties with SIFT, 7.6k with LightGlue, residual median 0.22 vs 0.37 px; 0.93.9 had LightGlue):
+                                                  # "lightglue" (SIFT + LightGlue on the GPU; COLMAP's SIFT matcher when torch / kornia are missing or
+                                                  # it would take over 3 h), "exhaustive" (COLMAP's SIFT matcher), "sift+lightglue" (0.94.4: both,
+                                                  # LightGlue's inliers added to SIFT's) or "prior_pairs" (quick / CPU); over max_exhaustive_images
+                                                  # images the prior-overlap pairs
+    max_exhaustive_images: int = 300              # 21-22 Oct: above this many images "exhaustive" matches the prior-overlap pairs instead (Issole
+                                                  # Z34: 2713 images, 3.7 M pairs, > 9 h; 300 since 22 Oct); 0 = never (not in the run key)
     connect_pieces: bool = False                  # True: a block that comes out in pieces (stations tied to the others by fewer than 50 points) gets matches between them (rover_photogrammetry.sfm.connect) and is adjusted once more; a whole block is as before.  Off: in its trial, two stops cut off a whole block, the tied piece was still turned by 0.15 deg, limit 0.05 (28 Dec 2026) (in the run key only when on)
     exclude_list: bool = True                     # 22 Oct: leave out the images of rover_photogrammetry/data/exclude_images.txt (Mastcam-Z movies and other observations unfit for photogrammetry); False: keep them (not in the run key)
     match: Dict[str, Any] = field(default_factory=lambda: dict(max_ratio=0.9, max_distance=1.0, cross_check=True,
@@ -196,7 +222,9 @@ class Settings:
                                                                max_keypoints=8192, filter_threshold=0.1))   # matching options (the last two: LightGlue)
     lightglue_keypoints: str = "largest"          # 0.94.4: which max_keypoints keypoints LightGlue sees: "largest" scales, or "octaves" (a share of every octave; in the run key only when not "largest")
     match_block_size: int = 100                   # images per exhaustive-matching block
-    export_level: str = "full"                    # 0.95.0 (Christian, 28 Oct): "light" leaves out what a calibration run does not use - the native-pixel text model and residuals of error_input/, error_input_navcam/ and the COLMAP GUI copy (gui_native/); "full": everything (not in the run key; run_pipeline's site runs are light unless --export)
+    export_level: str = "full"                    # 0.95.0: "light" leaves out what a calibration run does not use - the native-pixel text model and
+                                                  # residuals of error_input/, error_input_navcam/ and the COLMAP GUI copy (gui_native/); "full":
+                                                  # everything (not in the run key; run_pipeline's site runs are light unless --export)
     keep_databases: bool = False                  # 0.95.0: keep the run's database copies (database_thermal.db, database_guided.db; without descriptors) after the run - deleted by default (not in the run key)
 
     # --- reconstruction ------------------------------------------------------------------------------------------
@@ -418,7 +446,7 @@ def load_settings(work: Optional[PathLike] = None, site: Optional[str] = None,
             over["no_mask_inference_at"] = list(rec["no_mask_inference_at"])
         over.update(rec.get("settings") or {})
         inc = rec.get("zcam_include") or {}
-        if inc:                                     # 0.95.1: only these sequences at these zooms (Christian, 29 Oct)
+        if inc:                                     # 0.95.1: only these sequences at these zooms
             k = next((x for x in over if x.lower() == "exclude"), "exclude")
             over[k] = list(over.get(k) or []) + zcam_include_entries(inc)
     if work:
@@ -537,8 +565,7 @@ def site_table(settings: Settings) -> Dict[str, Any]:
 
 
 def zcam_include_entries(inc: Dict[str, Any]) -> List[str]:
-    """0.95.1: a site's ``"zcam_include": {"110": ["ZCAM08529", ...]}`` (Christian, 29 Oct: "some z110 into Rockytop,
-    but not all of them, because that would be thousands") as exclusion entries: ``zoom:110 except seq:ZCAM08529,...``
+    """0.95.1: a site's ``"zcam_include": {"110": ["ZCAM08529", ...]}`` as exclusion entries: ``zoom:110 except seq:ZCAM08529,...``
     - every frame of that zoom but those sequences' is left out (the zoom must be in the site's ``zcam`` list)."""
     out = []
     for z, seqs in sorted(inc.items(), key=lambda kv: int(kv[0])):
@@ -560,8 +587,7 @@ def zcam_zooms(settings: Settings, site_rec: Optional[Dict[str, Any]]) -> List[i
     only = settings.zcam_zooms_only
     if only:                                     # 0.95.0: the run keeps the zooms being calibrated
         keep = {int(x) for x in ([only] if isinstance(only, (int, float)) else only)}
-        # 0.98.4 (Christian, 14 Nov 2026: "Remove chal rocks reg and large from the rerun list. Only rerun chal rocks
-        # tiny"): a site's "zcam_hold" zooms stay in its list and out of a filtered run, so its finished block keeps its key
+        # 0.98.4: a site's "zcam_hold" zooms stay in its list and out of a filtered run, so its finished block keeps its key
         keep -= {int(x) for x in ((site_rec or {}).get("zcam_hold") or ())}
         zooms = [x for x in zooms if x in keep]
     if set(zooms) - set(ZCAM_ZOOMS_ALL):
@@ -797,9 +823,8 @@ def apply_exclusions(paths: Sequence[PathLike], s: Settings, sel: Optional[Dict[
     paths = [Path(p) for p in paths]
     if not s.exclude_list:
         return paths
-    # 0.94.0 (Christian, 23 Oct): the shipped exclusion list also keeps its images out of the processing (they
-    # were processed, then left out of the alignment: Mastcam-Z movies of a thousand frames)
-    # (with the site's / run's EXCLUDE entries: "seq:ZCAM08390" for one block)
+    # 0.94.0: the shipped exclusion list also keeps its images out of the processing (they were processed, then left out of the alignment: Mastcam-Z
+    # movies of a thousand frames) (with the site's / run's EXCLUDE entries: "seq:ZCAM08390" for one block)
     own = [str(e) for e in (s.exclude or [])]
     for e in own:                                         # 0.94.4: what each of the block's own entries leaves out
         k = len(exclude_products(paths, [e])[1])
@@ -1423,7 +1448,7 @@ def finish(proj, report: Dict[str, Any], summary: Dict[str, Any], settings: Sett
             "zcam_new_low_backlash": len((proj.settings.get("zcam_backlash") or {}).get("new_regular_groups") or [])}
     (proj.root / RUN_DONE).write_text(json.dumps(done, indent=1, default=str), encoding="utf-8")
     log.info("done: %s", proj.root / RUN_DONE)
-    if not getattr(settings, "keep_databases", False):      # 0.95.0 (Christian, 27 Oct): 5-20 GB per site on the RAID
+    if not getattr(settings, "keep_databases", False):      # 0.95.0: 5-20 GB per site on the RAID
         freed = 0
         for f in list(proj.root.glob("database_thermal.db")) + list(proj.root.glob("database_guided*.db")) \
                 + list(proj.root.glob("database_lightglue_add*.db")):
@@ -1469,8 +1494,8 @@ def align(work: PathLike, settings: Settings, stop_after: Optional[str] = None) 
     images = load_images(work, s, st.zooms)
     if stop_after == "manifest":
         return {"images": len(images)}
-    # 0.97.3 (Christian, 12 Nov 2026: "can the failed runs be recovered?"): a run that failed after its adjustment
-    # and export (Wildcat Ridge: 3.8 h, then a TypeError in the health table) is finished from what is on disk
+    # 0.97.3: a run that failed after its adjustment and export (Wildcat Ridge: 3.8 h, then a TypeError in the health table) is finished from what is
+    # on disk
     if stop_after is None:
         got = _adjusted_on_disk(root, key, len(images))
         if got is not None:
@@ -1483,8 +1508,8 @@ def align(work: PathLike, settings: Settings, stop_after: Optional[str] = None) 
             report.update(summary=summary, files=files, run_key=key, project=str(proj.root), resumed=True)
             report["run_done"] = finish(proj, report, summary, s, st.name, key, None)
             return report
-    # 0.95.0 (Christian, 27 Oct): a block being aligned again is not finished - run_done.json goes now, so a joint
-    # that collects the group's blocks meanwhile waits for it instead of reading a half-written project
+    # 0.95.0: a block being aligned again is not finished - run_done.json goes now, so a joint that collects the group's blocks meanwhile waits for it
+    # instead of reading a half-written project
     stale = project_dir(work, s.variant) / RUN_DONE
     if stale.is_file():
         try:

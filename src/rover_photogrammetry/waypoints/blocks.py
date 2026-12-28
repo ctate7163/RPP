@@ -1,8 +1,8 @@
 """
 The official numbered blocks of rover stations in ``src/rover_photogrammetry/data/sites.json`` (RPP v0p81, sites file version 5).
 
-Version 4 carried the 34 blocks of :mod:`rpp.maps` as extra sites ``blk01_...`` - ``blk34_...`` that
-duplicated the named sites.  Version 5 (17 Oct 2026, Christian's layout):
+Version 4 carried the 34 blocks of :mod:`rpp.maps` as extra sites ``blk01_...`` - ``blk34_...`` that duplicated the named sites.  Version 5 (17
+Oct 2026):
 
 - no ``blk..`` sites: the blocks are a top-level table ``"official_blocks"``, ``{"1": {...}, ..., "36": {...}}``, one
   record per block (name, the site that runs it, region, kind, center, half size, visits, end-of-drive sols, Navcam and
@@ -76,14 +76,11 @@ NEARBY_RADIUS_M = 10.0      # the block-building rule (Settings.add_nearby_waypo
 def waypoint_stats(ranges: Sequence[Sequence[int]], W: np.ndarray, radius_m: float = NEARBY_RADIUS_M,
                    min_sol: Optional[int] = None, exclude_stations: Sequence[str] = ()) -> Dict[str, Any]:
     """
-    The waypoint statistics of a site, by the rules that build its block (0.90, Christian): the primary
-    waypoints are those on the sols of ``ranges``; every other waypoint within ``radius_m`` (planar E-N) of a
-    primary one joins (any sol, as ``find_imgs_near`` adds their stations; none before ``min_sol`` when the site has
-    ``NEARBY_FROM_FIRST_SOL``).  ``max_waypoint_separation_m`` is the largest horizontal distance between two of
-    them (0.1 m), ``n_waypoints`` their count (``n_primary`` + ``n_nearby``), ``rover_sites`` sorted.
-    ``W``: :func:`waypoint_points` rows (sol, site, easting, northing, eod, drive).  ``exclude_stations``: stations
-    ``S###D####`` left out (a site's ``EXCLUDE`` setting; 0.93.1).
-    """
+    The waypoint statistics of a site, by the rules that build its block (0.90): the primary waypoints are those on the sols of ``ranges``;
+    every other waypoint within ``radius_m`` (planar E-N) of a primary one joins (any sol, as ``find_imgs_near`` adds their stations; none before
+    ``min_sol`` when the site has ``NEARBY_FROM_FIRST_SOL``).  ``max_waypoint_separation_m`` is the largest horizontal distance between two of
+    them (0.1 m), ``n_waypoints`` their count (``n_primary`` + ``n_nearby``), ``rover_sites`` sorted. ``W``: :func:`waypoint_points` rows (sol,
+    site, easting, northing, eod, drive).  ``exclude_stations``: stations ``S###D####`` left out (a site's ``EXCLUDE`` setting; 0.93.1). """
     if len(exclude_stations) and W.shape[1] > 5:
         drop = {str(x).upper() for x in exclude_stations}
         W = W[[f"S{int(r[1]):03d}D{int(r[5]):04d}" not in drop for r in W]]
@@ -119,14 +116,13 @@ def site_waypoint_stats(site: Dict[str, Any], W: np.ndarray, radius_m: float = N
 
 # --- official blocks -------------------------------------------------------------------------------------------------
 
-ZCAM_360_SAME_PLACE_M = 1.0     # 1.1.0: two Mastcam-Z 360s taken from rover positions this close are one 360 of the block (Christian, 1 Dec: 1 m)
+ZCAM_360_SAME_PLACE_M = 1.0     # 1.1.0: two Mastcam-Z 360s taken from rover positions this close are one 360 of the block
 
 
 def zcam_360s(panos: Sequence[Sequence[Any]], recs: Sequence[Dict[str, Any]], ce: float, cn: float, half_size_m: float,
               sols: Optional[Sequence[Sequence[int]]] = None,
               same_place_m: float = ZCAM_360_SAME_PLACE_M) -> Tuple[List[int], List[int]]:
-    """The Mastcam-Z 360s of a block (1.1.0; Christian, 1 Dec 2026: "I don't think OEB, issole, threeforks north, or
-    olifants should have two zcam 360s (sometimes there are two at the same location, but that doens't count)").
+    """The Mastcam-Z 360s of a block (1.1.0).
 
     A 360 (``panos`` rows (number, [sols], name, zooms)) counts when the rover position at one of its sols (the last
     waypoint at or before it) is inside the block's box (``ce``, ``cn`` +-``half_size_m``) and, with ``sols`` given
@@ -240,7 +236,7 @@ def restructure(table: Dict[str, Any], blocks: Dict[str, Any], waypoints: Union[
             best = max(cand, key=lambda k: (jac(k), -len(k)))
             plain = re.sub(r"_(large|huge)$", "", best)
             if plain != best and plain in sites and int(n) in (sites[plain].get("official_blocks") or []):
-                best = plain              # 0.93.1 (Christian): the plain site runs the block, not its _large / _huge form
+                best = plain              # 0.93.1: the plain site runs the block, not its _large / _huge form
             b["site"] = best
             continue
         key = slug(b["name"])
@@ -284,8 +280,7 @@ def restructure(table: Dict[str, Any], blocks: Dict[str, Any], waypoints: Union[
 
 
 def order_by_first_sol(sites: Dict[str, Any]) -> Dict[str, Any]:
-    """The sites in the order of their first visit (the earliest sol of any range; Christian, 17 Oct), the file
-    order kept among sites that start on the same sol."""
+    """The sites in the order of their first visit (the earliest sol of any range), the file order kept among sites that start on the same sol."""
     pos = {k: i for i, k in enumerate(sites)}
     return dict(sorted(sites.items(), key=lambda kv: (min(a for a, _ in _ranges(kv[1]["sols"])), pos[kv[0]])))
 
@@ -320,7 +315,7 @@ def write_table(table: Dict[str, Any], path: PathLike) -> Path:
         L.append(f" {json.dumps(sec)}: {{")
         w = max((len(json.dumps(k)) for k, _ in items), default=8) + 1
         for i, (k, v) in enumerate(items):
-            if sec == "sites" and isinstance(v, dict) and "notes" in v:     # v0p85 (Christian): "notes" last
+            if sec == "sites" and isinstance(v, dict) and "notes" in v:     # v0p85: "notes" last
                 v = {**{kk: vv for kk, vv in v.items() if kk != "notes"}, "notes": v["notes"]}
             L.append(f"  {(json.dumps(k) + ':').ljust(w)} {json.dumps(v, ensure_ascii=False)}"
                      + ("," if i + 1 < len(items) else ""))

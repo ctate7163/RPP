@@ -1,6 +1,5 @@
 """
-The depth maps filtered before the fusion (1.0, Christian, 20 Nov 2026: "how could we implement these meshing options
-without the danger of making anything worse? ... find a way to improve the post depth map filter and fusion").
+The depth maps filtered before the fusion (1.0).
 
 COLMAP's fusion takes every pixel its patch-match kept and averages the pixels of other views that agree with it.  What
 it cannot see is a pixel that is wrong in a way the other views share or do not test:

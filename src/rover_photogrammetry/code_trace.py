@@ -1,8 +1,7 @@
 """
 rover_photogrammetry.code_trace - which code a station step actually ran, and a key of exactly that code (1.1.4.dev22).
 
-Christian, 14 Dec 2026 ("How could we speed up rpv without making anything worse?" ... "do 1 and 3"): a station step
-(mesh, depthmaps, ods) was keyed on one hash of every ``rover_photogrammetry.ibr`` source (:func:`rover_photogrammetry.ibr.single_sites.code_hash`), so any
+A station step (mesh, depthmaps, ods) was keyed on one hash of every ``rover_photogrammetry.ibr`` source (:func:`rover_photogrammetry.ibr.single_sites.code_hash`), so any
 change - a comment, the sway videos, a check of finished pictures - made every mesh and panorama again (two to three
 hours a Mastcam-Z station).  Now a step's process records the code it runs, and the step is keyed on that code only.
 

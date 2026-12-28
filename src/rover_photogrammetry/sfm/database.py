@@ -47,11 +47,10 @@ def _feature_key(k: Any) -> str:
 
 
 def features_by_family(max_num_features: Any) -> Dict[str, int]:
-    """0.95.0 (Christian, 27 Oct: twice the features on the full-resolution Navcam frames, which the zoomed-in
-    Mastcam-Z frames tie to): ``max_num_features`` as {family letter: count} - an int is every family's; a dict
-    {"N": 65536, "*": 32768} gives the Navcam its own count and the rest the default ("*", else
-    :data:`DEFAULT_MAX_NUM_FEATURES`).  Families: N (Navcam), Z (Mastcam-Z), F / R (Hazcams).  0.95.2 (Christian,
-    30 Oct): a Mastcam-Z zoom has its own count with a key "Z063" (before "Z", then "*")."""
+    """0.95.0 (twice the features on the full-resolution Navcam frames, which the zoomed-in Mastcam-Z frames tie to): ``max_num_features`` as {family
+    letter: count} - an int is every family's; a dict {"N": 65536, "*": 32768} gives the Navcam its own count and the rest the default ("*", else
+    :data:`DEFAULT_MAX_NUM_FEATURES`).  Families: N (Navcam), Z (Mastcam-Z), F / R (Hazcams).  0.95.2: a Mastcam-Z zoom has its own count with a key
+    "Z063" (before "Z", then "*")."""
     if isinstance(max_num_features, dict):
         base = int(max_num_features.get("*", DEFAULT_MAX_NUM_FEATURES))
         out = {_feature_key(k): int(v) for k, v in max_num_features.items() if str(k) != "*"}
@@ -260,10 +259,9 @@ def extract_features(project: SfmProject, max_num_features: Any = DEFAULT_MAX_NU
 
 
 def copy_database(src: PathLike, dst: PathLike, descriptors: bool = False) -> Path:
-    """0.95.0 (Christian, 27 Oct: the thermal and guided copies take 5-20 GB per site on the HDD RAID): a copy of a
-    COLMAP database with every table but, by default, an empty ``descriptors`` table - the one table the copies do
-    not need (the guided matcher reads descriptors from the original) and the largest (128 bytes per keypoint, more
-    than half the file).  Done through SQLite (attach, insert-select), so only the kept tables are read."""
+    """0.95.0 (the thermal and guided copies take 5-20 GB per site on the HDD RAID): a copy of a COLMAP database with every table but, by default, an
+    empty ``descriptors`` table - the one table the copies do not need (the guided matcher reads descriptors from the original) and the largest (128
+    bytes per keypoint, more than half the file).  Done through SQLite (attach, insert-select), so only the kept tables are read."""
     import sqlite3
     src, dst = Path(src), Path(dst)
     if dst.exists():
@@ -733,8 +731,7 @@ def write_gui_project(project: SfmProject, model: Optional[str] = "cahv_ba",
     m = model or "cahv_ba"
     ini(root / "colmap_gui.ini", project.database.resolve(), root / "sparse" / m if model else None,
         "full-resolution keypoints")
-    # 0.98.18 (Christian, 16 Nov: "remove open_in_colmap_fullres.bat. Add open_in_metashape.bat"): the full-
-    # resolution batch file is gone (colmap_gui.ini still opens that project); the Metashape one takes its place
+    # 0.98.18: the full- resolution batch file is gone (colmap_gui.ini still opens that project); the Metashape one takes its place
     old = root / "open_in_colmap_fullres.bat"
     if old.is_file():
         try:

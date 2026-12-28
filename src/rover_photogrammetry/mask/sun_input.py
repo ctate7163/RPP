@@ -1,7 +1,5 @@
 """
-The Sun's geometry as an input of the mask model (1.1.0; Christian, 2 Dec 2026: "build Sun geometry as an input so
-that it can use that, the phase angle and the location of the rover to better estimate when a shadow is cast from the
-rover or from something else").
+The Sun's geometry as an input of the mask model (1.1.0).
 
 One vector per frame, from the product's label (no terrain, no block): the camera rides on the rover, so the rover's
 own shadow lies about the antisolar point - it can be in a frame only when the frame looks away from the Sun (a small
@@ -86,8 +84,7 @@ def sun_table(geometry_csv) -> Dict[str, List[float]]:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 1.1.3 (Christian, 7 Dec 2026: "let's add camera pointing and sun pointing in rover frame. rover arm and suspension
-# joint angles are good ones to add too"): geometry vector version 2 - the version-1 Sun vector above, then
+# 1.1.3: geometry vector version 2 - the version-1 Sun vector above, then
 #
 #   has_rover            1 when the label gave the rover frame and a camera model in it
 #   sun_rx, sun_ry, sun_rz   the Sun's unit direction in the rover nav frame (x forward, y right, z down)
@@ -112,10 +109,9 @@ ARM_NAMES = ("has_arm",) + tuple(f"arm{j}_{f}" for j in range(1, 6) for f in ("s
 CHASSIS_NAMES = ("has_chassis", "left_bogie", "right_bogie", "left_diff", "right_diff")
 GEOM_V2_NAMES = SUN_NAMES + ROVER_NAMES + ARM_NAMES + CHASSIS_NAMES
 GEOMETRY_VERSIONS = {1: SUN_NAMES, 2: GEOM_V2_NAMES}
-# 1.1.3 (Christian, 8 Dec 2026: "masking geometry should include the focus motor count from which I can estimate
-# distance"): the Mastcam-Z focus motor count of the label (INSTRUMENT_STATE_PARMS.FOCUS_POSITION_COUNT) / 4000, with
-# its flag; with the zoom entry of version 3 it says how far the frame is focused.  A label entry, so it is a column of
-# the geometry table (TABLE_NAMES); version 4 of the vector = version 3 + these two, at the end
+# 1.1.3: the Mastcam-Z focus motor count of the label (INSTRUMENT_STATE_PARMS.FOCUS_POSITION_COUNT) / 4000, with its flag; with the zoom
+# entry of version 3 it says how far the frame is focused.  A label entry, so it is a column of the geometry table (TABLE_NAMES);
+# version 4 of the vector = version 3 + these two, at the end
 FOCUS_NAMES = ("has_focus", "focus_count")
 FOCUS_COUNT_SCALE = 4000.0
 TABLE_NAMES = GEOM_V2_NAMES + FOCUS_NAMES
@@ -286,9 +282,8 @@ def geometry_table(csv_path) -> Dict[str, Dict[str, float]]:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 1.1.3 (Christian, 7 Dec 2026, 12:09: "add rover name, camera name with zoom level"): geometry vector version 3 -
-# version 2, then what the product's FILE NAME says (so it is there for frames without label geometry: Curiosity,
-# WATSON, a label that failed):
+# 1.1.3: geometry vector version 3 - version 2, then what the product's FILE NAME says (so it is there for frames without label
+# geometry: Curiosity, WATSON, a label that failed):
 #
 #   rover_m2020, rover_msl                one-hot (neither: an unknown rover)
 #   cam_navcam, cam_front_hazcam, cam_rear_hazcam, cam_mastcam_z, cam_watson   camera class, one-hot

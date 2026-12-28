@@ -56,15 +56,14 @@ PathLike = Union[str, Path]
 MIN_CAMERA_OBSERVATIONS = 30      # 0.95.3: a camera with fewer tie-point observations is listed, not judged
 DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     "registered_fraction": (0.98, 0.90, "below"),
-    # 1.1.0 (Christian, 1 Dec 2026: "adjust the thresholds to prevent false alarms"): warn limits set from the twelve
-    # blocks of 30 Nov - 1 Dec, so a good block passes; the fail limits stay unless noted
-    "excluded_fraction": (0.10, 0.33, "above"),        # warn 0.10 in 1.1.0 (0.05 before; 0.05-0.09 on good blocks); fail 0.33 (Christian, 24 Oct 2026)
+    # 1.1.0: warn limits set from the twelve blocks of 30 Nov - 1 Dec, so a good block passes; the fail limits stay unless noted
+    "excluded_fraction": (0.10, 0.33, "above"),        # warn 0.10 in 1.1.0 (0.05 before; 0.05-0.09 on good blocks); fail 0.33
     "unconstrained_fraction": (0.25, 0.60, "above"),
     "mistied_frames": (0, 1e9, "above"),                    # 0.95.0: any far-field mis-tie warns, none fails
     "held_frame_fraction": (0.02, 0.10, "above"),
     "obs_per_image_p05": (100, 50, "below"),              # warn 100 in 1.1.0 (200 before; 124-171 on good blocks)
-    # warn 0.008 in 1.1.0 (0.02 before; 0.009-0.019 on good 3-station blocks); fail 0.004 in 1.2.1 (0.005 before; Christian,
-    # 23 Dec 2026, "raise the limits": La Orotava Crater, 0.0043)
+    # warn 0.008 in 1.1.0 (0.02 before; 0.009-0.019 on good 3-station blocks); fail 0.004 in 1.2.1 (0.005 before; La Orotava
+    # Crater: 0.0043)
     "cross_station_fraction": (0.008, 0.004, "below"),
     "tied_block_fraction": (0.8, 0.5, "below"),
     "loose_stations": (0, 1e9, "above"),                    # any station that no tie point holds warns, none fails
@@ -88,24 +87,21 @@ DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     "hazcam_focal_change_pct": (1.0, 2.0, "above"),
     "hazcam_principal_point_change_px": (40.0, 60.0, "above"),
     "hazcam_ray_displacement_max_px": (40.0, 60.0, "above"),
-    "rig_rotation_change_deg": (0.06, 0.3, "above"),       # fail 0.3 deg (Christian, 22 Oct 2026; 0.2 since v0p14.2)
+    "rig_rotation_change_deg": (0.06, 0.3, "above"),       # fail 0.3 deg (0.2 since v0p14.2)
     # 0.93.6: a Hazcam rig from its start - the label CAHV rig until the Hazcam law is promoted; the rear rig moved
     # 0.27-0.30 deg in all six blocks of 22-23 Oct (Marble Mountain 0.304 failed the block): the Hazcam fit's limit
     "hazcam_rig_rotation_change_deg": (0.12, 0.5, "above"),   # warn 0.12 in 1.1.0 (0.06 before; the rear rig 0.068-0.088 at Falbreen, Groloy)
     "rig_cahv_spread_deg": (0.02, 0.1, "above"),
     "station_shift_median_m": (2.0, 6.0, "above"),          # doubled in v0p20 (user request)
-    # attitude_change_p95_deg (block rotation + per-frame scatter) is reported without a verdict; the
-    # two parts are judged separately: block_rotation_deg and attitude_residual_p95_deg (label pointing
-    # knowledge is ~0.1-0.35 deg per frame; the p95 over nine sites was 0.23-0.69 deg)
-    # warn 1.5 in 1.1.0 (0.75 before; 0.18-1.24 on good blocks); fail 3.0 in 1.2.1 (2.0 before; Christian, 23 Dec 2026, "raise
-    # the limits": Bell Island Large, 2.82 with a median of 0.25)
+    # attitude_change_p95_deg (block rotation + per-frame scatter) is reported without a verdict; the two parts are judged separately:
+    # block_rotation_deg and attitude_residual_p95_deg (label pointing knowledge is ~0.1-0.35 deg per frame; the p95 over nine sites was 0.23-0.69
+    # deg) warn 1.5 in 1.1.0 (0.75 before; 0.18-1.24 on good blocks); fail 3.0 in 1.2.1 (2.0 before; Bell Island Large: 2.82 with a median of 0.25)
     "attitude_residual_p95_deg": (1.5, 3.0, "above"),
     "within_station_shift_spread_m": (0.1, 0.4, "above"),   # doubled in v0p20 (user request)
-    # 0.97.0 (Christian, 12 Nov 2026: "the arm-workspace station flag should not fail a block"): a station the rover
-    # stayed at over several sols (an arm workspace: Taylorfjellet S079D0732, sols 1635-1640, 0.65 m) is judged apart
-    # and can only warn - its frames carry several waypoint solutions and the rover settles as the arm works
+    # 0.97.0: a station the rover stayed at over several sols (an arm workspace: Taylorfjellet S079D0732, sols 1635-1640, 0.65 m) is judged apart and
+    # can only warn - its frames carry several waypoint solutions and the rover settles as the arm works
     "workspace_station_shift_spread_m": (0.1, None, "above"),
-    # v0p20; 0.94.5 (Christian, 27 Oct): fail relaxed 0.25 -> 0.15 (Chal Rocks ZL063 0.205)
+    # v0p20; 0.94.5: fail relaxed 0.25 -> 0.15 (Chal Rocks ZL063 0.205)
     "corner_triangulated_ratio": (0.25, 0.15, "below"),    # warn 0.25 in 1.1.0 (0.5 before; 0.28-0.47 on good blocks)
     # the scale error of the station layout is judged as the displacement it makes at the stations
     # (|s - 1| x rms station distance from the centroid x sqrt(n)): 2 % over an 8 m block is 0.2 m, within the
@@ -276,15 +272,12 @@ ZCAM_TERRAIN_TOL_M = 0.15         # a Mastcam-Z point within this (+ 1 % of its 
 def zcam_terrain(rec, cell_m: float = ZCAM_TERRAIN_CELL_M, tol_m: float = ZCAM_TERRAIN_TOL_M, tol_frac: float = 0.01,
                  min_cell_points: int = 3, sample: Optional[int] = 300000, seed: int = 0) -> Dict[str, Any]:
     """
-    The Mastcam-Z tie points above and below the terrain - a proxy for the Mastcam-Z alignment (Christian, 20 Oct).
-    The terrain is the Navcam-only points (tracks of Navcam images only) gridded at ``cell_m`` in East-North (the
-    median height of a cell with at least ``min_cell_points``, else of the 3 x 3 cells around it).  Each point seen by
-    a Mastcam-Z image over a terrain cell is *above* or *below* when its height differs by more than
-    ``tol_m`` + ``tol_frac`` x its distance from the nearest Navcam camera, else *on*.  A misaligned Mastcam-Z frame
-    puts its points off the surface (below it above all: rocks stand above the gridded ground, nothing lies below
-    it).  Counted for all Mastcam-Z points and for the Navcam-Mastcam-Z tie points; points beyond the Navcam terrain
-    are counted as ``off_grid``.  The world frame is East-North-Up.
-    """
+    The Mastcam-Z tie points above and below the terrain - a proxy for the Mastcam-Z alignment. The terrain is the Navcam-only points (tracks of
+    Navcam images only) gridded at ``cell_m`` in East-North (the median height of a cell with at least ``min_cell_points``, else of the 3 x 3 cells
+    around it).  Each point seen by a Mastcam-Z image over a terrain cell is *above* or *below* when its height differs by more than ``tol_m`` +
+    ``tol_frac`` x its distance from the nearest Navcam camera, else *on*.  A misaligned Mastcam-Z frame puts its points off the surface (below it
+    above all: rocks stand above the gridded ground, nothing lies below it).  Counted for all Mastcam-Z points and for the Navcam-Mastcam-Z tie
+    points; points beyond the Navcam terrain are counted as ``off_grid``.  The world frame is East-North-Up. """
     fam: Dict[int, str] = {}
     centers_n = []
     for iid, im in rec.images.items():
@@ -480,8 +473,8 @@ def _corner_ratio(cov: Dict[str, Any], inner: float = 0.6, outer: float = 0.85, 
     return worst
 
 
-# 0.94.5 (Christian, 27 Oct: Chal Rocks failed the 63 mm joint on ZL063's corners, 0.205): a Mastcam-Z camera's corner
-# coverage warns but does not fail a block - its mosaics overlap little at the corners; the Navcam's still fails
+# 0.94.5 (Chal Rocks failed the 63 mm joint on ZL063's corners, 0.205): a Mastcam-Z camera's corner coverage warns but does not fail a block - its
+# mosaics overlap little at the corners; the Navcam's still fails
 ZCAM_CORNER_WARN_ONLY = True
 
 
@@ -1038,7 +1031,7 @@ def plot_health(report: Dict[str, Any], rec, project: SfmProject, path: PathLike
     ax[1, 1].set_title("camera center vs prior, by station")
     fig.suptitle(f"alignment health: {report['verdict'].upper()}")
     from ..calib.constrain import panel_letters
-    panel_letters(ax)                       # 27 Oct (Christian): "A. title", left-justified, as the maps
+    panel_letters(ax)                       # 27 Oct: "A. title", left-justified, as the maps
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)

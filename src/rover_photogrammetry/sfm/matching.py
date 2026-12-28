@@ -33,15 +33,12 @@ def match(project: SfmProject, mode: str = "exhaustive", pairs: Optional[Sequenc
           cross_check: bool = True, max_keypoints: int = 8192, filter_threshold: float = 0.1,
           device: Optional[str] = None, max_hours: float = 3.0,
           keypoint_selection: str = "largest", uncalibrated_families: Sequence[str] = ()) -> Dict[str, Any]:
-    """Match and verify; results go into ``project.database``.  Returns a summary.
-    ``python``: run in another Python environment, e.g. a conda one with a CUDA
-    pycolmap (v0p11, see :mod:`rover_photogrammetry.sfm.gpu`).  ``max_ratio``, ``max_distance``,
-    ``cross_check``: SIFT matching (Lowe ratio test, descriptor distance,
-    mutual best match); ``guided_matching``: a second pass guided by the
-    verified two-view geometry; ``max_error_px``: RANSAC threshold of the
-    geometric verification, full-resolution pixels.  ``max_keypoints``, ``filter_threshold``, ``device``: LightGlue
-    (the keypoints per image it attends over, its match confidence threshold, "cuda"/"cpu"; see
-    :mod:`rover_photogrammetry.sfm.lightglue`); ``max_hours``: the LightGlue time budget per block (3 h since 0.94.4, Christian; was 2 h), projected from the first pairs
+    """Match and verify; results go into ``project.database``.  Returns a summary. ``python``: run in another Python environment, e.g. a conda one
+    with a CUDA pycolmap (v0p11, see :mod:`rover_photogrammetry.sfm.gpu`).  ``max_ratio``, ``max_distance``, ``cross_check``: SIFT matching (Lowe
+    ratio test, descriptor distance, mutual best match); ``guided_matching``: a second pass guided by the verified two-view geometry;
+    ``max_error_px``: RANSAC threshold of the geometric verification, full-resolution pixels.  ``max_keypoints``, ``filter_threshold``, ``device``:
+    LightGlue (the keypoints per image it attends over, its match confidence threshold, "cuda"/"cpu"; see :mod:`rover_photogrammetry.sfm.lightglue`);
+    ``max_hours``: the LightGlue time budget per block (3 h since 0.94.4; was 2 h), projected from the first pairs
     - beyond it, or without kornia/torch, the block is matched with COLMAP's SIFT matcher and the record says so
     (``matcher`` against ``matcher_requested``), so that a later run with LightGlue available does not reuse
     SIFT matches as LightGlue ones.
@@ -52,11 +49,10 @@ def match(project: SfmProject, mode: str = "exhaustive", pairs: Optional[Sequenc
     wide-baseline (cross-station) ones.  ``keypoint_selection``: which ``max_keypoints`` keypoints LightGlue sees
     ("largest" scales, or "octaves": a share of every octave; :func:`rover_photogrammetry.sfm.lightglue.select_keypoints`).
 
-    ``uncalibrated_families`` (0.95.0, Christian, 28 Oct): the camera families (``"Z"``: Mastcam-Z) whose pairs are
-    verified uncalibrated from the start - their database cameras lose ``has_prior_focal_length`` for the matching
-    (:func:`set_prior_focal`), so COLMAP verifies with a fundamental matrix instead of the calibrated (ray)
-    estimators, which abort on a Mastcam-Z pair whose keypoints fail to unproject (the retry below) after a pass
-    that is lost.  Recorded as ``uncalibrated`` in the matches record (a rematch when it changes)."""
+    ``uncalibrated_families`` (0.95.0): the camera families (``"Z"``: Mastcam-Z) whose pairs are verified uncalibrated from the start - their database
+    cameras lose ``has_prior_focal_length`` for the matching (:func:`set_prior_focal`), so COLMAP verifies with a fundamental matrix instead of the
+    calibrated (ray) estimators, which abort on a Mastcam-Z pair whose keypoints fail to unproject (the retry below) after a pass that is lost.
+    Recorded as ``uncalibrated`` in the matches record (a rematch when it changes)."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
     fams = tuple(str(f) for f in (uncalibrated_families or ()))

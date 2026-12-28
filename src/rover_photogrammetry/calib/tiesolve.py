@@ -1,6 +1,5 @@
 """
-The tied joints solved with the ties as exact constraints (0.94.4, Christian 25 Oct 2026: "write each unit's camera as
-a function of the globals, so there are no tie residuals at all").
+The tied joints solved with the ties as exact constraints (0.94.4).
 
 The joints tie each unit (bin camera, rig unit) to the global terms with stiff linear residuals (``LinearTie``, sigma
 1e-3 px .. 1e-8 rad).  Ceres solves that, but the problem is ill-conditioned: on the synthetic joint the converged

@@ -63,7 +63,7 @@
 
 - 2026-10-19 (v0p85): M2020_N_rig.json of the promotion above edited by hand: "translation": "fitted" restored (the pass-2 writer dropped it because the new large-block fit was recorded, not applied; t and the baseline 0.42401 m are unchanged) - sha 4aa6455701fc
 
-## 20261019-155805 - v0p87: Mastcam-Z 34 mm calibration from South Arm alone (19 Oct ZR-fix diagnostic run; Christian: better than the v0p75 start in the next run). One block, so the 'blocks' check (>= 2) is waived; Rochette left out (approach-station poses), Marble Mountain failed (fixed in v0p86)
+## 20261019-155805 - v0p87: Mastcam-Z 34 mm calibration from South Arm alone (19 Oct ZR-fix diagnostic run; better than the v0p75 start in the next run). One block, so the 'blocks' check (>= 2) is waived; Rochette left out (approach-station poses), Marble Mountain failed (fixed in v0p86)
   - `M2020_ZCAM034_focus_model.json` a043c8e52953 from `D:\scapes\mars2020_sol_1408_south_arm_zcam` (zcam_calib.calibrate on that block alone, form v0p75, regular state derived; report in docs/results/zcam34_calibration_20261019_south_arm/)
   - replaced files kept in `history/20261019-155805/`
 ## 0.90.0 - the forms frozen (mppp.calib)
@@ -104,21 +104,21 @@
 ## 20261023-110006 - Mastcam-Z 63 mm joint of 2 blocks (zcam63_joint_20261023, chal_rocks and marble_mountain; a first calibration): every check passed except the low-state ratio, which the joint wrote as 1.0000 for want of low-state bins - set to the default 1.0095 (0.94.0)
   - `M2020_ZCAM063_focus_model.json` 80abe5bb1562 from `/tmp/claude-0/-home-claude/3f5549f9-2d32-5ba5-952a-af5a6dabd550/scratchpad/z63/M2020_ZCAM063_focus_model.json` (focus model for ['ZL063', 'ZR063'] and rig)
 
-## 20261023-110047 - Hazcam FL athermal law (0.94.0 fallback; Christian 23 Oct): the temperature law of hazcam_fit_zcam_20261023 failed its thermal check (+150.8 ppm/degC); fx, fy, k1 constant over the same 4 blocks, block scatter 538 ppm, every check passed
+## 20261023-110047 - Hazcam FL athermal law (0.94.0 fallback): the temperature law of hazcam_fit_zcam_20261023 failed its thermal check (+150.8 ppm/degC); fx, fy, k1 constant over the same 4 blocks, block scatter 538 ppm, every check passed
   - `M2020_FL.json` e449940994af from `/tmp/claude-0/-home-claude/3f5549f9-2d32-5ba5-952a-af5a6dabd550/scratchpad/fl/M2020_FL.json` (THIN_PRISM_FISHEYE 5120x3840, fx 2141.07 at -20.0 degC)
 
-## 20261023-113000 - Mastcam-Z 110 mm joint of 2 blocks (zcam110_joint_20261023; a first calibration, single state): it failed only the form (no low-state lines - not needed at 110 mm since 0.94.0) and the aspect at the 1 % limit (fy / fx 0.982); every check passes with the 2 % limit of 0.94.1 (Christian)
+## 20261023-113000 - Mastcam-Z 110 mm joint of 2 blocks (zcam110_joint_20261023; a first calibration, single state): it failed only the form (no low-state lines - not needed at 110 mm since 0.94.0) and the aspect at the 1 % limit (fy / fx 0.982); every check passes with the 2 % limit of 0.94.1
   - `M2020_ZCAM110_focus_model.json` cf9de96f5f94 from `/mnt/user-data/uploads/camera_analysis/zcam110_joint_20261023/M2020_ZCAM110_focus_model.json` (focus model for ['ZL110', 'ZR110'] and rig)
 
 ## 20261023-142018 - Hazcam fit of 2 blocks (chal_rocks_tiny, seitah_overlook_tiny)
   - `M2020_RL.json` 65c4a274490e from `D:\scapes\camera_analysis\hazcam_fit_tiny_20261023\candidate\M2020_RL.json` (THIN_PRISM_FISHEYE 5120x3840, fx 2156.86 at -20.0 degC)
   - `M2020_RR.json` 5b5342f5a8b0 from `D:\scapes\camera_analysis\hazcam_fit_tiny_20261023\candidate\M2020_RR.json` (THIN_PRISM_FISHEYE 5120x3840, fx 2148.31 at -20.0 degC)
 
-## 20261116-092714 - Mastcam-Z 63 and 79 mm from the 15 Nov freeze joints (zcam63_joint_20261115: 13 blocks; zcam79_joint_20261115: 6 blocks), promoted by hand (Christian, 16 Nov 2026: "Promote the latest z63 and z79 models"); only the high/low ratio failed (and the 79 mm rig scatter of two blocks under 5,000 observations); ratio held at the 0.98.16 prior (63 mm 1.0045, 79 mm 1.0065)
+## 20261116-092714 - Mastcam-Z 63 and 79 mm from the 15 Nov freeze joints (zcam63_joint_20261115: 13 blocks; zcam79_joint_20261115: 6 blocks), promoted by hand; only the high/low ratio failed (and the 79 mm rig scatter of two blocks under 5,000 observations); ratio held at the 0.98.16 prior (63 mm 1.0045, 79 mm 1.0065)
   - `M2020_ZCAM063_focus_model.json` 6e8d66fa8ff8 from `D:\rover_blocks\camera_analysis\zcam63_joint_20261115\M2020_ZCAM063_focus_model.json`, ratio set to 1.0045 (focus model for ['ZL063', 'ZR063'] and rig)
   - `M2020_ZCAM079_focus_model.json` 82567c69253c from `D:\rover_blocks\camera_analysis\zcam79_joint_20261115\M2020_ZCAM079_focus_model.json`, ratio set to 1.0065 (focus model for ['ZL079', 'ZR079'] and rig)
 
-## 20261208-180000 - RPP 1.1.3: the package ships the promoted set (Christian, 8 Dec 2026: "we should ship pf3 models. always include the latest promoted camera, rig, mast, rover, and site parameters"): the files of `D:\rover_blocks_f3\camera_analysis\pf3\final` (Navcam and Hazcam eyes and rigs of the pf3 tied joint of 2 Dec, rig_T form; the Mastcam-Z zoom models of 22 Nov at 26, 34, 48, 63, 79 and 110 mm), the Navcam rig with the deck-target baseline promoted on 5 Dec (423.731 mm), and the new mast file (chain of the pf3 deck joint D6, Hazcam mounts; no Mastcam-Z mounts yet). Copied by hand, not by `promote_cmods`; the set of 1.1.2 is in the git history.
+## 20261208-180000 - RPP 1.1.3: the package ships the promoted set: the files of `D:\rover_blocks_f3\camera_analysis\pf3\final` (Navcam and Hazcam eyes and rigs of the pf3 tied joint of 2 Dec, rig_T form; the Mastcam-Z zoom models of 22 Nov at 26, 34, 48, 63, 79 and 110 mm), the Navcam rig with the deck-target baseline promoted on 5 Dec (423.731 mm), and the new mast file (chain of the pf3 deck joint D6, Hazcam mounts; no Mastcam-Z mounts yet). Copied by hand, not by `promote_cmods`; the set of 1.1.2 is in the git history.
   - `M2020_FL.json` 3268d46c855b
   - `M2020_FR.json` 8c8c142edf00
   - `M2020_F_rig.json` 4b8627ccdf5f
@@ -136,6 +136,6 @@
   - `M2020_ZCAM110_focus_model.json` 0421b63ad3df
   - `M2020_mast.json` a8efa0acb60f
 
-## 20261209-090000 - Mastcam-Z 100 mm promoted (Christian, 9 Dec 2026: "promote pf3c's 100 mm joint model"): `M2020_ZCAM100_focus_model.json` from `D:\rover_blocks_f3\camera_analysis\pf3c\Z100_held` (pf3c, bundle b, joint of 8 Dec 20:43-21:09; held distortion, sum-to-zero sequence gauge). A first model: 5 blocks (Butler Landing, Chal Rocks large, Seitah Overlook, Issole Seitah South, Rockytop), 680 images; ZL100 fx 13,567 px at focus 3204 (6 bins, 2 in the low state), ZR100 13,559 px at 3042 (3 bins); k1 fitted, k2 / p1 / p2 held at 0; the high/low ratio held at the Seitah sol 121 ladder's (ZL 1.0027, ZR 1.0037; its check fails for ZL: 1.0027 is under the 1.003 bound, 4 low-state images); one sequence offset fitted; no sequence spans 300 focus counts, so the focus slope is weakly supported; the covariance was singular, so the model has no uncertainty. Residuals 0.30 px rms. Until 9 Dec no 100 mm model shipped (100 mm frames took the label's model).
+## 20261209-090000 - Mastcam-Z 100 mm promoted: `M2020_ZCAM100_focus_model.json` from `D:\rover_blocks_f3\camera_analysis\pf3c\Z100_held` (pf3c, bundle b, joint of 8 Dec 20:43-21:09; held distortion, sum-to-zero sequence gauge). A first model: 5 blocks (Butler Landing, Chal Rocks large, Seitah Overlook, Issole Seitah South, Rockytop), 680 images; ZL100 fx 13,567 px at focus 3204 (6 bins, 2 in the low state), ZR100 13,559 px at 3042 (3 bins); k1 fitted, k2 / p1 / p2 held at 0; the high/low ratio held at the Seitah sol 121 ladder's (ZL 1.0027, ZR 1.0037; its check fails for ZL: 1.0027 is under the 1.003 bound, 4 low-state images); one sequence offset fitted; no sequence spans 300 focus counts, so the focus slope is weakly supported; the covariance was singular, so the model has no uncertainty. Residuals 0.30 px rms. Until 9 Dec no 100 mm model shipped (100 mm frames took the label's model).
   - `M2020_ZCAM100_focus_model.json` 09995f9b4c4f
 

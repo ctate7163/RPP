@@ -369,9 +369,8 @@ def describe(folder: Optional[PathLike] = None) -> List[str]:
 
 
 # ------------------------------------------------------------------------------------------------- promotion
-# 0.99.16 (Christian, 17 Nov 2026: "promote the MSL navcams the same way we do for Mars 2020"): MSL_<N|F|R><L|R><A|B>.json
-# (a camera of one eye and computer side) and MSL_<N|F|R><A|B>_rig.json, written by rpp_studies.msl.block.  They are
-# not part of the Mars 2020 fingerprints (those name their files), so a promotion queues no Mars 2020 site again.
+# 0.99.16: MSL_<N|F|R><L|R><A|B>.json (a camera of one eye and computer side) and MSL_<N|F|R><A|B>_rig.json, written by rpp_studies.msl.block.  They
+# are not part of the Mars 2020 fingerprints (those name their files), so a promotion queues no Mars 2020 site again.
 _MSL_CAMERA_RE = re.compile(r"MSL_[NFR][LR][AB]\.json")
 _MSL_RIG_RE = re.compile(r"MSL_[NFR][AB]_rig\.json")
 
@@ -507,11 +506,10 @@ def _copy_retry(src: PathLike, dst: PathLike, tries: int = 20, wait_s: float = 1
 
 
 # ------------------------------------------------------------------------------------- the folder outside git (0.95.0)
-# Christian, 27 Oct: the promoted models lived uncommitted in the repo (every sync stashed and restored them, GitHub
-# never saw them, the tests pinned to the shipped values failed when they were committed).  The models in use now
-# live in RPP_CMODS (D:\scapes\cmods on the PC: `rpp cmods init D:\scapes\cmods` seeds it with the package set
-# and writes scripts/windows/rpp_cmods.txt for rpp_env.bat); the package copy is what a release ships
-# (`rpp cmods ship` copies the models in use into it for the one commit that freezes the cameras)
+# The promoted models lived uncommitted in the repo (every sync stashed and restored them, GitHub never saw them, the tests pinned to the shipped
+# values failed when they were committed).  The models in use now live in RPP_CMODS (D:\scapes\cmods on the PC: `rpp cmods init D:\scapes\cmods` seeds
+# it with the package set and writes scripts/windows/rpp_cmods.txt for rpp_env.bat); the package copy is what a release ships (`rpp cmods ship` copies
+# the models in use into it for the one commit that freezes the cameras)
 def package_files() -> List[str]:
     """The camera-model files of the package folder (models, README, CHANGES), by name."""
     from ..paths import package_cmods_dir

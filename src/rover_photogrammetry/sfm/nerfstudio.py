@@ -1,7 +1,5 @@
 """
-A finished block for Nerfstudio (splatfacto) (0.95.2, Christian, 30 Oct 2026: "undistorted in a perspective frame,
-with images and masks all of one size and an accurate transformations.json"; "2048 x 1536 because the mipmap will
-downsample it further. Zcam frames can be clipped 22 columns on the left and 16 on the right").
+A finished block for Nerfstudio (splatfacto) (0.95.2).
 
 :func:`write_nerfstudio` writes ``<project>/nerfstudio/``:
 
@@ -46,10 +44,10 @@ from .project import SfmProject
 log = logging.getLogger("rover_photogrammetry.sfm")
 PathLike = Union[str, Path]
 NERFSTUDIO_DIR = "nerfstudio"
-NS_SIZE = (2048, 1536)                 # one size for every frame (Christian, 30 Oct)
+NS_SIZE = (2048, 1536)                 # one size for every frame
 NS_DOWNSCALES = (2,)                   # images_2/, masks_2/: Nerfstudio's --downscale-factor 2 (train-ns.bat)
 ZCAM_WIDTH = 1648                      # a full Mastcam-Z frame
-ZCAM_CLIP = (22, 16)                   # columns left out of a Mastcam-Z frame: left, right (Christian, 30 Oct)
+ZCAM_CLIP = (22, 16)                   # columns left out of a Mastcam-Z frame: left, right
 
 
 def _fxfycxcy(model: str, p: Sequence[float]) -> Tuple[float, float, float, float]:
@@ -179,7 +177,7 @@ def write_nerfstudio(project: SfmProject, out_dir: Optional[PathLike] = None, mo
             cv2.imwrite(str(ip), img, opts)
             m8 = (m * 255).astype(np.uint8)
             cv2.imwrite(str(mp), m8)
-            for f, sip, smp in small:            # 0.95.2 (Christian, 30 Oct): the half-size copies for training
+            for f, sip, smp in small:            # 0.95.2: the half-size copies for training
                 wh = (img.shape[1] // f, img.shape[0] // f)
                 cv2.imwrite(str(sip), cv2.resize(img, wh, interpolation=cv2.INTER_AREA), opts)
                 # a pixel of the small mask is valid only where all its source pixels are
@@ -227,8 +225,8 @@ def write_nerfstudio(project: SfmProject, out_dir: Optional[PathLike] = None, mo
             "size": list(size), "cameras": len(targets)}
 
 
-# 0.95.2 (Christian, 30 Oct: "a small and zcam optimized splatfacto training run starting from the sparse point cloud
-# and training on down sampled by two images. Make sure to prune floating blobs regularly")
+# 0.95.2: a small splatfacto run for Mastcam-Z that starts from the sparse point cloud and trains on half-size images;
+# floating blobs are pruned regularly
 SPLATFACTO_ARGS = [
     ("--max-num-iterations", "15000"),                     # small: 15k steps (splatfacto's default is 30k)
     ("--steps-per-save", "2500"),

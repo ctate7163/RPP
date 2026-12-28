@@ -1082,7 +1082,7 @@ def cmd_dense(a: argparse.Namespace) -> int:
             need_gpu = False
             print("dense: the stereo maps of this workspace are there, made with these options - stereo skipped, "
                   "no wait for the GPU")
-            # 0.99.47 (Christian, 19 Nov 2026: "Will it need to redo that if I stop it?"): the fusion again only when
+            # 0.99.47: the fusion again only when
             # its maps or options changed - a new fused.ply (its time) made the station's mesh, maps and panoramas
             # again after every restart, and the block's second station (a Z34 version) fused the same cloud again
             if "fusion" in steps and _fusion_cached(ws, so, fo, size, a):

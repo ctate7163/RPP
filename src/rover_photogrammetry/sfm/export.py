@@ -498,17 +498,16 @@ def epsilon_from_residuals(res: Dict[str, np.ndarray], image_names: Dict[int, st
 
 
 def export_for_error(project: SfmProject, rec, out_dir: Optional[PathLike] = None, level: str = "full") -> Dict[str, Any]:
-    """``error_input/``: the summary, the station and pose tables, the block frame and (``level="full"``) the
-    native-pixel text model and the residuals.  ``level="light"`` (0.95.0, Christian, 28 Oct: what a calibration
-    run does not use) leaves those two out - the joints read ``sparse/<model>``, ``project.json`` and the health
-    report; the summary says ``"native_model": {"skipped": ...}``."""
+    """``error_input/``: the summary, the station and pose tables, the block frame and (``level="full"``) the native-pixel text model
+    and the residuals.  ``level="light"`` (0.95.0: what a calibration run does not use) leaves those two out - the joints read
+    ``sparse/<model>``, ``project.json`` and the health report; the summary says ``"native_model": {"skipped": ...}``."""
     out = Path(out_dir) if out_dir else project.root / "error_input"
     out.mkdir(parents=True, exist_ok=True)
     full = str(level or "full") != "light"
     native = write_native_text_model(rec, project, out / "native") if full else {"skipped": "export level light"}
 
-    # 0.95.0 (Christian, 27 Oct): the block's tilt from the label ENU frame and the sun in the block frame, recorded
-    # at freeze time for the paper-3 work (rover_photogrammetry.sun)
+    # 0.95.0: the block's tilt from the label ENU frame and the sun in the block frame, recorded at freeze time for the paper-3 work
+    # (rover_photogrammetry.sun)
     from ..sun import block_rotation, sun_in_block, sun_record
     blk = block_rotation(rec, project)
     (out / "block_frame.json").write_text(json.dumps(

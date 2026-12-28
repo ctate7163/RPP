@@ -26,11 +26,9 @@ SITES_FILE = Path(__file__).resolve().parents[1] / "data" / "sites.json"     # t
 
 def sol_ranges(sols: Any) -> List[Tuple[int, int]]:
     """
-    the sol ranges of a site's ``"sols"`` entry as a list of (first, last): ``[a, b]`` is one range,
-    ``[[a, b], [c, d], ...]`` several - the visits of a site the rover left and came back to (Chal Rocks Sid: sols
-    361-378 and 91-101), in any order.  The block's first sol (the earliest of every range, Christian 27 Oct) names the
-    WORK folder (``mars2020_sol_<first sol>_...``).  Raises ``ValueError`` for anything else.
-    """
+    the sol ranges of a site's ``"sols"`` entry as a list of (first, last): ``[a, b]`` is one range, ``[[a, b], [c, d], ...]`` several - the
+    visits of a site the rover left and came back to (Chal Rocks Sid: sols 361-378 and 91-101), in any order.  The block's first sol (the earliest of
+    every range) names the WORK folder (``mars2020_sol_<first sol>_...``).  Raises ``ValueError`` for anything else. """
     if isinstance(sols, (list, tuple)) and len(sols) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool)
                                                                    for x in sols):
         return [(int(sols[0]), int(sols[1]))]
@@ -42,10 +40,9 @@ def sol_ranges(sols: Any) -> List[Tuple[int, int]]:
 
 
 def sol_span(sols: Any) -> Tuple[int, int]:
-    """(first sol, last sol) of every visit of a ``"sols"`` entry - what the older code (``SITES[name]``, the folder
-    name, ``work_folder``) wants as one range.  27 Oct 2026 (Christian): a scape is always named by its block's first
-    sol - the earliest of all its ranges (before: the first range listed, "the main visit"; see
-    :func:`legacy_first_sol`)."""
+    """(first sol, last sol) of every visit of a ``"sols"`` entry - what the older code (``SITES[name]``, the folder name, ``work_folder``) wants as
+    one range.  27 Oct 2026: a scape is always named by its block's first sol - the earliest of all its ranges (before: the first range listed, "the
+    main visit"; see :func:`legacy_first_sol`)."""
     rs = sol_ranges(sols)
     return min(int(a) for a, _ in rs), max(int(b) for _, b in rs)
 
@@ -89,8 +86,8 @@ def load_site_table(path: Optional[PathLike] = None) -> Dict[str, Any]:
     return d
 
 
-# 0.94.4 (Christian, 23 Oct 2026): the Navcam consensus blocks are the engineering-camera blocks - Navcam and both
-# Hazcam pairs, fitted together before the Mastcam-Z runs; the old name still works
+# 0.94.4: the Navcam consensus blocks are the engineering-camera blocks - Navcam and both Hazcam pairs, fitted together before the Mastcam-Z runs; the
+# old name still works
 GROUP_ALIASES = {"navcam_consensus": "ecam_consensus"}
 
 
@@ -375,7 +372,7 @@ def block_sites(table: Optional[Dict[str, Any]] = None) -> List[str]:
 _WORDS = {"threeforks": "Three Forks", "seitah": "Seitah"}
 FOLDER_PREFIX = "mars2020_sol_"              # mars2020_sol_<first sol, 4 digits>_<site>[_zcam]
 ZCAM_SUFFIX = "_zcam"                        # v0p85 (Navcam is in every block; any Mastcam-Z zoom); v0p53-v0p82 _colmap_zcam
-NAV_SUFFIX = ""                              # v0p85 (Christian): no "_colmap"; v0p53-v0p82 _colmap
+NAV_SUFFIX = ""                              # v0p85: no "_colmap"; v0p53-v0p82 _colmap
 OLD_NAV_SUFFIX = "_colmap"                   # v0p53-v0p82 names: still read (parse_work_folder, scan_scapes)
 OLD_ZCAM_SUFFIX = "_colmap_zcam"
 DEFAULT_SCAPES_ROOT = rpp_env.get("RPP_SCAPES", "")   # the block folders' root; set RPP_SCAPES or pass --root

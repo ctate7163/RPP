@@ -181,7 +181,7 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
     lab = CameraModel.from_label(gcm, w, h) if gcm and gcm.get("MODEL_COMPONENT_1") is not None else None
     ltype = str((gcm or {}).get("MODEL_TYPE", "")).upper()
     kind = (kind or (ltype if ltype in ("CAHVOR", "CAHVORE") else ("CAHVORE" if cam["family"] != "Z" else "CAHVOR"))).upper()
-    # Christian, 27 Dec 2026: the general type for the Navcams.  The labels' type, a pure fish-eye (2), misses them by up to 4.8 px in the
+    # The general type for the Navcams.  The labels' type, a pure fish-eye (2), misses them by up to 4.8 px in the
     # far corners, the general one by 1.5.  For the Hazcams it gains nothing (0.002 px rms)
     mtype = 3 if cam["family"] == "N" else 2
     step = float(step or max(8.0, 48.0 * max(w, h) / 5120.0))

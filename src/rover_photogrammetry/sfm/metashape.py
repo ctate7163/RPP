@@ -1,6 +1,5 @@
 """
-A finished block as an Agisoft Metashape project (0.95.2, Christian, 30 Oct 2026: "Convert the colmap alignment a
-metashape project with just cameras, tie points, masks. The frames should be linked to the colmap images folder").
+A finished block as an Agisoft Metashape project (0.95.2).
 
 Metashape reads no COLMAP model, so the conversion has two halves:
 
@@ -180,9 +179,8 @@ def metashape_ypr(R_w2c: np.ndarray) -> List[float]:
 
 def camera_reference(row: Dict[str, Any], offset: np.ndarray, sigma_m: Sequence[float],
                      R_w2c_refined: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
-    """A camera's reference (Christian, 30 Oct: "the camera references are not ported over"): the PDS label prior
-    RPP aligned to - its center in the chunk's coordinates (``prior_C`` + the block offset) with the prior sigma,
-    its attitude as yaw, pitch, roll - and the yaw, pitch, roll of the refined pose (for the check)."""
+    """A camera's reference: the PDS label prior RPP aligned to - its center in the chunk's coordinates (``prior_C`` + the block offset) with the
+    prior sigma, its attitude as yaw, pitch, roll - and the yaw, pitch, roll of the refined pose (for the check)."""
     C, R = row.get("prior_C"), row.get("prior_R_w2c")
     if C is None:
         return None
@@ -412,10 +410,8 @@ def _model_mtime(root: Path) -> float:
 
 def open_in_metashape(project_dir: PathLike, metashape_exe: Optional[str] = None, max_points: Optional[int] = None,
                       start: bool = True) -> Dict[str, Any]:
-    """0.98.18 (Christian, 16 Nov: "open_in_metashape.bat which starts by converting the points and building the
-    metashape project if it isn't already done then opens the psx file"): the job (:func:`write_metashape_job`) when
-    it is missing or older than the block's model, the project built without a window when the ``.psx`` is missing
-    or older than the job, then Metashape started on the ``.psx``.  Returns what was done."""
+    """0.98.18: the job (:func:`write_metashape_job`) when it is missing or older than the block's model, the project built without a window when
+    the ``.psx`` is missing or older than the job, then Metashape started on the ``.psx``.  Returns what was done."""
     import subprocess
     root = Path(project_dir)
     out = root / METASHAPE_DIR

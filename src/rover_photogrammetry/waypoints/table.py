@@ -30,17 +30,16 @@ PathLike = Union[str, Path]
 
 WAYPOINTS_URL = "https://mars.nasa.gov/mmgis-maps/M20/Layers/json/M20_waypoints.json"
 WAYPOINTS_FILE = "M20_waypoints.json"
-# 0.99.5 (Christian, 16 Nov 2026: "put [MSL_waypoints.json] in the rpp data code for use in MSL"): the same table for
-# Curiosity, from the map behind NASA's "Where is Curiosity?" page.  No snapshot ships yet: the first
+# 0.99.5: the same table for Curiosity, from the map behind NASA's "Where is Curiosity?" page.  No snapshot ships yet: the first
 # load_waypoints(mission="msl", refresh="auto") downloads it into the cache (or the ``path`` given, e.g.
 # D:\data\msl\MSL_waypoints.json).
 MISSIONS = {"m2020": (WAYPOINTS_URL, WAYPOINTS_FILE),
             "msl": ("https://mars.nasa.gov/mmgis-maps/MSL/Layers/json/MSL_waypoints.json", "MSL_waypoints.json")}
 MARS_RADIUS_M = 3396190.0          # IAU 2000 Mars sphere used by the M2020 maps
-# 1.0.1 (Christian, 21 Nov 2026: "Why did the z34 images before sol 11 not run?"): stations the waypoint table does not
-# have, placed at the waypoint of the same rover position.  The landing frames of sols 1-12 are site 1 drive 52; the
-# table starts with site 3 drive 0 (sol 13), and the rover did not move until sol 14.  A frame placed through an
-# alias gets the looser prior of a station without its own waypoint (``rover_photogrammetry.sfm.reconstruction.is_unsurveyed``).
+# 1.0.1: stations the waypoint table does not have, placed at the waypoint of the same rover position.  The landing frames of
+# sols 1-12 are site 1 drive 52; the table starts with site 3 drive 0 (sol 13), and the rover did not move until sol 14.  A
+# frame placed through an alias gets the looser prior of a station without its own waypoint
+# (``rover_photogrammetry.sfm.reconstruction.is_unsurveyed``).
 STATION_ALIASES: Dict[str, Dict[Tuple[int, int], Tuple[int, int]]] = {"m2020": {(1, 52): (3, 0)}}
 
 

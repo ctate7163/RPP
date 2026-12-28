@@ -1,6 +1,5 @@
 """
-Fusion and meshing variants, made and scored apart from the station products (1.0, Christian, 20 Nov 2026: "how could
-we implement these meshing options without the danger of making anything worse?").
+Fusion and meshing variants, made and scored apart from the station products (1.0).
 
 ``rpp fusion-compare STATION`` takes a station of the station list whose block cloud is made (``rpp single-sites`` /
 ``rpv_process.bat``), and for each variant

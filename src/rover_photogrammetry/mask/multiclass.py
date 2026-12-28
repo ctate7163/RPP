@@ -4,8 +4,8 @@ Codes: 0 no_data (measured: exact-zero pixels joined to the frame edge, never le
 3 rover_shadow, 4 terrain, 5 sky.  The network is :class:`rover_photogrammetry.mask.model.ConvNeXtSeg` with a five-logit head (one per
 code 1-5); the card's ``classes`` makes :func:`rover_photogrammetry.mask.model.load_model` build it.
 
-Why start from the binary model v5.2 (Christian, 10 Dec 2026): its one output is KEEP (terrain + sky) against MASK
-(hardware + boom + rover shadow).  :func:`from_binary` copies every weight and splits the last layer so that
+Why start from the binary model v5.2: its one output is KEEP (terrain + sky) against MASK (hardware + boom + rover shadow).
+:func:`from_binary` copies every weight and splits the last layer so that
 
     softmax over the five, summed over terrain + sky  ==  sigmoid(binary logit)      (exactly without noise)
 
@@ -44,10 +44,9 @@ CODES = {0: "no_data", 1: "hardware", 2: "boom", 3: "rover_shadow", 4: "terrain"
 KEEP = (3, 4)          # channels: terrain, sky
 MASK = (0, 1, 2)       # channels: hardware, boom, rover_shadow
 UNK = 255
-# 1.1.4 (Christian, 11 Dec 2026, 19:48: "Add seventh and eighth unspecified classes that we will define in the future"):
-# a model may carry spare outputs after the five - codes 6 and 7, named SPARE_NAMES until they are defined.  They are in
-# neither side (the side logit, the prior and the labels use KEEP and MASK only), start at SPARE_BIAS (a probability
-# of about 1e-4 of the five's) and no label trains them up until a label set has those codes; the card lists them.
+# 1.1.4: a model may carry spare outputs after the five - codes 6 and 7, named SPARE_NAMES until they are defined.  They are in neither
+# side (the side logit, the prior and the labels use KEEP and MASK only), start at SPARE_BIAS (a probability of about 1e-4 of the
+# five's) and no label trains them up until a label set has those codes; the card lists them.
 SPARE_NAMES = ("unassigned_6", "unassigned_7")
 SPARE_BIAS = -9.0
 COLORS = {0: (0, 0, 0), 1: (230, 60, 60), 2: (240, 160, 30), 3: (150, 60, 200), 4: (90, 170, 90), 5: (80, 150, 230),
@@ -238,14 +237,13 @@ def add_geometry(model, card: Dict[str, Any], groups: Sequence[str] = ("rays",),
 def fresh(template: Dict[str, Any], groups: Sequence[str] = ("rays", "prior"), camera: bool = True,
           prior_start: bool = True, pretrained_file: Optional[str] = None, device: str = "cpu",
           pretrained: bool = True, stride2: bool = False, spare: int = 0):
-    """1.1.4 mask v6.5 (Christian, 11 Dec 2026, 19:19: "run this on a fresh install of convnext"): a new five-class
-    model on the ImageNet-22k ConvNeXt (rover_photogrammetry.mask.model.create_backbone: ``pretrained_file``, the hub or its cache),
-    a new decoder, the geometry maps of ``groups``, the camera embedding and - with ``prior_start`` - the lookup prior
-    added to the output (rover_photogrammetry.mask.model.ConvNeXtSeg ``prior_start``).  The head's last layer starts at zero, with
-    biases that make the masked and kept classes equally likely: the model starts out as the prior (side log-odds
-    -logit(prior)) and as "keep" where there is no prior.  ``template``: a card whose preprocessing (input size,
-    canvas, normalization, threshold) the model uses - a multi-class card such as the v5.2-started init's.
-    ``stride2``: the stride-2 refinement (its correction starts at zero); ``spare``: 0-2 spare outputs (SPARE_NAMES)."""
+    """1.1.4 mask v6.5: a new five-class model on the ImageNet-22k ConvNeXt (rover_photogrammetry.mask.model.create_backbone:
+    ``pretrained_file``, the hub or its cache), a new decoder, the geometry maps of ``groups``, the camera embedding and - with
+    ``prior_start`` - the lookup prior added to the output (rover_photogrammetry.mask.model.ConvNeXtSeg ``prior_start``).  The head's
+    last layer starts at zero, with biases that make the masked and kept classes equally likely: the model starts out as the prior
+    (side log-odds -logit(prior)) and as "keep" where there is no prior.  ``template``: a card whose preprocessing (input size, canvas,
+    normalization, threshold) the model uses - a multi-class card such as the v5.2-started init's. ``stride2``: the stride-2 refinement
+    (its correction starts at zero); ``spare``: 0-2 spare outputs (SPARE_NAMES)."""
     import math
     import torch
     from .geometry_maps import CAMERA_GROUPS, GEOMETRY_MAPS_VERSION, names_for
@@ -383,10 +381,9 @@ def evaluate(model, card: Dict[str, Any], frames: Sequence[Tuple[np.ndarray, np.
     """Per-class recall and precision over (image, hand label map) pairs, with pixel and frame counts.
     ``geo`` (1.1.4): a function name -> the frame's geometry or None, for a model that takes it (with ``names``).
 
-    With ``names`` (11 Dec 2026, Christian: "report per-frame and per-camera boom recall, so Navcam and Mastcam-Z aren't
-    mixed"): ``per_camera`` (the same summary for Navcam, Mastcam-Z and Hazcam frames apart) and ``per_frame`` (each
-    frame's truth pixels, recall and where the missed pixels went, for every class it has) - a few huge defocused
-    Mastcam-Z arms otherwise decide the pooled boom number."""
+    With ``names`` (11 Dec 2026): ``per_camera`` (the same summary for Navcam, Mastcam-Z and Hazcam frames apart) and ``per_frame``
+    (each frame's truth pixels, recall and where the missed pixels went, for every class it has) - a few huge defocused Mastcam-Z arms
+    otherwise decide the pooled boom number."""
     cm = np.zeros((5, 5), np.int64)
     frames_with: Dict[str, int] = {}
     cams: Dict[str, Any] = {}

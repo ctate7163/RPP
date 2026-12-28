@@ -151,11 +151,10 @@ def thermal_offset_mdeg(rig: Dict[str, Any], T_degC: float, T_ref_degC: Optional
     return {f"{a}_mdeg": th[a] * (float(T_degC) - ref) for a in RIG_ANGLES}
 
 
-# 1.2.1 (Christian, 24 Dec 2026: "the roll with time of day trend could be quadratic ... also measure the trend with
-# rover heading"): the stereo rotation follows the Sun.  Its place at an image is four numbers, each 0 at the reference:
-# 1.2.1.dev10 (Christian, 24 Dec 2026, 18:40: "let's fit a linear yaw term to the difference of the left and right temps"): the
-# fifth is what the Sun does to the two cameras: the right one's temperature less the left one's, less its mean.  In 1,730
-# pairs of 22 blocks the yaw rises by 0.93 +- 0.14 mdeg per degC, in a straight line, and the Sun's side adds nothing to it.
+# 1.2.1: the stereo rotation follows the Sun.  Its place at an image is five numbers, each 0 at the reference: the sine of its height, the hour, how
+# far ahead of the rover and how far to its side it stands, and what it does to the two cameras: the right one's temperature less the left one's, less
+# the mean of that.  In 1,730 pairs of 22 blocks the yaw rises by 0.93 +- 0.14 mdeg per degC of the last one, in a straight line, and the Sun's side
+# adds nothing to it.
 SUN_TERMS = ("height", "hour", "ahead", "side", "dT")
 SUN_HEIGHT0, SUN_LMST0_H = 0.75, 14.0      # the medians of the Navcam pairs: the Sun a file's rotation holds at
 SUN_DT0_DEGC = -1.3                        # ... and the mean of the right camera's temperature less the left one's
@@ -489,16 +488,15 @@ def label_camera(meta: Dict[str, Any]) -> Tuple[str, List[float], str]:
 # The refined formats of the calibration study, ported unchanged (project doc "plot formats", 20 Oct 2026; the
 # first versions, fig_rig.py and fig_intr.py, are in the git history at the tag pre-v1.0-archive).
 IFOV_MDEG = 18.9          # one Navcam pixel, 0.33 mrad
-FIG_DPI = 200             # the standard figures (make_figures.bat; Christian, 20 Oct)
-RIG_TREND_YLIMS = {"pitch": (-10.0, 30.0), "yaw": (-20.0, 20.0), "roll": (-20.0, 20.0)}   # mdeg (Christian, 22 Oct)
-STEREO_CX_YLIM = (-20.0, -16.0)        # px, the rig trends' stereo cx panel (D), primary axis (Christian, 22 Oct; top -16 since 27 Oct)
+FIG_DPI = 200             # the standard figures (make_figures.bat)
+RIG_TREND_YLIMS = {"pitch": (-10.0, 30.0), "yaw": (-20.0, 20.0), "roll": (-20.0, 20.0)}   # mdeg
+STEREO_CX_YLIM = (-20.0, -16.0)        # px, the rig trends' stereo cx panel (D), primary axis (top -16 since 27 Oct)
 EYE_COLORS = {"NL": "C0", "NR": "C3"}        # left eye cool, right eye warm
 
 
 def panel_letters(axs, fontsize: Optional[float] = None) -> None:
-    """Letter the visible subplots A, B, C ... in reading order (row by row) as the maps do (Christian, 27 Oct): the
-    letter starts the title - "A. pitch: ..." - and the title is left-justified.  Call after the titles are set;
-    ``fontsize`` overrides the title's own size."""
+    """Letter the visible subplots A, B, C ... in reading order (row by row) as the maps do: the letter starts the title - "A. pitch: ..." - and the
+    title is left-justified.  Call after the titles are set; ``fontsize`` overrides the title's own size."""
     for k, ax in enumerate(a for a in np.ravel(axs) if a.axison):
         center, left = ax.get_title(loc="center"), ax.get_title(loc="left")
         size = fontsize or (ax.title.get_fontsize() if center else ax._left_title.get_fontsize())

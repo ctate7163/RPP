@@ -1,7 +1,5 @@
 """
-The rover-deck block (1.1.3; Christian, 8 Dec 2026: "Let's make a rover deck block where we align zcam images of the
-rover deck with the ncam and z34 frames that were take at the same drive and arm motion indexes ... this block should
-attempt to align them all at once").
+The rover-deck block (1.1.3).
 
 A block whose world is the rover navigation frame: every station sits at the origin, so deck frames of many sols lie
 on top of each other and the deck's own features tie them.  Three things make it (``Settings``):
@@ -86,13 +84,10 @@ def frame_info(label: Dict[str, Any], name: str) -> Dict[str, Any]:
 
 
 def apply_rules(infos: Dict[str, Dict[str, Any]], terrain_sols: Sequence[int] = ()) -> Tuple[List[str], Dict[str, Any]]:
-    """The kept product names of :func:`frame_info` records and a report.  Kept: every frame that looks at the deck;
-    less, at a station (SITE, DRIVE) where Mastcam-Z above 34 mm looked at the deck, the Navcam and 34 mm frames whose
-    ARM index is none of those Mastcam-Z frames'.  ``terrain_sols`` (Christian, 8 Dec 2026: "For Sol 692, 1155, and
-    1932 it is important to align the whole terrain with the deck.  Note that 1932 has the arm extended and no ncam
-    images exactly match that pose"): on these sols every frame taken at a station (SITE, DRIVE) with a deck frame is
-    kept - terrain frames too, whatever their ARM index: the rover did not move, so its terrain is fixed in the rover
-    frame and ties the deck's cameras to the terrain 360s."""
+    """The kept product names of :func:`frame_info` records and a report.  Kept: every frame that looks at the deck; less, at a station (SITE, DRIVE)
+    where Mastcam-Z above 34 mm looked at the deck, the Navcam and 34 mm frames whose ARM index is none of those Mastcam-Z frames'.
+    ``terrain_sols``: on these sols every frame taken at a station (SITE, DRIVE) with a deck frame is kept - terrain frames too, whatever their ARM
+    index: the rover did not move, so its terrain is fixed in the rover frame and ties the deck's cameras to the terrain 360s."""
     deck = {n: i for n, i in infos.items() if i["deck"]}
     tsols = {int(x) for x in (terrain_sols or ())}
     deck_stations = {i["station"] for i in deck.values() if i["sol"] in tsols}

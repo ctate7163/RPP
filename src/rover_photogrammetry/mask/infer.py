@@ -56,12 +56,10 @@ def predict_probability(model, card: Dict[str, Any], image_0_255: np.ndarray,
     ``geo`` (1.1.4): the frame's geometry (rover_photogrammetry.mask.geometry_maps.frame_geometry) for a model whose card has
     ``geometry_maps`` or ``camera_groups``; a quadrant takes its own part of the maps.
 
-    1.1.5.dev25 (Christian, 17 Dec 2026: the SfM keeps the rover shadows and leaves out the sky): for a multi-class
-    model (the card has ``classes``), ``keep`` names the classes whose summed softmax probability is returned
-    (:func:`keep_probability`); None = the card's keep side, terrain + sky, the binary model's rule.  A binary model
-    ignores ``keep``.  ``classes_out``: a list that gets the H x W uint8 class map (codes 1-5, rover_photogrammetry.mask.multiclass;
-    the most probable class) of a multi-class model appended (nothing for a binary one).
-    """
+    1.1.5.dev25 (the alignment keeps the rover shadows and leaves out the sky): for a multi-class model (the card has ``classes``), ``keep``
+    names the classes whose summed softmax probability is returned (:func:`keep_probability`); None = the card's keep side, terrain + sky, the
+    binary model's rule.  A binary model ignores ``keep``.  ``classes_out``: a list that gets the H x W uint8 class map (codes 1-5,
+    rover_photogrammetry.mask.multiclass; the most probable class) of a multi-class model appended (nothing for a binary one). """
     if image_0_255.ndim != 3 or image_0_255.shape[2] != 3:
         raise ValueError("image must be H x W x 3")
     if getattr(sun, "geo", None) is not None or type(sun).__name__ == "FrameGeometry":   # rover_photogrammetry.mask.sun_input.FrameGeometry

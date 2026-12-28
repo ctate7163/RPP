@@ -29,7 +29,7 @@ scapes/
 Thumbs.db
 
 
-# v0p50: transfer from Claude (the bundle) and working copies of the notebooks (git holds the versions)
+# local folders, git bundles and working copies of the notebooks
 _transfer/
 *.bundle
 notebooks/*_v0p*.ipynb
@@ -41,5 +41,5 @@ paper/paper.pdf
 site/
 docs/ods/upload_pending.json
 
-# 1 Dec 2026 (Christian: "I added D:\code\RPP\paper\paper2. Don't upload those files to github")
+# a manuscript in work
 paper/paper2/

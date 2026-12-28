@@ -1,8 +1,5 @@
 """The opposition effect: terrain brightness against the phase angle, and its correction (1.1.0, 2 Dec 2026).
 
-Christian, 2 Dec 2026: "estimate the opposition effect well enough to include in standard image processing that feeds
-the feature matching and irb and the rest of the pipeline."
-
 Terrain seen with the Sun behind the camera is brighter than the same terrain seen across the Sun: shadows hide behind
 the grains and rocks that cast them.  Around the antisolar point this is a bright patch in the image (the opposition
 surge), and it moves with the camera, so two views of one rock disagree.  The correction divides each pixel by
@@ -42,8 +39,7 @@ PHASE_MODEL: Dict[str, Any] = {
 }
 GRID_PX = 4                                      # the phase is computed every this many pixels and interpolated
 
-# 3 Dec 2026 (Christian: "Experiment with a phase angle correction that is consistent and smooth across the scene and
-# clearly implemented"): the SMOOTH form, an experiment beside the curve above (which stays the default).
+# 3 Dec 2026: the SMOOTH form, an experiment beside the curve above (which stays the default).
 #
 #     ln f(g) = A [O(g) - O(g_ref)] + B [cos g - cos g_ref],     O(g) = 1 / (1 + tan(g / 2) / h)
 #
@@ -166,11 +162,11 @@ def phase_gain(phase_deg: np.ndarray, direct: float = 1.0, strength: float = 1.0
 
 
 def gain_from_record(record: Dict[str, Any], K, dist, width: Optional[int] = None, height: Optional[int] = None) -> np.ndarray:
-    """The gain map (H, W, 3) an image was divided by, rebuilt from its ``phase_correction`` record (the manifest's;
-    since 5 Dec 2026 with "sun_camera") and its camera model - ``K`` and the OpenCV distortion the image was processed
-    with.  Stored value x gain = the value before the correction (5 Dec 2026, Christian: the correction must be
-    "tracked, tracible through the chain and reversable when needed").  Raises ValueError for a record without the
-    Sun's direction (an image corrected before 5 Dec 2026: take it from the product's label, :func:`sun_in_camera`)."""
+    """The gain map (H, W, 3) an image was divided by, rebuilt from its ``phase_correction`` record (the manifest's; since 5
+    Dec 2026 with "sun_camera") and its camera model - ``K`` and the OpenCV distortion the image was processed with.  Stored
+    value x gain = the value before the correction (5 Dec 2026: the correction can be followed through the chain and undone).
+    Raises ValueError for a record without the Sun's direction (an image corrected before 5 Dec 2026: take it from the
+    product's label, :func:`sun_in_camera`)."""
     if not record or record.get("sun_camera") is None:
         raise ValueError("the phase_correction record has no sun_camera: recompute it from the product's label")
     w = int(width or record.get("width")); h = int(height or record.get("height"))

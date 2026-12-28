@@ -1,8 +1,8 @@
 """
-The Mars 2020 example data set (Christian, 20 Oct 2026): Rockytop, sols 461-464 - the main Navcam images (the
-Navcam 360 and its companions: sequences NCAM02xxx, NCAM03xxx, NCAM13xxx at the two end-of-drive waypoints), one
-front Hazcam pair each on sols 461 and 464 and the eight Mastcam-Z 34 mm frames of ZCAM03381 (sol 464, ZL0 / ZR0 ...0340LMA01), zipped in the layout of the
-local PDS archive (``datadrive/<sol>/ids/rdr/<ncam|fcam>/`` and ``zcam/``) and published as a GitHub Release asset.
+The Mars 2020 example data set: Rockytop, sols 461-464 - the main Navcam images (the Navcam 360 and its companions: sequences NCAM02xxx,
+NCAM03xxx, NCAM13xxx at the two end-of-drive waypoints), one front Hazcam pair each on sols 461 and 464 and the eight Mastcam-Z 34 mm frames of
+ZCAM03381 (sol 464, ZL0 / ZR0 ...0340LMA01), zipped in the layout of the local PDS archive (``datadrive/<sol>/ids/rdr/<ncam|fcam>/`` and ``zcam/``)
+and published as a GitHub Release asset.
 
     rpp example build --pds D:\\data\\m2020\\datadrive --zcam D:\\data\\m2020\\zcam --out D:\\code\\MPPP\\_transfer
     rpp example fetch [--dest DIR]       # 0.99.5: from the PDS (the release zip if that fails); then set RPP_PDS
@@ -57,7 +57,7 @@ def _sha256(p: Path) -> str:
     return h.hexdigest()
 
 
-# the files of the set (Christian, 20 Oct 2026): one image per eye and exposure (the largest product of it)
+# the files of the set: one image per eye and exposure (the largest product of it)
 _N461 = "N0260630"
 _N464 = "N0260756"
 EXAMPLE_FILES = [

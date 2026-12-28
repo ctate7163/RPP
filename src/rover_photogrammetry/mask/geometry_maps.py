@@ -1,9 +1,8 @@
 """Per-pixel geometry of a frame as input channels of the mask network (1.1.4).
 
-Christian, 11 Dec 2026: "the geometry layers are now inert and need fixing.  Note that the wind sensor mast only appears
-in a specific az el in rover frame, so knowing the camera's pointing vector should help accuracy a lot ... add per-pixel
-geometry channels to the convnext model ... it should work for all cameras, and preferably know what camera it is
-evaluating", and his instructions of 15:00 for the next multi-class training.
+Parts of the rover show only in certain directions of the rover frame (the wind sensor's mast, for one), so where each
+pixel looks says much about what it can show.  The channels work for every camera, and the network can be told which
+camera a frame is from.
 
 Why the vector of :mod:`rover_photogrammetry.mask.sun_input` was inert: it is one value per frame, so it can say what may be in a frame
 but not where.  Here every pixel carries its own line of sight, in groups a model's card selects (``geometry_maps``:
@@ -294,12 +293,11 @@ def view(maps: np.ndarray, image_hw: Tuple[int, int], out_hw: Tuple[int, int],
 
 
 def blank_nodata(maps: np.ndarray, nodata: Optional[np.ndarray]) -> np.ndarray:
-    """1.1.4 (Christian, 11 Dec 2026, 16:35: "Does the geometry prior map filter for the no_data ... class? If not, then
-    add that"): every channel 0 (not valid) where the image has no data - the exact-zero pixels joined to the frame's
-    edge (:func:`rover_photogrammetry.mask.multiclass.nodata_mask`: the padding to the full detector frame, a sub-frame's black border).
-    A camera model still gives those pixels a ray, but there is nothing in them to classify, and the lookup prior
-    would put a P(masked) there.  ``maps``: (C, h, w) as the network sees them; ``nodata``: the image's (H, W) bool
-    mask, already brought onto the same view as the maps (any size; a cell is blanked when most of it is no-data)."""
+    """1.1.4: every channel 0 (not valid) where the image has no data - the exact-zero pixels joined to the frame's edge
+    (:func:`rover_photogrammetry.mask.multiclass.nodata_mask`: the padding to the full detector frame, a sub-frame's black border). A
+    camera model still gives those pixels a ray, but there is nothing in them to classify, and the lookup prior would put a P(masked)
+    there.  ``maps``: (C, h, w) as the network sees them; ``nodata``: the image's (H, W) bool mask, already brought onto the same view as
+    the maps (any size; a cell is blanked when most of it is no-data)."""
     if nodata is None:
         return maps
     import cv2

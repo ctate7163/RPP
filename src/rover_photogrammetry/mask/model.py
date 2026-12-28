@@ -320,13 +320,12 @@ class ConvNeXtSeg(nn.Module):
                                     nn.BatchNorm2d(S4_CHANNELS), nn.ReLU(inplace=True))
             self.fuse = nn.Sequential(nn.Conv2d(fpn_width + S4_CHANNELS, fpn_width, 3, padding=1, bias=False),
                                       nn.BatchNorm2d(fpn_width), nn.ReLU(inplace=True))
-        # 1.1.3 (Christian, 11 Dec 2026: the six-class rover-image model, from rpi's mc_convnext): ``num_outputs`` > 1
-        # gives one logit per class (rover_photogrammetry.mask.multiclass: hardware, boom, rover_shadow, terrain, sky); the card's
-        # ``classes`` sets it.  The decoder is the same, so a multi-class model starts from a binary checkpoint by
-        # splitting its last layer (rover_photogrammetry.mask.multiclass.from_binary).
+        # 1.1.3 (the six-class rover-image model): ``num_outputs`` > 1 gives one logit per class (rover_photogrammetry.mask.multiclass: hardware,
+        # boom, rover_shadow, terrain, sky); the card's ``classes`` sets it.  The decoder is the same, so a multi-class model starts from a
+        # binary checkpoint by splitting its last layer (rover_photogrammetry.mask.multiclass.from_binary).
         self.num_outputs = int(num_outputs)
-        # 1.1.4 (Christian, 11 Dec 2026, 19:48): the stride-2 refinement takes a multi-class head too - its last layer
-        # gives one correction per output (zero at the start), and it sees every output's stride-4 logit
+        # 1.1.4: the stride-2 refinement takes a multi-class head too - its last layer gives one correction per output (zero at the start), and
+        # it sees every output's stride-4 logit
         self.head = nn.Sequential(
             nn.Conv2d(fpn_width, fpn_width // 2, 3, padding=1, bias=False),
             nn.BatchNorm2d(fpn_width // 2), nn.ReLU(inplace=True),
@@ -334,15 +333,12 @@ class ConvNeXtSeg(nn.Module):
         if self.num_outputs == 1:
             with torch.no_grad():
                 self.head[-1].bias.fill_(math.log(0.55 / 0.45))
-        # 1.1.0 (Christian, 2 Dec 2026: "try using A finer decoder like stride 2"): ConvNeXt's first features are at
-        # stride 4, so the finer level comes from the image itself - two 3x3 convolutions to stride 2 (skip2) - joined
-        # with the decoder's features brought to stride 2 (reduce2), and a small head (refine2) whose output is ADDED to
-        # the stride-4 logit upsampled to stride 2.  refine2's last layer starts at zero: a model started from a
-        # stride-4 checkpoint gives that checkpoint's masks exactly until training moves it, and learns only the
-        # correction at the borders.
-        # 1.1.0 (Christian, 2 Dec 2026: "build Sun geometry as an input"): the frame's Sun vector
-        # (rover_photogrammetry.mask.sun_input) through two layers to a scale and a shift of every decoder feature channel (FiLM).  The
-        # last layer starts at zero - scale 1, shift 0 - so a model started from a checkpoint without it gives that
+        # 1.1.0: ConvNeXt's first features are at stride 4, so the finer level comes from the image itself - two 3x3 convolutions to stride 2
+        # (skip2) - joined with the decoder's features brought to stride 2 (reduce2), and a small head (refine2) whose output is ADDED to the
+        # stride-4 logit upsampled to stride 2.  refine2's last layer starts at zero: a model started from a stride-4 checkpoint gives that
+        # checkpoint's masks exactly until training moves it, and learns only the correction at the borders.
+        # 1.1.0: the frame's Sun vector (rover_photogrammetry.mask.sun_input) through two layers to a scale and a shift of every decoder feature
+        # channel (FiLM).  The last layer starts at zero - scale 1, shift 0 - so a model started from a checkpoint without it gives that
         # checkpoint's masks until training moves it; a frame without the vector (None) is decoded as before.
         # 1.1.3: ``sun_dim`` - the length of the geometry vector (rover_photogrammetry.mask.sun_input: 6 for version 1, the default; 33 for
         # version 2 with the rover frame, arm and suspension).
@@ -354,13 +350,11 @@ class ConvNeXtSeg(nn.Module):
             with torch.no_grad():
                 self.film[-1].weight.zero_()
                 self.film[-1].bias.zero_()
-        # 1.1.4 (Christian, 11 Dec 2026, 15:00: "Per-pixel geometry channels, not a global vector ... Widen the first
-        # layer's input and add a 1x1 conv from the geometry channels into the decoder, with all new weights zero"):
-        # ``geo_channels`` maps of the frame's geometry (rover_photogrammetry.mask.geometry_maps: each pixel's ray in the rover frame,
-        # the Sun, the shadow's place on flat ground, the lookup prior) enter twice - as extra input channels of the
-        # backbone's first convolution, and through a 1x1 convolution added to the decoder's stride-4 features before
-        # the head.  Every new weight starts at zero: a model started from a checkpoint without the maps gives that
-        # checkpoint's output until training moves it, and a frame without maps (None) is decoded as before.
+        # 1.1.4: ``geo_channels`` maps of the frame's geometry (rover_photogrammetry.mask.geometry_maps: each pixel's ray in the rover frame, the
+        # Sun, the shadow's place on flat ground, the lookup prior) enter twice - as extra input channels of the backbone's first convolution,
+        # and through a 1x1 convolution added to the decoder's stride-4 features before the head.  Every new weight starts at zero: a model
+        # started from a checkpoint without the maps gives that checkpoint's output until training moves it, and a frame without maps (None) is
+        # decoded as before.
         self.geo_channels = int(geo_channels or 0)
         if self.geo_channels:
             if not self.stride4:
@@ -388,14 +382,12 @@ class ConvNeXtSeg(nn.Module):
             with torch.no_grad():
                 self.cam_film[-1].weight.zero_()
                 self.cam_film[-1].bias.zero_()
-        # 1.1.4 mask v6.5 (Christian, 11 Dec 2026, 19:19: "start knowing the ... rover pointing info"): the lookup
-        # prior P(masked | camera group, azimuth, elevation) (rover_photogrammetry.mask.geometry_maps.PriorTable; alone a mask IoU of
-        # about 0.53 on held-out sequences) is ADDED to the output as a log-odds - to the masked classes' logits of a
-        # multi-class head (hardware, boom, rover_shadow: the side's log-odds moves by exactly that much), subtracted
-        # from a binary keep logit - times a learned scale that starts at 1.  ``prior_start`` = (the prior channel, the
-        # validity channel) of the geometry maps; where the geometry is not valid (or no data) nothing is added.  A
-        # model whose head starts with zero weights (rover_photogrammetry.mask.multiclass.fresh) therefore starts out as the prior and
-        # learns what to change about it.
+        # 1.1.4 mask v6.5: the lookup prior P(masked | camera group, azimuth, elevation) (rover_photogrammetry.mask.geometry_maps.PriorTable;
+        # alone a mask IoU of about 0.53 on held-out sequences) is ADDED to the output as a log-odds - to the masked classes' logits of a
+        # multi-class head (hardware, boom, rover_shadow: the side's log-odds moves by exactly that much), subtracted from a binary keep logit -
+        # times a learned scale that starts at 1.  ``prior_start`` = (the prior channel, the validity channel) of the geometry maps; where the
+        # geometry is not valid (or no data) nothing is added.  A model whose head starts with zero weights
+        # (rover_photogrammetry.mask.multiclass.fresh) therefore starts out as the prior and learns what to change about it.
         self.prior_start = tuple(int(v) for v in prior_start) if prior_start else None
         if self.prior_start:
             if not self.geo_channels:

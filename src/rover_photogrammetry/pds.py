@@ -1,9 +1,7 @@
 """
 Mars 2020 products straight from the PDS Imaging Node, into the local archive layout RPP reads (0.99.5).
 
-Christian, 16 Nov 2026: "does RPP now have a way to download data directly from the PDS? ... the example data should
-be downloaded directly from the pds if possible.  let's make that as easy as possible for someone testing out the
-software for the first time."
+The example data come this way too, so that a first try of the software needs nothing but a network.
 
     rpp pds fetch --sols 461 464                      Navcam RAD of the sols -> RPP_PDS (or --dest)
     rpp pds fetch --sols 464 --cameras zcam --match ZCAM03381    Mastcam-Z frames of one sequence

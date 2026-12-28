@@ -68,8 +68,8 @@ FOUND_FILE = "zcam_low_backlash_found.csv"      # next to the WORK folders (SCAP
 
 
 def default_found_path(root: Any = None):
-    """0.94.4 (Christian, 25 Oct: "always use this list"): the found list in use - ``<root>/zcam_low_backlash_found.csv``,
-    else ``RPP_LOW_BACKLASH_FOUND``, else ``<RPP_SCAPES>/zcam_low_backlash_found.csv``; None when there is none."""
+    """0.94.4: the found list in use - ``<root>/zcam_low_backlash_found.csv``, else ``RPP_LOW_BACKLASH_FOUND``, else
+    ``<RPP_SCAPES>/zcam_low_backlash_found.csv``; None when there is none."""
     from pathlib import Path
     if root:
         return Path(root) / FOUND_FILE
@@ -126,20 +126,17 @@ def append_found(path: Any, groups: Sequence[Dict[str, Any]], site: str = "", wh
 
 def load_low_backlash(path: Any = None, found: Any = None) -> Dict[str, Any]:
     """
-    the Mastcam-Z observations known to be in the low-backlash (regular) focus state.  One entry per line
-    (several per line separated by commas; ``#`` starts a comment): a full image name or any part of one - a stem
-    (``ZL0_0121_0677679408_053RAD_N0041250ZCAM08114_034085A03``), ``0121_0677679408_053`` (sol, clock), ``ZCAM07114_034``
-    (a sequence at one zoom), ``ZCAM08114`` (a sequence at every zoom) - matched as a substring of the image's file name
-    (case-insensitive); ``sol:sequence`` (``363:ZCAM08394``) also works.  A trailing ``?`` (uncertain) is kept as
-    an entry and counted in ``uncertain``.  0.96 (Christian, 9 Nov): ``ZL:78:ZCAM08038`` - one eye of a sequence on a
-    sol (Chal Rocks sol 78 at 63 mm: the left eye low, the right high), key ``eye_sol_sequences``.  0.95.0: ``1150-1155:048`` (or ``1150:048``) - every frame of that zoom on
-    those sols (Christian, 28 Oct: Overlook Mountain's 48 mm images are low-state), key ``sol_zooms``.  0.94.4: an
-    entry starting with ``-`` takes frames OFF the list (any of
-    the forms above; it wins over every match, in either file, except a ``+`` entry: 0.98.15, pinned low): ``-0121_0677678972_053`` (sol 121 pointing 2).  A full product name also matches the same eye and spacecraft clock
-    whatever its product type and version (``ZL0_0091_0675031997_228RAD_...A03`` matches ``ZLF_0091_0675031997_228EBY_...J01``,
-    key ``clocks``).  Every other Mastcam-Z image is in the high-backlash state, except at
-    110 mm, which has a single state.  Returns {"entries", "sol_sequences", "clocks", "uncertain", "file"}.
-    """
+    the Mastcam-Z observations known to be in the low-backlash (regular) focus state.  One entry per line (several per line separated by commas;
+    ``#`` starts a comment): a full image name or any part of one - a stem (``ZL0_0121_0677679408_053RAD_N0041250ZCAM08114_034085A03``),
+    ``0121_0677679408_053`` (sol, clock), ``ZCAM07114_034`` (a sequence at one zoom), ``ZCAM08114`` (a sequence at every zoom) - matched as a
+    substring of the image's file name (case-insensitive); ``sol:sequence`` (``363:ZCAM08394``) also works.  A trailing ``?`` (uncertain) is kept as
+    an entry and counted in ``uncertain``.  0.96: ``ZL:78:ZCAM08038`` - one eye of a sequence on a sol (Chal Rocks sol 78 at 63 mm: the left eye low,
+    the right high), key ``eye_sol_sequences``.  0.95.0: ``1150-1155:048`` (or ``1150:048``) - every frame of that zoom on those sols (Overlook
+    Mountain's 48 mm images are low-state), key ``sol_zooms``.  0.94.4: an entry starting with ``-`` takes frames OFF the list (any of the forms
+    above; it wins over every match, in either file, except a ``+`` entry: 0.98.15, pinned low): ``-0121_0677678972_053`` (sol 121 pointing 2).  A
+    full product name also matches the same eye and spacecraft clock whatever its product type and version (``ZL0_0091_0675031997_228RAD_...A03``
+    matches ``ZLF_0091_0675031997_228EBY_...J01``, key ``clocks``).  Every other Mastcam-Z image is in the high-backlash state, except at 110 mm,
+    which has a single state.  Returns {"entries", "sol_sequences", "clocks", "uncertain", "file"}. """
     import re
     if path is False:                                  # no list: every Mastcam-Z image high-backlash
         return {"entries": set(), "sol_sequences": set(), "eye_sol_sequences": set(), "clocks": set(), "sol_zooms": [],
@@ -239,8 +236,8 @@ FOCUS_BELOW_SHIPPED = "mars2020_mastcam-z_focus_from_below.csv"   # in rover_pho
 
 
 def default_focus_below_path(root: Any = None):
-    """Christian, 26 Oct: the frames whose focus came into place from BELOW (the focus motor moving up) -
-    ``<root>/zcam_focus_from_below.csv``, else ``RPP_FOCUS_BELOW``, else ``<RPP_SCAPES>/zcam_focus_from_below.csv``."""
+    """The frames whose focus came into place from BELOW (the focus motor moving up) - ``<root>/zcam_focus_from_below.csv``, else ``RPP_FOCUS_BELOW``,
+    else ``<RPP_SCAPES>/zcam_focus_from_below.csv``."""
     from pathlib import Path
     if root:
         return Path(root) / FOCUS_BELOW_FILE
@@ -252,12 +249,10 @@ def default_focus_below_path(root: Any = None):
 
 
 def load_focus_below(path: Any = None, found: Any = "auto") -> Dict[str, Any]:
-    """The focus-approach list (Christian, 26 Oct: "two different backlash effects superimposed").  The default -
-    no entry - is the focus mechanism coming DOWN into place (sol 93 ZCAM00034, sol 102 ZCAM08062); an entry marks
-    frames whose focus came into place from below (sols 92 and 93 ZCAM00033; sol 121 ZCAM08114 pointings 1, 3, 5),
-    a slightly shorter effective focal length at the same counts.  Independent of the zoom (low / high backlash)
-    list: a frame can be on both.  Same syntax as :func:`load_low_backlash` (sol:sequence, sol_clock, stems, ``-``
-    to take frames off); applies at every zoom, 110 mm included."""
+    """The focus-approach list.  The default - no entry - is the focus mechanism coming DOWN into place (sol 93 ZCAM00034, sol 102 ZCAM08062); an
+    entry marks frames whose focus came into place from below (sols 92 and 93 ZCAM00033; sol 121 ZCAM08114 pointings 1, 3, 5), a slightly shorter
+    effective focal length at the same counts.  Independent of the zoom (low / high backlash) list: a frame can be on both.  Same syntax as
+    :func:`load_low_backlash` (sol:sequence, sol_clock, stems, ``-`` to take frames off); applies at every zoom, 110 mm included."""
     from pathlib import Path
     shipped = Path(path) if path else Path(__file__).resolve().parents[1] / "data" / FOCUS_BELOW_SHIPPED
     if found == "auto":
@@ -528,8 +523,8 @@ def image_focal_fits(rec, project, min_observations: int = 20, loss_px: float = 
                         "ratio_label": (f_fit / float(lf)) if lf else None,
                         "sd_ratio": (sd * f_cam / float(lf)) if lf else None,
                         "rotation_mdeg": float(np.degrees(np.linalg.norm(sol.x[:3])) * 1e3),
-                        # 0.94.5 (Christian, 27 Oct): the camera's principal point - per image in the states run
-                        # (ZCAM_BIN_REFINE=focal_pp frees ZR's), where the right eye's state shows (Seitah Overlook)
+                        # 0.94.5: the camera's principal point - per image in the states run (ZCAM_BIN_REFINE=focal_pp frees ZR's), where the right
+                        # eye's state shows (Seitah Overlook)
                         "cx_px": float(cam.params[2]), "cy_px": float(cam.params[3]),
                         "center_source": "navcam station" if free_c else "solved",
                         "center_offset_m": float(np.linalg.norm(Cp + sol.x[4:7] - C)) if free_c else 0.0,
@@ -538,8 +533,8 @@ def image_focal_fits(rec, project, min_observations: int = 20, loss_px: float = 
 
 
 REGULAR_MARGIN = 0.004       # groups this far above the regular state (ratio 1) enter the backlash-ratio fit
-# 0.97.23 (Christian, 13 Nov 2026: "Do both of those things" - the three Skinner Ridge sequences to the low list, and
-# the sloped line as the state threshold in every block).  Per camera group: the high (backlash) state's f / label f as
+# 0.97.23: the three Skinner Ridge sequences are on the low list, and the sloped line is the state threshold in every
+# block.  Per camera group: the high (backlash) state's f / label f as
 # a line in focus count, ratio = a + b (focus - 600), and the gap from it down to the low (regular) state.
 #   a, b   Skinner Ridge, freeze block of 12 Nov 2026 (0.97.4): the high-state groups of ZCAM08513 and ZCAM08517
 #          (ZL034 27 groups, focus 162-1230; ZR034 28 groups, focus 216-1278), least squares
@@ -830,13 +825,11 @@ def classify_groups(project, fits: Dict[str, Dict[str, Any]], model: Optional[Di
 
 
 def mixed_group_state(row: Dict[str, Any], z_min: float = 3.0) -> Optional[str]:
-    """0.93.4 (Christian, Seitah Overlook ZCAM08114): a focus group in which only some images are on the low-backlash
-    list holds both states - the list marks the regular exceptions, e.g. pointings 2 and 4 of a five-pointing
-    mosaic at one focus count.  Its unlisted images are judged against the listed ones of the same group, not against
-    the absolute threshold (uncalibrated zooms put both states below it): backlash unless they fit clearly on the
-    listed side of the midpoint (the listed ratio + half the block's state gap) - then the group keeps its own call
-    (the rule never makes a group regular; ZCAM05086 at Three Forks has a listed image at the backlash ratio).  Sets
-    and returns the group's state (for its unlisted images)."""
+    """0.93.4 (Seitah Overlook ZCAM08114): a focus group in which only some images are on the low-backlash list holds both states - the list marks the
+    regular exceptions, e.g. pointings 2 and 4 of a five-pointing mosaic at one focus count.  Its unlisted images are judged against the listed ones
+    of the same group, not against the absolute threshold (uncalibrated zooms put both states below it): backlash unless they fit clearly on the
+    listed side of the midpoint (the listed ratio + half the block's state gap) - then the group keeps its own call (the rule never makes a group
+    regular; ZCAM05086 at Three Forks has a listed image at the backlash ratio).  Sets and returns the group's state (for its unlisted images)."""
     listed = row.get("listed_names") or []
     if not listed or row.get("all_listed") or row.get("state") == "single" or row.get("implausible"):
         return None                                      # (implausible: a failed bin, neither state - left as it was)

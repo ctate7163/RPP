@@ -151,7 +151,7 @@ def plot_focus_breathing(project: SfmProject, table: List[Dict[str, Any]], fits:
         axes[0][0].set_axis_off()
     elif len(groups) > 1:
         from ..calib.constrain import panel_letters
-        panel_letters(axes)                 # 27 Oct (Christian): "A. title", left-justified, as the maps
+        panel_letters(axes)                 # 27 Oct: "A. title", left-justified, as the maps
     fig.tight_layout()
     out = Path(out_png)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -285,8 +285,8 @@ def refit_param_lines(rec, project: SfmProject, model: Optional[Dict[str, Any]] 
     db = (project.settings.get("database") or {}).get("cameras") or {}
     obs = _observations_per_camera(rec)
     groups: Dict[str, List[Dict[str, Any]]] = {}
-    # 0.95.0 (Christian, 28 Oct: Chal Rocks' ZR079 fy line fits with 42 px rms, ZR110 24 px): only the zooms with real
-    # models go on lines (``zcam_line_zooms``, default 34, 48, 63); the other zooms' bins keep their refined values
+    # 0.95.0 (Chal Rocks' ZR079 fy line fits with 42 px rms, ZR110 24 px): only the zooms with real models go on lines (``zcam_line_zooms``, default
+    # 34, 48, 63); the other zooms' bins keep their refined values
     lz = project.settings.get("zcam_line_zooms")
     line_zooms = {int(z) for z in (lz if lz is not None else LINE_ZOOMS)}
     skipped_zooms: Dict[str, int] = {}
@@ -304,10 +304,9 @@ def refit_param_lines(rec, project: SfmProject, model: Optional[Dict[str, Any]] 
         if zoom_ is not None and zoom_ not in line_zooms:
             skipped_zooms[str(c["group"])] = zoom_
             continue
-        # 1.1.0 (Christian, 1 Dec 2026: the Seitah sol 121 zoom ladder): ``zcam_line_skip`` - sequences whose bins stay
-        # off the lines and keep their refined values, as "ZCAM08114" (every zoom) or "ZCAM08114:63" (one zoom).  A
-        # ladder's few frames per zoom get no sequence offset of their own, sit at one end of the focus range, and on
-        # the block's line came out at 2.5-3.3 px (ZR 63 mm, 30 Nov)
+        # 1.1.0 (the Seitah sol 121 zoom ladder): ``zcam_line_skip`` - sequences whose bins stay off the lines and keep their refined values, as
+        # "ZCAM08114" (every zoom) or "ZCAM08114:63" (one zoom).  A ladder's few frames per zoom get no sequence offset of their own, sit at one end
+        # of the focus range, and on the block's line came out at 2.5-3.3 px (ZR 63 mm, 30 Nov)
         if c.get("sequence") and _line_skipped(project, str(c["sequence"]), zoom_):
             skipped_bins.append(str(key))
             continue
@@ -372,9 +371,9 @@ def refit_param_lines(rec, project: SfmProject, model: Optional[Dict[str, Any]] 
             seq_off: Dict[str, float] = {}
             seq_rows: Dict[str, Dict[str, Any]] = {}
             if len(common) >= 2 and fit_slope:
-                # 0.95.0 (Christian, 27 Oct): one intercept per sequence (block, sol, sequence) with enough frames
-                # and observations, drawn to 0 (the state's line is the sequences' weighted mean); the thin ones on
-                # the line itself.  The offset is the same for fx and fy (the aspect's share of it is < 0.05 %)
+                # 0.95.0: one intercept per sequence (block, sol, sequence) with enough frames and observations, drawn to 0 (the state's line is the
+                # sequences' weighted mean); the thin ones on the line itself.  The offset is the same for fx and fy (the aspect's share of it is <
+                # 0.05 %)
                 seqs = _sequence_offsets_for(use, forms.MIN_SEQ_IMAGES, forms.MIN_SEQ_OBS)
                 sfree = [k for k, v in seqs.items() if not v["held"]]
                 if len(sfree) < 2:                     # one sequence: no offset to tell from the line
@@ -532,12 +531,11 @@ def _model_name(cam) -> str:
 
 def focus_line_change_px(rec, project: SfmProject, before: Dict[int, Any], lines: Dict[str, Any],
                          skip_groups: Iterable[str] = ()) -> Dict[str, Any]:
-    """0.95.0 (Christian, 28 Oct): how far a refit of the focus lines moved the Mastcam-Z bin cameras - the largest
-    change, in px, of fx, fy, cx or cy between ``before`` (a :func:`rover_photogrammetry.sfm.zcam_guard.snapshot` taken at the start
-    of the round: the bins on the last refit's lines, or at the focus model in round 1) and the cameras now set on
-    the new lines (``lines``: the refit's result; groups without lines, or in ``skip_groups``, are left out), per
-    group and over all.  ``{"max_px": float | None, "groups": {group: px}}``.  Stage 2 skips its remaining line
-    rounds when ``max_px`` is below ``zcam_line_settle_px``."""
+    """0.95.0: how far a refit of the focus lines moved the Mastcam-Z bin cameras - the largest change, in px, of fx, fy, cx or cy between ``before``
+    (a :func:`rover_photogrammetry.sfm.zcam_guard.snapshot` taken at the start of the round: the bins on the last refit's lines, or at the focus model
+    in round 1) and the cameras now set on the new lines (``lines``: the refit's result; groups without lines, or in ``skip_groups``, are left out),
+    per group and over all.  ``{"max_px": float | None, "groups": {group: px}}``.  Stage 2 skips its remaining line rounds when ``max_px`` is below
+    ``zcam_line_settle_px``."""
     db = (project.settings.get("database") or {}).get("cameras") or {}
     skip = set(skip_groups)
     out: Dict[str, Any] = {"max_px": None, "groups": {}}

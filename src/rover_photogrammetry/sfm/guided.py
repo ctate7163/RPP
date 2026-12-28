@@ -47,11 +47,10 @@ GUIDED_DEFAULTS = {"families": ("Z",), "max_px": 3.0, "max_ratio": 0.85, "max_di
                    # at this step (Chal Rocks tiny, 23 Oct 15:11), and the threads saved nothing on the tiny blocks
                    # (120 s either way): the time is in the pair selection and the database, not the matching
                    "workers": 1,                     # 0: min(8, CPU count)
-                   # 0.95.0 (Christian, 28 Oct): "weak" - the Mastcam-Z frames with fewer than weak_navcam_ties anchor
-                   # ties (none included), matched before the exclusion after the stage-2 round exclude_after_round
-                   # (Overlook Mountain lost 101 frames "no tie points" in round 2, then the guided step found 735 k
-                   # Navcam-Z matches it could no longer give them); "all" - that pass and then every frame after the
-                   # rounds (the 0.94 pass, +15-19 % ties at 8000 pairs and ~2 h); "final" - the 0.94 pass only
+                   # 0.95.0: "weak" - the Mastcam-Z frames with fewer than weak_navcam_ties anchor ties (none included), matched before the
+                   # exclusion after the stage-2 round exclude_after_round (Overlook Mountain lost 101 frames "no tie points" in round 2, then
+                   # the guided step found 735 k Navcam-Z matches it could no longer give them); "all" - that pass and then every frame after
+                   # the rounds (the 0.94 pass, +15-19 % ties at 8000 pairs and ~2 h); "final" - the 0.94 pass only
                    "scope": "weak", "weak_navcam_ties": 50}
 SCOPES = ("weak", "all", "final")
 

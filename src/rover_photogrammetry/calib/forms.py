@@ -2,17 +2,13 @@
 The frozen camera-model forms: which COLMAP model each camera family uses, which parameters are held at zero,
 and what varies with what.  :func:`validate` says whether a model file follows its form.
 
-Navcam and Hazcam: ``THIN_PRISM_FISHEYE`` at the full detector frame (5120 x 3840) with sx1 = sy1 = 0 held;
-fx, fy and k1 are linear in the camera temperature; fx, fy, cx, cy carry early-mission offsets before a sol; the
-stereo rig rotation drifts linearly in sol.  The Navcam's stereo temperature change is carried one of two ways
-(:func:`navcam_form`): ``rig_T`` (0.99.11, Christian 17 Nov 2026: "remove the pp temp dependence and instead fit the
-roll pitch and yaw change with sol and temperature") - cx, cy constant, the rig rotation linear in temperature too (the
-rig file's ``thermal``: pitch, yaw, roll mdeg/degC about T0_degC); or ``pp_T`` (up to 0.99.10) - cx, cy linear in
-temperature (px/degC), the rig one rotation for every temperature.  A model folder with both counts the change twice
-(:func:`rover_photogrammetry.calib.models.check_form`).  Mastcam-Z: ``FULL_OPENCV`` at 1648 x 1200 with p1 = p2 = k3 = 0
-held; fx, fy are lines in focus count per eye and backlash state, cx, cy per the ``pp`` terms, k1, k2 constant; no
-temperature term.
-"""
+Navcam and Hazcam: ``THIN_PRISM_FISHEYE`` at the full detector frame (5120 x 3840) with sx1 = sy1 = 0 held; fx, fy and k1 are linear in the camera
+temperature; fx, fy, cx, cy carry early-mission offsets before a sol; the stereo rig rotation drifts linearly in sol.  The Navcam's stereo temperature
+change is carried one of two ways (:func:`navcam_form`): ``rig_T`` (0.99.11) - cx, cy constant, the rig rotation linear in temperature too (the rig
+file's ``thermal``: pitch, yaw, roll mdeg/degC about T0_degC); or ``pp_T`` (up to 0.99.10) - cx, cy linear in temperature (px/degC), the rig one
+rotation for every temperature.  A model folder with both counts the change twice (:func:`rover_photogrammetry.calib.models.check_form`).  Mastcam-Z:
+``FULL_OPENCV`` at 1648 x 1200 with p1 = p2 = k3 = 0 held; fx, fy are lines in focus count per eye and backlash state, cx, cy per the ``pp`` terms,
+k1, k2 constant; no temperature term. """
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,19 +27,17 @@ PARAM_NAMES: Dict[str, Tuple[str, ...]] = {
 INTRINSIC_CORE = ("fx", "fy", "cx", "cy")          # focal length and principal point; everything else is distortion
 # full detector frame (width, height) at downsample scale 1, by camera family
 FULL_FRAME = {"N": (5120, 3840), "F": (5120, 3840), "R": (5120, 3840), "Z": (1648, 1200)}
-# 0.97.0 (Christian, 12 Nov 2026: "Add z026 and z100 to chal rocks and seitah overlook"): 26 and 100 mm join the zooms
-# RPP aligns.  Neither has a focus model: their bin cameras start from the label model and refine in the block (as
-# 48-110 mm did before their first joint); they carry ties between the other zooms.  A site takes them only when its
-# "zcam" list names them.
+# 0.97.0: 26 and 100 mm join the zooms RPP aligns.  Neither has a focus model: their bin cameras start from the label model and refine in the block
+# (as 48-110 mm did before their first joint); they carry ties between the other zooms.  A site takes them only when its "zcam" list names them.
 ZCAM_ZOOMS = (26, 34, 48, 63, 79, 100, 110)
 ZCAM_ZOOMS_WITH_JOINT = (34, 48, 63, 79, 110)       # the zooms with a joint and a focus model
 # the two Mastcam-Z focus (backlash) states: "backlash" is the high-focal-length state every image is in unless the
 # low-backlash list or its own focal fit puts it in the "regular" (low-focal-length, label-like) state
 ZCAM_STATES = ("backlash", "regular")
 ZCAM_DEFAULT_STATE = "backlash"
-# 0.93.5 (Christian, 22 Oct): 110 mm (the end of the zoom's mechanical range) has no backlash state - its images are
-# "single": the low-backlash lists never apply, no regular state is derived or checked, its frames anchor the
-# per-state corrections of the other zooms (they tie to them through the block's points without a state of their own)
+# 0.93.5: 110 mm (the end of the zoom's mechanical range) has no backlash state - its images are "single": the low-backlash lists never apply, no
+# regular state is derived or checked, its frames anchor the per-state corrections of the other zooms (they tie to them through the block's points
+# without a state of their own)
 # 0.97.0: 26 mm keeps the default (high) state like any frame off the low list - the zoom can only have come down to
 # it, and the low lists cover 27-109 mm; it is not "single", so nothing anchors on it.  100 mm has both states.
 ZCAM_SINGLE_STATE_ZOOMS = (110,)
@@ -65,8 +59,8 @@ def is_single_state(key: Any) -> bool:
 
 
 def zcam_focus_below(key: Any) -> bool:
-    """0.94.4 (Christian, 26 Oct): a Mastcam-Z bin camera of frames whose focus came into place from below -
-    ``_fb`` in its key (``ZL034_F01254_fb``, ``ZL034_F01254_fb_reg@block``)."""
+    """0.94.4: a Mastcam-Z bin camera of frames whose focus came into place from below - ``_fb`` in its key (``ZL034_F01254_fb``,
+    ``ZL034_F01254_fb_reg@block``)."""
     return "fb" in str(key).split("@", 1)[0].split("_")[1:]
 
 
@@ -136,33 +130,28 @@ ZCAM_LINE_PARAMS = {"ZL": ("fx", "fy", "k1", "k2", "p1", "p2"), "ZR": ("fx", "fy
 ZCAM_FORM_ID = "zcam-v2"                 # 0.91: p1, p2 refined (zcam-v1 held them at 0; its files still load)
 ZCAM_LINE_FORMS = ("free", "common", "constant", "pinned", "pinned_slope")
 ZCAM_MAX_P = 5e-3                        # |p1|, |p2| beyond this is not a lens (Rochette 20 Oct: 7.5e-4, 4.2e-4)
-# 0.95.0 (Christian, 27 Oct: "the focal length is not curved over focus; different sequences sit at different linear
-# offsets with the same slope"): each sequence (block, sol, sequence) of an eye sits at an intercept offset on fx
-# (fy x the aspect) on top of the eye's line, in the Mastcam-Z joint (rpp_studies.calibration.ztied) and the blocks' line refit
-# (rover_photogrammetry.sfm.zcam); drawn to 0 with an sd of SEQ_OFFSET_SD x f; a sequence with fewer than MIN_SEQ_IMAGES frames or
-# MIN_SEQ_OBS observations holds its offset at 0.  Needs sequence bins (zcam_bin_by "sequence")
+# 0.95.0: each sequence (block, sol, sequence) of an eye sits at an intercept offset on fx (fy x the aspect) on top of the eye's line, in the
+# Mastcam-Z joint (rpp_studies.calibration.ztied) and the blocks' line refit (rover_photogrammetry.sfm.zcam); drawn to 0 with an sd of SEQ_OFFSET_SD x
+# f; a sequence with fewer than MIN_SEQ_IMAGES frames or MIN_SEQ_OBS observations holds its offset at 0.  Needs sequence bins (zcam_bin_by "sequence")
 SEQ_OFFSET_SD = 0.005
 MIN_SEQ_IMAGES = 5
 MIN_SEQ_OBS = 500
 
-# 0.93 (Christian, 22 Oct): Mastcam-Z distortion terms held at fixed values per zoom and eye, in the blocks, the
-# image priors and the Mastcam-Z joint.  34 mm: k2 (ZL +0.5, ZR +0.6 - the 22 Oct joint fitted +0.484 +- 0.010 and
-# +0.615 +- 0.009, k1 and k2 correlating 0.98 over the frame); p1, p2 vary at 34 and 48 mm.  63, 79, 110 mm: k2, p1,
-# p2 = 0 (the narrow fields cannot separate them from k1, the principal point and the rig).
+# 0.93: Mastcam-Z distortion terms held at fixed values per zoom and eye, in the blocks, the image priors and the Mastcam-Z joint.  34 mm: k2 (ZL
+# +0.5, ZR +0.6 - the 22 Oct joint fitted +0.484 +- 0.010 and +0.615 +- 0.009, k1 and k2 correlating 0.98 over the frame); p1, p2 vary at 34 and 48
+# mm.  63, 79, 110 mm: k2, p1, p2 = 0 (the narrow fields cannot separate them from k1, the principal point and the rig).
 _NARROW_FIXED = {"k2": 0.0, "p1": 0.0, "p2": 0.0}
 ZCAM_FIXED_TERMS: Dict[int, Dict[str, Dict[str, float]]] = {
-    # 0.95.1 (Christian, 29 Oct): ZL stays 0.5 (last free fit 0.484: "they are not significant, so the important thing
-    # is just that they are held at a reasonable value until there is evidence of another significant value")
+    # 0.95.1: ZL stays 0.5 (last free fit 0.484): the difference is not significant, and what matters is that the term is held at a reasonable value
     34: {"ZL": {"k2": 0.5}, "ZR": {"k2": 0.6}},
-    # 0.95.1 (Christian, 29 Oct: "for all zooms, hold k2 at its last fit value rounded down to the lowest tenth ... We
-    # don't want the k1/k2 degeneracy getting into the rig refinement"): 48 mm last fitted 1.474 / 1.430 (28 Oct)
+    # 0.95.1: k2 is held at its last fitted value rounded down to the lowest tenth, so that k1 and k2, which trade against each other, stay out of the
+    # rig's refinement: 48 mm last fitted 1.474 / 1.430 (28 Oct)
     48: {"ZL": {"k2": 1.4}, "ZR": {"k2": 1.4}},
     63: {"ZL": dict(_NARROW_FIXED), "ZR": dict(_NARROW_FIXED)},
     79: {"ZL": dict(_NARROW_FIXED), "ZR": dict(_NARROW_FIXED)},
     100: {"ZL": dict(_NARROW_FIXED), "ZR": dict(_NARROW_FIXED)},     # 0.97.0: as 79 mm (26 mm: nothing held yet)
-    # 1 Nov (Christian: "hold z110 k1 at zero for now and test if k1 is significant"): the 1 Nov joint fitted k1 +0.42 /
-    # +0.39 (79 mm: -0.23) with fy / fx 0.993 - at 6 deg the field cannot separate k1 from the far-field geometry;
-    # the joint's distortion tests free k1 alone (delta chi2, curve change)
+    # 110 mm: k1 held at 0.  The joint of 1 Nov fitted k1 +0.42 / +0.39 (79 mm: -0.23) with fy / fx 0.993 - at 6 deg the field cannot separate k1 from
+    # the far-field geometry; the joint's distortion tests free k1 alone (delta chi2, curve change)
     110: {"ZL": dict(_NARROW_FIXED, k1=0.0), "ZR": dict(_NARROW_FIXED, k1=0.0)},
 }
 

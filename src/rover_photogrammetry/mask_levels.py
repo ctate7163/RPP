@@ -1,10 +1,9 @@
 """
 rover_photogrammetry.mask_levels - the mask from the mask model's probability, without torch (0.99.9).
 
-Christian, 16 Nov 2026: "Remove the dilation morphology. Use connected component to remove small islands of pixels"
-and "Write out the probability map as well as the binary mask. SfM wants a generous margin, while the dense, mesh and
-panorama steps want a tight edge. With the probability on disk, each step can apply its own threshold without rerunning
-the network."
+Small islands of pixels are removed as connected components; nothing is dilated.  The probability is written beside the
+binary mask, because the alignment wants a generous margin and the dense, mesh and panorama steps want a tight edge: each
+step applies its own threshold to it, and the network does not run again.
 
 Processing writes ``processed/masks_prob/<stem>.png`` beside the binary ``masks/<stem>.png``: P(terrain) x 255,
 8-bit, on the same padded frame as the image, 0 where there is no data or a static mask excludes.  A block made with a
@@ -32,9 +31,8 @@ STEP_KEYS = ("sfm", "tight")   # sfm: feature extraction and matching; tight: de
 
 
 def remove_small_islands(include: np.ndarray, min_px: int) -> np.ndarray:
-    """0.99.9 (Christian, 16 Nov 2026: "Remove the dilation morphology. Use connected component to remove small
-    islands of pixels"): a bool include map with every 8-connected island of fewer than ``min_px`` pixels flipped -
-    small terrain specks inside the rover and small rover specks inside the terrain (``min_px`` <= 0: unchanged)."""
+    """0.99.9: a bool include map with every 8-connected island of fewer than ``min_px`` pixels flipped - small terrain specks
+    inside the rover and small rover specks inside the terrain (``min_px`` <= 0: unchanged)."""
     inc = np.asarray(include, bool)
     if min_px <= 0 or inc.size == 0:
         return inc

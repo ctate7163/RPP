@@ -58,8 +58,7 @@ XMP_OLD_NS = ("https://github.com/ctate7163/MPPP/ns/1.0/", "https://github.com/c
 XMP_OLD_PREFIX = "mppp"                     # stereo panoramas and processed images written before 0.99
 
 # ---- 0.99.2: British spellings that stay ------------------------------------------------------------------
-# (Christian, 16 Nov 2026: "scrub the code, text, and documentation for `centre` and `colour` and other British-specific
-# spelling. Use center and color.")  The code, the text and the documentation use American spelling since 0.99.2.
+# The code, the text and the documentation use American spelling since 0.99.2.
 # What a file, a run key or another program reads keeps its spelling, so v0p98 and v0p99 read each other's files
 # and no block runs again: keys in JSON and in the reports (``"centre"`` of a block or a ground plane,
 # ``centre_rms_px``, ``"coloured"`` in ods.json's coverage, ``"recentred"``), file names (``<station>_ods_centre.png``,

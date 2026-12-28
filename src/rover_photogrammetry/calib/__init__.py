@@ -4,14 +4,12 @@ image or block, and their fits.
 
 The forms (:mod:`rover_photogrammetry.calib.forms`):
 
-* **Navcam** (family N, eyes L and R): COLMAP ``THIN_PRISM_FISHEYE`` at the full 5120 x 3840 frame with sx1 = sy1 = 0
-  held.  fx and fy are linear in the camera temperature (ppm/degC about T0), and so is k1 (per degC); fx, fy, cx, cy
-  carry offsets for the images before the early-mission sol.  NL is the rig reference (it keeps the label CAHVORE
-  pointing and position).  0.99.11 (Christian, 17 Nov 2026), the ``rig_T`` form: cx and cy are constant and the
-  stereo rig (NR from NL) rotates linearly in sol (with the knot of the pitch and yaw rates) and in the camera
-  temperature (pitch, yaw and roll per degC, the rig file's ``thermal``) - the stereo temperature change is a rotation
-  of the camera bar, not a principal-point motion.  The ``pp_T`` form (up to 0.99.10: cx, cy linear in temperature,
-  the rig with one rotation for every temperature) is still read; a folder must not have both.
+* **Navcam** (family N, eyes L and R): COLMAP ``THIN_PRISM_FISHEYE`` at the full 5120 x 3840 frame with sx1 = sy1 = 0 held.  fx and fy are linear in
+  the camera temperature (ppm/degC about T0), and so is k1 (per degC); fx, fy, cx, cy carry offsets for the images before the early-mission sol.  NL
+  is the rig reference (it keeps the label CAHVORE pointing and position).  0.99.11, the ``rig_T`` form: cx and cy are constant and the stereo rig (NR
+  from NL) rotates linearly in sol (with the knot of the pitch and yaw rates) and in the camera temperature (pitch, yaw and roll per degC, the rig
+  file's ``thermal``) - the stereo temperature change is a rotation of the camera bar, not a principal-point motion.  The ``pp_T`` form (up to
+  0.99.10: cx, cy linear in temperature, the rig with one rotation for every temperature) is still read; a folder must not have both.
 * **Hazcam** (families F and R): the same form, not calibrated yet; each image starts from the fisheye fitted to its
   own label CAHVORE (:mod:`rover_photogrammetry.calib.labelfit`, 0.93), a block from the median of its images' fits.
 * **Mastcam-Z** (family Z, zooms 34, 48, 63, 79, 110 mm): one calibration per zoom, ``FULL_OPENCV`` at 1648 x 1200
