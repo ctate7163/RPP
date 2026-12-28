@@ -7,64 +7,37 @@ fields of `rpp.pipeline.Settings` (see the [API reference](api.md)); `--set NAME
 ## rpp
 
 ```text
-usage: rpp [-h] [-v | -q] [--log FILE]
-            {process,align,run,sites,gui,cmods,mask,example,waypoints,maps,calib,mesh,depthmaps,ods,dense,metashape,nerfstudio,doctor,version} ...
+rpp: Mars rover PDS images to aligned, true-scale 3D.
 
-The ``rpp`` command: the pipeline (:mod:`rpp.pipeline`) and its bookkeeping from the shell.
+  First steps
+    rpp doctor                       what is installed and set, and what is missing
+    rpp example fetch                download a small Mars 2020 example (Rockytop, 44 PDS products)
+    rpp run rockytop_example --zcam  process and align it
 
-::
+  The pipeline
+    rpp pds fetch --sols A B         download the PDS products of a sol range into RPP_PDS
+    rpp sites [list|check|folder]    the blocks of rover stations RPP knows (rpp/data/sites.json)
+    rpp process SITE|WORK            PDS products to 16-bit images, masks, cameras and poses
+    rpp align WORK                   the COLMAP project: features, matching, bundle adjustment, health report
+    rpp run SITE|WORK                process, then align
+    rpp cmods [list|status|...]      the camera models in use
+    rpp mask [list|fetch|install]    the rover mask model
 
-    rpp process SITE|WORK [--root DIR] [--pds DIR] [--zcam] [--hazcam front|rear|both|none] [--set NAME=VALUE ...]
-                 [--settings FILE] [--dry-run]
-    rpp align WORK [--variant NAME] [--set ...] [--settings FILE] [--gui] [--stop-after STEP] [--force] [--status]
-    rpp run SITE|WORK [...]                  process, then align
-    rpp sites [list | check | folder SITE]   the site definitions (rpp/data/sites.json)
-    rpp cmod build PRODUCT.IMG ...                    RPP's camera model for a product, as <product>.cahvor
-    rpp cmods [list | promote PATH ... --note TEXT]   the camera models in use
-    rpp mask [list | fetch [NAME] | install FILE]      the terrain mask model
-    rpp example [fetch [--dest DIR] | build --pds DIR --zcam DIR --out DIR]   the Mars 2020 example data (Rockytop)
-    rpp pds fetch --sols FIRST LAST [--cameras ncam fcam rcam zcam] [--match TEXT] [--list] [--dest DIR]
-                                                     Mars 2020 products from the PDS Imaging Node into RPP_PDS
-                                                     (zcam: Mastcam-Z as calibrated by the instrument team, names
-                                                     like ..._0340LMA01, the products RPP uses). Sols up to about 650:
-                                                     the server it reads ends there (docs/quickstart.md)
-    rpp maps [all | zooms | figures 2 3 ...] [--out DIR] [--dpi N] [--background dtm|ortho] [--tag T] [--dems F;F] [--orthos F;F]
-    rpp calib navcam [--root DIR] [--group ecam_consensus | --blocks NAME=WORK ...] [--out DIR] [--promote-if-ok]
-    rpp calib zcam|nz|hazcam [--zoom Z] [--group G1,G2] [--navcam-group G] [--variant V] [--promote-if-ok]
-    rpp mesh WORK --station S003D1234 [--points PLY] [--colmap EXE] [--mesh-radius 75] [--plane-radius 200]   0.96: one clean surface
-    rpp depthmaps WORK --station ... [--cameras N] [--scale 1] [--photometry]   0.96: per-image depth / normal maps, the photometric cube
-    rpp ods WORK --station ... [--width 8192] [--ipd 0.064]                       0.96: the stereoscopic panorama, two eye images
-    rpp doctor                               what is set, what is missing (environment, dependencies, models)
-    rpp version
+  Exports
+    rpp gui                          the files that open a finished block in COLMAP or Metashape
+    rpp metashape WORK               an Agisoft Metashape job from an aligned block
+    rpp nerfstudio WORK              a Nerfstudio data set from an aligned block
 
-``-v`` / ``-q`` set the logging level, ``--log FILE`` tees the log to a file.  ``process``, ``align`` and ``run``
-write ``<WORK>/runs/<time>/log.txt`` and ``<WORK>/mppp_status.json`` as well (:func:`rpp.runner.run_logged`).
-Every subcommand returns an exit code (0 ok, 1 failed, 2 bad arguments, 3 a run is already going on).
+  Station products and the viewer (experimental; the "stations" extra)
+    rpp dense WORK --station S       the dense cloud around one rover station
+    rpp mesh / depthmaps / ods       its mesh, per-image depth maps and stereo panorama
+    rpp single-sites [STATION ...]   all of the above for the stations of a list, and the viewer's files
+    rpp view DIR                     a local copy of the viewer (single-sites --publish DIR) in the browser
+    rpp fusion-compare STATION ...   fusion and mesh variants, scored apart from the products
 
-positional arguments:
-  {process,align,run,sites,gui,cmods,mask,example,waypoints,maps,calib,mesh,depthmaps,ods,dense,metashape,nerfstudio,doctor,version}
-    process             select the PDS products of a site and process them into <WORK>/processed
-    align               align the images processed in a WORK folder
-    run                 process, then align a site
-    sites               the site definitions
-    gui                 write the COLMAP GUI files (open_in_colmap.bat ...) into finished projects
-    dense               the COLMAP dense reconstruction of a finished block (0.95.0)
-    cmods               the camera models in use
-    mask                the terrain mask model
-    example             the Mars 2020 example data (Rockytop, sols 461-464): fetch or build
-    waypoints           the Mars 2020 waypoint table in use (cached download or packaged snapshot)
-    maps                the M20 site-map figures (rpp_studies.sites) from the official blocks of
-                        sites.json
-    calib               the camera calibrations (0.91: the Navcam tied joint, the Mastcam-Z joint)
-    doctor              what is set, what is missing: environment variables, dependencies, models,
-                        waypoints
-    version             the RPP version
-
-options:
-  -h, --help            show this help message and exit
-  -v, --verbose         debug messages
-  -q, --quiet           warnings only
-  --log FILE            also write the log to this file
+"rpp COMMAND --help" lists a command's options.  -v / -q set the logging level and --log FILE copies the log to a
+file.  process, align and run also write <WORK>/runs/<time>/log.txt and <WORK>/mppp_status.json.  Exit codes: 0 ok,
+1 failed, 2 bad arguments, 3 a run is already going on.  Documentation: https://ctate7163.github.io/RPP/
 ```
 
 ## rpp process
@@ -250,81 +223,6 @@ options:
   -h, --help  show this help message and exit
   --refresh   download the current table now (every sync should)
 ```
-
-## rpp maps
-
-```text
-usage: rpp maps [-h] [--out DIR] [--dpi DPI] [--background {dtm,ortho,white}] [--tag TAG]
-                 [--sites-file FILE] [--dems DEMS] [--orthos ORTHOS]
-                 [what ...]
-
-positional arguments:
-  what                  all (default) | zooms | figures [2 3 4 5 6]
-
-options:
-  -h, --help            show this help message and exit
-  --out DIR             output folder (default <repo>/Claude outputs/maps_<yyyymmdd>)
-  --dpi DPI
-  --background {dtm,ortho,white}
-  --tag TAG             appended to every figure name
-  --sites-file FILE
-  --dems DEMS           1 m DTM GeoTIFFs, os.pathsep-separated (M20_DEMS)
-  --orthos ORTHOS       orthomosaic GeoTIFFs (M20_ORTHOS)
-```
-
-## rpp calib
-
-```text
-usage: rpp calib [-h] [--variant VARIANT] [--root DIR] [--group GROUP] [--zoom ZOOM]
-                  [--navcam-group NAVCAM_GROUP] [--blocks [NAME=WORK ...]] [--sites-file FILE]
-                  [--out DIR] [--points POINTS] [--zpoints ZPOINTS] [--hold [HOLD ...]]
-                  [--knot KNOT] [--aniso-f] [--no-diagnostics] [--include-failed] [--no-k-tests]
-                  [--promote-if-ok] [--no-promote] [--note NOTE]
-                  {navcam,zcam,nz,hazcam}
-
-positional arguments:
-  {navcam,zcam,nz,hazcam}
-                        navcam: the one-adjustment joint over the finished Navcam blocks; zcam:
-                        the Mastcam-Z joint over the finished Navcam + Mastcam-Z blocks, the
-                        Navcam held at the models in use; nz: the combined joint (both laws free)
-                        compared with the Navcam-only law - a check, never promoted; hazcam: the
-                        Hazcam law (Navcam form) from the finished blocks with Hazcams (0.93)
-
-options:
-  -h, --help            show this help message and exit
-  --variant VARIANT     the blocks' project colmap_<variant> (default colmap; the Hazcam-only
-                        alignments: hazcam)
-  --root DIR            the scapes root (default: RPP_SCAPES)
-  --group GROUP         site group(s) of the blocks, comma-separated (default ecam_consensus /
-                        zcam<zoom>_joint, else zcam<zoom>_consensus); zcam / nz take the sites
-                        whose "zcam" list has the zoom
-  --zoom ZOOM           zcam: the Mastcam-Z zoom (default 34)
-  --navcam-group NAVCAM_GROUP
-                        nz: also the finished Navcam-only blocks of this group (e.g.
-                        ecam_consensus), 3000 points each, so the combined Navcam law is held by
-                        every Navcam block
-  --blocks [NAME=WORK ...]
-                        blocks given explicitly instead
-  --sites-file FILE
-  --out DIR             the study folder (default <root>/camera_analysis/navcal_tied_<date>)
-  --points POINTS       Navcam points per block (default 8000)
-  --zpoints ZPOINTS     zcam: Mastcam-Z-only points per block (default 8000; every Navcam-
-                        Mastcam-Z point with a third look is kept besides)
-  --hold [HOLD ...]     global terms held (default Q0_yaw)
-  --knot KNOT           the pitch hinge sol (default the rig file's)
-  --aniso-f             separate fx and fy thermal slopes (default: one ppm/degC per eye, fy tied
-                        to fx)
-  --no-diagnostics      skip the per-block diagnostic pass (no gate then)
-  --include-failed      also blocks whose alignment health is FAIL (left out by default)
-  --no-k-tests          zcam: skip the k1/k2 likelihood-ratio tests (2 more adjustments)
-  --promote-if-ok       promote the candidate when every check passes
-  --no-promote          never promote (overrides --promote-if-ok)
-  --note NOTE           promotion note
-```
-
-`--iterations N` and `--passes N` (0.95.3; `zcam` and `nz`): Ceres iterations per pass of the adjustment and of its
-tests (default 100) and the number of passes (default 2, the covariance on the last). `zcam_backlash_rerun.bat`
-runs the joints with `--iterations 300`.
 
 ## rpp doctor
 
@@ -562,8 +460,7 @@ frame has no source pixel. `transform_matrix` is camera to world with OpenGL cam
 ns-train splatfacto --data <project>\nerfstudio nerfstudio-data
 ```
 
-`rpp run SITE --metashape --nerfstudio` - and `scripts\windows\ecam_block.bat SITE` - align a site's Navcam +
-Hazcam block and write both exports.
+`rpp run SITE --metashape --nerfstudio` aligns a site's block and writes both exports.
 
 ## rpp view
 

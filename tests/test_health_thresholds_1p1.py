@@ -1,7 +1,6 @@
 """1.1.0 (Christian, 1 Dec 2026): warn limits set so the good blocks of 30 Nov - 1 Dec pass; the fail limits that
 caught real problems stay (Bell Island Large's 2.82 deg pointing scatter)."""
 from rpp.sfm.health import DEFAULT_THRESHOLDS as T, _status, camera_model_key
-from rpp_studies.calibration.screening import rejudge
 
 
 def test_camera_model_keys():
@@ -20,12 +19,3 @@ def test_good_block_values_pass_and_real_failures_stay():
     assert _status("attitude_residual_p95_deg", 2.82, T) == "fail"      # Bell Island Large
     assert _status("cross_station_fraction", 0.009, T) == "pass"        # Broom Point
     assert _status("cross_station_fraction", 0.004, T) == "fail"
-
-
-def test_rejudge_uses_camera_limits():
-    rep = {"checks": [
-        {"section": "camera model", "check": "focal_change_pct", "value": 0.8, "status": "warn", "note": "ZL034_F1"},
-        {"section": "camera model", "check": "ray_displacement_max_px", "value": 25.0, "status": "warn", "note": "RL"},
-        {"section": "camera model", "check": "focal_change_pct", "value": 0.8, "status": "warn", "note": "NL_T-020"}]}
-    v, changed = rejudge(rep)
-    assert v == "warn" and len(changed) == 2                               # the Navcam's 0.8 % still warns

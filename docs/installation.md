@@ -41,8 +41,7 @@ rpp doctor
 
 ## From the repository
 
-Install from a clone to change the code, to run the notebooks, or to use the research studies (`rpp_studies`),
-which are not in the PyPI package.
+Install from a clone to change the code or to run the notebooks.
 
 ```bash
 conda create -n rpp -c conda-forge python=3.12 git -y
@@ -89,10 +88,9 @@ The base install reads and processes PDS products. The other parts of the pipeli
 | `plots` | matplotlib, pillow | health and camera plots |
 | `stations` | open3d, huggingface_hub, xatlas | station products and the viewer (`ibr` is the name of this group before 1.0) |
 | `notebooks` | jupyterlab, matplotlib, pillow | the notebooks in `notebooks/` |
-| `error`, `maps`, `rover`, `release` | matplotlib, rasterio, pyproj, spiceypy, ... | the research studies of a source checkout |
 | `dev` | pytest, flake8, nbformat, pillow | tests and static checks |
 | `docs` | mkdocs, mkdocs-material, mkdocstrings | this documentation site |
-| `all` | pipeline, stations, notebooks, error, maps, rover, dev | everything except `release` and `docs` |
+| `all` | pipeline, stations, notebooks, dev | everything except `docs` |
 
 For example, `pip install "rover-photogrammetry[pipeline,stations]"` installs the pipeline and the station products.
 
@@ -123,8 +121,7 @@ waypoint table.
 The pip `pycolmap` wheel for Windows is CPU-only, and the conda-forge CUDA build cannot be combined with the pip
 `pyceres` that the bundle adjustment needs. Keep the main environment on the pip wheels and create
 `envs/rpp_gpu.yml` for SIFT extraction and dense stereo; point `RPP_GPU_PYTHON` at its `python.exe` and extraction runs there as
-a subprocess. LightGlue matching runs on the main environment's torch GPU when there is one. The Windows batch files
-are described in [Windows batch files](WINDOWS.md).
+a subprocess. LightGlue matching runs on the main environment's torch GPU when there is one.
 
 ## The GPU for station products
 

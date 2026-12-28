@@ -139,8 +139,7 @@ Dense reconstruction, the Metashape project and the Nerfstudio export are descri
 WORK folder whose `run_done.json` has the same key is skipped by the batch scripts; promoting a camera model changes
 the key and realigns every block.
 
-## Batch runs
+## Many sites
 
-`scripts/run_sites.py --group ecam_consensus` and `scripts/process_sites.py --all` run site after site with logs
-and status files. On Windows the same runs are double-click batch files; see
-[Windows batch files](WINDOWS.md).
+`rpp run SITE` skips a block that is finished with the same settings and models, so a loop over the names of
+`rpp sites list` makes what is missing and can be started again at any time.

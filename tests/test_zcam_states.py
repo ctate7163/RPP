@@ -1,8 +1,5 @@
 """0.94.4 (Christian, 25 Oct): the found list is always read (with "-" lines taking frames off), a states run gives
 every Mastcam-Z image its own camera, and `rpp zcam-states` tells which frames are in the low backlash state."""
-import json
-
-import numpy as np
 import pytest
 
 
@@ -84,75 +81,6 @@ def test_cameras_per_image_and_per_sequence():
     assert {zcam_key_zoom(k) for k in cams} == {34} and {zcam_state(k, {}) for k in cams} == {"backlash"}
 
 
-def _block(tmp_path, name, rows):
-    """A block folder with colmap/project.json and colmap/zcam_focus_states.json from (name, group, sol, seq,
-    focus, ratio) rows (ratio None: no fit)."""
-    w = tmp_path / name
-    (w / "colmap").mkdir(parents=True)
-    imgs, fits = [], {}
-    for n, g, sol, seq, foc, ratio in rows:
-        imgs.append({"name": n + ".png", "stem": n, "camera_group": g, "sol": sol, "sequence": seq, "focus_count": foc})
-        if ratio is not None:
-            fits[n + ".png"] = {"ratio_label": ratio, "sd_ratio": 0.0002, "observations": 2000, "camera": g}
-    (w / "colmap" / "project.json").write_text(json.dumps({"images": imgs}), encoding="utf-8")
-    (w / "colmap" / "zcam_focus_states.json").write_text(json.dumps({"fits_before": fits, "fits_after": None}),
-                                                         encoding="utf-8")
-    return w
-
-
-def test_states_survey_low_high_mixed_and_proposal(tmp_path):
-    from rpp_studies.calibration import zcam_states as ZS
-    from rpp.sfm.backlash import load_low_backlash
-    rng = np.random.default_rng(1)
-    rows = []
-    hi = lambda F: 1.0115 - 0.006 * (F - 600) / 1000            # noqa: E731 - the high line
-    k = 0
-    for s in range(12):                                          # twelve high sequences of four images
-        for j in range(4):
-            k += 1
-            F = 200 + 80 * s
-            rows.append((_name("L", 300 + s, 700000000 + k, f"ZCAM0{s:04d}"), "ZL034", 300 + s, f"ZCAM0{s:04d}", F,
-                         hi(F) + rng.normal(0, 0.0003)))
-    low = lambda F: hi(F) * (1 - 0.0145)                         # noqa: E731
-    listed_seq = [(_name("L", 91, 675031000 + j, "ZCAM08045"), "ZL034", 91, "ZCAM08045", 300, low(300)) for j in range(3)]
-    new_low = [(_name("L", 361, 698990000 + j, "ZCAM07105"), "ZL034", 361, "ZCAM07105", 500, low(500)) for j in range(3)]
-    new_low.append((_name("L", 361, 698990010, "ZCAM07105"), "ZL034", 361, "ZCAM07105", 500, None))   # unfitted
-    alt = [(_name("L", 121, 677678000 + j, "ZCAM08114"), "ZL034", 121, "ZCAM08114", 900,
-            low(900) if j % 2 == 0 else hi(900)) for j in range(5)]
-    wrong = [(_name("L", 140, 680000000, "ZCAM03018"), "ZL034", 140, "ZCAM03018", 700, hi(700))]   # listed, high
-    w = _block(tmp_path, "mars2020_sol_0091_test_zcam", rows + listed_seq + new_low + alt + wrong)
-    found = tmp_path / "zcam_low_backlash_found.csv"
-    found.write_text("\n".join(["ZCAM08045_034", "ZCAM03018_034"] + [alt[j][0] for j in (0, 2, 4)]) + "\n",
-                     encoding="utf-8")
-    lists = load_low_backlash(False)
-    lists = load_low_backlash(tmp_path / "none.csv", found=found)          # only the found list (no shipped one)
-    blocks = ZS.find_blocks(tmp_path)
-    assert list(blocks) == ["mars2020_sol_0091_test_zcam"]
-    res = ZS.survey(blocks, "", lists)
-    lv = res["levels"]["mars2020_sol_0091_test_zcam|ZL034"]
-    assert lv["gap"] == pytest.approx(0.0145, abs=0.0008) and lv["b"] == pytest.approx(-0.006, abs=0.0015)
-    seq = {(s["sol"], s["sequence"]): s for s in res["sequences"]}
-    assert seq[(91, "ZCAM08045")]["verdict"] == "low" and seq[(305, "ZCAM00005")]["verdict"] == "high"
-    assert seq[(121, "ZCAM08114")]["pattern"] == "LHLHL" and seq[(121, "ZCAM08114")]["verdict"] == "mixed"
-    assert seq[(361, "ZCAM07105")]["pattern"] == "LLL." and seq[(361, "ZCAM07105")]["verdict"] == "low"
-    p = res["proposal"]
-    assert sorted(r["stem"] for r in p["add"]) == sorted(r[0] for r in new_low)       # 3 low + 1 by its sequence
-    assert [r["stem"] for r in p["remove"]] == [wrong[0][0]]
-    assert any("LHLHL" in r["why"] for r in p["review"])
-    files = ZS.write_survey(res, tmp_path / "out")
-    assert "LHLHL" in files["report"].read_text() and files["images"].is_file()
-    ap = ZS.apply_proposal(p, found, when="2026-10-25")
-    assert ap["added"] == 4 and ap["removed"] == 1 and ap["backup"]
-    again = load_low_backlash(tmp_path / "none.csv", found=found)
-    from rpp.sfm.backlash import is_low_backlash
-    r_new = {"name": new_low[0][0], "camera_group": "ZL034", "sol": 361, "sequence": "ZCAM07105"}
-    r_wrong = {"name": wrong[0][0], "camera_group": "ZL034", "sol": 140, "sequence": "ZCAM03018"}
-    assert is_low_backlash(r_new, again) and not is_low_backlash(r_wrong, again)
-    assert ZS.apply_proposal(p, found)["added"] == 0                    # nothing twice
-    from rpp.cli import main
-    assert main(["zcam-states", "--root", str(tmp_path), "--found", str(found), "--out", str(tmp_path / "o2")]) == 0
-
-
 def test_focus_from_below_list_and_motor_moves(tmp_path):
     """0.94.4 (Christian, 26 Oct: two backlash effects superimposed): the focus-approach list is separate from the
     zoom (low / high) list and applies at every zoom; the motor moves come from the previous frame of the eye."""
@@ -180,27 +108,6 @@ def test_focus_from_below_list_and_motor_moves(tmp_path):
     assert (mv["s1"]["zoom_dir"], mv["s1"]["focus_dir"], mv["s1"]["dfocus"]) == ("up", "up", 1062.0)
     assert (mv["s2"]["zoom_dir"], mv["s2"]["focus_dir"]) == ("none", "down")
     assert mv["s3"]["zoom_dir"] is None                                                 # more than 30 min later
-
-
-def test_center_offsets_where_the_centers_are_free():
-    """0.95 (Christian, 27 Oct): the right eye's state shows in its principal point - the survey reports each
-    image's center about its eye's high-state median, where the centers vary (ZL holds its center: nothing)."""
-    from rpp_studies.calibration import zcam_states as Z
-    zr = [{"block": "b", "group": "ZR034", "sol": 121, "sequence": "S", "clock": f"{i}", "state": "high",
-           "listed": False, "cx": 743.0 + 0.1 * (i % 2), "cy": 664.0, "d": 0.0, "gap": 0.01} for i in range(6)]
-    zr += [{"block": "b", "group": "ZR034", "sol": 121, "sequence": "T", "clock": f"9{i}", "state": "high",
-            "listed": True, "cx": 745.5, "cy": 662.0, "d": 0.0, "gap": 0.01} for i in range(3)]
-    zl = [{"block": "b", "group": "ZL034", "sol": 121, "sequence": "S", "clock": f"{i}", "state": "high",
-           "listed": False, "cx": 870.0, "cy": 559.0, "d": 0.0, "gap": 0.01} for i in range(4)]
-    Z.center_offsets({("b", "ZR034"): zr, ("b", "ZL034"): zl})
-    assert all(r["dcx"] is None for r in zl)
-    t = [r for r in zr if r["sequence"] == "T"][0]
-    assert abs(t["dcx"] - 2.45) < 1e-9 and abs(t["dcy"] + 2.0) < 1e-9
-    seq = {(s["sequence"], s["group"]): s for s in Z.sequences(zr + zl)}
-    assert abs(seq[("T", "ZR034")]["dcx_median_px"] - 2.45) < 1e-9 and seq[("S", "ZL034")]["dcx_median_px"] is None
-    from pathlib import Path
-    rp = (Path(__file__).resolve().parents[1] / "src" / "rpp_studies" / "calibration" / "run_pipeline.py").read_text()
-    assert '"ZCAM_BIN_REFINE=focal_pp"' in rp
 
 
 def test_state_threshold_follows_the_focus_slope_and_the_three_skinner_ridge_sequences_are_low():
@@ -239,30 +146,6 @@ def test_run_key_of_a_site_without_100mm_ignores_100_in_the_zoom_filter(tmp_path
     assert key("seitah_overlook", [34, 48, 63, 79, 110]) != key("seitah_overlook", [34, 48, 63, 79, 100, 110])
     # 0.98.23: Chal Rocks large no longer holds its 26 and 100 mm - its key changes with the filter
     assert key("chal_rocks_large", [34, 48, 63, 79, 110]) != key("chal_rocks_large", [34, 48, 63, 79, 100, 110])
-
-
-def test_vf_points_of_the_101_station_joint_ship_with_the_studies():
-    """0.98.10: the deck fiducial figure can show the vicarious fiducials of the 14 Nov deck joint."""
-    from rpp_studies.calibration import fiducials as FD
-    d = FD.load_vf_points()
-    assert len(d["points"]) == 24 and not d["weak"]
-    assert all(len(v["rnav_mm"]) == 3 and -1700 < v["rnav_mm"][2] < -1000 for v in d["points"].values())
-
-
-def test_five_weak_vfs_replaced_by_the_15_nov_red_dots():
-    """0.98.11 (Christian, 15 Nov 2026: "remove vf 19, 21, 05, 09 and 03.  Replace them with red dot candidates ...
-    replace the removed numbers ... VF01a-d as four distinct vf"): the numbers are kept, the points are new, one at the
-    far (aft) end, and the tag corners stay four points."""
-    from rpp_studies.calibration import fiducials as FD
-    d = FD.load_vf_points()
-    new = {"VF03", "VF05", "VF09", "VF19", "VF21"}
-    assert set(d["new"]) == new and set(d["replaced_20261114"]) == new
-    for k in new:
-        a, b = d["points"][k]["rnav_mm"], d["replaced_20261114"][k]["rnav_mm"]
-        assert sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 > 50          # a different point under the old number
-        assert d["points"][k]["screen_found"] >= 15
-    assert min(v["rnav_mm"][0] for v in d["points"].values()) < -1200        # past the old aft-most point (-894 mm)
-    assert [k for k in d["points"] if k.startswith("VF01")] == ["VF01a", "VF01b", "VF01c", "VF01d"]
 
 
 def test_pinned_entries_win_over_the_found_lists_removals(tmp_path):

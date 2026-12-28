@@ -8,7 +8,7 @@ in 3D in your browser.
 Download it, open it in Jupyter, and run the cells from top to bottom. The same steps in a terminal:
 
 ```bash
-pip install "rover-photogrammetry[pipeline,stations]>=1.2"
+pip install "rover-photogrammetry[pipeline,stations]>=1.2.2"
 rpp doctor
 rpp pds fetch --sols 49 71 --cameras ncam fcam rcam --dest ~/rpp_van_zyl/pds
 rpp run van_zyl_overlook --pds ~/rpp_van_zyl/pds --root ~/rpp_van_zyl/blocks

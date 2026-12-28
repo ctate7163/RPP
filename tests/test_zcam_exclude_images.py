@@ -2,15 +2,6 @@
 import json
 from importlib import resources
 
-from rpp_studies.calibration import joint as J
-
-
-def test_an_image_is_left_out_by_its_sites_globs():
-    t = {"seitah_overlook": ["ZR0_0121_0677678883_*"]}
-    assert J.zcam_image_left_out("seitah_overlook", "ZR0_0121_0677678883_053RAD_N0041250ZCAM08114_100085A03.png", t)
-    assert not J.zcam_image_left_out("seitah_overlook", "ZL0_0121_0677678883_053RAD_N0041250ZCAM08114_100085A03.png", t)
-    assert not J.zcam_image_left_out("chal_rocks_large", "ZR0_0121_0677678883_053RAD_N0041250ZCAM08114_100085A03.png", t)
-
 
 def test_the_four_mis_registered_100_mm_right_frames_are_named():
     d = json.loads(resources.files("rpp.data").joinpath("sites.json").read_text(encoding="utf-8"))["sites"]

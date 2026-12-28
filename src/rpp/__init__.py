@@ -18,15 +18,15 @@ The parts::
     rpp.ibr         station products: mesh, depth and normal maps, stereo panoramas, 3D station models
     rpp.viewer      RPV, the Rover Photogrammetry Viewer (a static web page for those products)
 
-The research studies that fit the camera models and analyze the results (``rpp_studies``) are in the source
-repository, not in the installed package.
+The camera models and the mask model that RPP uses are finished files.  The code that makes them (the authors' studies, a
+package named ``rpp_studies`` that some docstrings mention) is not part of RPP and is not public yet.
 
 ``__version__`` (PEP 440) is the single source of the version; ``VERSION_TAG`` (``v1p0``) is derived from it for
 file names and output records.  Until 0.98 the package was called MPPP; the names it wrote into work folders keep
 that spelling (:mod:`rpp.ondisk`), so earlier blocks are read as they are.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.2.2.dev1"
 
 from . import env as _env                                        # noqa: E402
 if _env.get("RPP_CODE_TRACE_DIR"):                               # 1.1.4.dev22: a station step records the code it runs

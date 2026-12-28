@@ -1,12 +1,10 @@
 """Mask model, inference, registry and Hugging Face release (rpp.mask.model, infer, hub). (v0p50: the tests of the earlier test_v0pNN.py files, by module)."""
 import pytest
 import torch
-from conftest import CKPT, LEGACY_CKPT, needs_ckpt, needs_legacy_ckpt
+from conftest import CKPT, needs_ckpt
 import numpy as np
 import json
 from pathlib import Path
-import sys
-import types
 from helpers import _tiny_checkpoint
 
 
@@ -86,17 +84,6 @@ def test_quad_inference_stitches_cores(monkeypatch):
     img2 = img.copy(); img2[960:] = 0                       # half-height sub-frame padded to the full frame
     p2 = I.predict_probability(None, card, img2)
     assert len(calls) == 2 and np.allclose(p2, img2[..., 0] / 255.0)   # padding-only quadrants skipped
-
-
-def test_pretrained_file_auto(tmp_path, monkeypatch):
-    from rpp_studies.mask_training import train as T
-    monkeypatch.setattr("rpp.paths.checkpoints_dir", lambda: tmp_path)
-    assert T.resolve_pretrained_file("auto", "convnext_tiny") is None             # -> hub / HF cache
-    (tmp_path / "convnext_tiny.fb_in22k.safetensors").write_bytes(b"x")
-    assert T.resolve_pretrained_file("auto", "convnext_tiny") == str(tmp_path / "convnext_tiny.fb_in22k.safetensors")
-    assert T.resolve_pretrained_file("auto", "convnext_base") is None
-    assert T.resolve_pretrained_file(None, "convnext_tiny") is None
-    assert T.resolve_pretrained_file("D:/w.safetensors", "convnext_tiny") == "D:/w.safetensors"
 
 
 class NotATensor:                                                              # any pickled Python object
@@ -253,56 +240,6 @@ def test_mask_model_v2_is_registered():
     assert "rpp_mask_v1" in reg["models"]                                         # the previous model stays
 
 
-def test_default_mask_model_is_v6p6b():
-    """1.1.5.dev25 (Christian, 17 Dec 2026: "integrate mask_v6.6 into RPP and putting it on HG"; "replace the
-    rpp_mask_v6 currently on there"): rpp_mask_v6 is mask v6.6b, five classes, no geometry, and the default; the v6.4
-    file it replaces is recorded; its run-key name is rpp_mask_v6p6b, so a block aligned with v6.4 under the name
-    rpp_mask_v6 is not taken for one aligned with v6.6b."""
-    from rpp.mask.hub import load_registry, default_model_name, local_candidates
-    from rpp.mask_names import canonical, key_name
-    import rpp
-    reg = load_registry()
-    assert default_model_name() == "rpp_mask_v6" and rpp.load_config({})["masking"]["checkpoint"] == "rpp_mask_v6"
-    v6 = reg["models"]["rpp_mask_v6"]
-    assert v6["source_checkpoint"] == "convnext_tiny_s4_seg_20261216_v6p6b.pt" and v6["file"].endswith("_v6.safetensors")
-    assert v6["classes"] == ["hardware", "boom", "rover_shadow", "terrain", "sky"] and not v6.get("geometry")
-    assert v6["hf_repo"] == "ctate7163/rpp-mask" and v6["same_as_source"] is True and v6["stride2"] is False
-    assert len(v6["sha256"]) == 64 and v6["bytes"] > 10 ** 8 and v6["urls"][0].endswith("/" + v6["file"])
-    assert v6["replaces"]["sha256"].startswith("48f6bdac") and v6["sha256"] != v6["replaces"]["sha256"]
-    assert key_name("rpp_mask_v6") == "rpp_mask_v6p6b" and canonical("rpp_mask_v6p6b") == "rpp_mask_v6"
-    v5 = reg["models"]["rpp_mask_v5"]
-    assert v5["source_checkpoint"] == "convnext_tiny_s4_seg_20261118_v5p2_2.pt" and v5["file"].endswith("_v5.safetensors")
-    assert v5["hf_repo"] == "ctate7163/rpp-mask" and v5["same_as_source"] is True
-    from rpp_studies.calibration import freeze as fz
-    from rpp_studies.mask_training import train_mask as tm
-    assert fz.DEFAULT_MASK == tm.DEFAULT_BASELINE == "rpp_mask_v6"
-    e = reg["models"]["rpp_mask_v3"]                             # the default until 0.99 stays in the registry
-    assert e["source_checkpoint"] == "convnext_tiny_s4_seg_20260925b.pt" and e["file"].endswith("_v3.safetensors")
-    assert len(e["sha256"]) == 64 and e["bytes"] > 10 ** 8 and e["val_iou"] > 0.979
-    assert isinstance(local_candidates("rpp_mask_v3"), list)     # the .pt in checkpoints/ stands in until the release is published
-
-
-def test_v6p6b_release_card_is_clean():
-    """The release card shipped beside the export launcher: no experiment flag, no private path, the five classes."""
-    card = json.loads((Path(__file__).resolve().parents[1] / "scripts" / "dev" / "mask" /
-                       "convnext_tiny_s4_seg_20261216_v6p6b.json").read_text(encoding="utf-8"))
-    assert not card.get("experimental") and "experimental_note" not in card and "init_from" not in card
-    text = json.dumps(card)
-    assert "Users" not in text and ":\\" not in text and "D:" not in text
-    assert card["classes"] == ["hardware", "boom", "rover_shadow", "terrain", "sky"] and card["epoch"] == 8
-    assert card["geometry_removed"]["maps"] and not card.get("geometry_maps") and not card.get("sun_input")
-
-
-def _release():
-    """The maintainers' release script (rpp_studies.mask_training.release_mask_model), loaded as a module."""
-    import importlib.util
-    f = Path(__file__).resolve().parents[1] / "src" / "rpp_studies" / "mask_training" / "release_mask_model.py"
-    spec = importlib.util.spec_from_file_location("release_mask_model", f)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def _registry(tmp_path, monkeypatch, sha, urls):
     from rpp.mask import hub
     reg = {"default": "m1", "models": {"m1": {"file": "m1.safetensors", "sha256": sha, "urls": urls,
@@ -378,52 +315,6 @@ def test_hf_token_goes_only_to_hugging_face(monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     assert hub._headers("https://huggingface.co/a/b/resolve/main/f")["Authorization"] == "Bearer hf_test"
     assert "Authorization" not in hub._headers("https://github.com/a/b/releases/download/t/f")
-
-
-def test_upload_checks_sha_and_uploads_file_and_card(tmp_path, monkeypatch):
-    ck = _tiny_checkpoint(tmp_path)
-    from rpp.mask import hub as h
-    ref = h.export_safetensors(ck, out=tmp_path / "ref.safetensors", name="m1")      # release_name is in the card
-    url = "https://huggingface.co/me/mask/resolve/main/m1.safetensors"
-    hub = _registry(tmp_path, monkeypatch, ref["sha256"], [url])
-    calls = []
-
-    class FakeApi:
-        def create_repo(self, repo_id, **kw):
-            calls.append(("create", repo_id, kw.get("private")))
-
-        def upload_file(self, path_or_fileobj, path_in_repo, repo_id, **kw):
-            what = path_or_fileobj.decode() if isinstance(path_or_fileobj, bytes) else Path(path_or_fileobj).name
-            calls.append(("upload", what, path_in_repo, repo_id))
-
-    monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(HfApi=FakeApi))
-    card = tmp_path / "card.md"
-    card.write_text("# card {{sha256:m1}}")
-    rel = _release()
-    assert rel.upload_model("m1", card=card) == url                   # exported from source_checkpoint first
-    assert (tmp_path / "m1.safetensors").is_file()
-    assert rel.fill_card("{{bytes:a}} {{sha256:a}}", {"models": {"a": {"bytes": 1234567, "sha256": "ab"}}}) == "1,234,567 ab"
-    assert calls == [("create", "me/mask", False), ("upload", "m1.safetensors", "m1.safetensors", "me/mask"),
-                     ("upload", f"# card {ref['sha256']}", "README.md", "me/mask")]
-    calls.clear()                                                       # 0.99.34: a card field without a value:
-    card.write_text("# card {{sha256:m2}}")                             # nothing is uploaded
-    with pytest.raises(ValueError, match="sha256 of m2"):
-        rel.upload_model("m1", card=card)
-    assert calls == []
-    card.write_text("# card")
-    (tmp_path / "m1.safetensors").write_bytes(b"other")
-    with pytest.raises(ValueError, match="not uploading"):
-        rel.upload_model("m1", card=card)
-
-
-def test_verify_reports_each_url(tmp_path, monkeypatch):
-    ck = _tiny_checkpoint(tmp_path)
-    from rpp.mask import hub as h
-    rel = h.export_safetensors(ck, out=tmp_path / "remote" / "m1.safetensors")
-    hub = _registry(tmp_path, monkeypatch, rel["sha256"],
-                    [Path(rel["path"]).as_uri(), (tmp_path / "missing.safetensors").as_uri()])
-    res = _release().verify_model("m1")
-    assert [r["ok"] for r in res] == [True, False]
 
 
 def test_registry_default_model_and_release():

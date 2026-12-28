@@ -3374,9 +3374,6 @@ def test_info_map_is_the_blank_panel_d_and_the_menu_says_sol_then_name(tmp_path,
     page = (Path(SS.__file__).resolve().parents[1] / "viewer" / "index.html").read_text(encoding="utf-8")
     assert "menuLabel(q)" in page and "Sol ${String(sols[0]).padStart(4, '0')} ${nm}" in page
     assert "Site ${parseInt(sd[1], 10)}, Drive ${parseInt(sd[2], 10)}" in page and "#ff9500" in page and "strokeRect(mx - r, my - r" in page and "traverse.dtm" in page
-    study = Path(SS.__file__).resolve().parents[2] / "rpp_studies" / "sites" / "m20_sites"
-    src = (study / "mapplot3.py").read_text(encoding="utf-8")
-    assert "def fig8(out):" in src and "'8': (fig8, 'm20_ods_traverse_map.png')" in src and "'2 km'" in src
 
 
 def test_stations_of_16_nov_and_context_patterns(tmp_path):
@@ -3400,8 +3397,6 @@ def test_stations_of_16_nov_and_context_patterns(tmp_path):
     assert expand_names(["N?F_0606_*RAD_N0301096NCAM*.png", "nope*.png"], have) == ["NLF_0606_0001_222RAD_N0301096NCAM03606_0A0195J01.png", "nope*.png"]
     runs = SS.plan(cfg, tmp_path, labels=["Sol0609"])
     assert Path(runs[0]["work"]).name == "mars2020_sol_0606_hidden_harbor"
-    bat = (Path(SS.__file__).resolve().parents[3] / "scripts" / "windows" / "run_sites.bat").read_bytes()
-    assert b'findstr /i /c:"--sites" /c:"--group" >nul && set "WHICH="' in bat and bat.count(b"\n") == bat.count(b"\r\n")
 
 
 def test_frames_whose_mask_left_the_rover_in_take_the_models_silhouette(tmp_path, monkeypatch):

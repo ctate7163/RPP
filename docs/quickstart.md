@@ -112,7 +112,4 @@ print(report["verdict"])
 ```
 
 The [tutorial](tutorial.md) goes from the install to a 3D station in the viewer with six commands in a notebook.
-`notebooks/pipeline_example.ipynb` calls the same functions on the example data and shows the results;
-`notebooks/van_zyl_ods_example.ipynb` downloads one station from the PDS (16 frames of sol 52: the station and its
-mid-drive pair) and goes on to the panoramas, the 3D models and the viewer; the
-studies (`rpp_studies`) have a notebook each under `notebooks/studies/`.
+`notebooks/pipeline_example.ipynb` calls the same functions on the example data and shows the results.

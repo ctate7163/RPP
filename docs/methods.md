@@ -6,8 +6,8 @@
     sections also describe, as history, things 1.0 no longer ships: the Navcam *rational* and *polynomial* models,
     the Metashape XML calibrations and the notebook-based workflow. What is current: the model forms and the
     released models are in `rpp.calib` ([Camera models and calibration](calibration.md)), the pipeline is
-    `rpp.pipeline` and the `rpp` command ([Pipeline](pipeline.md)), and the calibration study is
-    `rpp_studies.calibration`. A rewrite of this page as a methods reference is planned for 1.1.
+    `rpp.pipeline` and the `rpp` command ([Pipeline](pipeline.md)). The calibration and error studies that this
+    page describes in places are the authors' code outside RPP (`rpp_studies`, not public yet).
 
 ## 1. Scope and inputs
 

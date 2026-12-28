@@ -107,7 +107,6 @@ def test_the_mppp_aliases_are_gone():
         assert not d.exists() or not list(d.rglob("*.py")), name
         spec = importlib.util.find_spec(name)
         assert spec is None or not str(spec.origin or "").startswith(str(ROOT)), name
-    assert not (ROOT / "scripts" / "windows" / "mppp_env.bat").exists()
     import rpp
     import rpp.image                                   # (alone, nothing else has imported it yet)
     assert not hasattr(rpp, "MPPPImage") and not hasattr(rpp.image, "MPPPImage")
@@ -132,48 +131,20 @@ def test_an_old_variable_alone_still_works(monkeypatch, tmp_path):
 def test_no_python_reads_an_rpp_variable_past_the_fallback():
     """Every ``RPP_*`` read goes through rpp.env (or names it for a child environment)."""
     bad = []
-    for f in list((ROOT / "src").rglob("*.py")) + list((ROOT / "scripts").rglob("*.py")):
-        if f.parent.name == "runner":             # scripts/dev/runner: standard library only, they run before the code is there
-            continue
-        if "f4_deck_v1" in f.relative_to(ROOT).parts:     # 1.1.5.dev35: the f4 deck code as it runs, a byte copy
-            continue
+    for f in (ROOT / "src").rglob("*.py"):
         t = f.read_text(encoding="utf-8")
         for m in re.finditer(r"os\.(?:environ\.get|getenv)\(\s*[\"']RPP_", t):
             bad.append(f"{f.relative_to(ROOT)}:{t[:m.start()].count(chr(10)) + 1}")
     assert not bad, bad
 
 
-def test_rpp_env_bat_reads_the_old_names():
-    t = (ROOT / "scripts" / "windows" / "rpp_env.bat").read_text(encoding="utf-8")
-    assert "('set MPPP_ 2^>nul') do call :_rpp_legacy %%A" in t and ':_rpp_legacy' in t
-    assert 'if /i "%~1"=="MPPP_HOME" exit /b 0' in t and 'if /i "%~1"=="--legacy-only" exit /b 0' in t
-    for what in ("python", "scapes", "pds", "cmods"):
-        assert f'for %%N in (rpp mppp) do if not defined RPP_{what.upper()} if exist "%~dp0%%N_{what}.txt"' in t
-    for bat in ("freeze.bat", "sync_code.bat"):
-        assert "rpp_env.bat\" --legacy-only" in (ROOT / "scripts" / "windows" / bat).read_text(encoding="utf-8"), bat
-
-
-def test_sync_code_and_freeze_stay_on_main():
-    t = (ROOT / "scripts" / "windows" / "sync_code.bat").read_text(encoding="utf-8")
-    assert "rev-parse --abbrev-ref HEAD" in t and '"main"' in t
-    # 0.99.5: the freeze clones the tree's own branch (main after rename_mppp_to_rpp.bat) and refuses a detached HEAD;
-    # its checkout follows the tree's code (src\rpp: RPP_freeze), not the branch name
-    t = (ROOT / "scripts" / "windows" / "freeze.bat").read_text(encoding="utf-8")
-    assert "rev-parse --abbrev-ref HEAD" in t and '"!FREEZE_BRANCH!"=="HEAD"' in t
-    assert 'if exist "%RPP_MAIN%\\src\\rpp\\__init__.py" set "FREEZE_DEFAULT_CODE=D:\\code\\RPP_freeze"' in t
-    t_ = (ROOT / "scripts" / "windows" / "sync_code.bat").read_text()
-    assert "-like 'rpp_v*.bundle'" in t_ and "-like 'ods_rpp_v*.bundle'" in t_      # 1.1.0: both kinds of bundle
-
-
 # --- the data on disk -----------------------------------------------------------------------------------------------
 def test_the_kept_names_are_the_ones_the_code_writes():
     from rpp import ondisk
-    from rpp.batch import BATCH_DIR, BATCH_FILE, STOP_MARKER
     from rpp.runner import STATUS_FILE
     from rpp.sfm.workdir import SETTINGS_FILE
     from rpp.paths import cache_dir
-    assert (STATUS_FILE, SETTINGS_FILE, STOP_MARKER, BATCH_FILE, BATCH_DIR) == \
-        ("mppp_status.json", "mppp_settings.json", "mppp_stopped.txt", "mppp_batch.json", "mppp_batches")
+    assert (STATUS_FILE, SETTINGS_FILE) == ("mppp_status.json", "mppp_settings.json")
     assert ondisk.CACHE_DIR == "mppp" and ondisk.MASK_FORMAT == "mppp-mask-safetensors-1"
     assert os.environ.get("RPP_CACHE") or os.environ.get("MPPP_CACHE") or cache_dir(create=False).name == "mppp"
 

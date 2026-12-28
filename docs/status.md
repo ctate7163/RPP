@@ -25,7 +25,7 @@ These parts have tests, have run on every block of the freeze runs, and have ind
 and none failed. The root-mean-square reprojection error is 0.40 to 0.70 pixels at full resolution, and 95 % or more
 of each block's images registered, except at Seitah Overlook (89 %).
 
-The independent checks are kept in a ledger, `src/rpp_studies/validation/ledger.json`: one entry per claim of the
+The independent checks are kept in the authors' calibration study, in a ledger with one entry per claim of the
 camera and rig models, with the test, the value, its standard error and whether it agrees. For example, the Navcam
 stereo baseline of the model is 423.53 mm at -20 °C, and a length surveyed on the rover deck gives
 423.66 ± 0.07 mm; the ledger lists the two as consistent.
@@ -53,9 +53,7 @@ These parts are useful, change quickly, and have not been validated. Their file 
 | RPV, the Rover Photogrammetry Viewer | The stereo panoramas are the most tested view. The 3D terrain modes are newer. The rover drive is a simulation, shown only with `?experimental=1` |
 | Color views | "Enhanced color", "enhanced tone" and the decorrelation stretch are display transforms of the 16-bit linear panoramas, not calibrated color |
 | Rover model in the station products | One pose (arm stowed); the suspension is not fitted to each station |
-| Curiosity (MSL) | Navcam and front Hazcam blocks align (Yellowknife Bay). A research study in the source repository, not part of the installed package |
-| Reconstruction-error analysis (`rpp_studies.error`) | Under development |
-| Mask training (`rpp_studies.mask_training`) | Works; written for the author's data layout |
+| Curiosity (MSL) | Navcam and front Hazcam blocks align (Yellowknife Bay) with code that is not in this repository yet; first camera models ship |
 
 ## What RPP does not do
 

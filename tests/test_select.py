@@ -2,7 +2,6 @@
 import numpy as np
 import pytest
 from conftest import synthetic_waypoints
-import json
 from pathlib import Path
 
 
@@ -30,22 +29,6 @@ def test_waypoint_lookup_and_radius():
     assert len(waypoints_within_radius(wp, 20, 10.0)) == 2          # rover parked since sol 14
     lon, lat = offset_lonlat(77.0, 18.0, d_east=0.0, d_north=3396190.0 * np.pi / 180)
     assert (lon, lat) == (pytest.approx(77.0), pytest.approx(19.0))
-
-
-def test_waypoints_snapshot_cache_and_refresh(tmp_path, monkeypatch):
-    from rpp import waypoints as W
-    monkeypatch.setenv("RPP_CACHE", str(tmp_path))
-    wp = W.load_waypoints()
-    assert wp["_rpp_source"]["packaged_snapshot"] and wp["_rpp_source"]["path"] == str(W.snapshot_path())
-    src = tmp_path / "remote.json"
-    src.write_text(json.dumps({"type": "FeatureCollection", "features": [{"properties": {"site": 1, "drive": 0}}]}))
-    wp = W.load_waypoints(refresh=True, url=src.as_uri())
-    assert wp["_rpp_source"]["path"] == str(tmp_path / "M20_waypoints.json") and wp["_rpp_source"]["n_features"] == 1
-    assert W.load_waypoints()["_rpp_source"]["n_features"] == 1                # the cache now wins
-    with pytest.warns(UserWarning, match="could not download"):
-        assert W.load_waypoints(refresh=True, url=(tmp_path / "missing.json").as_uri())["_rpp_source"]["n_features"] == 1
-    from rpp_studies.error.waypoints import load_featurecollection                     # one loader for both
-    assert len(load_featurecollection()["features"]) == 1
 
 
 def test_select_best_products_several_sequences():

@@ -3,7 +3,6 @@ import json
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
-from pathlib import Path
 from conftest import needs_data  # noqa: E402  (0.99.37: the PDS products are fetched, see conftest)
 
 
@@ -128,20 +127,6 @@ def test_colmap_text_model_round_trip(tmp_path):
     assert json.loads((tmp_path / "rig_config.json").read_text())[0]["cameras"][0] == {"image_prefix": "NLF", "ref_sensor": True}
 
 
-def test_one_projection_for_everyone():
-    import pycolmap
-    from rpp.colmap import project_camera, scale_camera_params
-    from rpp_studies.error.colmap import project_camera as pe
-    assert pe is project_camera
-    p = [2950, 2951, 2560, 1920, -0.27, 0.1, 0, 0, -0.02, 0, 0, 0]
-    x = np.array([[0.3, -0.2, 1.0], [0.01, 0.02, 2.0]])
-    cam = pycolmap.Camera(model="FULL_OPENCV", width=5120, height=3840, params=p)
-    assert np.allclose(project_camera("FULL_OPENCV", p, x), cam.img_from_cam(x), atol=1e-6)
-    assert project_camera("FULL_OPENCV", p, x[0]).shape == (2,)
-    q = scale_camera_params("FULL_OPENCV", p, 0.25)
-    assert np.allclose(q[:4], np.array(p[:4]) / 4) and np.allclose(q[4:], p[4:])
-
-
 def test_unproject_inverts_project():
     from rpp.colmap import project_camera, unproject_camera
     p = [2951, 2951, 2594, 1942, -0.27, 0.10, 1.7e-4, 1.7e-4, -0.02, 0, 0, 0]
@@ -177,9 +162,6 @@ def test_navcam_camera_is_invertible_over_the_whole_frame():
         back = project_camera(c["model"], c["params"], np.c_[mine, np.ones(len(mine))])
         assert np.abs(back - g).max() < 1e-6
     assert _navcam("L", ("p1", "p2"))["params"][6] == 0.0                  # TANGENTIAL = "zero" still possible
-
-
-from conftest import DATA  # noqa: E402,F401  (0.99.37: found or fetched, see conftest)
 
 
 from conftest import NLF  # noqa: E402  (0.91: the Rockytop products)

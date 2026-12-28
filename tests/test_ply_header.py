@@ -25,14 +25,6 @@ def test_both_line_ends(tmp_path, eol):
     assert np.array_equal(data["x"], rec["x"])
 
 
-def test_joss_read_cloud_reads_a_crlf_header(tmp_path):
-    jf = pytest.importorskip("rpp_studies.paper.joss_figures")
-    f = tmp_path / "fused.ply"
-    _ply(f, "\r\n", 500)
-    X, RGB = jf.read_cloud(f)
-    assert len(X) == 500 and RGB[0, 0] == 7
-
-
 def test_no_header_end_is_an_error_not_a_hang(tmp_path):
     f = tmp_path / "bad.ply"
     f.write_bytes(b"ply\r\nformat binary_little_endian 1.0\r\n" + bytes(range(256)) * (4 * PLY_HEADER_MAX_BYTES // 256))

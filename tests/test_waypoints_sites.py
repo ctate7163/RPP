@@ -133,30 +133,6 @@ def test_project_dir_seed_and_settings(tmp_path):
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_check_sites(tmp_path):
-    import importlib.util
-    from rpp.waypoints.sites import SITES_FILE, validate_site_table
-    err, warn = validate_site_table()
-    assert err == [] and not any("overlap" in w and "partly" not in w for w in warn)   # nested blocks are not flagged
-    bad = tmp_path / "s.json"
-    txt = SITES_FILE.read_text(encoding="utf-8").replace('"},\n  "', '"}\n  "', 1)     # v0p85: lines end with "notes"
-    bad.write_text(txt, encoding="utf-8")
-    err, _ = validate_site_table(bad)
-    assert len(err) == 1 and "comma missing" in err[0] and "line" in err[0]
-    d = json.loads(SITES_FILE.read_text(encoding="utf-8"))
-    d["sites"]["my_site"] = {"sols": [712, 700], "settings": {"ATTITUDE_PRIOR_DEGG": 1}, "no_mask_inference_at": ["x"]}
-    d["groups"]["mine"] = ["my_site", "nowhere"]
-    bad.write_text(json.dumps(d), encoding="utf-8")
-    err, warn = validate_site_table(bad, known_settings={"ATTITUDE_PRIOR_DEG"})
-    txt = "\n".join(err + warn)
-    assert "end before they start" in txt and "'nowhere'" in txt and "ATTITUDE_PRIOR_DEGG" in txt and "x" in txt
-    spec = importlib.util.spec_from_file_location("check_sites", ROOT / "scripts" / "check_sites.py")
-    cs = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cs)
-    assert cs.main([]) == 0 and cs.main(["--sites-file", str(bad)]) == 1
-    assert "ATTITUDE_PRIOR_DEG" in cs.pipeline_settings() and "attitude_prior_deg" in cs.pipeline_settings()
-
-
 def test_zcam_field_and_folder_names(tmp_path):
     """v0p53: "zcam": [34, 48, 63, 110] per site (the older "zcam34": true is read, with a warning); folders
     mars2020_sol_<first sol>_<site>_colmap[_zcam]."""
@@ -382,26 +358,6 @@ def test_sites_19_oct_afternoon():
     assert not any(s in ("butler_landing_large", "van_zyl_overlook_large") for g in G.values() for s in g)
 
 
-def test_zcam34_joint_group_is_the_joint_default(tmp_path):
-    """22 Oct: the joints take zcam34_joint (the good blocks) by default and leave out FAIL blocks."""
-    import argparse, json as _json
-    from rpp_studies.calibration.cli import _navcam_blocks
-    from rpp.waypoints.sites import load_site_table, work_folder
-    t = load_site_table()
-    g = t["groups"]["zcam34_joint"]
-    # 24 Oct: chal_rocks, not large; 1 Nov (Christian): chal_rocks_large again (its second 34 mm 360)
-    assert "rockytop" not in g and "bunsen_peak" not in g and "chal_rocks_large" in g and "chal_rocks" not in g
-    for n, verdict in (("chal_rocks_large", "warn"), ("rochette", "fail")):
-        w = work_folder(tmp_path, n, True, t["sites"][n]["sols"]) / "colmap"
-        w.mkdir(parents=True)
-        (w / "run_done.json").write_text(_json.dumps({"verdict": verdict, "site": n}))
-    a = argparse.Namespace(blocks=None, root=str(tmp_path), sites_file=None, which="zcam", zoom=34, group=None)
-    assert a and set(_navcam_blocks(a)) == {"chal_rocks_large"} and a.group == "zcam34_joint"
-    a2 = argparse.Namespace(blocks=None, root=str(tmp_path), sites_file=None, which="zcam", zoom=34, group=None,
-                            include_failed=True)
-    assert set(_navcam_blocks(a2)) == {"chal_rocks_large", "rochette"}
-
-
 def test_ecam_consensus_and_the_old_group_name():
     """0.94.4 (Christian): navcam_consensus is ecam_consensus (Navcam + both Hazcam pairs); the old name still works."""
     from rpp.waypoints import sites as S
@@ -424,52 +380,6 @@ def test_site_fixes_24_oct():
     assert k["sols"] == [[437, 459], [535, 538], [694, 707]]
     assert work_folder(Path("x"), "enchanted_lake", False, e["sols"]).name == "mars2020_sol_0421_enchanted_lake"   # 27 Oct: first sol
     assert work_folder(Path("x"), "knob_mountain_large", False, k["sols"]).name == "mars2020_sol_0437_knob_mountain_large"
-
-
-def test_chal_rocks_110mm():
-    """Christian 24 Oct: Chal Rocks' Mastcam-Z block took the 110 mm frames too; 25 Oct: left out again, with
-    Taylorfjellet's, so that the blocks run faster (the tiny copy mirrors Chal Rocks); Taylorfjellet Huge is
-    Taylorfjellet Large and Groloy is in ecam_consensus."""
-    from rpp.waypoints.sites import load_site_table
-    d = load_site_table()
-    t = d["sites"]
-    # 26 Oct (Christian): 79 and 110 mm out for now - 34, 48, 63 mm until the wider zooms have good models
-    assert t["chal_rocks_tiny"]["zcam"] == [26, 34, 48, 63, 100] and t["chal_rocks"]["zcam"] == [26, 34, 48, 63, 79, 100, 110]   # 0.97.22 (Christian, 13 Nov): 100 mm in; 1.1.0 (2 Dec: "add 26 to chall rocks")
-    assert 100 in t["chal_rocks_large"]["zcam"]
-    from rpp_studies.calibration import run_pipeline as RP                  # the freeze's zoom filter lets a site's 100 mm through
-    assert RP.SITE_ZOOMS_WITHOUT_JOINT == (26, 100) and 100 not in RP.ZOOMS and 26 not in RP.ZOOMS
-    assert t["taylorfjellet"]["zcam"] == [34, 48, 63, 79, 110]   # 0.95.1: 110 (zcam_include)
-    assert t["rockytop"]["zcam"] == [34, 63, 79, 100, 110] and set(t["rockytop"]["zcam_include"]) == {"110"}
-    assert True  # 0.95.0 (Christian, 27 Oct): the 48 mm pair back, held at the model
-    assert t["seitah_overlook"]["zcam"] == [26, 34, 48, 63, 79, 100, 110] and t["belva_crater"]["zcam"] == [34, 63, 79, 100, 110]   # 0.95.1: no 79; 1.0.9: 63, 79 and 100 (the block to align)
-    assert t["marble_mountain"]["zcam"] == [34, 63, 110]                             # 0.95.1: a third Z110 block
-    assert t["taylorfjellet"]["settings"]["exclude"] == ["seq:ZCAM05065"]       # 26 Oct (Christian)
-    assert t["marble_mountain"]["settings"] == {"exclude": ["*ZCAM10008_110*"]}   # 0.95.1 (Christian, 29 Oct)       # 0.95.0 (Christian, 27 Oct): ZCAM04469 back, the mis-tie guard drops it
-    assert "exclude" not in t["seitah_overlook"]["settings"]                    # 27 Oct (Christian): ZCAM08111 stays - a primary set
-    assert t["enchanted_lake"]["no_mask_inference_at"] == ["ZCAM07115"]        # 27 Oct (Christian)
-    from rpp.pipeline import Settings
-    a = Settings(exclude=["seq:ZCAM05065"]).key_dict()
-    assert a == Settings().key_dict()                                            # a Navcam run: the key stays
-    assert Settings(exclude=["seq:ZCAM05065"], include_zcam=True).key_dict() != Settings(include_zcam=True).key_dict()
-    assert "taylorfjellet_huge" not in t and t["taylorfjellet_large"]["sols"] == [[1601, 1673]]
-    assert "groloy" not in d["groups"]["ecam_consensus"] and "taylorfjellet_large" in d["groups"]["ecam_consensus"]
-
-
-def test_maps_sync_study_waypoints(tmp_path, monkeypatch):
-    """0.96: ``rpp maps`` copies the waypoint table in use into the study folder (the scripts there read their own
-    M20_waypoints.json); a second call finds it current.  No download here (refresh=False: cache or snapshot)."""
-    import hashlib
-    from rpp_studies.sites.cli import sync_study_waypoints
-    from rpp.waypoints import load_waypoints
-    monkeypatch.setenv("RPP_CACHE", str(tmp_path / "cache"))
-    study = tmp_path / "study"
-    study.mkdir()
-    r1 = sync_study_waypoints(study, refresh=False)
-    assert "study copy updated" in r1 and "waypoints to sol" in r1
-    w = load_waypoints(refresh=False)
-    assert hashlib.sha256((study / "M20_waypoints.json").read_bytes()).hexdigest() == w["_rpp_source"]["sha256"]
-    r2 = sync_study_waypoints(study, refresh=False)
-    assert "already current" in r2
 
 
 def test_zcam_hold_keeps_chal_rocks_regular_and_large_out_of_a_filtered_run():

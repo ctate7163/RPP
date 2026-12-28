@@ -27,11 +27,6 @@ rpp: Mars rover PDS images to aligned, true-scale 3D.
     rpp view DIR                     a local copy of the viewer (single-sites --publish DIR) in the browser
     rpp fusion-compare STATION ...   fusion and mesh variants, scored apart from the products
 
-  Research studies (a source checkout: src/rpp_studies)
-    rpp calib ...                    fit and check the camera models from aligned blocks
-    rpp zcam-states ...              the Mastcam-Z focus-backlash states
-    rpp maps ...                     the site-map figures
-
 "rpp COMMAND --help" lists a command's options.  -v / -q set the logging level and --log FILE copies the log to a
 file.  process, align and run also write <WORK>/runs/<time>/log.txt and <WORK>/mppp_status.json.  Exit codes: 0 ok,
 1 failed, 2 bad arguments, 3 a run is already going on.  Documentation: https://ctate7163.github.io/RPP/
@@ -49,6 +44,9 @@ from typing import Any, Dict, List, Optional
 from . import env as rpp_env
 
 log = logging.getLogger("rpp.cli")
+
+# the commands of the authors' studies and the modules that define them (a package of its own, not public)
+STUDY_COMMANDS = {"calib": "rpp_studies.calibration.cli", "zcam-states": "rpp_studies.calibration.cli", "maps": "rpp_studies.sites.cli"}
 
 _SET_HELP = "a pipeline setting (rpp.pipeline.Settings field), VALUE as JSON or Python; repeatable"
 
@@ -301,30 +299,19 @@ def setup_logging(a: argparse.Namespace) -> None:
 
 
 def _study_parsers(sub) -> None:
-    """0.96.0: the study commands - ``calib``, ``zcam-states`` (:mod:`rpp_studies.calibration.cli`) and ``maps``
-    (:mod:`rpp_studies.sites.cli`) - are defined by the studies and only forwarded here; without the studies
-    installed the commands say so."""
-    for mod, names in (("rpp_studies.calibration.cli", ("calib", "zcam-states")), ("rpp_studies.sites.cli", ("maps",))):
+    """The commands of the authors' studies (``calib``, ``zcam-states``, ``maps``: :data:`STUDY_COMMANDS`), on a computer that
+    has the package ``rpp_studies``.  It is not public; without it RPP simply does not have these commands."""
+    for mod in sorted(set(STUDY_COMMANDS.values())):
         try:
             __import__(mod, fromlist=["add_parsers"]).add_parsers(sub)
-        except ImportError:                                            # the studies come with a source checkout
-            for n in names:
-                q = sub.add_parser(n, help="a research study: needs a source checkout (src/rpp_studies)")
-                q.add_argument("_rest", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)   # so the command reaches its message
-                q.set_defaults(_missing_study=mod)
+        except ImportError:
+            pass
 
 
 def _study_command(name: str):
     """The command function of a study command, imported when the command runs."""
-    mod = {"calib": "rpp_studies.calibration.cli", "zcam-states": "rpp_studies.calibration.cli",
-           "maps": "rpp_studies.sites.cli"}[name]
-
     def run(a):
-        if getattr(a, "_missing_study", None):
-            print(f"ERROR: {name} needs {a._missing_study}: the studies come with a source checkout "
-                  f"(git clone https://github.com/ctate7163/rpp, then pip install -e .)", file=sys.stderr)
-            return 2
-        return __import__(mod, fromlist=["COMMANDS"]).COMMANDS[name](a)
+        return __import__(STUDY_COMMANDS[name], fromlist=["COMMANDS"]).COMMANDS[name](a)
     return run
 
 
@@ -699,11 +686,10 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     lines = [f"rpp {__version__}", f"python {sys.version.split()[0]} ({sys.executable})",
              f"source checkout: {source_root() or 'no (installed package)'}" + _git_head(source_root())]
     try:
-        import rpp_studies
+        import rpp_studies                                                # the authors' studies, where they are installed
         lines.append(f"studies          {Path(rpp_studies.__file__).parent}")
-    except Exception as e:                                                # noqa: BLE001
-        lines.append(f"studies          not installed ({type(e).__name__}) - not needed for the pipeline; the calibration, "
-                     "error and mask-training studies come with a source checkout (src/rpp_studies)")
+    except Exception:                                                     # noqa: BLE001 - not public, not needed
+        pass
     missing = 0
     no_pipeline: List[str] = []
     for var, what in (("RPP_SCAPES", "the scapes root (WORK folders)"), ("RPP_PDS", "the PDS archive"),

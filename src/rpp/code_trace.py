@@ -233,6 +233,44 @@ def _parse(p: Path):
     return _PARSED[k]
 
 
+# 1.2.2: functions whose text changed and whose work did not: the two of the command line that forward to the studies' commands.
+# Every station step passes through them, so their new text would make every station again for nothing.  A key takes the text
+# they had: {(file, function): its earlier source}.
+KEYED_AS = {
+    ("cli.py", "_study_parsers"): '''def _study_parsers(sub) -> None:
+    """0.96.0: the study commands - ``calib``, ``zcam-states`` (:mod:`rpp_studies.calibration.cli`) and ``maps``
+    (:mod:`rpp_studies.sites.cli`) - are defined by the studies and only forwarded here; without the studies
+    installed the commands say so."""
+    for mod, names in (("rpp_studies.calibration.cli", ("calib", "zcam-states")), ("rpp_studies.sites.cli", ("maps",))):
+        try:
+            __import__(mod, fromlist=["add_parsers"]).add_parsers(sub)
+        except ImportError:                                            # the studies come with a source checkout
+            for n in names:
+                q = sub.add_parser(n, help="a research study: needs a source checkout (src/rpp_studies)")
+                q.add_argument("_rest", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)   # so the command reaches its message
+                q.set_defaults(_missing_study=mod)
+''',
+    ("cli.py", "_study_command"): '''def _study_command(name: str):
+    """The command function of a study command, imported when the command runs."""
+    mod = {"calib": "rpp_studies.calibration.cli", "zcam-states": "rpp_studies.calibration.cli",
+           "maps": "rpp_studies.sites.cli"}[name]
+
+    def run(a):
+        if getattr(a, "_missing_study", None):
+            print(f"ERROR: {name} needs {a._missing_study}: the studies come with a source checkout "
+                  f"(git clone https://github.com/ctate7163/rpp, then pip install -e .)", file=sys.stderr)
+            return 2
+        return __import__(mod, fromlist=["COMMANDS"]).COMMANDS[name](a)
+    return run
+''',
+}
+
+
+def _as_keyed(rel: str, q: str, node):
+    src = KEYED_AS.get((rel, q))
+    return ast.parse(src).body[0] if src else node
+
+
 def trace_key(trace: Dict[str, object], exclude: Iterable[str] = (), data_files: Iterable[Path] = (),
               root: Optional[Path] = None) -> str:
     """The key of the code a recorded step ran, from the current sources (see the module).  ``exclude``: package
@@ -262,7 +300,7 @@ def trace_key(trace: Dict[str, object], exclude: Iterable[str] = (), data_files:
             if node is None:
                 funcs.append(f"{q}:missing")
             elif not isinstance(node, ast.ClassDef):
-                node = _strip_doc(node)
+                node = _strip_doc(_as_keyed(rel, q, node))
                 funcs.append(f"{q}:" + ast.dump(node))
                 names |= _refs(node)
         mk = (id(tree), frozenset(used_classes))

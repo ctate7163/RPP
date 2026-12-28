@@ -58,11 +58,9 @@ every image, a stereo 360° panorama and a 3D station model. The
 | know what is planned | [Roadmap](roadmap.md) |
 
 **New here?** The [tutorial](tutorial.md) goes from the install to one of Perseverance's stops in 3D with six commands in
-a notebook. Two more notebooks in the repository run the pipeline from Python:
-[`pipeline_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/pipeline_example.ipynb) (the Rockytop
-example) and
-[`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb) (one
-station from the PDS download to the viewer).
+a notebook.
+[`pipeline_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/pipeline_example.ipynb) runs the pipeline
+from Python on the Rockytop example.
 
 ## Supported cameras
 
@@ -74,7 +72,7 @@ station from the PDS download to the viewer).
 | Mars 2020 Perseverance | Mastcam-Z 26 mm | first model (two blocks) |
 | Mars 2020 Perseverance | Mastcam-Z 100 mm | first model (5 blocks, no uncertainty, narrow focus range; 9 Dec 2026) |
 | Mars 2020 Perseverance | Front and rear Hazcam | first models |
-| MSL Curiosity | Navcam, front Hazcam | experimental (a research study in the source repository) |
+| MSL Curiosity | Navcam, front Hazcam | experimental: its products are read and first camera models ship; the block runner is not in this repository yet |
 
 `rpp cmods list` prints the camera models in use.
 

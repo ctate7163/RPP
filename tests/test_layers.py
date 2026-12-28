@@ -1,40 +1,43 @@
-"""1.2.0: the three layers of the source tree, and the only places where a lower one reaches up.
+"""The two layers of the package, and the only places where the core reaches further.
 
-    core              src/rpp, without the two folders below        the installed package: PDS products to an aligned block
+    core              src/rpp, without the two folders below        PDS products to an aligned block
     station products  src/rpp/ibr and src/rpp/viewer                experimental, in the same package (the "stations" extra)
-    studies           src/rpp_studies                               research code of a source checkout; not in the wheel
 
-Studies may use station products and the core; station products may use the core.  The other way round is allowed
-only in the files listed here, each with its reason.  A new import against the rule fails this test; so does a listed
-one that is gone (then take it off the list).  docs/architecture.md says the same in words."""
+Station products may use the core.  The other way round is allowed only in the files listed here, each with its reason.
+The authors' studies (``rpp_studies``: the code that makes the camera models and the mask) are a package of their own that is
+not public; RPP imports it in two files, only when it is called for, and works without it.  A new import against the rule
+fails this test; so does a listed one that is gone (then take it off the list).  docs/architecture.md says the same in
+words."""
 import ast
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
+PKG = "rpp"
 
 ALLOWED = {
     ("core", "stations"): {
-        "rpp/cli.py": "forwards the station commands (mesh, depthmaps, ods, single-sites) when they are called",
-        "rpp/notebook.py": "%rpp view serves the viewer from the notebook's own process",
-        "rpp/sfm/dense.py": "the dense cloud around one station: station code kept under sfm (to move with the split)",
-        "rpp/sfm/depth_filter.py": "as dense.py",
-        "rpp/sfm/fusion_compare.py": "as dense.py",
+        "cli.py": "forwards the station commands (mesh, depthmaps, ods, single-sites) when they are called",
+        "notebook.py": "%rpp view serves the viewer from the notebook's own process",
+        "sfm/dense.py": "the dense cloud around one station: station code kept under sfm",
+        "sfm/depth_filter.py": "as dense.py",
+        "sfm/fusion_compare.py": "as dense.py",
     },
     ("core", "studies"): {
-        "rpp/cli.py": "forwards the study commands (calib, zcam-states, maps) when they are called",
-        "rpp/pipeline.py": "the deck adjustment of a calibration study, only with the setting deck_in_ba",
+        "cli.py": "the study commands (calib, zcam-states, maps), where the studies are installed",
+        "pipeline.py": "the deck adjustment of the calibration study, only with the setting deck_in_ba",
     },
     ("stations", "studies"): {},
 }
-LAZY_ONLY = ("rpp/cli.py", "rpp/notebook.py", "rpp/pipeline.py")      # never at import time
+LAZY_ONLY = ("cli.py", "notebook.py", "pipeline.py")      # never at import time
 
 
 def layer_of(name):
     if name.startswith("rpp_studies"):
         return "studies"
-    if name.startswith(("rpp.ibr", "rpp.viewer", "rpp/ibr/", "rpp/viewer/")):
-        return "stations"
-    return "core" if name == "rpp" or name.startswith(("rpp.", "rpp/")) else None
+    parts = name.replace("/", ".").split(".")
+    if parts[0] != PKG:
+        return None
+    return "stations" if parts[1:2] in (["ibr"], ["viewer"]) else "core"
 
 
 def imports(tree, package):
@@ -58,12 +61,16 @@ def imports(tree, package):
 
 def crossings():
     found, eager = {}, []
-    for f in sorted(SRC.rglob("*.py")):
-        rel = f.relative_to(SRC).as_posix()
-        if "/f4_deck_v1/" in rel:                         # a byte copy of the freeze-4 deck code, with its own shim
-            continue
-        for mod, at_import in imports(ast.parse(f.read_text(encoding="utf-8")), rel.split("/")[:-1]):
-            pair = (layer_of(rel), layer_of(mod))
+    for f in sorted((SRC / PKG).rglob("*.py")):
+        rel = f.relative_to(SRC / PKG).as_posix()
+        text = f.read_text(encoding="utf-8")
+        package = f.relative_to(SRC).as_posix().split("/")[:-1]
+        mods = list(imports(ast.parse(text), package))
+        if rel == "cli.py":                                  # it imports the studies' modules by name, from a table
+            from rpp.cli import STUDY_COMMANDS
+            mods += [(m, False) for m in STUDY_COMMANDS.values()]
+        for mod, at_import in mods:
+            pair = (layer_of(f"{PKG}/{rel}"), layer_of(mod))
             if pair in ALLOWED:
                 found.setdefault(pair, set()).add(rel)
                 if at_import and rel in LAZY_ONLY:
@@ -78,11 +85,16 @@ def test_a_lower_layer_reaches_up_only_where_listed():
     assert not eager, eager
 
 
-def test_the_studies_are_not_in_the_installed_package():
+def test_only_the_package_is_in_this_repository():
+    assert sorted(p.name for p in SRC.iterdir() if p.is_dir() and not p.name.endswith((".egg-info", "__pycache__"))) == [PKG]
+
+
+def test_the_commands_of_the_studies_are_there_only_with_the_studies():
+    import importlib.util
+    from rpp.cli import STUDY_COMMANDS, build_parser
+    sub = next(a for a in build_parser()._actions if hasattr(a, "choices") and isinstance(a.choices, dict))
     try:
-        import tomllib
-    except ImportError:                                   # Python 3.10
-        import tomli as tomllib
-    pp = tomllib.loads((SRC.parent / "pyproject.toml").read_text(encoding="utf-8"))
-    find = pp["tool"]["setuptools"]["packages"]["find"]
-    assert find.get("include") == ["rpp", "rpp.*"], find
+        there = importlib.util.find_spec("rpp_studies.calibration.cli") is not None
+    except ImportError:
+        there = False
+    assert set(STUDY_COMMANDS) <= set(sub.choices) if there else not set(STUDY_COMMANDS) & set(sub.choices)

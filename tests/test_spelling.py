@@ -23,10 +23,7 @@ BRITISH = ("colour colours coloured colouring colourful colourmap colourbar unco
            "quantisation regularisation parameterised vectorised characterise symmetrised harmonised neutralised "
            "marginalised capitalised parenthesised factorisation").split()
 WORD = re.compile(r"(?i)(?<![A-Za-z0-9_])(" + "|".join(sorted(BRITISH, key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
-# 1.1.5.dev35: src/rpp_studies/calibration/f4_deck_v1/ is a byte copy of the freeze-4 deck-joint code as it runs on the
-# PC (tests/test_f4_deck_snapshot.py); its spelling is corrected when it is ported, not in the copy
-SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rpp/data/cmods/(?!README\.md$)|tests/test_spelling\.py$"
-                  r"|src/rpp_studies/calibration/f4_deck_v1/(?!README\.md$))")
+SKIP = re.compile(r"^(docs/history/|LICENSE|NOTICE|.*\.bib$|.*/vendor/|src/rpp/data/cmods/(?!README\.md$)|tests/test_spelling\.py$)")
 TEXT = re.compile(r"\.(py|md|json|ipynb|html|js|css|bat|yml|yaml|toml|cff|txt|cfg|in)$")
 # 1.1.5.dev24: "# Acknowledgements" is the JOSS template's heading (paper/paper.md, 15 Dec 2026)
 # 1.1.5.dev35: "to fix the grey rover" is Christian's own message of 17 Dec 2026, quoted in the station list

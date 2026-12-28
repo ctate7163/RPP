@@ -1301,7 +1301,7 @@ def reconstruct_project(proj, settings: Settings) -> Tuple[Any, Dict[str, Any]]:
         try:                                                   # 0.96.0: the deck adjustment is the calibration study's
             from rpp_studies.calibration.deck import adjust as deck_adjust
         except ImportError as e:
-            raise RuntimeError(f"deck_in_ba needs the calibration study (rpp_studies.calibration.deck): {e}") from e
+            raise RuntimeError(f"deck_in_ba needs the authors' calibration study (the package rpp_studies, not public): {e}") from e
         split = "sol" if str(s.deck_in_ba).lower() == "sol" else "station"
         try:
             dk = deck_adjust(proj.root, rec=pycolmap.Reconstruction(str(proj.root / "sparse" / "cahv_ba")), split=split)

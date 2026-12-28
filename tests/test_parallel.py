@@ -1,6 +1,5 @@
 """0.94.3: robustness of running faster - the pose-guided candidate search, threads, two alignments at once
 (the GPU lock, shared caches written atomically, the run_sites scheduler), LightGlue's out-of-memory fallback."""
-import importlib.util
 import json
 import os
 import subprocess
@@ -277,122 +276,6 @@ def test_lightglue_out_of_memory_falls_back_to_sift(monkeypatch, tmp_path):
         M._try_lightglue(proj, None, 8192, 0.1, None, 6.0, 15, 2.0)
 
 
-# ------------------------------------------------------------------ run_sites: two sites at a time
-
-
-def _run_sites():
-    spec = importlib.util.spec_from_file_location("run_sites_par", ROOT / "scripts" / "run_sites.py")
-    rs = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(rs)
-    return rs
-
-
-def _stub_finished(monkeypatch):
-    """The stub alignments' finished record: their own output files (a real one writes run_done.json with the run key;
-    0.98.26: an exit code 0 counts only with it)."""
-    import rpp.batch as B
-    monkeypatch.setattr(B, "finished", lambda work, variant, key: (
-        (Path(work) / "stub.json").is_file() or any(Path(work).glob("try_*")), "stub record"))
-
-
-_STUB = textwrap.dedent("""
-    import sys, time, json, pathlib
-    work = pathlib.Path(sys.argv[1])
-    t0 = time.time()
-    print("stub alignment of", work.name, flush=True)
-    time.sleep(3)
-    (work / "stub.json").write_text(json.dumps({"t0": t0, "t1": time.time()}))
-    sys.exit(1 if "rochette" in work.name else 0)
-""")
-
-
-def test_run_sites_runs_two_sites_at_once(tmp_path, monkeypatch):
-    rs = _run_sites()
-    _stub_finished(monkeypatch)
-    monkeypatch.delenv("RPP_JOBS", raising=False)
-    assert rs.default_jobs() == 2
-    monkeypatch.setenv("RPP_JOBS", "3")
-    assert rs.default_jobs() == 3
-    monkeypatch.setenv("RPP_JOBS", "x")
-    assert rs.default_jobs() == 2
-    monkeypatch.delenv("RPP_JOBS")
-    stub = tmp_path / "stub.py"
-    stub.write_text(_STUB)
-    fetched = []
-    monkeypatch.setattr(rs, "child_cmd", lambda a, work: [sys.executable, str(stub), str(work)])
-    monkeypatch.setattr(rs, "prefetch", lambda log, sets: fetched.append(1))
-    root = tmp_path / "scapes"
-    t0 = time.time()
-    rc = rs.main(["--sites", "rockytop", "rochette", "--root", str(root), "--retries", "0"])
-    took = time.time() - t0
-    assert rc == 1                                                 # rochette failed
-    log = (root / "run_sites_log.txt").read_text()
-    assert "jobs 2" in log and "site rockytop: finished" in log and "site rochette: FAILED" in log
-    assert "1 ok, 1 failed" in log and fetched == [1]
-    w = {p.parent.name: json.loads(p.read_text()) for p in root.glob("*/stub.json")}
-    assert len(w) == 2
-    (a, b) = w.values()
-    assert a["t0"] < b["t1"] and b["t0"] < a["t1"] and took < 12        # at the same time
-    cons = sorted(root.glob("*/runs/console_*.txt"))
-    assert len(cons) == 2 and all("stub alignment of" in c.read_text() for c in cons)
-    # one at a time: no console files, no prefetch, one after the other
-    for c in cons:
-        c.unlink()
-    for p in root.glob("*/stub.json"):
-        p.unlink()
-    assert rs.main(["--sites", "rockytop", "rochette", "--root", str(root), "--jobs", "1", "--retries", "0"]) == 1
-    w = [json.loads(p.read_text()) for p in root.glob("*/stub.json")]
-    assert len(w) == 2 and (w[0]["t1"] <= w[1]["t0"] or w[1]["t1"] <= w[0]["t0"])
-    assert not list(root.glob("*/runs/console_*.txt")) and fetched == [1]
-
-
-def test_run_sites_survives_a_child_that_cannot_start(tmp_path, monkeypatch):
-    rs = _run_sites()
-    monkeypatch.setattr(rs, "child_cmd", lambda a, work: [str(tmp_path / "no_such_program.exe")])
-    monkeypatch.setattr(rs, "prefetch", lambda log, sets: None)
-    root = tmp_path / "scapes"
-    assert rs.main(["--sites", "rockytop", "rochette", "--root", str(root)]) == 1
-    log = (root / "run_sites_log.txt").read_text()
-    assert log.count("FAILED to start") == 2 and "0 ok, 2 failed" in log
-
-
-def test_prefetch_only_logs_failures(monkeypatch):
-    rs = _run_sites()
-    from rpp.waypoints import table as T
-    from rpp.mask import hub as H
-    lines = []
-    monkeypatch.setattr(T, "load_waypoints", lambda refresh=None: (_ for _ in ()).throw(OSError("offline")))
-    monkeypatch.setattr(H, "resolve_checkpoint", lambda c=None: (_ for _ in ()).throw(FileNotFoundError("no model")))
-    rs.prefetch(lines.append, {"MATCH_MODE": "exhaustive"})
-    assert any("waypoints not refreshed" in x for x in lines) and any("mask model not fetched" in x for x in lines)
-    assert not any("LightGlue" in x for x in lines)
-    lines.clear()
-    rs.prefetch(lines.append, {"INFER_MASK": False, "MATCH_MODE": "exhaustive"})
-    assert not any("mask" in x for x in lines)
-
-
-def test_run_sites_counts_an_exit_0_without_a_finished_block_as_failed(tmp_path, monkeypatch):
-    """0.98.26 (16 Nov: the pre-freeze blocks killed by a Ctrl-C at 11:20 ended with exit code 0 - the Intel Fortran
-    runtime's handler - and run_sites went on as if they had finished)."""
-    rs = _run_sites()
-    _stub_finished(monkeypatch)
-    stub = tmp_path / "stub.py"
-    stub.write_text(textwrap.dedent("""
-        import sys, json, pathlib
-        work = pathlib.Path(sys.argv[1])
-        if "rockytop" in work.name:
-            (work / "stub.json").write_text(json.dumps({}))
-        sys.exit(0)                                   # rochette: "killed", no record, exit 0
-    """))
-    monkeypatch.setattr(rs, "child_cmd", lambda a, work: [sys.executable, str(stub), str(work)])
-    monkeypatch.setattr(rs, "prefetch", lambda log, sets: None)
-    root = tmp_path / "scapes"
-    assert rs.main(["--sites", "rockytop", "rochette", "--root", str(root), "--retries", "0"]) == 1
-    log = (root / "run_sites_log.txt").read_text()
-    assert "site rockytop: finished" in log
-    assert "site rochette: exit code 0 but the block is not finished" in log and "1 ok, 1 failed" in log
-
-
 def test_epipolar_candidates_memory_is_bounded_driving_toward_the_scene():
     """Rays along the baseline (the rover drove toward what it photographs) put many rays in wide windows: the
     gathered candidates stay bounded, and the result does not depend on the bound."""
@@ -413,33 +296,3 @@ def test_epipolar_candidates_memory_is_bounded_driving_toward_the_scene():
     i2, j2 = epipolar_candidates(A, B, base, n, tol, max_candidates=5000)
     assert np.array_equal(i1, i2) and np.array_equal(j1, j2) and len(i1) > 10000
     assert peak < 600e6, peak / 1e6
-
-
-def test_run_sites_runs_a_failed_site_again_on_its_own(tmp_path, monkeypatch):
-    """0.94.4: a site that failed (23 Oct: two native crashes while two blocks ran) runs once more, alone, after the
-    others; OpenBLAS is held to 8 threads in the alignments."""
-    rs = _run_sites()
-    _stub_finished(monkeypatch)
-    stub = tmp_path / "stub.py"
-    stub.write_text(textwrap.dedent("""
-        import sys, os, pathlib, time
-        work = pathlib.Path(sys.argv[1])
-        n = len(list(work.glob("try_*")))
-        (work / f"try_{n}").write_text(os.environ.get("OPENBLAS_NUM_THREADS", "-") + " " + str(time.time()))
-        time.sleep(1)
-        sys.exit(1 if ("rochette" in work.name and n == 0) else 0)
-    """))
-    monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
-    monkeypatch.setattr(rs, "child_cmd", lambda a, work: [sys.executable, str(stub), str(work)])
-    monkeypatch.setattr(rs, "prefetch", lambda log, sets: None)
-    root = tmp_path / "scapes"
-    assert rs.main(["--sites", "rockytop", "rochette", "--root", str(root)]) == 0
-    log = (root / "run_sites_log.txt").read_text()
-    assert "site rochette: FAILED, exit 1" in log and "will run again on its own" in log and "2 ok, 0 failed" in log
-    tries = sorted(next(root.glob("*rochette*")).glob("try_*"))
-    assert len(tries) == 2 and tries[0].read_text().split()[0] == "8"
-    # --retries 0: no second try
-    for t in root.glob("*/try_*"):
-        t.unlink()
-    assert rs.main(["--sites", "rochette", "--root", str(root), "--retries", "0", "--force"]) == 1
-    assert len(list(next(root.glob("*rochette*")).glob("try_*"))) == 1

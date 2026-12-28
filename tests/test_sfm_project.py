@@ -12,9 +12,6 @@ import copy
 pycolmap = pytest.importorskip("pycolmap")
 
 
-DATA_DIR = data_dir()
-
-
 @pytest.fixture(scope="module")
 def processed_pair(tmp_path_factory):
     import rpp
@@ -352,24 +349,6 @@ def test_project_create_with_start_cameras_from_a_folder(tmp_path):
     assert abs(proj.cameras["NL"]["params"][4] - 0.0451) < 1e-9
     assert proj.settings["navcam_cameras"]["dir"] == str(cand) and proj.settings["navcam_cameras"]["NL"]["file"].startswith(str(cand))
     assert proj.settings["navcam_cameras"]["fingerprint"] == calib.navcam_fingerprint(cand)
-
-
-def test_rig_at_applies_the_hinge():
-    rig = calib.load_rig("N")
-    m = dict(rig["drift"])
-    shipped = {"R_sensor_from_ref": np.eye(3).tolist(), "drift": m}
-    from rpp_studies.calibration.joint import rig_angles
-    for sol in (63.0, 1084.0, 1970.0):
-        R, _, applied = calib.rig_at(shipped, sol)
-        ang = rig_angles(R)
-        exp = calib.drift_offset_mdeg(m, sol)
-        for a in ("pitch", "yaw", "roll"):
-            assert ang[f"{a}_mdeg"] == pytest.approx(exp[f"{a}_mdeg"], abs=1e-6)
-        assert isinstance(applied["drift"]["offset_mdeg"]["pitch"], float)
-    # a rig file with rates only still works
-    R, _, _ = calib.rig_at({"R_sensor_from_ref": np.eye(3).tolist(),
-                            "drift": {"sol0": 1000.0, "pitch_mdeg_per_sol": 0.005}}, 1200.0)
-    assert rig_angles(R)["pitch_mdeg"] == pytest.approx(1.0, abs=1e-6)
 
 
 def _model():

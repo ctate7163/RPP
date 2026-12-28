@@ -20,8 +20,7 @@ depth and photometric maps, and an omnidirectional stereo panorama that can be l
 the ground under it filled in). The second variant reuses the first one's terrain mesh. A step whose command, code
 and inputs have not changed since its last good run is skipped (`--force` runs everything);
 `single_sites_status.json` says which station and step is running; `single_sites_summary.md` lists the results and
-the minutes per step. On Windows: `scripts\windows\run_single_site_ibr.bat` (set `RPP_NO_PAUSE=1` to run it
-unattended).
+the minutes per step.
 
 ## The mesh
 
@@ -406,15 +405,6 @@ from below. The normal panorama shows that fill in its own normal's color at 45 
 empty cells take the heights of the 2x, 4x and 8x grids where those have points, so the thinner cloud beyond 2-3 m
 leaves fewer holes to the fill; and where neighboring cells differ by more than 6 cm - the face of a rock, which a
 height field can only draw as a wall - the cells about it are meshed by Poisson from the same points.
-
-### Color for display (a study, 0.99.33)
-
-`python -m rpp_studies.misc.color_enhance PANORAMA_16.png OUT NAME --depth CENTER_DEPTH.npz [--rover-depth ...]` makes
-three fixed display transforms of the 16-bit linear panorama, with one parameter set per station written to a JSON:
-A, base/detail (an edge-preserving split of log luminance, the large scale compressed, the detail multiplied, each
-pixel's color ratios kept); B, Mantiuk et al. 2006 (contrast mapped through a model of visible contrast); C, a
-decorrelation stretch of the terrain (the sky and the rover left out and shown as they are). None is in the panorama
-step yet.
 
 ## The rover as a 3D model (0.98.14)
 

@@ -2,7 +2,6 @@
 staged alignment that brings the Hazcam frames in after the Navcam block."""
 import copy
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -313,74 +312,3 @@ def test_hazcam_station_priors_follow_the_navcam_solution():
     from rpp.pipeline import Settings
     assert Settings().zcam_station_prior_sigma_m == R.ZCAM_STATION_PRIOR_SIGMA_M == 0.1
     assert "zcam_station_prior_sigma_m" not in Settings(include_zcam=False).key_dict()        # Navcam keys stay
-
-
-def test_hazcam_rig_trends_figure_and_panel_letters(tmp_path):
-    """0.95 (Christian, 27 Oct): rig trends for the front and rear Hazcams like the Navcam's, the panels lettered in
-    their titles ("A. ..."), left-justified, as the maps."""
-    from scipy.spatial.transform import Rotation
-    from rpp_studies.calibration import hazfit as H
-    from rpp.calib.constrain import panel_letters
-    from rpp_studies.calibration.plots import plot_hazcam_rig_trends
-    R0 = Rotation.from_rotvec([0.001, 0.002, -0.001])
-    rows = []
-    for k, sol in enumerate((100, 400, 800, 1200, 1600)):
-        dv = np.radians(1e-3 * np.array([0.01, 0.02, -0.005]) * sol)       # mdeg per sol drift
-        rows.append({"block": f"b{k}", "sol": sol, "refined": True, "R_start": R0.as_matrix().tolist(),
-                     "R": (Rotation.from_rotvec(dv) * R0).as_matrix().tolist(), "t": [0.249, 0, 0]})
-    r = H.fit_rig(rows, "F")
-    assert len(r["per_block"]) == 5 and abs(r["drift"]["pitch_mdeg_per_sol"] - 0.01) < 1e-6
-    assert all(abs(p["pitch_mdeg"] - 0.01 * p["sol"]) < 1e-3 for p in r["per_block"])
-    f = plot_hazcam_rig_trends(r, tmp_path / "hazcam_rig_trends_F.png")
-    assert f is not None and f.is_file()
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig, axs = plt.subplots(1, 2)
-    axs[0].set_title("pitch"); axs[1].set_title("roll")
-    panel_letters(axs)
-    assert axs[0].get_title(loc="left") == "A. pitch" and axs[1].get_title(loc="left") == "B. roll"
-    assert axs[0].get_title() == ""
-    plt.close(fig)
-    from rpp.calib import constrain as C
-    assert C.STEREO_CX_YLIM == (-20.0, -16.0)
-
-
-def test_hazcam_efl_vs_temperature_figure(tmp_path):
-    """0.95.2 (Christian, 30 Oct): the Hazcam eyes' focal length against temperature (make_figures, the fit folder)."""
-    pytest.importorskip("matplotlib")
-    from rpp_studies.calibration.plots import plot_hazcam_efl_vs_temperature
-    rows = lambda eye, f0: [{"block": f"b{i}", "eye": eye, "T": T, "sol": sol, "images": 4, "observations": 900,
-                             "ppm": 5.0, "sd_ppm": 10.0, "fx": f0 * (1 + 20e-6 * (T + 20)), "fy": f0, "k1": 0.0}
-                            for i, (T, sol) in enumerate(((-30, 100), (-10, 500), (0, 900)))]
-    eyes = {e: {"params": [f0, f0, 2560, 1920, 0, 0], "ppm_per_degC": 20.0, "sd_ppm_per_degC": 1.0,
-                "slope_source": "own" if e[0] == "F" else "front mean", "scatter_ppm": 5.0, "rows": rows(e, f0)}
-            for e, f0 in (("FL", 2141.6), ("FR", 2138.9), ("RL", 2140.2))}
-    eyes["RR"] = {"skipped": "no blocks"}
-    f = plot_hazcam_efl_vs_temperature({"T0_degC": -20.0, "early_mission_sol": 380, "eyes": eyes},
-                                       tmp_path / "h.png")
-    assert f is not None and f.is_file() and f.stat().st_size > 10000
-    assert plot_hazcam_efl_vs_temperature({"eyes": {}}, tmp_path / "x.png") is None
-
-
-def test_make_figures_finds_the_newest_joints_and_hazcam_fit(tmp_path):
-    """0.95.2: make_figures plots the newest 34, 48, 63 mm joints and Hazcam fit by default."""
-    import importlib.util
-    import os
-    import time
-    pf = importlib.import_module("rpp_studies.paper.paper_figures")
-    ca = tmp_path / "camera_analysis"
-    for d in ("zcam34_joint_20261028", "trial_0p95_20261029/zcam34_joint", "zcam34_joint_20261029",
-              "hazcam_fit_ecam_20261027", "trial_0p95_20261029/hazcam_fit"):
-        (ca / d).mkdir(parents=True)
-    t = time.time()
-    for i, (d, f) in enumerate((("zcam34_joint_20261028", "zcam_joint.json"), ("trial_0p95_20261029/zcam34_joint", "zcam_joint.json"),
-                                ("hazcam_fit_ecam_20261027", "hazcam_fit.json"), ("trial_0p95_20261029/hazcam_fit", "hazcam_fit.json"))):
-        (ca / d / f).write_text("{}")
-        os.utime(ca / d / f, (t - 100 + i, t - 100 + i))
-    # zcam34_joint_20261029 has no zcam_joint.json (a joint that did not finish): not chosen
-    assert pf.newest_zcam_joint(tmp_path, 34) == ca / "trial_0p95_20261029" / "zcam34_joint"
-    assert pf.newest_zcam_joint(tmp_path, 48) is None
-    assert pf.newest_hazcam_fit(tmp_path) == ca / "trial_0p95_20261029" / "hazcam_fit"
-    assert pf.folder_tag(ca / "trial_0p95_20261029" / "zcam34_joint") == "trial_0p95_20261029_zcam34_joint"
-    assert pf.folder_tag(ca / "zcam34_joint_20261028") == "zcam34_joint_20261028"

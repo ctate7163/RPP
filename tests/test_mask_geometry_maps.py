@@ -1,6 +1,5 @@
 """1.1.4: the per-pixel geometry input of the mask network (rpp.mask.geometry_maps; ConvNeXtSeg geo_channels and
 camera_groups; the lookup prior by sequence fold; the trainer's splits)."""
-import json
 import math
 
 import numpy as np
@@ -211,29 +210,6 @@ def test_a_model_with_geometry_saves_loads_and_infers(tmp_path):
     p = predict_probability(m2, c2, img, geo=geo)
     q = predict_probability(m2, c2, img, quad_split_above=200, geo=geo)
     assert p.shape == q.shape == (h, w) and np.isfinite(q).all()
-
-
-def test_the_trainers_splits_keep_held_out_sequences_out(tmp_path):
-    from PIL import Image
-    from rpp_studies.mask_training import multiclass as st
-    (tmp_path / "set" / "images").mkdir(parents=True)
-    (tmp_path / "set" / "masks").mkdir()
-    (tmp_path / "hand").mkdir()
-    stems = [f"NLF_{100 + i:04d}_0700000{i:03d}_000RAD_N0260630NCAM{i // 2:05d}_0A0195J01" for i in range(40)]
-    for s in stems:
-        for d in ("images", "masks"):
-            Image.fromarray(np.zeros((4, 4), np.uint8)).save(tmp_path / "set" / d / f"{s}.png")
-    hand = stems[:8]
-    for s in hand:
-        Image.fromarray(np.zeros((4, 4), np.uint8)).save(tmp_path / "hand" / f"{s}.png")
-    card = tmp_path / "best.json"
-    card.write_text(json.dumps({"held_out_frames": hand[:2]}), encoding="utf-8")
-    sp = st.splits(tmp_path / "set", tmp_path / "hand", 0.25, 0, str(card), 0.25)
-    assert sp["held"] == hand[:2] and sp["fit"] == hand[2:]
-    seq = st.mc.sequence_of
-    out = {seq(s) for s in sp["held"]} | {seq(s) for s in sp["held_binary"]}
-    assert sp["held_binary"] and not out & {seq(s) for s in sp["binary_fit"]}                 # nothing of a held-out sequence trains
-    assert not {seq(s) for s in sp["held_binary"]} & {seq(s) for s in sp["fit"]}             # nor is a fitted sequence scored
 
 
 def test_the_pipelines_call_carries_the_geometry_without_a_change_to_rpp_image():

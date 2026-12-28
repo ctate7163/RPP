@@ -8,7 +8,6 @@ to the station mesh at the rover's pose and the station's images are projected o
 |---|---|
 | [`perseverance_rmech.glb`](rover/perseverance_rmech.glb) | glTF binary, one mesh per part, 197,539 triangles, 3.6 MB |
 | [`perseverance_rmech.npz`](https://github.com/ctate7163/RPP/raw/main/src/rpp/data/rover/perseverance_rmech.npz) | what `rpp.ibr.rover_model` loads: `vertices`, `faces`, `part`, `meta` |
-| [`scripts/build_rover_model.py`](https://github.com/ctate7163/RPP/blob/main/scripts/build_rover_model.py) | builds the `.npz` from NASA's file; every number below is a named constant in it. `scripts/export_rover_glb.py` writes the `.glb` from the `.npz` |
 
 ## Source and credit
 
@@ -58,13 +57,8 @@ camera model.
 
 The model is made in two places. Each change has one switch or list; nothing is edited by hand in the `.npz`.
 
-**1. The builder** (`scripts/build_rover_model.py`, writes `src/rpp/data/rover/perseverance_rmech.npz`). To change
-the model, edit the constant, then rebuild from NASA's file and run the tests:
-
-```
-python scripts/build_rover_model.py D:\rover_blocks\_transfer\25042_Perseverance.glb
-pytest -q tests/test_ibr.py tests/test_rover_fit.py -k rover
-```
+**1. The builder** (a script of the authors that is not in this repository; it writes
+`src/rpp/data/rover/perseverance_rmech.npz` from NASA's file). Its constants say what was changed:
 
 | Change | Constant | To undo |
 |---|---|---|
@@ -89,29 +83,21 @@ the builder's changes):
 | Deck cables and connectors measured by stereo (1.1.1) | `PART_ADD` kind "mesh", `ADDED_KEYS`, `perseverance_added_hardware.npz` | remove the key from `ADDED_KEYS` |
 
 **The measured deck hardware (1.1.1).** The cables and connectors circled on Sol1965's deck view are closed meshes
-from the Navcam stereo of several stations' deck pairs, made by `scripts/dev/rover_model_study/added_hardware.py`:
+from the Navcam stereo of several stations' deck pairs:
 each pair rectified by rays from its own cameras in RMECH, SGBM with a left-right check, each station put on the
 model's body by ICP (1-2 mm), the points in front of the model that two stations agree on kept, thickened away from
 the mast, and carved by every station's sight lines to what it sees on the model. The first build used Sol0052,
 Sol0477 and Sol1965; built without Sol0477 and checked on it, 65-87 % of its points in front of the model fall on the
-shapes at eight of the ten places, a third at the big harness on the left front. To rebuild from every station
-(more views, more sun angles):
-
-```
-python scripts/dev/rover_model_study/added_hardware.py D:\rover_blocks_f3\single_sites --out added.npz --hold-out Sol0477
-```
-
-and copy `added.npz` over `src/rpp/data/rover/perseverance_added_hardware.npz`. `--all` writes every cluster of
-measured hardware away from the moving parts, for review.
+shapes at eight of the ten places, a third at the big harness on the left front.
 
 **To go back to an earlier model whole:** `git log -- src/rpp/data/rover/perseverance_rmech.npz` lists its versions;
-`git checkout <commit> -- src/rpp/data/rover/perseverance_rmech.npz scripts/build_rover_model.py` restores one.
+`git checkout <commit> -- src/rpp/data/rover/perseverance_rmech.npz` restores one.
 
 **What a change costs:** the rover's stamp (`rpp.ibr.rover_fit.model_stamp`) changes with the model, so every
 station's rover part is made again at its next pass; the terrain is not.
 
 **To find a piece:** a piece is a connected set of triangles. A box in RMECH (x forward, y right, z down, meters)
-names it, as in `PART_NUDGE`; `scripts/build_rover_model.py` prints how many pieces each rule took. The 1.0.9
+names it, as in `PART_NUDGE`. The 1.0.9
 bracket change moved 70 triangles of the part "antenna" by up to 66 mm and nothing else (checked part by part
 against the model before).
 
@@ -175,12 +161,12 @@ VA01–VA63, from the deck-joint chain) and the surveyed targets tie the compari
 - **The model** was off by more than 6 mm, the same way at every station, in 13 % of the well-observed 3 cm cells: the
   stern and RTG mount (+10 to +19 mm), items on the rear deck (+34 mm) and on the deck (+15 mm), the stowed arm's
   turret and forearm (+15 to +24 mm), a front-deck patch (−8 mm).  `perseverance_rmech_refined.npz`
-  (`scripts/dev/rover_model_study/build_refined.py`) holds the model with:
+  holds the model with:
   - 9 pieces of the body moved rigidly (each kept only where the stations left out of its fit confirmed it);
   - the surfaces in 87 such cells subdivided and moved along their normals onto the points (121,683 faces added);
   - the stowed arm: three rigid groups tried against the 63 stowed-arm VFs; only the right-hand one is moved (the
     others did not improve).  A refit of the arm's five joint angles needs the links' pivots, which the shipped file
-    does not carry (they are in NASA's file, `scripts/build_rover_model.py`).
+    does not carry (they are in NASA's file).
 
   Leaving one station out at a time, the held-out station's points in the refined regions moved from 5.2–6.7 mm
   (median) off the model to 2.2–2.8 mm (body) and from 3.1–4.9 to 1.4–2.3 mm (arm).
@@ -201,5 +187,4 @@ V, F, meta = rover_model.load(parts=["body", "arm", "antenna"])     # some parts
 Vh, Fh = rover_model.head_in_mech(az_deg=250.0, el_deg=70.0)       # the camera head at the label's mast angles
 ```
 
-or open the `.glb` in any glTF tool. To rebuild from NASA's file:
-`python scripts/build_rover_model.py 25042_Perseverance.glb`.
+or open the `.glb` in any glTF tool.

@@ -9,6 +9,22 @@ The development history before 1.0 is in
 [`docs/history/`](https://github.com/ctate7163/rpp/tree/main/docs/history): `CHANGELOG_v0p95-v0p99.md`,
 `CHANGELOG_v0p90-v0p94.md`, `CHANGELOG_v0p13-v0p85.md` and `CHANGELOG_v0p1-v0p12.md`.
 
+## 1.2.2.dev1 - A smaller repository: the studies have left it (23 Dec 2026)
+
+- **The authors' studies are not in this repository any more:** camera calibration, mask training, the
+  reconstruction-error study, the site maps, the Curiosity block runner, the batch files and one-off scripts, and their
+  tests. They make the camera models and the mask that RPP ships, and nobody needs them to use RPP. They are kept in a
+  repository of their own that is not public yet. Up to 1.2.0 they can be read in this repository's history.
+- `rpp calib`, `rpp zcam-states` and `rpp maps` are there only where the package `rpp_studies` is installed. The extras
+  `error`, `maps`, `rover` and `release` are gone; `all` is the pipeline, the station products, the notebooks and the
+  tests.
+- The pages on running the calibration, training the mask, releasing a mask model and the Windows batch files left with
+  them. "Camera models and calibration" says how the shipped models were measured. The roadmap page says what is ahead
+  and no longer what was done.
+- `docs/architecture.md` and `tests/test_layers.py`: two layers, and what RPP uses and does not make.
+- **Nothing is made again:** no algorithm, default, setting or model changed. Two functions of the command line that every
+  station step passes through got a shorter text; the stations keep their keys (`rpp.code_trace.KEYED_AS`).
+
 ## 1.2.0 - a tutorial, an install that works as written, and the code's layers (23 Dec 2026)
 
 A cleanup release on top of 1.1.5. No algorithm, setting, default or model changes, and no product already made has to

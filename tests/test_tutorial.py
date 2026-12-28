@@ -51,15 +51,6 @@ def test_the_tutorial_page_has_the_notebook_s_commands():
         assert f"\nrpp {c}\n" in page, c
 
 
-@needs_notebooks
-def test_the_step_by_step_notebook_names_a_station_of_the_list():
-    """It stopped with a KeyError: the stations were renamed from Sol0052_S003D2046 to Sol0052."""
-    from rpp.ibr import single_sites as SS
-    text = "\n".join(cells("van_zyl_ods_example.ipynb"))
-    label = re.search(r'^LABEL = "([^"]+)"', text, re.M).group(1)
-    assert label in SS.load_config()["stations"]
-
-
 def test_split_line_keeps_windows_paths_and_opens_the_home_folder():
     from rpp.notebook import split_line
     assert split_line(r'run X --root D:\new\blocks --pds "C:\My Data\pds"  # note') == \

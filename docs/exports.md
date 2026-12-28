@@ -13,8 +13,7 @@ of every run. None of the exports re-aligns anything: the poses, cameras and tie
 The products of one rover station - mesh, depth and photometric maps, the stereo panorama - are on their own page:
 [Station products and the stereo panorama viewer](station-products.md).
 
-On Windows, `scripts\windows\ecam_block.bat SITE` aligns a site's Navcam + Hazcam block and writes the Metashape and
-Nerfstudio exports in one go (`rpp run SITE --metashape --nerfstudio`).
+`rpp run SITE --metashape --nerfstudio` aligns a site's block and writes the Metashape and Nerfstudio exports in one go.
 
 ## Dense reconstruction (`rpp dense`)
 

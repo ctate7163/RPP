@@ -16,7 +16,7 @@ def test_single_version_source():
 def test_package_data_and_cache(tmp_path, monkeypatch):
     from rpp import paths
     d = paths.data_dir()
-    for f in ("M20_waypoints.json", "M2020_taus_versus_L_s.csv", "M2020_occlusion_profiles.csv", "models.json",
+    for f in ("M20_waypoints.json", "M2020_taus_versus_L_s.csv", "models.json",
               "sites.json", "cmods/M2020_NL_fisheye_tangential.json", "cmods/M2020_ZCAM034_focus_model.json"):
         assert (d / f).is_file(), f
     assert paths.source_root() == ROOT
@@ -31,22 +31,12 @@ def test_package_data_and_cache(tmp_path, monkeypatch):
     assert "history" not in pyproject and "m20_sites" not in pyproject
 
 
-def test_studies_are_outside_the_package():
+def test_only_the_package_is_here():
+    """1.2.2: the studies, the batch files and the one-off scripts have a repository of their own."""
     pkg = ROOT / "src" / "rpp"
-    assert not (ROOT / "src" / "legacy").exists() and not (pkg / "maps").exists()
-    for gone in ("calibration.py", "navcal.py", "navcal_consensus.py", "navcal_report.py", "navcal_tied.py",
-                 "zcam_calib.py", "zcam_lines.py", "diagnose.py", "sites.py", "cmods_form.py"):
-        assert not (pkg / "sfm" / gone).exists(), gone
-    # 0.96.0: the studies are the package rpp_studies.  1.0: the old calibration scripts, experiments and notes that
-    # sat in its misc part are gone from the tree (the tag pre-v1.0-archive has them); the live studies stay
-    assert (ROOT / "src" / "rpp_studies" / "sites" / "prototype.py").is_file()
-    for gone in ("calibration_old", "calibration_old_tests", "navcal_v0p52", "navcal_v0p53", "experiments",
-                 "analyses_tests", "m20_sites_tests", "rover_frame_tests"):
-        d = ROOT / "src" / "rpp_studies" / "misc" / gone        # a folder with only __pycache__ may stay on a PC
-        assert not d.exists() or not list(d.rglob("*.py")), gone
-    assert (ROOT / "src" / "rpp_studies" / "calibration" / "zcam_lines.py").is_file()   # still used by the joint's figures
-    assert not (ROOT / "studies").exists()
-    assert not (pkg / "scapes.py").exists()
+    assert not (ROOT / "scripts").exists() and not (ROOT / "studies").exists() and not (ROOT / "notebooks" / "studies").exists()
+    for gone in ("batch.py", "scapes.py", "maps", "waypoints/terrain.py", "data/M2020_occlusion_profiles.csv"):
+        assert not (pkg / gone).exists(), gone
     for f in ("tests/data/legacy_expected_ZL0_V3.npz", "tests/data/legacy_expected_ZL0_V6.npz", "tests/data/legacy_expected_NLF.npz"):
         assert (ROOT / f).is_file()
 
@@ -80,7 +70,7 @@ def test_cmods_dir_is_the_default_camera_folder(monkeypatch, tmp_path):
         assert (cmods_dir() / f).is_file(), f
     assert not list(cmods_dir().glob("*.xml")) and not list(cmods_dir().glob("*rational*"))
     assert not (cmods_dir() / "history").exists()
-    for f in ("M20_waypoints.json", "M2020_occlusion_profiles.csv", "M2020_taus_versus_L_s.csv"):
+    for f in ("M20_waypoints.json", "M2020_taus_versus_L_s.csv"):
         assert (data_dir() / f).is_file(), f
     # RPP_CMODS elsewhere: a model missing there falls back to the package copy
     from rpp.calib.models import camera_file, zcam_file
@@ -115,14 +105,11 @@ def test_notebooks_compile_and_have_a_parameters_cell():
     import ast
     import json
     import re
-    files = sorted((ROOT / "notebooks").glob("*.ipynb")) + sorted((ROOT / "notebooks" / "studies").glob("*.ipynb"))
-    # 0.96.0 (Christian, 9 Nov: "clean up the notebooks to have one example of the pipeline and other notebooks
-    # for each study"): the pipeline example, then one per study
+    files = sorted((ROOT / "notebooks").glob("*.ipynb"))
     tutorial = [f for f in files if f.name == "van_zyl_tutorial.ipynb"]     # 1.2.0: commands only (tests/test_tutorial.py)
     files = [f for f in files if f not in tutorial]
     assert len(tutorial) == 1
-    assert [f.name for f in files] == ["pipeline_example.ipynb", "van_zyl_ods_example.ipynb", "camera_models.ipynb",
-                                       "error_analysis.ipynb", "mask_training.ipynb", "sites_maps.ipynb"]   # 0.99.33: Van Zyl
+    assert [f.name for f in files] == ["pipeline_example.ipynb"]
     for f in files:
         nb = json.loads(f.read_text(encoding="utf-8"))
         cells = nb["cells"]
@@ -134,13 +121,6 @@ def test_notebooks_compile_and_have_a_parameters_cell():
             ast.parse("\n".join(ln for ln in src.splitlines() if not re.match(r"\s*(%|!(?!=))", ln)))    # magics
             for bad in ("NOTEBOOK_FOR_RPP", "sync_from_claude", "adopt_claude", "D:/", "D:\\", "C:\\"):
                 assert bad not in src, (f.name, bad)
-    # 0.99.33 (Christian, 18 Nov 2026: "Make a notebook that downloads van zyl ecam frames and build the ods and models
-    # through the whole pipeline"): from the PDS to the viewer; written by scripts/make_van_zyl_notebook.py
-    nb3 = json.loads((ROOT / "notebooks" / "van_zyl_ods_example.ipynb").read_text(encoding="utf-8"))
-    src3 = "".join("".join(c["source"]) for c in nb3["cells"] if c["cell_type"] == "code")
-    for need in ("pds.fetch_products", "process_site", "align(WORK", "health_table", '"single-sites"', "read_glb",
-                 "color_enhance", "write_nerfstudio", "http.server"):
-        assert need in src3, need
     nb2 = json.loads((ROOT / "notebooks" / "pipeline_example.ipynb").read_text(encoding="utf-8"))
     src2 = "".join("".join(c["source"]) for c in nb2["cells"] if c["cell_type"] == "code")
     for need in ("process_site", "from rpp.pipeline import align", "health_table", "plot_camera_shifts", "run_dense",
@@ -185,9 +165,8 @@ def test_pypi_packaging():
     assert not any(p.endswith((".pt", ".safetensors")) or "checkpoint" in p or "runs" in p
                    for p in pp["tool"]["setuptools"]["package-data"]["rpp"])     # no model weights or run folders in the wheel
     assert pr["scripts"] == {"rpp": "rpp.cli:main"}                               # 1.0: the old command is gone
-    # 1.0: the wheel is the pipeline and the viewer page; the studies come with a source checkout
+    # the wheel is the pipeline and the viewer page
     assert pp["tool"]["setuptools"]["packages"]["find"]["include"] == ["rpp", "rpp.*"]
-    assert "rpp_studies" not in pp["tool"]["setuptools"]["package-data"]
     assert {"viewer/*.html", "viewer/vendor/*"} <= set(pp["tool"]["setuptools"]["package-data"]["rpp"])
     assert (root / "src" / "rpp" / "viewer" / "index.html").is_file() and not (root / "docs" / "ods" / "vendor").exists()
     extras = pr["optional-dependencies"]
@@ -202,7 +181,7 @@ def test_pypi_packaging():
             rel = "data/" + f.relative_to(data).as_posix()
             assert any(fnmatch.fnmatch(rel, p) for p in pats), rel
     man = (root / "MANIFEST.in").read_text(encoding="utf-8")
-    assert "graft tests/data" in man and "prune studies" in man and "prune paper" in man
+    assert "graft tests/data" in man and "prune paper" in man
     assert not (root / ".github" / "workflows" / "publish.yml").exists()
     wf = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "pypa/gh-action-pypi-publish@release/v1" in wf and "id-token: write" in wf and "environment:" in wf
@@ -264,7 +243,7 @@ def test_cmods_dir_reads_rpp_cmods_txt_like_the_batch_files(monkeypatch, tmp_pat
 
 def test_sources_parse_on_this_python():
     """Release guard (30 Nov 2026): every .py under src/ must parse on the Python running the tests - CI's lowest is
-    3.11 (the docs job reads rpp_studies too); an f-string reusing its quote, or with a backslash or a # inside {...},
+    3.11 (as the docs job's); an f-string reusing its quote, or with a backslash or a # inside {...},
     is 3.12+ only and stopped the docs build."""
     import ast
     import pathlib

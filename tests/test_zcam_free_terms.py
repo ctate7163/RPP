@@ -3,18 +3,7 @@ the Mastcam-Z joint can fit terms the zoom holds; the candidate lists them and t
 model's value."""
 import json
 
-import numpy as np
-
 from rpp.calib import forms
-
-
-def test_fixed_globals_frees_the_named_terms():
-    from rpp_studies.calibration.ztied import GLOBAL_TERMS, fixed_globals
-    sg = {"eyes": {"ZL063": {"G": np.zeros(len(GLOBAL_TERMS))}, "ZR063": {"G": np.zeros(len(GLOBAL_TERMS))}}}
-    held = fixed_globals(sg)
-    assert set(held["ZL063"]) == {"k2", "p1", "p2"}
-    held = fixed_globals(sg, free=("k2", "p1"))
-    assert set(held["ZL063"]) == {"p2"} and set(held["ZR063"]) == {"p2"}
 
 
 def test_blocks_hold_a_fitted_term_at_the_models_value(tmp_path, monkeypatch):

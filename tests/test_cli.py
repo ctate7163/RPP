@@ -125,33 +125,6 @@ def test_align_refuses_a_folder_without_processed(tmp_path, capsys, clean_env):
     assert '"state": "failed"' in capsys.readouterr().out
 
 
-def test_align_scape_script_wraps_the_cli(tmp_path, capsys, clean_env):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("align_scape", ROOT / "scripts" / "align_scape.py")
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    work = tmp_path / "mars2020_sol_0460_rockytop"
-    work.mkdir()
-    assert m.main([str(work), "--is-running"]) == 1
-    assert m.main([str(work), "--status"]) == 1
-    assert m.main([str(work)]) == 2                       # no processed/
-
-
-def test_cli_doctor_and_maps_help(capsys):
-    from rpp.cli import main
-    rc = main(["doctor"])
-    out = capsys.readouterr().out
-    assert rc in (0, 1) and "camera models" in out and "pycolmap" in out
-    from rpp_studies.sites.cli import STUDY_DIR
-    wp = STUDY_DIR / "M20_waypoints.json"
-    before = wp.stat().st_mtime_ns if wp.is_file() else None
-    assert main(["maps", "nonsense"]) == 2
-    # 1.1.4.dev13: a wrong step leaves the tracked study copy of the waypoints alone (CI dirtied the checkout)
-    assert (wp.stat().st_mtime_ns if wp.is_file() else None) == before
-    with pytest.raises(SystemExit):
-        main(["calib", "navcam", "--blocks", "oops"])
-
-
 def test_gui_command_writes_open_in_colmap(tmp_path):
     """22 Oct: batch runs had no open_in_colmap.bat; GUI files are now on by default and `rpp gui` writes them for
     finished projects."""
@@ -165,21 +138,3 @@ def test_gui_command_writes_open_in_colmap(tmp_path):
     SfmProject(pd, [], {}, {}, [0, 0, 0], {}).save()
     assert main(["gui", "--root", str(tmp_path)]) == 0
     assert (pd / "open_in_colmap.bat").is_file() and (pd / "colmap_gui.ini").is_file()
-
-
-def test_calib_waits_for_running_sites(tmp_path, monkeypatch):
-    """0.95.0 (Christian, 27 Oct): a joint waits for a site of its groups whose alignment is running (an alive
-    mppp_status.json) instead of reading a half-written project; with --wait-h 0 it takes the finished ones now."""
-    import os
-    from rpp_studies.calibration.cli import _wait_for_running
-    from rpp.runner import STATUS_FILE, RunStatus
-    w = tmp_path / "chal_rocks_zcam"
-    w.mkdir()
-    st = RunStatus(w / STATUS_FILE, pid=os.getpid())
-    st.update(state="running")
-    assert _wait_for_running([("chal_rocks", w), ("rochette", tmp_path / "rochette")], wait_h=0) == ["chal_rocks"]
-    sleeps = []
-    import time as _t
-    monkeypatch.setattr(_t, "sleep", lambda s_: (sleeps.append(s_), st.update(state="finished")))
-    assert _wait_for_running([("chal_rocks", w)], wait_h=1, poll_s=1) == []       # one poll, then it finished
-    assert sleeps == [1]

@@ -16,7 +16,7 @@ git clone https://github.com/ctate7163/RPP.git
 cd RPP
 pip install -e ".[all]"
 pytest -q
-python -m flake8 --select F src/rpp scripts
+python -m flake8 --select F src/rpp
 ```
 
 The quick tests (`pytest -q -m "not slow"`) take about half an hour on a laptop; `pytest -q tests/test_<module>.py`
@@ -25,9 +25,9 @@ downloaded from the PDS into the user cache (they are not in the repository; wit
 
 **Pull requests**: one change per request, with a test in the module's test file (`tests/test_<module>.py`) and a
 line in `CHANGELOG.md`. Library code logs through `logging.getLogger("rpp.<module>")`, never `print`; no
-machine-specific paths; no camera-model files outside `src/rpp/data/cmods/` (new models go through
-`rpp_studies.calibration.promote_cmods`). Research code that imports the package but is not part of the pipeline belongs in
-`src/rpp_studies/`, as a study of its own. The core (`src/rpp`) never imports a study.
+machine-specific paths; no camera-model files outside `src/rpp/data/cmods/`. Research code that uses the package belongs
+in a repository of its own. RPP has [two layers](https://ctate7163.github.io/RPP/architecture/); `tests/test_layers.py`
+holds the rule.
 
 **Camera models and site definitions** are the author's decisions (`rpp cmods list`, `rpp sites list`); open an
 issue before proposing a change to them.

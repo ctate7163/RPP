@@ -119,9 +119,8 @@ rpp view my_viewer
 ```
 
 `rpp view` prints the address to open. `rpp single-sites --list` prints the stations RPP knows, and
-[Station products](station-products.md) explains each step and its options. The notebook
-[`van_zyl_ods_example.ipynb`](https://github.com/ctate7163/RPP/blob/main/notebooks/van_zyl_ods_example.ipynb) does
-all of this for one station, starting from the PDS download, and the [tutorial](tutorial.md) does it with one command per step.
+[Station products](station-products.md) explains each step and its options. The
+[tutorial](tutorial.md) does all of this for one station, starting from the PDS download, with one command per step.
 
 The page can also read a list from another address: `?index=URL`, where the URL is on the same origin or on a host
 that allows cross-origin requests.

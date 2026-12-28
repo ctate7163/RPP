@@ -1041,47 +1041,6 @@ def test_split_never_overwrites_the_listed_regular_bin(tmp_path):
     assert {r["instrument"] for r in proj.images if r["sequence"] == "zcam3"} == {"ZL034_F00600_2_reg"}
 
 
-def test_single_state_zoom_and_one_state_rule():
-    """0.93.5 (Christian): 110 mm has no state - "single" everywhere; one rule for a camera's state."""
-    from rpp import calib
-    assert calib.zcam_state("ZL110_F01234") == "single" and calib.zcam_state("ZR110_F00900_reg") == "single"
-    assert calib.zcam_state("ZL034_F01254_2_reg") == "regular" and calib.zcam_state("ZL034_F01254_reg@chal") == "regular"
-    assert calib.zcam_state("ZL034_F01254_reg", {"backlash_state": "backlash"}) == "backlash"
-    assert calib.zcam_state("ZL034_F01254") == "backlash"
-    assert calib.focus_state(True, "ZL110") == "single" and calib.focus_state(True, "ZL034") == "regular"
-    assert calib.focus_state(False) == "backlash"
-    m = {"cameras": {"ZL110": {"f0_px": 15000.0, "reference_focus": 600.0, "regular_ratio": 1.0095,
-                               "pp0_px": [824.0, 600.0], "aspect": 1.0,
-                               "lines": {"reference_focus": 600.0, "backlash": {"fx": {"a": 15000.0, "b": 0.0},
-                                                                               "fy": {"a": 15001.0, "b": 0.0}},
-                                         "regular": {"fx": {"a": 14000.0, "b": 0.0}, "fy": {"a": 14001.0, "b": 0.0}}}}}}
-    _, p, _ = calib.zcam_camera_at(m, "ZL110", 600.0, "regular")
-    assert p[0] == pytest.approx(15000.0) and p[1] == pytest.approx(15001.0)        # the one state's lines
-    from rpp_studies.calibration.fit import regular_ratio
-    assert regular_ratio([], "ZL110")["ratio"] is None
-    from rpp.sfm.reconstruction import HAZCAM_MIN_REFINE_OBSERVATIONS
-    assert HAZCAM_MIN_REFINE_OBSERVATIONS == 500                                     # Christian, 22 Oct
-
-
-def test_check_zcam_regular_state_limits():
-    """0.93.5: a fitted regular ratio outside 1.004..1.016 or a regular aspect apart from the backlash one fails; a
-    110 mm model with a regular state fails."""
-    from rpp_studies.calibration.fit import check_zcam
-    ln = lambda fx, fy: {"fx": {"a": fx, "b": 0.0}, "fy": {"a": fy, "b": 0.0}}           # noqa: E731
-    new = {"cameras": {"ZL034": {"f0_px": 4733.0, "aspect": 1.0008, "regular_ratio": 1.0238,
-                                 "lines": {"backlash": ln(4731.7, 4735.3), "regular": ln(4659.9, 4587.0)}},
-                       "ZL110": {"f0_px": 15000.0, "aspect": 1.0, "regular_ratio": 1.0095,
-                                 "lines": {"backlash": ln(15000.0, 15000.0), "regular": ln(14860.0, 14860.0)}}}}
-    c = {x["check"]: x for x in check_zcam(new, {"cameras": {}})["checks"]}
-    assert not c["ZL034 regular ratio"]["ok"] and not c["ZL034 regular aspect"]["ok"]
-    assert not c["ZL110 single state"]["ok"]
-    new["cameras"]["ZL034"].update(regular_ratio=1.009, lines={"backlash": ln(4731.7, 4735.3),
-                                                               "regular": ln(4731.7 / 1.009, 4735.3 / 1.009)})
-    new["cameras"]["ZL110"] = {"f0_px": 15000.0, "aspect": 1.0, "lines": {"backlash": ln(15000.0, 15000.0)}}
-    c = {x["check"]: x for x in check_zcam(new, {"cameras": {}})["checks"]}
-    assert c["ZL034 regular ratio"]["ok"] and c["ZL034 regular aspect"]["ok"] and c["ZL110 single state"]["ok"]
-
-
 def test_shipped_z34_regular_state_is_a_focus_state():
     """0.93.5: the shipped Z34 model's regular ratio is a focus state's (the 22 Oct joint wrote 1.024)."""
     from rpp import calib
