@@ -93,8 +93,10 @@ made again. The sky, the views and the full 3D model of a finished station are m
   been missing. "Camera models and calibration" says how the shipped models were measured, and
   [How the code is organized](https://github.com/ctate7163/RPP/blob/main/docs/architecture.md) who made each shipped file. The pages
   on running the studies left with them.
-- This changelog holds the released versions. The notes in the core's code say what the code does and why, no longer who asked for it on
-  which day; the code is the same without them. The notes of the station products follow in a later version.
+- This changelog holds the released versions.
+- **Corrected in the pages** after a review against the code: how the viewer's terrain is made since 1.1.3
+  ([The 3D assets of a station](https://github.com/ctate7163/RPP/blob/main/docs/3d-assets.md)), how many views must agree on a depth, how many
+  images the 26 mm and 100 mm models rest on (4 and 21), and which images RPP reads.
 - `NOTICE` names all third-party software that the package holds, with Basis Universal's own notice, which had been missing since 1.1.
 - Python 3.10 to 3.13; on 3.14 without the station products.
 - A plain `pytest` passes in PyPI's source archive. The install check on macOS is a workflow of its own (`wheel-macos.yml`).

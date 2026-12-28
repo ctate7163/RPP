@@ -71,10 +71,10 @@ from Python on the Rockytop example.
 | Mars 2020 Perseverance | Navcam (left, right) | calibrated in flight: temperature, sol, stereo rig (pf3, 2 Dec 2026; deck-scale baseline 423.731 mm) |
 | Mars 2020 Perseverance | Mastcam-Z 34 mm and 110 mm | calibrated in flight: focus, focus-motor backlash state |
 | Mars 2020 Perseverance | Mastcam-Z 48, 63 and 79 mm | calibrated in flight on fewer blocks; 48 and 79 mm are first models |
-| Mars 2020 Perseverance | Mastcam-Z 26 mm | first model (two blocks) |
-| Mars 2020 Perseverance | Mastcam-Z 100 mm | first model (5 blocks, no uncertainty, narrow focus range; 9 Dec 2026) |
+| Mars 2020 Perseverance | Mastcam-Z 26 mm | first model (one block, 4 images); its focal length is 4 to 6 % too long |
+| Mars 2020 Perseverance | Mastcam-Z 100 mm | first model (5 blocks, 21 images, no uncertainty, narrow focus range; 9 Dec 2026) |
 | Mars 2020 Perseverance | Front and rear Hazcam | first models |
-| MSL Curiosity | Navcam, front Hazcam | experimental: its products are read and first camera models ship; the block runner is not in this repository yet |
+| MSL Curiosity | Navcam, front Hazcam | experimental: its products are read and first camera models ship; aligning a block of them is still a study |
 
 `rpp cmods list` prints the camera models in use.
 

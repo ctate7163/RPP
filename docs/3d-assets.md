@@ -1,15 +1,15 @@
 # The 3D assets of a station: terms and how each is made
 
 This page fixes the words RPP and RPV use for a station's geometry, so code, logs, the viewer, paper 3 and the
-LPSC abstract describe the same things the same way. Numbers are Rockytop Sol0474 on RPP 1.1.2 (5–6 Dec 2026); the full 3D model
-is described as 1.2.2 makes it.
+LPSC abstract describe the same things the same way. The numbers of the cloud and of the reconstruction mesh are
+Rockytop Sol0474 on RPP 1.1.2 (5–6 Dec 2026); the viewer terrain mesh and the full 3D model are described as 1.2.2 makes them.
 
 ## The chain
 
 ```
 images + camera models + block alignment
         |  COLMAP patch-match stereo (per image)            -> MVS depth maps     (colmap/dense*/stereo/depth_maps)
-        |  fusion of the depth maps (3-view consistent)     -> fused point cloud  (colmap/dense*/fused.ply)
+        |  fusion of the depth maps (two views agree)       -> fused point cloud  (colmap/dense*/fused.ply)
         v
 reconstruction mesh  (mesh.ply, `rpp mesh`)            full 3D, untextured, 75 m; never shown as a mesh
    + ground plane to 75-300 m + sky at infinity          = the ray-casting scene
@@ -17,15 +17,15 @@ reconstruction mesh  (mesh.ply, `rpp mesh`)            full 3D, untextured, 75 m
         |-- ray cast from the two ODS eye circles,
         |   each ray colored by blending the frames     -> ODS panoramas       (RPV modes 1-3)
         v
-viewer terrain mesh  (`<label>_station_mesh_terrain.*`, rover_photogrammetry.ibr.station_mesh)   mostly 2.5D, textured, 40 m
+viewer terrain mesh  (`<label>_station_mesh_terrain.*`, rover_photogrammetry.ibr.station_mesh)   full 3D, simplified, textured, 40 m
    + rover model (posed CAD, Navcam texture)            -> `<label>_station_mesh.glb`     (RPV mode 4)
    + the far land, sewn to its rim, to the skyline      -> `<label>_station_scape.glb`    (RPV modes 5-6)
 ```
 
 ## The terms
 
-**MVS depth maps.** COLMAP's per-image depth (`*.geometric.bin`) from patch-match stereo, kept where three or more
-views agree. Measured, per image, with gaps.
+**MVS depth maps.** COLMAP's per-image depth (`*.geometric.bin`) from patch-match stereo, kept for a station
+where at least one other view agrees: often one stereo pair alone sees its far ground. Measured, per image, with gaps.
 
 **Fused point cloud.** The MVS depth maps fused into one cloud for the block's terrain frames (Rockytop: 35.8 million
 points from `dense_block_FN/fused.ply`, Navcam and front Hazcam). The measurement every later geometry is checked
@@ -47,24 +47,21 @@ depth, range, normal, incidence, shadow. Consistent with each other by construct
 of the interpupillary radius about the pivot meet the ray-casting scene, and each is colored by blending the frames
 that see that point. RPV modes 1–3 (terrain only; terrain with the rover projected; terrain with the 3D rover).
 
-**Viewer terrain mesh** (`<label>_station_mesh_terrain.npz/.json/.jpg`; in code "the terrain", "the sheet", "the
-top sheet"; in conversation it was called "the surface"). Made from the reconstruction mesh for viewing, within 40 m:
+**Viewer terrain mesh** (`<label>_station_mesh_terrain.npz/.json/.jpg`; in code "the terrain"; in conversation it was
+called "the surface"). Since 1.1.3 it is the reconstruction mesh itself, made lighter for viewing, within 40 m of the
+mast axis:
 
-1. the **top sheet**: the reconstruction mesh sampled straight down on a 2.5 cm grid - one height per place (a 2.5D
-   height field), no internal rims, cracks or see-through holes; simplified by range (620,000 triangles);
-2. **carving**: where the reconstruction mesh is seen from the mast past the sheet, its triangles replace the
-   sheet's (keeps real overhangs the sheet would fill);
-3. **view faces** (z92) and **range-image faces** (z93): on rocks within 6 m, the faces the mast saw are placed
-   from the fused points as seen along the view direction - a second 2.5D field, the mast's range image - and, in
-   z93, meshed directly from that range image in place of the drape's columns; an occluding edge is left open;
-   z95 does the same from the other places context frames were taken (a face already made is not made twice);
-4. the **wall guard** (z84): walls no MVS point carries are relaxed toward a slope; z95 first cuts walls pinned by
-   measured corners and opens the pieces that still carry almost no point (the unmeasured side of a rock is left
-   open, as an occluding edge is, instead of a curtain to the ground).
+1. its own triangles, overhangs and the sides of rocks included, **simplified** to 550,000, most of them near the mast.
+   Small loose pieces are left out, and so is ground that had been filled in under a measured surface;
+2. most **openings** in it are closed when the viewer's file is put together, each from its own rim, so that no black
+   shows through. These triangles are not measured; the file's record counts them and their area.
 
-Textured with one 8192 px map: a texel is a direction from a center 0.5 m above the pivot (azimuthal equidistant),
-so the near terrain gets the most texels; faces that center cannot see get their own cells. Colored by the same
-blend as the panoramas. Mostly 2.5D with 3D patches; shown in RPV modes 4–6.
+Textured with one map, 8192 px a side, or 16384 px at a Mastcam-Z station and where the Navcam frames are at full
+resolution. A texel is a direction from the pivot (azimuthal equidistant), so the near terrain gets the most texels;
+faces that the pivot cannot see get their own cells. Colored by the same blend as the panoramas. Shown in RPV modes 4–6.
+
+From 1.0.5 to 1.1.2 it was a height field on a 2.5 cm grid ("the sheet", "the top sheet" in the code) with the faces of
+rocks put in from the mast's view; `RPP_STATION_SURFACE=sheet` still makes that one.
 
 **Rover model.** The Perseverance CAD model posed on the station's deck targets (Navcam points), textured where the
 Navcams see it from within 1 m of the pivot. In the panoramas (mode 3) and in the glTF files (modes 4–6).

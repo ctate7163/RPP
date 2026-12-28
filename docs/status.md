@@ -37,8 +37,9 @@ These parts work and ship with 1.0, but rest on fewer data. Use their results wi
 | Part | State |
 |---|---|
 | Mastcam-Z 63 mm | Close to the 34 and 110 mm models; fewer blocks |
-| Mastcam-Z 26, 48 and 79 mm | First models, from one to a few blocks each |
-| Mastcam-Z 100 mm | First model (1.1.3, 9 Dec 2026): 5 blocks, 680 images; k2, p1, p2 held at 0; the high/low ratio taken from the Seitah zoom ladder; no sequence spans 300 focus counts, so the focus slope is weakly supported; no uncertainty (its covariance was singular). Residuals 0.30 px rms |
+| Mastcam-Z 48 and 79 mm | First models, from 6 blocks (677 images) and 5 blocks (322 images) |
+| Mastcam-Z 26 mm | First model, from one block and 4 images; its focal length is 4 to 6 % too long. `zcam_free_f_zooms` lets a block refine it |
+| Mastcam-Z 100 mm | First model (1.1.3, 9 Dec 2026): 5 blocks, 21 images of this zoom; k2, p1, p2 held at 0; the high/low ratio taken from the Seitah zoom ladder; no sequence spans 300 focus counts, so the focus slope is weakly supported; no uncertainty (its covariance was singular). Residuals 0.30 px rms |
 | Front and rear Hazcam | First models of the four eyes and both rigs |
 | Alignment-health thresholds | Provisional. A "warn" verdict asks you to look at the report; it does not mean that the block is wrong |
 
@@ -59,8 +60,8 @@ These parts are useful, change quickly, and have not been validated. Their file 
 
 - It does not make calibrated color (I/F) for the engineering cameras; their colors are matched to Mastcam-Z.
 - It does not correct for the time of day. Images of one place taken at different times keep their shadows.
-- It does not read Mars 2020 SuperCam, SHERLOC, WATSON or PIXL images, or rovers other than Perseverance and
-  Curiosity.
+- It does not align images of Mars 2020's other cameras. The image step can process one from WATSON, with a warning; SuperCam, PIXL
+  and the rest are not supported. Rovers other than Perseverance and Curiosity are not either.
 - It does not replace the mission's localization. It starts from it.
 
 ## Version policy

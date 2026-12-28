@@ -412,8 +412,8 @@ rover; `panos.json` keeps the variants below, and the two choices pick one of th
 | terrain full 3D | `scape3d`, its 3D rover hidden | `scape3d` |
 
 The full 3D terrain loads no panorama (its texture holds the whole view from the pivot): its views are its texture
-(standard color) and the normal map. The local 3D terrain is the full 3D file's terrain (the same 20 m mesh and
-texture, the shell to the horizon left out) in front of the terrain-only panorama, where the station has the full 3D
+(standard color) and the normal map. The local 3D terrain is the full 3D file's terrain (the same 40 m mesh and
+texture, the land to the horizon left out) in front of the terrain-only panorama, where the station has the full 3D
 file (0.99.41); else the station mesh. Each part's texture is also kept in 16 bits (`<stem>_16.png`, the panoramas'
 encoding), and `rpp ods --retone` makes the textures again from it with the panoramas' 8-bit conversion (0.99.41).
 The full 3D texture also has the color skins of the panoramas - enhanced color, enhanced tone, original color,
@@ -431,20 +431,20 @@ rover where the next station has them (else the full 3D terrain falls back to th
 | terrain only | `masked` | the rover-masked stereo pair on two spheres | binocular only (the ODS pair), none for head motion |
 | terrain with rover (projected) | `rover` | the with-rover pair | as above |
 | terrain with rover (3D model) | `rover3d` | the terrain-only pair + the textured Perseverance model | head motion on the rover |
-| 3D terrain and rover | `terrain3d` | the terrain-only pair beyond 20 m + the station mesh (terrain within 20 m, rover; 10 m until 0.99.39) | head motion within 20 m |
+| 3D terrain and rover | `terrain3d` | the terrain-only pair beyond 40 m + the station mesh (terrain within 40 m, rover; 20 m until 1.1.0) | head motion within 40 m |
 | 3D terrain to the horizon and rover | `scape3d` | one surface from under the rover to the far field and a sky dome at 3 km, no panorama | head motion everywhere; true to the far field |
 | Drive the rover (simulation) | `drive3d` | the `scape3d` file, the rover moved over the terrain | as `scape3d` |
 
 The station mesh (`rover_photogrammetry.ibr.station_mesh`, made by the `ods` step with `--station-mesh`, the single-sites default) is
-textured from a point 0.5 m above the pivot: one 8192 x 8192 texture whose center is straight down and whose radius
+textured from the pivot: one texture, 8192 or 16384 px a side, whose center is straight down and whose radius
 grows evenly with the angle from straight down, so every texel covers the same angle seen from there and the near
 ground gets the most texels per square meter. Triangles that point cannot see get cells of their own in the corners,
-colored from the frames that see them. The rover has its own 4096 x 4096 texture (the triangles seen from within 1 m
+colored from the frames that see them. The rover has its own texture, 4096 px a side in the viewer's file (the triangles seen from within 1 m
 of the pivot; the rest the rover gray). In the fifth mode the same kind of texture runs on past the horizontal: the
 terrain up to the skyline (at least 10 deg above the horizontal) fills 90 % of the disc's radius, the sky the rest. The
-near terrain fades out between 18 and 20 m from the mast axis (in the fourth mode into the panorama, in the fifth into
-the surface beyond; 0.99.39 - 8 to 10 m before, and the terrain simplified to 500,000 triangles, 300,000 before).
-Stations made before 0.99.39 keep their 10 m mesh until they are rendered again.
+near terrain, simplified to 550,000 triangles, fades out between 36 and 40 m from the mast axis in the fourth mode, into
+the panorama; in the fifth it is one surface with the far land since 1.2.2. Stations made before 1.1.0 keep their smaller
+mesh (10 or 20 m) until they are rendered again.
 
 On a screen the eye moves a little where a 3D surface is shown (0.99.32): it sits 0.15 m in front of the point the
 view turns about (as eyes are in front of the neck) and follows the mouse by up to 5 cm (2 cm in 0.99.38; a slow sway
