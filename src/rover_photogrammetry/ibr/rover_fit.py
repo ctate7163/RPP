@@ -1,5 +1,5 @@
 """
-rover_photogrammetry.ibr.rover_fit - the rover model placed on the station's own frames, traceable to the deck survey (1.0.9).
+rpp.ibr.rover_fit - the rover model placed on the station's own frames, traceable to the deck survey (1.0.9).
 
 Christian, 28 Nov 2026: "Perform a study like the deck joint only you tweak the rover surfaces until multiple images
 hit the rover at the same points.  This should be traceable to the fiducial surveyed locations and to the VF
@@ -7,28 +7,28 @@ locations.  Determine if it's the camera rig mast models or the NASA 3d model th
 through 4" of the study's proposals (claude/rover-model-study-2026-11-28-...):
 
 1. **Placement.**  ``rpp mesh --rover`` places the model by one rigid fit of the frames' label CAHVOR poses to their
-   aligned poses (:func:`rover_photogrammetry.ibr.rover_deck.rover_pose`).  The label poses carry the label mast kinematics' pointing
+   aligned poses (:func:`rpp.ibr.rover_deck.rover_pose`).  The label poses carry the label mast kinematics' pointing
    errors (60-190 mdeg, varying with azimuth and elevation), so the fit lands 0.3-6 mm off at the deck (Sol0474:
    5.8 mm, 0.12 deg), and a few frames with odd label poses pull its mean rotation (Sol0052: six frames 0.47 deg and
    118 mm off).  Here the station's own Navcam frames are matched to each other on the rover (tangent-plane patches,
    phase correlation and NCC) and triangulated with their aligned poses; the model is then moved, rigidly, onto
    those points (robust point-to-plane fit on the body: the deck, placed on the model by the seven surveyed fiducial
    discs, 2.2 mm rms).  The vicarious fiducials and the surveyed targets (RNAV, from the deck-joint chain, tied to
-   the survey: ``rover_photogrammetry/data/rover/rover_vf_points.json``) are triangulated the same way and checked against the
+   the survey: ``rpp/data/rover/rover_vf_points.json``) are triangulated the same way and checked against the
    placement before and after (point-to-plane along their own surfaces): that is the traceability.
 2. **The model's refinements** (pieces moved, surfaces raised where the hardware stands proud of NASA's) are in
-   :mod:`rover_photogrammetry.ibr.rover_model` (``perseverance_rmech_refined.npz``), made by
+   :mod:`rpp.ibr.rover_model` (``perseverance_rmech_refined.npz``), made by
    ``scripts/dev/rover_model_study/build_refined.py`` from five stations.
 3. **The stowed arm** (two rigid groups fitted to the 63 stowed-arm VFs) is part of the same file.
 4. **The wheels.**  The model's suspension is in its level-ground pose; each wheel is moved (a translation, within
    ``WHEEL_PRIOR_M``) onto the triangulated points of that wheel.  The moves go into ``rover_deck.json`` ("moves")
-   and :func:`rover_photogrammetry.ibr.rover_model.model_in_block` applies them.
+   and :func:`rpp.ibr.rover_model.model_in_block` applies them.
 
 The fit writes ``rover_deck.json`` (the label fit kept as ``rover_deck_label.json``, always the starting point, so
 a fit made again does not drift) and ``rover_fit.json`` (the record).  The rover part of the full 3D model is made
-again from it by the finishing pass when :func:`model_stamp` changes (:mod:`rover_photogrammetry.ibr.single_sites`).
+again from it by the finishing pass when :func:`model_stamp` changes (:mod:`rpp.ibr.single_sites`).
 
-    python -m rover_photogrammetry.ibr.rover_fit <block> --out <station>/with_rover
+    python -m rpp.ibr.rover_fit <block> --out <station>/with_rover
 """
 from __future__ import annotations
 
@@ -43,10 +43,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 
 PathLike = Union[str, Path]
-log = logging.getLogger("rover_photogrammetry.ibr")
+log = logging.getLogger("rpp.ibr")
 
 ROVER_FIT_VERSION = 3            # 2 (1.1.0): the stowed arm moved onto its own points (fit_arm); 3 (1.1.3): its joints on the masks
-ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rover_photogrammetry.ibr.ods.ROVER_ONE_FRAME_POWER)
+ROVER_TEXTURE = 2               # in the stamp: 2 - one frame per place on the rover (rpp.ibr.ods.ROVER_ONE_FRAME_POWER)
 LABEL_DECK_JSON = "rover_deck_label.json"
 FIT_JSON = "rover_fit.json"
 VF_FILE = Path(__file__).resolve().parents[1] / "data" / "rover" / "rover_vf_points.json"
@@ -98,7 +98,7 @@ FRAME_FLAG_PX = 3.0             # a frame whose median residual on the rover is 
 
 # --------------------------------------------------------------------------------------------- the stamp
 def model_stamp() -> str:
-    """What the rover part of the full 3D model is made from beside :func:`rover_photogrammetry.ibr.station_mesh.model_code`: this
+    """What the rover part of the full 3D model is made from beside :func:`rpp.ibr.station_mesh.model_code`: this
     module, the rover model's module and its data files.  A rover part made under another stamp is made again."""
     here = Path(__file__).resolve().parent
     h = hashlib.sha1()
@@ -1146,7 +1146,7 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     try:
         label_arm = label_hga = None
         for fs_ in (out / "frame_states.json", out.parent / "frame_states.json"):
-            if fs_.is_file() and frames:                          # the label's arm angles (rover_photogrammetry.ibr.frame_state)
+            if fs_.is_file() and frames:                          # the label's arm angles (rpp.ibr.frame_state)
                 try:
                     sts = json.loads(fs_.read_text(encoding="utf-8"))
                     sts = sts.get("frames", sts) if isinstance(sts, dict) else {}
@@ -1179,7 +1179,7 @@ def fit_station(block: PathLike, out_dir: PathLike, frames: Optional[Sequence[Fr
     elif arm.get("move"):
         from .rover_model import ARM_GROUP
         pose["moves"] = dict(pose.get("moves") or {}, **{ARM_GROUP: arm["move"]})
-    pose["fit"] = {"by": "rover_photogrammetry.ibr.rover_fit", "version": ROVER_FIT_VERSION, "stamp": rec["stamp"],
+    pose["fit"] = {"by": "rpp.ibr.rover_fit", "version": ROVER_FIT_VERSION, "stamp": rec["stamp"],
                    "placement_taken": bool(rec["placement"].get("taken")), "targets_taken": bool((rec.get("targets") or {}).get("taken"))}
     rec["result"] = ("placed on the surveyed targets" if (rec.get("targets") or {}).get("taken")
                      else "placed on the frames" if rec["placement"].get("taken") else "label placement kept")
@@ -1244,7 +1244,7 @@ def _np(o):
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m rover_photogrammetry.ibr.rover_fit", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m rpp.ibr.rover_fit", description=__doc__.split("\n\n")[0])
     ap.add_argument("block", help="the block folder (with colmap/)")
     ap.add_argument("--out", required=True, help="the station's rover-shown folder (rover_deck.json)")
     ap.add_argument("--samples", type=int, default=SAMPLES)

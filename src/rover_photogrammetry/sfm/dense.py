@@ -1130,9 +1130,9 @@ def write_dense_bat(project: SfmProject, colmap_bat: Optional[str] = None, max_i
               # prepares the workspace with the rover masks (rpp dense --prepare --no-bat: this file is not rewritten
               # while it runs); without it, COLMAP's undistorter and no masks
               f'if exist "{env_bat}" call "{env_bat}" >nul 2>nul',
-              'python -m rpp version >nul 2>nul && (',
+              'python -m rover_photogrammetry version >nul 2>nul && (',
               '  echo %DATE% %TIME%  undistorting images\\ and the rover masks with gui_native\\sparse into %WS% ^(max %RPP_DENSE_MAX_SIZE% px^)',
-              '  python -m rpp dense "%~dp0." --prepare --no-bat --max-image-size %RPP_DENSE_MAX_SIZE%',
+              '  python -m rover_photogrammetry dense "%~dp0." --prepare --no-bat --max-image-size %RPP_DENSE_MAX_SIZE%',
               '  if not errorlevel 1 goto :prepared',
               '  echo rpp dense --prepare failed - COLMAP\'s undistorter instead ^(no masks^)',
               ')',

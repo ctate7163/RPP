@@ -11,8 +11,8 @@ bundle-i stations (flags [] on every one).  Here the surface itself is measured,
               (hole fill, smooth - allowed);
 * needles     thin steep triangles (height over NEEDLE_MIN_M, height / width over NEEDLE_RATIO), counted, and how many
               of them are invented;
-* lost        block-mesh surface within NEAR_M of the pivot that the full-3D surface does not follow (rock tops shaved,
-              overhangs' undersides) - the other direction;
+* lost        block-mesh surface within NEAR_M of the pivot that the full-3D surface does not follow (rock tops shaved) -
+              the other direction, asked of the block mesh's upper side alone;
 * uncolored   the share of the terrain's area whose texture is black (no frame colored it and nothing filled it).
 
 The tolerance grows with the distance from the pivot (the triangles do): max(TOL_M, TOL_FRAC x range).
@@ -34,7 +34,8 @@ NEEDLE_RATIO = 4.0
 NEAR_M = 10.0
 SAMPLES_PER_TRIANGLE = 4            # the centroid and three points toward the corners
 BLACK_LEVEL = 6                     # a texel with every channel under this is uncolored
-LIMITS = {"invented_steep_m2_near": 0.05, "needles_invented_near": 20, "lost_share_near": 0.03, "uncolored_share_near": 0.002}
+LIMITS = {"invented_steep_m2_near": 0.05, "needles_invented_near": 20, "uncolored_share_near": 0.002,
+          "lost_share_near": 0.003}         # about 1 m2 within 10 m; the first three stations measured since it counts the upper side: 0 to 0.0004
 BLOCK_FINE_M2 = 0.003               # a block-mesh triangle larger than this (30 cm2) near the pivot is fill or the lower sheet
 FILE = "surface_check.json"
 
@@ -149,7 +150,11 @@ def measure(V: np.ndarray, F: np.ndarray, Vb: np.ndarray, Fb: np.ndarray, pivot:
     rb = np.linalg.norm(relc - np.outer(relc @ up, up), axis=1)
     nb = np.cross(Vb[fb[:, 1]] - Vb[fb[:, 0]], Vb[fb[:, 2]] - Vb[fb[:, 0]])
     ab = 0.5 * np.linalg.norm(nb, axis=1)
-    mb = (rb < NEAR_M) & (ab < BLOCK_FINE_M2)                # the measured surface: not the coarse sheet under it or the fill
+    # The measured surface: not the coarse sheet under it or the fill - and only what faces up.  Within 4 m of the pivot the block mesh has
+    # a lower sheet as fine as the ground, which nobody sees, and until 1.2.1.dev20 all of it was "lost": 0.08 to 0.11 at every one of 63
+    # stations, over the limit everywhere, so the check said nothing (the audit of 27 Dec 2026).  At Sol0474, 0116 and 0248 that sheet is
+    # 99.6 to 99.8 % of what was lost, and of the upper side at most 0.04 % is
+    mb = (rb < NEAR_M) & (ab < BLOCK_FINE_M2) & (nb @ up > 0)
     db = _distance(cb[mb], V, F[rng < NEAR_M + 1.0])
     lost = db > np.maximum(TOL_M, TOL_FRAC * rb[mb])
     out.update(block_area_near_m2=round(float(ab[mb].sum()), 3), lost_m2_near=round(float(ab[mb][lost].sum()), 3),

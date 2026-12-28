@@ -45,6 +45,28 @@ def test_the_direct_surface_adds_nothing_and_thins_with_the_range():
     assert (c[under, 2] > 0.25).any() and (c[under, 2] < 0.1).any()            # the slab and the ground under it: two surfaces
 
 
+def test_only_the_upper_side_of_the_block_mesh_can_be_lost():
+    """The block mesh is closed below near the pivot; that sheet was "lost" at every station and the check failed them all."""
+    n = 161
+    x = np.linspace(-4, 4, n)
+    X, Y = np.meshgrid(x, x)
+    i, j = np.meshgrid(np.arange(n - 1), np.arange(n - 1))
+    a = (j * n + i).ravel()
+    F = np.concatenate([np.stack([a, a + 1, a + n + 1], 1), np.stack([a, a + n + 1, a + n], 1)])
+    ground = np.stack([X.ravel(), Y.ravel(), 0.0 * X.ravel()], 1)
+    rock = ground.copy()
+    rock[:, 2] = np.where((np.abs(X.ravel() - 2) < 0.5) & (np.abs(Y.ravel()) < 0.5), 0.3, 0.0)                    # 1 m2 of 64, 0.3 m high
+    under = ground - [0, 0, 0.4]
+    P, up = np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+
+    def lost(V, top):
+        return sc.measure(V, F, np.concatenate([top, under]), np.concatenate([F, F[:, ::-1] + len(top)]), P, up)
+    whole = lost(rock, rock)
+    assert whole["lost_share_near"] == 0.0 and whole["flags"] == []                                               # the lower sheet does not count
+    shaved = lost(ground, rock)                                                                                   # ... a rock that the model leaves out does
+    assert shaved["lost_share_near"] > sc.LIMITS["lost_share_near"] and any("lost_share_near" in f for f in shaved["flags"])
+
+
 def test_a_small_floating_piece_is_left_out():
     V, F = _ledge()
     tri = np.array([[5.0, 5.0, 1.0], [5.05, 5.0, 1.0], [5.0, 5.05, 1.0]])

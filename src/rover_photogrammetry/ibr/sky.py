@@ -483,6 +483,8 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
     eye = clean_sky(out, eye)
     if not settings(out).get("paint"):
         return eye
+    if _SKY.get("key") == str(out.resolve()) and _SKY.get("got") is not None and _SKY["got"][3] is not None:
+        return eye                                               # 1.2.1: above the skyline is only sky; below it nothing is painted
     mask = _paint_mask(out)
     if mask is None or not mask.any():
         return eye
@@ -501,7 +503,7 @@ def paint_eye(out: PathLike, eye: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------- the sky itself
 SKY_NAME = "ods_sky_clean.npz"
-SKY_VERSION = 9                  # 9 (1.1.5.dev24 bundle f): the dark-slab rule never takes far hills in the haze (Van Zyl, Seitah Overlook); 8 (1.1.5.dev24 bundle e / dev26): dark slabs (DARK_SLAB), zero_sky_deg2, clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
+SKY_VERSION = 12                 # 12: in glare, clipped red and green follow the blue (haze_under); 11 (1.2.1.dev9): never white, and far land follows its sky (under_white, haze_under); 10 (1.2.1.dev6): the station's one skyline says where the land ends (SKY_BY_LINE); 9 (1.1.5.dev24 bundle f): the dark-slab rule never takes far hills in the haze (Van Zyl, Seitah Overlook); 8 (1.1.5.dev24 bundle e / dev26): dark slabs (DARK_SLAB), zero_sky_deg2, clean_sky fills 0 holes; 7 (1.1.5.dev24 bundle c): the bright-sky rule never takes textured far land (Bell Island); 6 (1.1.4.dev4): the fill over a thin band of imaged sky fades toward its dark part; 5 (1.0.8): the model from the imaged sky alone (no flat fill at the pole); 3 (1.1.0): KEPT_MAX_ABOVE_DEG; 4: the bright-sky widening stops at land darker than the sky (Rockytop's ridge crest)
 SKY_ALPHA_SHAPE = (1024, 2048)
 SKY_OFF = 0.04                   # a sky pixel this far (log, any channel) from the smooth sky is "something there"
 SKY_EDGE_WEIGHT = 0.6            # ... and it is kept when it is joined to the skyline side (the render's weight under this)
@@ -554,6 +556,32 @@ def textured_share(eye: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
     return cv2.resize(out, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
 
 
+# 1.2.1 (Christian, 22 Dec 2026, 12:08: "Yes to all three"): one skyline and one sky.  The rules below (the kept, the bright and the
+# dark-slab rule, the fringe, the gain) told sky from land by color, pixel by pixel; they took far hills in the haze for a frame's
+# dark slab (eight stations on bundle f), or left slabs standing.  A station's line (rover_photogrammetry.ibr.skyline: hand points, the measured
+# surface, the orbital terrain, the edge inside single frames) says once where the land ends: above it the smooth sky alone, below
+# it every pixel as rendered.  The older rules stay for a station without the strip of its frames (made before 1.0.9) or without the
+# orbital terrain, and for all with SKY_BY_LINE = False.
+SKY_BY_LINE = True
+LINE_FIT_DEG = 0.5               # the smooth sky is fitted on what the frames saw from this far above the line
+LINE_BLEND_DEG = 0.25            # ... and comes in over this much above it
+LINE_FOOT_DEG = (0.3, 0.9)       # the frames' own sky this far above the line: its color against the smooth sky's is taken out of the
+LINE_FOOT_SIGMA_DEG = 0.5        # blend (evened over this much azimuth), so no light or dark outline follows a crest
+LINE_FOOT_MAX_LOG = 0.6
+# 1.2.1.dev9 (Christian, 24 Dec 2026, 17:05: "Investigate the other seven").  Two faults toward the Sun, at 4 of 62 stations by themselves
+# and at about ten more beside others: the smooth sky passed the brightness from which the view fades to white, and stood there as a white
+# patch with an edge (Sol0090_Z34, Sol1889_Z34); and the sky is held at SKY_THIN_MAX_RATIO while the far land under it kept all the glare
+# of its frame, so that a hazy hill came out whiter than the sky (Sol0369_Z34) and the valley beside another frame's as a pale block.
+SKY_WHITE_FROM, SKY_WHITE_TOP = 450.0, 580.0     # the view's 8-bit units (linear16.PIPELINE_FADE_FROM: 600): bent from the first, never over the second
+HAZE_DEG = 5.0                   # far land this far below the line follows its sky, in full down to 0.6 of it
+HAZE_FROM_M = 150.0              # ... and only land at least this far off, or whose distance nobody measured
+HAZE_SHARE = (0.55, 0.8)         # what is darker than this part of its frame's sky, and of the smooth sky, stays as it is
+HAZE_GLARE = (1.05, 1.2)         # ... from a frame's sky this much brighter than the smooth sky on, in full from the second
+HAZE_BEHIND = (0.28, 0.42)       # in haze green and red are up to 0.3 of the way behind the blue (6 stations, 95 % of the cells); farther, they are clipped
+HAZE_LAG = 0.10                  # ... and come to be this much behind it
+CREST_SKY = (0.80, 0.95)         # over the crest, in glare: a pixel whose blue has this part of the smooth sky's is sky, in full at the second
+HAZE_MAX_LOG = 1.5
+SKY_COLOR_MAX_LOG = 0.04         # a channel of the smooth sky leaves the sky's median color by no more than this (log)
 SKY_DARK_OUT = 0.25              # 1.0.8: a sky cell this much (log) darker than its row's median is left out of the model
 PROVENANCE_NAME = "provenance.png"
 PROVENANCE_SKY_FILL_BGR = (230, 200, 160)   # rover_photogrammetry.ibr.ods: the provenance color of the sky filled above the frames
@@ -842,6 +870,362 @@ def _sky_gain(lr: np.ndarray, w: np.ndarray, surface: np.ndarray) -> np.ndarray:
     return (o * g).astype(np.float32)
 
 
+def line_at(line: np.ndarray, columns: int) -> np.ndarray:
+    """The line (one value per column of any width) at the centers of ``columns`` columns; where they are wider than its own, the
+    highest of it inside each."""
+    n = len(line)
+    if n > columns and n % columns == 0:
+        return np.asarray(line, np.float32).reshape(columns, n // columns).max(axis=1)
+    return np.interp((np.arange(columns) + 0.5) * n / columns, np.arange(n) + 0.5, line, period=n).astype(np.float32)
+
+
+def line_at_all(v: np.ndarray, columns: int) -> np.ndarray:
+    """:func:`line_at` for each channel of ``v`` (n x k), linear only."""
+    n = len(v)
+    x = (np.arange(columns) + 0.5) * n / columns
+    return np.stack([np.interp(x, np.arange(n) + 0.5, v[:, k], period=n) for k in range(v.shape[1])], axis=1).astype(np.float32)
+
+
+def line_share(line: np.ndarray, shape: Tuple[int, int], rows: slice = slice(None), from_deg: float = 0.0,
+               over_deg: float = LINE_BLEND_DEG) -> np.ndarray:
+    """How much of the smooth sky each pixel of an equirectangular picture takes: 0 up to ``from_deg`` above the line, 1 from
+    ``over_deg`` more, a smooth step between."""
+    H, W = shape
+    el = 90.0 - (np.arange(H, dtype=np.float32)[rows] + 0.5) * 180.0 / H
+    t = np.clip((el[:, None] - line_at(line, W)[None] - from_deg) / max(over_deg, 1e-6), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def even_color(model: np.ndarray, line: np.ndarray) -> Tuple[np.ndarray, float]:
+    """The smooth sky with its color held near the sky's own (the median above the line), its brightness as it was: beside the Sun the
+    frames are overexposed, and what is clipped in every channel comes out violet (Sol0052: twice as blue as the rest of the sky).
+    (model, the largest log step taken out)."""
+    lum = np.maximum(model.mean(axis=2, keepdims=True), 1e-3)
+    c = np.log(np.maximum(model, 1e-3) / lum)
+    up = line_share(line, model.shape[:2], over_deg=0.01) > 0.5
+    up[: model.shape[0] // 6] = False                            # not the pole's few cells, as wide as all the others together
+    if not up.any():
+        return model, 0.0
+    med = np.median(c[up], axis=0)
+    dev = c - med
+    held = SKY_COLOR_MAX_LOG * np.tanh(dev / SKY_COLOR_MAX_LOG)
+    out = np.exp(med + held)
+    return (out * lum / out.mean(axis=2, keepdims=True)).astype(np.float32), round(float(np.abs(dev - held)[up].max()), 3)
+
+
+def under_white(model: np.ndarray, unit: float) -> Tuple[np.ndarray, float]:
+    """The smooth sky kept under the brightness from which the view fades to white (``unit``: the linear value of one of the view's 8-bit
+    units): bent from SKY_WHITE_FROM on, its color kept.  (model, the share of its cells above the horizon that were bent)."""
+    m = model.max(axis=2) / max(float(unit), 1e-6)
+    room = SKY_WHITE_TOP - SKY_WHITE_FROM
+    held = np.where(m > SKY_WHITE_FROM, SKY_WHITE_FROM + room * (1.0 - np.exp(-(m - SKY_WHITE_FROM) / room)), m)
+    up = slice(0, model.shape[0] // 2)
+    area = np.cos(np.radians(90.0 - (np.arange(model.shape[0]) + 0.5) * 180.0 / model.shape[0]))[:, None] * np.ones_like(m)
+    share = float((area * (m > SKY_WHITE_FROM))[up].sum() / area[up].sum())
+    return (model * (held / np.maximum(m, 1e-6))[..., None]).astype(np.float32), round(share, 4)
+
+
+def _glare(ratio: np.ndarray) -> np.ndarray:
+    """How surely (0 to 1) something this many times as bright as the smooth sky is a frame's glare (HAZE_GLARE)."""
+    return np.clip((ratio - HAZE_GLARE[0]) / (HAZE_GLARE[1] - HAZE_GLARE[0]), 0.0, 1.0).astype(np.float32)
+
+
+def _frame_glare(frame_sky: np.ndarray, sky: np.ndarray) -> np.ndarray:
+    """The same for a frame's sky (w x 3: blue, green, red), by its brightness or by its blue, the last to be clipped."""
+    M = np.maximum(sky, 1.0)
+    return _glare(np.maximum(frame_sky.mean(axis=1) / M.mean(axis=1), frame_sky[:, 0] / M[:, 0]))
+
+
+def haze_under(px: np.ndarray, below_deg: np.ndarray, frame_sky: np.ndarray, sky: np.ndarray, far: np.ndarray) -> np.ndarray:
+    """Far land under a frame's glare: what lies between a dark enough land (HAZE_SHARE) and the frame's own sky comes to lie between that
+    and the smooth sky, so land is never brighter than the sky over it and keeps its order from dark to light.  ``px`` h x w x 3,
+    ``below_deg`` h x w (how far under the line; nothing above it changes), ``frame_sky`` and ``sky`` w x 3 at the line, ``far`` h x w (0
+    to 1).  Where the frame's sky is not brighter than the smooth one by HAZE_GLARE nothing changes.
+
+    Toward the Sun the detector's red and green stand still at their top while the blue still climbs (rover_photogrammetry.ibr.linear16), so where these two
+    are farther behind the blue than a haze's color puts them (HAZE_BEHIND) they are brought to HAZE_LAG behind it: each channel by itself,
+    the land came out in violet shreds (Sol0477, az 224 to 245).  Where the red leads it is the ground's own color and stays.  Channels are blue, green, red.  And land brighter than the smooth sky by HAZE_GLARE in every channel is glare whatever sky
+    stands over it: at a frame's border the sky is another frame's (Sol0484_Z34, az 230 to 232)."""
+    t = np.clip((HAZE_DEG - below_deg) / (0.4 * HAZE_DEG), 0.0, 1.0)
+    w = t * t * (3.0 - 2.0 * t) * (below_deg >= 0.0) * far
+    if not (w > 0).any():
+        return px
+    S, M = np.maximum(frame_sky, 1.0)[None], np.maximum(sky, 1.0)[None]
+    under = (w * _frame_glare(frame_sky, sky)[None])[..., None]
+    p0 = np.minimum(HAZE_SHARE[0] * S, HAZE_SHARE[1] * M)
+    way = np.clip((px - p0) / np.maximum(S - p0, 1.0), 0.0, 1.0)
+    behind = way[..., :1] - way
+    clipped = np.clip((behind - HAZE_BEHIND[0]) / (HAZE_BEHIND[1] - HAZE_BEHIND[0]), 0.0, 1.0)
+    way = way + clipped * np.maximum(behind - HAZE_LAG, 0.0)
+    y = np.minimum(px, p0)
+    y = y + way * (M - y)
+    out = np.where(under > 0, px * (1.0 - under) + y * under, px)
+    white = (w * _glare((out / M).min(axis=2)))[..., None]
+    return np.where(white > 0, out * (1.0 - white) + M * white, out)
+
+
+def far_land(range_m: Optional[np.ndarray], rows: Tuple[int, int], shape: Tuple[int, int] = SKY_ALPHA_SHAPE) -> np.ndarray:
+    """1 where no surface nearer than HAZE_FROM_M fills a cell of ``shape``; ``range_m``: the depth over ``rows`` (from, of how many)."""
+    import cv2
+    out = np.ones(shape, np.float32)
+    if range_m is None:
+        return out
+    near = (np.isfinite(range_m) & (range_m > 0) & (range_m < HAZE_FROM_M)).astype(np.float32)
+    a, b = (int(round(v * shape[0] / rows[1])) for v in (rows[0], rows[0] + len(range_m)))
+    if b > a:
+        out[a:b] = cv2.resize(near, (shape[1], b - a), interpolation=cv2.INTER_AREA) < 0.99
+    return out
+
+
+def foot_offset(eye: np.ndarray, model: np.ndarray, line: np.ndarray, columns: int = 2048, most: float = LINE_FOOT_MAX_LOG) -> np.ndarray:
+    """Per column (``columns`` x 3), how far (log) the frames' own sky just above the line is off the smooth sky, evened along the
+    line, at most ``most``; 0 where no frame looked."""
+    import cv2
+    H, W = eye.shape[:2]
+    lo = line_at(line, columns)
+    r0 = max(0, int((90.0 - float(lo.max()) - LINE_FOOT_DEG[1]) / 180.0 * H) - 1)
+    r1 = min(H, int(np.ceil((90.0 - float(lo.min()) - LINE_FOOT_DEG[0]) / 180.0 * H)) + 1)
+    e = cv2.resize(eye[r0:r1, :, :3].astype(np.float32), (columns, r1 - r0), interpolation=cv2.INTER_AREA)
+    up = (90.0 - (np.arange(r0, r1) + 0.5) * 180.0 / H)[:, None] - lo[None]
+    k = (up >= LINE_FOOT_DEG[0]) & (up <= LINE_FOOT_DEG[1]) & (e.max(axis=2) > 0)
+    o = np.log(np.maximum(e, 1.0) / np.maximum(_model_at(model, (H, columns), slice(r0, r1)), 1.0))
+    s, sg = 0.5 * LINE_FOOT_SIGMA_DEG, LINE_FOOT_SIGMA_DEG * columns / 360.0
+    num = _wrap_blur((o * k[..., None]).sum(axis=0)[None].astype(np.float32), sg)[0]
+    den = _wrap_blur(k.sum(axis=0)[None].astype(np.float32), sg)[0]
+    return np.clip(num / np.maximum(den, s)[:, None], -most, most).astype(np.float32)
+
+
+# Below the line "as rendered" is not yet "as the frames saw it": the render's own sky steps (rover_photogrammetry.ibr.ods, fill_sky to skyline_sky) had
+# painted pieces of land before the 16-bit eyes were written - the end of a hill at Sol0009, a patch in a hillside of Sol1947, a ghost
+# over 10 deg of Sol0286's ground.  The left eye's strip is kept from before those steps, and everywhere else the two are the same
+# pixel for pixel; so what differs below the line is paint, and it is taken back from the strip.
+BACK_COLUMNS = 4096              # paint is looked for at this width ...
+BACK_LOG = 0.02                  # ... where the left eye is off its own strip by more than this (log brightness)
+BACK_OTHER_LOG = 0.05            # another eye is mended there too, and in every patch that is off the left eye's land by more than this ...
+BACK_NEAR_DEG = 1.0              # ... and comes this near to such a place: each eye was painted by itself ...
+BACK_FROM_M = 25.0               # ... but only land at least this far off: nearer things hide other things from the other eye
+BACK_GROW_DEG = 0.15
+
+
+def _grown(mask: np.ndarray, deg: float) -> np.ndarray:
+    """A mask of a strip grown by ``deg`` on all sides (the azimuths go round)."""
+    import cv2
+    k = max(2, int(round(deg * mask.shape[1] / 360.0)))
+    m = np.concatenate([mask[:, -k:], mask, mask[:, :k]], axis=1).astype(np.uint8)
+    return cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1)))[:, k:-k] > 0
+
+
+def _no_specks(mask: np.ndarray) -> np.ndarray:
+    """A mask without what is only one cell wide (sharpening, a rock's edge); what is left keeps its corners."""
+    import cv2
+    a = mask.astype(np.uint8)
+    return mask & (cv2.dilate(cv2.morphologyEx(a, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)), np.ones((3, 3), np.uint8)) > 0)
+
+
+def _reduced(part: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
+    """The log brightness of a strip (h x w x 3) at ``shape``."""
+    import cv2
+    return np.log(np.maximum(cv2.resize(part[..., :3], (shape[1], shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32).mean(axis=2), 1.0))
+
+
+def _strip_land(strip: np.ndarray, line: np.ndarray, columns: int = BACK_COLUMNS) -> np.ndarray:
+    """Where a frame saw land in the strip: below the left eye's ``line``, at ``columns`` columns or its own fewer."""
+    import cv2
+
+    from .sky_labels import STRIP_EL_DEG
+    h, w = strip.shape[:2]
+    n = min(columns, w)
+    m = int(round(h * n / w))
+    seen = cv2.resize((strip.max(axis=2) > 0).astype(np.float32), (n, m), interpolation=cv2.INTER_AREA) > 0.99
+    el = STRIP_EL_DEG[0] - (np.arange(m) + 0.5) * (STRIP_EL_DEG[0] - STRIP_EL_DEG[1]) / m
+    return seen & (el[:, None] < line_at(line, n)[None] - 0.05)
+
+
+def painted_land(eye: np.ndarray, strip: np.ndarray, line: np.ndarray) -> np.ndarray:
+    """Where (rows of the strip x BACK_COLUMNS) land of the left ``eye`` is not what its ``strip`` was before the render's sky steps."""
+    from .sky_labels import strip_rows
+    r0 = strip_rows(eye.shape[0])[0]
+    land = _strip_land(strip, line)
+    if eye.shape[1] != strip.shape[1] or r0 + strip.shape[0] > eye.shape[0]:
+        return np.zeros(land.shape, bool)
+    return _no_specks(land & (np.abs(_reduced(eye[r0:r0 + strip.shape[0]], land.shape) - _reduced(strip, land.shape)) > BACK_LOG))
+
+
+def _left_columns(range_m: np.ndarray, ipd_m: float, share: float) -> np.ndarray:
+    """The column of the left eye that shows what each pixel of another eye shows (``share`` 1: the right eye, 0.5: the panorama from the
+    pivot): what is ``range_m`` off lies 2 asin(ipd / 2 / range) farther right there."""
+    h, w = range_m.shape
+    far = np.where(np.isfinite(range_m) & (range_m > 0), range_m, 1e6)
+    step = share * 2.0 * np.arcsin(np.clip(0.5 * ipd_m / np.maximum(far, 0.5), 0.0, 0.5)) * w / (2.0 * np.pi)
+    return np.rint(np.arange(w)[None] + step).astype(np.int32) % w
+
+
+def give_land_back(eye: np.ndarray, painted: np.ndarray, strip: np.ndarray, line: np.ndarray, range_m: Optional[np.ndarray] = None,
+                   ipd_m: float = 0.064, cover: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """(``eye``, changed in place; a record): the land under ``painted`` (:func:`painted_land` of the left eye) as the ``strip`` has it.
+    Which eye it is, is read off the picture itself: the left one is the strip, pixel for pixel, where nothing was painted; for another
+    the strip's land is moved by the parallax of ``range_m`` (the panorama's depth, the strip's rows), and what is off beside such a
+    place is mended with it (each eye was painted by itself).  ``cover``: 0 where nothing may change (over the rover)."""
+    import cv2
+
+    from .sky_labels import strip_rows
+    H, W = eye.shape[:2]
+    h, w = strip.shape[:2]
+    r0 = strip_rows(H)[0]
+    rec: Dict[str, Any] = {"eye": None, "deg2": 0.0}
+    if w != W or r0 + h > H or not painted.any():
+        return eye, rec
+    part = eye[r0:r0 + h, :, :3]
+    land = _strip_land(strip, line)
+    m, n = land.shape
+    y, x = np.nonzero(land & ~_grown(painted, BACK_NEAR_DEG))
+    if not len(y):
+        return eye, rec
+    k = np.linspace(0, len(y) - 1, min(len(y), 200000)).astype(np.int64)                                # full-size pixels all over the land
+    y, x = (y[k] * h) // m, (x[k] * w) // n
+    own = float((part[y, x] == strip[y, x]).all(axis=1).mean()) > 0.5
+    if own:
+        src, want, far, rec["eye"] = strip, painted, np.ones(land.shape, bool), "left"
+    else:
+        if range_m is None or range_m.shape != (h, w):
+            return eye, rec
+        near = (range_m[y, x] > 5.0) & (range_m[y, x] < BACK_FROM_M)                                     # land close enough to tell the eyes apart
+        y, x = y[near], x[near]
+        if len(y) < 100:
+            return eye, rec
+        at = {name: _left_columns(range_m, ipd_m, s) for name, s in (("left", 0.0), ("center", 0.5), ("right", 1.0))}
+
+        def off_by(name: str) -> float:
+            a, b = (np.log(np.maximum(v.astype(np.float32).mean(axis=1), 1.0)) for v in (part[y, x], strip[y, at[name][y, x]]))
+            return float(np.median(np.abs(a - b)))
+        rec["eye"] = min(at, key=off_by)
+        cols = at[rec["eye"]]
+        src = np.take_along_axis(strip, cols[..., None], axis=1)
+        there = cv2.resize(painted.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
+        there = cv2.resize(np.take_along_axis(there, cols, axis=1), (n, m), interpolation=cv2.INTER_NEAREST) > 0
+        far = np.where(np.isfinite(range_m) & (range_m > 0), range_m, 1e6).astype(np.float32)
+        far = cv2.resize(far, (n, m), interpolation=cv2.INTER_NEAREST) >= BACK_FROM_M
+        off = _no_specks(land & far & (np.abs(_reduced(part, (m, n)) - _reduced(src, (m, n))) > BACK_OTHER_LOG))
+        count, patch = cv2.connectedComponents(off.astype(np.uint8))
+        keep = np.zeros(count, bool)
+        keep[np.unique(patch[_grown(there, BACK_NEAR_DEG)])] = True                                      # the whole of a patch that reaches there
+        want = (far & there) | (off & keep[patch])
+    if not want.any():
+        return eye, rec
+    share = np.minimum(1.1 * cv2.GaussianBlur(_grown(want, BACK_GROW_DEG).astype(np.float32), (0, 0), 1.0), 1.0) * far
+    if cover is not None:
+        rows = ((r0 + (np.arange(m) + 0.5) / m * h) / H * cover.shape[0]).astype(np.int64)
+        share *= cover[np.clip(rows, 0, cover.shape[0] - 1)][:, ((np.arange(n) + 0.5) / n * cover.shape[1]).astype(np.int64)]
+    xs, top = ((np.arange(w) + 0.5) / w * n - 0.5).astype(np.float32), line_at(line, w)[None]
+    for a in range(0, h, 256):
+        b = min(h, a + 256)
+        ys = ((np.arange(a, b) + 0.5) / h * m - 0.5).astype(np.float32)
+        f = cv2.remap(share, np.repeat(xs[None], b - a, 0), np.repeat(ys[:, None], w, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        el = 90.0 - (r0 + np.arange(a, b) + 0.5) * 180.0 / H
+        f = np.where((el[:, None] < top) & (src[a:b].max(axis=2) > 0), f, 0.0)[..., None]                # up to the line, and no farther
+        if f.any():
+            part[a:b] = np.clip(np.rint(part[a:b] * (1.0 - f) + src[a:b] * f), 0, 65535).astype(np.uint16)
+    rec["deg2"] = round(float(want.sum()) * (360.0 / n) ** 2, 1)
+    return eye, rec
+
+
+def _kept_strip(d: Path) -> Optional[np.ndarray]:
+    """The strip of the frames before the render's sky steps, with the land that another station of the same place lent it."""
+    import cv2
+
+    from .same_place import lent, with_lent
+    f = next(iter(sorted(d.glob("*ods_left_presky_strip_16.png"))), None)
+    a = cv2.imread(str(f), cv2.IMREAD_UNCHANGED) if f is not None else None
+    return with_lent(a[..., :3], lent(d)) if a is not None and a.ndim == 3 and a.dtype == np.uint16 else None
+
+
+def _strip_range(d: Path, rows: int) -> Tuple[Optional[np.ndarray], float]:
+    """(the panorama's depth over the strip's ``rows``, the eyes' distance)."""
+    from .sky_labels import strip_rows
+    try:
+        ipd = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("ipd_m") or 0.064)
+    except (OSError, ValueError):
+        ipd = 0.064
+    f = next(iter(sorted(d.glob("*ods_centre_depth.npz"))), None)
+    if f is None:
+        return None, ipd
+    with np.load(f) as z:
+        r = z["range"]
+        r0 = strip_rows(r.shape[0])[0]
+        return np.array(r[r0:r0 + rows], np.float32), ipd
+
+
+def _sky_by_line(d: Path, out: Path, stamp: List[str], eye: np.ndarray, line: Dict[str, Any]) -> Dict[str, Any]:
+    """1.2.1: the station's clean sky from its skyline (see SKY_BY_LINE), written like :func:`station_sky`'s, with the line."""
+    import cv2
+    lo = np.asarray(line["both_eyes_el_deg"], np.float32)
+    imaged = imaged_sky(d)
+    strip, own = _kept_strip(d), np.asarray(line["el_deg"], np.float32)
+    painted = painted_land(eye, strip, own) if strip is not None else np.zeros((1, 1), bool)
+    if strip is not None:                                        # lent land (rover_photogrammetry.ibr.same_place) goes into every eye like land that was painted over
+        from .same_place import lent, mark
+        was = mark(strip.shape[:2], lent(d))
+        if was.any():
+            painted |= cv2.resize(was.astype(np.float32), painted.shape[::-1], interpolation=cv2.INTER_AREA) > 0
+    model, rec = sky_model_sym(eye, line_share(lo, (720, 1440), from_deg=LINE_FIT_DEG, over_deg=0.01), imaged)
+    model, rec["color_held_log"] = even_color(model, lo)
+    from .linear16 import UNITS_PER_8BIT, _exposure16
+    model, rec["under_white_share"] = under_white(model, UNITS_PER_8BIT * _exposure16(d) / display_gain(d))
+    from .sky_labels import strip_rows
+    rows = strip_rows(eye.shape[0])
+    far = far_land(_strip_range(d, rows[1] - rows[0])[0], (rows[0], eye.shape[0]))
+    ah, aw = SKY_ALPHA_SHAPE
+    alpha = line_share(lo, (ah, aw))
+    es = cv2.resize(eye[..., :3].astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA)
+    lr = np.log(np.maximum(es, 1.0) / np.maximum(_model_at(model, (ah, aw)), 1.0)).mean(axis=2)
+    seen = es.max(axis=2) >= 1.0
+    if imaged is not None:
+        seen &= cv2.resize(imaged.astype(np.float32), (aw, ah), interpolation=cv2.INTER_AREA) > 0.99
+    px = (aw / 360.0) ** 2
+    up = line_share(lo, (ah, aw), from_deg=LINE_FIT_DEG, over_deg=0.01) > 0.5
+    foot = up & (line_share(lo, (ah, aw), from_deg=LINE_FIT_DEG + 1.0, over_deg=0.01) < 0.5) & seen
+    dark = up & seen & (lr < -LAND_DARKER_LOG)
+    held = np.array([w in "hmw" for w in line["witness"]], np.float32)            # columns whose line more than the picture holds
+    held = line_at(held, aw) > 0.5
+    blank = up & (es.max(axis=2) < 1.0)
+    rec.update(version=SKY_VERSION, made_from=stamp, by="line", smoothed_deg2=round(float((alpha > 0.5).sum()) / px, 1),
+               change_log_median=round(float(np.median(np.abs(lr[up & seen]))), 4) if (up & seen).any() else 0.0,
+               foot_log_p5_p50_p95=[round(float(v), 3) for v in np.percentile(lr[foot], [5, 50, 95])] if foot.any() else None,
+               dark_above_line_deg2=round(float(dark.sum()) / px, 1), land_painted_deg2=round(float((dark & ~held[None]).sum()) / px, 2),
+               zero_sky_deg2=round(float(blank.sum()) / px, 1), land_taken_back_deg2=round(float(painted.sum()) * (360.0 / painted.shape[1]) ** 2, 1),
+               line={k: line.get(k) for k in ("version", "witnesses", "look", "seat", "lent") if k != "lent" or k in line},
+               rule=f"the smooth sky above the station's skyline (all of it from {LINE_BLEND_DEG} deg above it on), every pixel below it as "
+                    f"the frames colored it; land_taken_back_deg2: the land an earlier sky step had painted, from the strip kept from "
+                    f"before it; dark_above_line_deg2: what the frames saw darker than the smooth sky by {LAND_DARKER_LOG} (log) from "
+                    f"{LINE_FIT_DEG} deg above the line on (a frame's slab, or a hill the line missed); land_painted_deg2: that part of it "
+                    f"where neither the terrain nor the measured surface holds the line")
+    a8 = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
+    np.savez_compressed(out, model=model, alpha=a8, gain=np.zeros((ah, aw), np.float16), line_el_deg=lo, left_el_deg=own,
+                        painted=np.packbits(painted), painted_shape=np.array(painted.shape), far=np.packbits(far > 0.5),
+                        bare=np.array([w in "us" for w in line["witness"]]), record=json.dumps(rec))
+    log.info("sky: %s - the smooth sky above the station's skyline (%.0f deg2); at its foot the frames were %+.3f log off it (median); "
+             "%.1f deg2 darker than it above the line; %.1f deg2 of land taken back from the strip", d.name, rec["smoothed_deg2"],
+             (rec["foot_log_p5_p50_p95"] or [0, 0, 0])[1], rec["dark_above_line_deg2"], rec["land_taken_back_deg2"])
+    if rec["land_painted_deg2"] > LAND_PAINTED_WARN_DEG2:
+        log.warning("sky: %s - %.1f deg2 above the skyline are darker than the sky where only the picture holds the line: look at it",
+                    d.name, rec["land_painted_deg2"])
+    return {"model": model, "alpha": a8, "record": rec, "gain": None, "line": lo}
+
+
+def the_line(folder: PathLike, prefix: str) -> Optional[Dict[str, Any]]:
+    """The station's skyline (:func:`rover_photogrammetry.ibr.skyline.station_line`), or None, and the older rules hold: SKY_BY_LINE off, no strip of its
+    frames, or no orbital terrain that fits the picture.  From the picture alone the line is not good enough: at the 61 stations it
+    came down from far hills in the haze over 2,600 deg2 of land, where with the terrain it stays on them."""
+    if not SKY_BY_LINE:
+        return None
+    from .skyline import station_line
+    line = station_line(folder, prefix)
+    if line is not None and not line["seat"].get("ok"):
+        log.info("sky: %s - the skyline is not used, the older sky rules are: %s", Path(folder).name, line["seat"].get("why"))
+        return None
+    return line
+
+
 def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[Dict[str, Any]]:
     """1.0.7 (Christian, 24 Nov 2026: each station gets "cleaning the sky without removing distant hill, Mt, and
     valleys"): the station's clean sky, found once from its terrain-only left 16-bit eye and kept in
@@ -854,24 +1238,31 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
       over them.  They stay exactly as rendered, with a margin around them.
 
     So only what hangs free in the sky is smoothed away: a frame's dark edge, a seam, the step between the imaged and
-    the fitted sky.  None without the 16-bit eye or the weight."""
+    the fitted sky.  None without the 16-bit eye or the weight.
+
+    1.2.1: a station with a skyline to rely on (:func:`the_line`) takes the smooth sky above it and keeps every pixel below it
+    (:func:`_sky_by_line`); none of the above is asked."""
     import cv2
     d, p = Path(folder), _pre(prefix)
     eye_f, wf, dep = d / f"{p}ods_left_16.png", d / f"{p}ods_sky_weight.png", d / f"{p}ods_centre_depth.npz"
     if not eye_f.is_file() or not wf.is_file():
         return None
     out = d / f"{p}{SKY_NAME}"
-    stamp = _stamp(eye_f, wf)
+    line = the_line(d, prefix)
+    stamp = _stamp(eye_f, wf) + ([f"line {line['stamp']}"] if line else [])
     if out.is_file() and not force:
         try:
             with np.load(out, allow_pickle=False) as z:
                 rec = json.loads(str(z["record"]))
                 if rec.get("version") == SKY_VERSION and rec.get("made_from") == stamp:
                     return {"model": z["model"], "alpha": z["alpha"], "record": rec,
-                            "gain": z["gain"].astype(np.float32) if "gain" in z.files else None}
+                            "gain": z["gain"].astype(np.float32) if "gain" in z.files else None,
+                            "line": z["line_el_deg"] if "line_el_deg" in z.files else None}
         except Exception:                                        # noqa: BLE001 - found again
             pass
     eye = cv2.imread(str(eye_f), cv2.IMREAD_UNCHANGED)
+    if line is not None:
+        return _sky_by_line(d, out, stamp, eye, line)
     weight = cv2.imread(str(wf), cv2.IMREAD_GRAYSCALE)
     imaged = imaged_sky(d)                                       # 1.0.8: the model from the sky the frames saw
     model, rec = sky_model_sym(eye, weight, imaged)
@@ -968,7 +1359,7 @@ def station_sky(folder: PathLike, prefix: str, force: bool = False) -> Optional[
     np.savez_compressed(out, model=model, alpha=a8, gain=gain.astype(np.float16), record=json.dumps(rec))
     log.info("sky: %s - %.0f deg2 smoothed (median change %.3f log), %.1f deg2 of land in the sky zone kept as rendered; axis %d deg",
              d.name, rec["smoothed_deg2"], rec["change_log_median"], rec["kept_deg2"], rec["axis_azimuth_deg"])
-    return {"model": model, "alpha": a8, "record": rec, "gain": gain}
+    return {"model": model, "alpha": a8, "record": rec, "gain": gain, "line": None}
 
 
 
@@ -1074,12 +1465,21 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
     if _SKY.get("key") != key:
         base = base_folder(out)
         f = next(iter(sorted(base.glob("*" + SKY_NAME))), None)
-        got = None
+        got, back, far, bare = None, None, None, None
         if f is not None:
             try:
                 with np.load(f, allow_pickle=False) as z:
-                    got = (z["model"].astype(np.float32), z["alpha"].astype(np.float32) / 255.0,
-                           z["gain"].astype(np.float32) if "gain" in z.files else None)
+                    line = z["line_el_deg"].astype(np.float32) if "line_el_deg" in z.files else None
+                    if line is not None and "painted" in z.files:    # 1.2.1: land that an earlier sky step had painted
+                        shape = tuple(int(v) for v in z["painted_shape"])
+                        bad = np.unpackbits(z["painted"])[:shape[0] * shape[1]].reshape(shape) > 0
+                        back = {"painted": bad, "line": z["left_el_deg"].astype(np.float32), "base": base} if bad.any() else None
+                    got = (z["model"].astype(np.float32), z["alpha"].astype(np.float32) / 255.0 if line is None else np.ones(SKY_ALPHA_SHAPE, np.float32),
+                           z["gain"].astype(np.float32) if line is None and "gain" in z.files else None, line)
+                    if line is not None and "bare" in z.files and z["bare"].any():     # where no frame looked over the line
+                        bare = z["bare"].astype(np.float32)
+                    if line is not None and "far" in z.files:        # 1.2.1.dev9: where far land follows its sky (haze_under)
+                        far = np.unpackbits(z["far"])[:SKY_ALPHA_SHAPE[0] * SKY_ALPHA_SHAPE[1]].reshape(SKY_ALPHA_SHAPE).astype(np.float32)
                 if out != base:                                  # not over the rover
                     dep = next(iter(sorted(out.glob("*ods_centre_depth.npz"))), None)
                     if dep is not None:
@@ -1088,29 +1488,70 @@ def clean_sky(out: PathLike, eye: np.ndarray) -> np.ndarray:
                                 ah, aw = got[1].shape
                                 rov = cv2.resize(z["rover"].astype(np.uint8), (aw, ah), interpolation=cv2.INTER_AREA) > 0
                                 rov = cv2.dilate(rov.astype(np.uint8), np.ones((35, 35), np.uint8)) > 0
-                                got = (got[0], got[1] * (~rov), None if got[2] is None else got[2] * (~rov))
+                                got = (got[0], got[1] * (~rov), None if got[2] is None else got[2] * (~rov), line)
             except Exception as e:                               # noqa: BLE001 - the sky as rendered
                 log.warning("sky: no clean sky for %s (%s)", out, e)
-                got = None
-        _SKY.update(key=key, got=got)
-    got = _SKY.get("got")
+                got, back = None, None
+        _SKY.update(key=key, got=got, back=back, far=far, bare=bare)
+    got, back, far, bare = _SKY.get("got"), _SKY.get("back"), _SKY.get("far"), _SKY.get("bare")
     if got is None:
         return eye
-    model, alpha, gain = got
+    model, alpha, gain, line = got
+    if back is not None:                                         # 1.2.1: the land first, as the frames colored it
+        try:
+            if "strip" not in back:
+                back["strip"] = _kept_strip(back["base"])
+                back["range"], back["ipd"] = _strip_range(back["base"], len(back["strip"])) if back["strip"] is not None else (None, 0.064)
+            if back["strip"] is not None:
+                eye, mended = give_land_back(eye, back["painted"], back["strip"], back["line"], back["range"], back["ipd"], alpha)
+                log.info("sky: %s - %s deg2 of land taken back in the %s eye", out.name, mended["deg2"], mended["eye"])
+        except Exception as e:                                   # noqa: BLE001 - the land as rendered
+            log.warning("sky: the land painted by an earlier step was not taken back in %s (%s: %s)", out, type(e).__name__, e)
     H, W = eye.shape[:2]
     ah, aw = alpha.shape
-    rows = np.flatnonzero((alpha.max(axis=1) > 0) | ((np.abs(gain).max(axis=1) > 1e-4) if gain is not None else False))
-    if not len(rows):
-        return eye
-    r_end = min(H, int(np.ceil((rows.max() + 1) * H / ah)) + 1)
+    if line is not None:                                         # 1.2.1: down to the line's lowest place; the alpha is 0 over the rover alone
+        r_end = min(H, int(np.ceil((90.0 - float(line.min())) / 180.0 * H)) + 1)
+    else:
+        rows = np.flatnonzero((alpha.max(axis=1) > 0) | ((np.abs(gain).max(axis=1) > 1e-4) if gain is not None else False))
+        if not len(rows):
+            return eye
+        r_end = min(H, int(np.ceil((rows.max() + 1) * H / ah)) + 1)
+    foot = line_at_all(foot_offset(eye, model, line), W) if line is not None else None
+    haze = None
+    if line is not None and far is not None:                     # 1.2.1.dev9: the smooth sky and the frames' own at the line, per column
+        at = line_at(line, W)
+        ry = (90.0 - at - LINE_FOOT_DEG[0]) / 180.0 * len(model) - 0.5
+        rx = (np.arange(W, dtype=np.float32) + 0.5) / W * model.shape[1] - 0.5
+        sky_at = cv2.remap(np.concatenate([model, model[:, :1]], axis=1), rx[None].astype(np.float32), ry[None].astype(np.float32), cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_REPLICATE)[0]
+        own = sky_at * np.exp(line_at_all(foot_offset(eye, model, line, most=HAZE_MAX_LOG), W))
+        haze = (at, own, sky_at, _frame_glare(own, sky_at))
+        r_end = min(H, int(np.ceil((90.0 - float(line.min()) + HAZE_DEG) / 180.0 * H)) + 1)
     for r0 in range(0, r_end, 512):
         r1 = min(r_end, r0 + 512)
         ys = ((np.arange(r0, r1) + 0.5) / H * ah - 0.5).astype(np.float32)
         xs = ((np.arange(W) + 0.5) / W * aw - 0.5).astype(np.float32)
         a = cv2.remap(alpha, np.repeat(xs[None], r1 - r0, 0), np.repeat(ys[:, None], W, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[..., None]
+        cover = a
+        if line is not None:                                     # the edge from the line itself, at the picture's own size
+            up = line_share(line, (H, W), slice(r0, r1))
+            if bare is not None:                                 # no frame's sky there to come out of: the smooth one from the line on
+                up = up + line_at(bare, W)[None] * (line_share(line, (H, W), slice(r0, r1), over_deg=1e-3) - up)
+            a = a * up[..., None]
         m = _model_at(model, (H, W), slice(r0, r1))
         blk = eye[r0:r1, :, :3].astype(np.float32)
         seen = blk.max(axis=2, keepdims=True) > 0
+        if haze is not None:
+            under = haze[0][None] - (90.0 - (np.arange(r0, r1, dtype=np.float32) + 0.5) * 180.0 / H)[:, None]
+            fr = cv2.remap(far * alpha, np.repeat(xs[None], r1 - r0, 0), np.repeat(ys[:, None], W, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            blk = haze_under(blk, under, haze[1], haze[2], fr)
+        if foot is not None:                                     # what is left of the frames' own sky there: in the smooth sky's color
+            near = line_share(line, (H, W), slice(r0, r1), from_deg=-180.0 / H, over_deg=360.0 / H)[..., None] * cover
+            blk = blk * np.exp(-foot[None] * near)
+            blk = np.where(near > 0.5, np.minimum(blk, m), blk)  # ... and never brighter: the pixel over a crest is, by the camera's sharpening
+            if haze is not None:                                 # in glare its red and green may be clipped (haze_under): what the blue says is sky
+                is_sky = np.clip((blk[..., :1] / np.maximum(m[..., :1], 1.0) - CREST_SKY[0]) / (CREST_SKY[1] - CREST_SKY[0]), 0.0, 1.0)
+                blk = np.where(near > 0.5, blk + (m - blk) * is_sky * haze[3][None, :, None], blk)
         if gain is not None:                                     # 1.1.3: the frames' sky brought to the smooth sky first
             gg = cv2.remap(gain, np.repeat(xs[None], r1 - r0, 0), np.repeat(ys[:, None], W, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
             blk = blk * np.exp(-gg)[..., None]
@@ -1189,7 +1630,8 @@ def skyline_table(folder: PathLike, prefix: str, step_deg: float = SKYLINE_STEP_
     if eye_f is None or not dep.is_file():
         return None
     sc = d / f"{p}ods_sky_clean.npz"
-    made_from = [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye_f, sc) if f.is_file()]
+    line = the_table_line(d, prefix)
+    made_from = [f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in (dep, eye_f, sc) if f.is_file()] + ([f"line {line['stamp']}"] if line else [])
     cache = d / f"{p}{SKYLINE_FILE}"
     try:
         c = json.loads(cache.read_text(encoding="utf-8"))
@@ -1201,6 +1643,14 @@ def skyline_table(folder: PathLike, prefix: str, step_deg: float = SKYLINE_STEP_
         az0 = float(json.loads((d / "ods.json").read_text(encoding="utf-8")).get("azimuth_of_column_0_deg") or 0.0)
     except (OSError, ValueError):
         az0 = 0.0
+    if line is not None:                                         # 1.2.1: the station's one line, the highest of it in each bin
+        top = np.asarray(line["both_eyes_el_deg"], float)
+        n = int(round(360.0 / step_deg))
+        az = (az0 + (np.arange(len(top)) + 0.5) / len(top) * 360.0) % 360.0
+        vals, bins = np.full(n, -90.0), (az / step_deg).astype(np.int64) % n
+        np.maximum.at(vals, bins, top)
+        unseen = np.unique(bins[np.frombuffer(line["witness"].encode("ascii"), np.uint8) == ord("u")])
+        return _keep_table(cache, made_from, step_deg, vals, by="the station's line", unseen_bins=[int(k) for k in unseen])
     with np.load(dep) as z:
         rng = np.asarray(z["range"], np.float32)
     H, W = rng.shape
@@ -1231,10 +1681,29 @@ def skyline_table(folder: PathLike, prefix: str, step_deg: float = SKYLINE_STEP_
     az = (az0 + (np.arange(W) + 0.5) / W * 360.0) % 360.0
     out = np.full(n, -90.0)
     np.maximum.at(out, (az / step_deg).astype(np.int64) % n, top)
+    return _keep_table(cache, made_from, step_deg, out)
+
+
+def the_table_line(folder: PathLike, prefix: str) -> Optional[Dict[str, Any]]:
+    """The skyline the display step wrote (nothing is found here), when it is the one its sky was made with."""
+    if not SKY_BY_LINE:
+        return None
+    from .skyline import read_line
+    r = read_line(folder, prefix)
+    if r is None:
+        return None
+    try:
+        with np.load(Path(folder) / f"{_pre(prefix)}{SKY_NAME}", allow_pickle=False) as z:
+            return r if f"line {r['stamp']}" in json.loads(str(z["record"])).get("made_from", []) else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _keep_table(cache: Path, made_from: List[str], step_deg: float, out: np.ndarray, **more: Any) -> List[float]:
     vals = [round(float(x), 2) for x in out]
     try:
         cache.write_text(json.dumps({"made_from": made_from, "step_deg": step_deg, "azimuth": "deg from north, east positive; "
-                                     "bin k covers [k, k+1) x step_deg", "skyline_deg": vals}), encoding="utf-8")
+                                     "bin k covers [k, k+1) x step_deg", "skyline_deg": vals, **more}), encoding="utf-8")
     except OSError:
         pass
     return vals

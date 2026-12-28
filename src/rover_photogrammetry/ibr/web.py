@@ -121,18 +121,43 @@ def disc_site(lines: Sequence[str]) -> Optional[str]:
     return None
 
 
-def disc_named(folder: Path, mark: Dict[str, Any], name: str, dst_dir: Path) -> Optional[Path]:
+def lent_credit(folder: Path) -> Optional[str]:
+    """27 Dec 2026: the image credit of a station that holds land from the picture of the Mastcam-Z station on the same spot
+    (:mod:`rover_photogrammetry.ibr.same_place`; its skyline's record names it).  The credit names ASU when Mastcam-Z frames are in (Christian, 13 Nov 2026),
+    and then they are.  None for every other station.  ``folder``: the station's, or its ``with_rover``."""
+    from .nadir import CREDIT_ZCAM
+    from .same_place import lenders
+    base = Path(folder).parent if Path(folder).name == "with_rover" else Path(folder)
+    for other in lenders(base):
+        for j in sorted((base.parent / other).glob("*ods.json")):
+            try:
+                lines = (json.loads(j.read_text(encoding="utf-8")).get("nadir_mark") or {}).get("lines") or []
+            except (OSError, ValueError):
+                continue
+            if any(CREDIT_ZCAM in str(x) for x in lines):
+                return CREDIT_ZCAM
+    return None
+
+
+def disc_named(folder: Path, mark: Dict[str, Any], name: Optional[str], dst_dir: Path, credit: Optional[str] = None) -> Optional[Path]:
     """1.1.2 z84 (Christian, 5 Dec 2026, 17:42: "The name in the station bar should match the blue circle name"): the
     disc's picture drawn again with ``name`` in place of the site on its second line - the station list's name, which
     the station bar shows - when the panorama was rendered under another one (Sol1412_Z34: "Witch Hazel Hill" on the
     disc, "South Arm" in the bar).  Same size, text place and compass; written as ``<texture stem>_<name>.png`` so a
-    browser that holds the old picture takes the new one.  None when the record lacks what the drawing needs."""
+    browser that holds the old picture takes the new one.  ``credit``: the image credit in place of the disc's own (:func:`lent_credit`).
+    None when both are as they were, or the record lacks what the drawing needs."""
     from . import nadir as _nadir
-    lines = [str(x) for x in (mark.get("lines") or [])]
-    old = disc_site(lines)
-    if not old or old == name or not mark.get("radius_deg"):
+    lines = was = [str(x) for x in (mark.get("lines") or [])]
+    old, slug = disc_site(lines), []
+    if name and old and old != name:
+        lines = [ln.replace(" - " + old, " - " + name, 1) if disc_site([ln]) == old else ln for ln in lines]
+        slug.append(re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_").lower() or "named")
+    if credit:
+        new = [f"Image credit: {credit}" if ln.startswith("Image credit: ") else ln for ln in lines]
+        slug += ["asu" if credit == _nadir.CREDIT_ZCAM else "credit"] if new != lines else []
+        lines = new
+    if lines == was or not mark.get("radius_deg"):
         return None
-    lines = [ln.replace(" - " + old, " - " + name, 1) if disc_site([ln]) == old else ln for ln in lines]
     az0 = 0.0
     for j in sorted(Path(folder).glob("*ods.json")):
         try:
@@ -140,13 +165,12 @@ def disc_named(folder: Path, mark: Dict[str, Any], name: str, dst_dir: Path) -> 
             break
         except (OSError, ValueError, TypeError):
             pass
-    slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_").lower() or "named"
-    dst = Path(dst_dir) / f"{Path(str(mark['texture'])).stem}_{slug}.png"
+    dst = Path(dst_dir) / f"{Path(str(mark['texture'])).stem}_{'_'.join(slug)}.png"
     rec = {"size": (4096, 2048), "lines": lines, "radius_deg": float(mark["radius_deg"]), "azimuth0_deg": az0,
            "centre_azimuth_deg": float(mark.get("text_centre_azimuth_deg") or 0.0), "alpha": np.zeros((1, 1), np.float32)}
     _nadir.write_texture(rec, dst)
-    log.info("publish: %s - the disc said %r; drawn again as %r (the station bar's name)", Path(folder).parent.name
-             if Path(folder).name in ("with_rover", "") else Path(folder).name, old, name)
+    log.info("publish: %s - the disc drawn again: %s", Path(folder).parent.name if Path(folder).name in ("with_rover", "") else Path(folder).name,
+             "; ".join(f"{b!r} in place of {a!r}" for a, b in zip(was, lines) if a != b))
     return dst
 
 
@@ -166,9 +190,10 @@ def ground_mark(folder: Path, web: Path, pano_dir: Optional[Path] = None, name: 
             dst = (Path(pano_dir) if pano_dir else web / "panos") / tex.name     # 0.99.3: pano_dir, the Hugging Face stage
             if not (dst.is_file() and dst.stat().st_mtime >= tex.stat().st_mtime):
                 shutil.copyfile(tex, dst)
-            if name:                                     # 1.1.2 z84: the disc carries the station bar's name
+            credit = lent_credit(folder)
+            if name or credit:                           # 1.1.2 z84: the disc carries the station bar's name
                 try:
-                    nd = disc_named(folder, m, name, dst.parent)
+                    nd = disc_named(folder, m, name, dst.parent, credit)
                     if nd is not None:
                         dst = nd
                 except Exception as e:                   # noqa: BLE001 - the old disc rather than none
@@ -277,6 +302,7 @@ def rover_surface(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
     except (OSError, ValueError):
         n = None
     out = {"file": "panos/" + glb.name, "triangles": n, "experimental": True}
+    out.update(compact_entry(glb, dst.parent))                   # 27 Dec 2026: what the page loads in its place
     k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
     if k2:
         out["ktx2"] = k2
@@ -309,6 +335,46 @@ def drive_settings() -> Dict[str, Any]:
     the mast axis of the fitted mast chain (:data:`rover_photogrammetry.ibr.rover_model.MAST_P_XY_RNAV_M`)."""
     from .rover_model import MAST_P_XY_RNAV_M
     return dict(DRIVE, pivot_fwd_right_m=[round(float(MAST_P_XY_RNAV_M[0]), 4), round(float(MAST_P_XY_RNAV_M[1]), 4)])
+
+
+def compact_entry(glb: Path, dst_dir: Path) -> Dict[str, str]:
+    """{"compact": "panos/<file>", "compact_8k": ...}: the small copies of ``glb`` (:mod:`rover_photogrammetry.ibr.compact`; made here when missing or older
+    than ``glb``, some seconds), copied beside it into the page's folder - what the page loads in its place, the second in a
+    headset or on a phone (where the terrain's picture is larger than 8192 px).  {} when there is none."""
+    from .compact import ensure
+    out = {}
+    for key, src in ensure(glb).items():
+        dst = Path(dst_dir) / src.name
+        if not (dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime and dst.stat().st_size == src.stat().st_size):
+            shutil.copy2(src, dst)
+        out[key] = "panos/" + src.name
+    return out
+
+
+def skins_8k(folder: Path, skins: Dict[str, str], dst_dir: Path) -> Dict[str, str]:
+    """{color view: "panos/<skin>_8k.jpg"} of the terrain's color skins whose picture is larger than 8192 px: what a headset and a phone load
+    (:func:`rover_photogrammetry.ibr.compact.small_picture`; Christian, 27 Dec 2026: "headsets, load 8k by default").  Not of the raw view, which the
+    page makes from the file's own picture, nor of the normal map, which has 8192 px."""
+    from .compact import small_picture
+    from .normal_bake import NORMAL_VIEW_KEY
+    out = {}
+    for key, ref in skins.items():
+        src = None if key in ("raw color", NORMAL_VIEW_KEY) else small_picture(Path(folder) / Path(ref).name)
+        if src is None:
+            continue
+        dst = Path(dst_dir) / src.name
+        if not (dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime and dst.stat().st_size == src.stat().st_size):
+            shutil.copy2(src, dst)
+        out[key] = "panos/" + src.name
+    return out
+
+
+def rover_twice(folder: Path, rover_folder: Path) -> bool:
+    """Is the rover surface of ``rover_folder`` the rover that the full 3D file of ``folder`` has already?"""
+    from .compact import same_rover
+    a = next(iter(sorted(Path(folder).glob("*_station_scape.glb"))), None)
+    b = next(iter(sorted(Path(rover_folder).glob("*_rover_surface.glb"))), None)
+    return a is not None and b is not None and same_rover(a, b)
 
 
 def ktx2_entry(glb: Path, dst_dir: Path) -> Optional[Dict[str, Dict[str, str]]]:
@@ -351,6 +417,8 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
         skins[key] = "panos/" + f.name
     out = {"file": "panos/" + glb.name, "triangles": rec.get("triangles"), "move_limit_m": lim, "fade_m": rec.get("fade_m") or [8.0, 10.0],
            "dome_m": rec.get("dome_m") or 3000.0, "whole": True, "experimental": True, "parts": list(rec.get("parts") or [])}
+    if (rec.get("one_surface") or {}).get("check", {}).get("ok"):   # 1.2.1: one surface - no fade at the terrain's rim, and
+        out.update(fade_m=None, one_surface=True)                   # the far part drawn with the depth test like the terrain
     if rec.get("one_texture"):                                   # z114: the skyline, for a white sky in the normal view
         try:
             from .sky import SKYLINE_STEP_DEG, skyline_table
@@ -379,6 +447,9 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
         skins[NORMAL_VIEW_KEY] = "panos/" + nf.name
     if skins:
         out["skins"] = skins
+        small = skins_8k(folder, skins, dst.parent)
+        if small:
+            out["skins_8k"] = small
     if (rec.get("parts") or {}).get("shell") and not rec.get("one_texture"):   # 1.0.7: the shell has its own texture
         from .shell import skin_files as shell_skin_files        # ... and its own color skins
         shell_skins = {}
@@ -389,6 +460,7 @@ def station_scape(folder: Path, web: Path, pano_dir: Optional[Path] = None) -> O
             shell_skins[key] = "panos/" + f.name
         out["shell"] = {"version": rec["parts"]["shell"].get("version"), "skins": shell_skins}
         out["parts"] = [k for k in out["parts"] if k != "shell"]
+    out.update(compact_entry(glb, dst.parent))                   # 27 Dec 2026: what the page loads in its place
     k2 = ktx2_entry(glb, dst.parent)                             # 1.0.9
     if k2:
         out["ktx2"] = k2
@@ -872,7 +944,7 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
             views: Sequence[str] = DEFAULT_VIEWS, width: int = DEFAULT_WIDTH, quality: int = 88,
             titles: Optional[Dict[str, Dict[str, Any]]] = None, title: str = "Rover Photogrammetry Viewer (RPV)",
             ortho_root: Optional[PathLike] = None, render_map: bool = False,
-            files_dir: Optional[PathLike] = None) -> Dict[str, Any]:
+            files_dir: Optional[PathLike] = None, map_pictures: bool = True) -> Dict[str, Any]:
     """Every station folder of ``out_root`` (the output of ``rpp single-sites``) that has a stereo JPEG, into
     ``web_dir``.  ``titles``: {station label: {"title", "site_name", "sols", "note", "yaw_deg"}} (``site_name``,
     ``sols``: the name and sols in the page's menu and info, before those in the panorama's mark; ``yaw_deg``: the azimuth, degrees east of north,
@@ -881,6 +953,7 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
     parent, the blocks' root).  ``render_map``: render the info page's map (rpp maps figures 8) when there is none.
     ``files_dir`` (0.99.3): the stations' pictures go there instead of ``web_dir/panos`` (the entries still say
     ``panos/<file>``) - the stage :mod:`rover_photogrammetry.ibr.hf` uploads to Hugging Face, outside the viewer's git checkout.
+    ``map_pictures`` (1.2.1): False leaves out the map's orbital pictures (the review list).
     Returns the list written."""
     from .. import __version__
     out_root, web = Path(out_root), Path(web_dir)
@@ -901,7 +974,7 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
         t = (titles or {}).get(k) or {}                          # since its panoramas were made: Three Forks North)
         e.update({n: t[n] for n in NAME_KEYS if t.get(n) is not None})
     wp, traverse = traverse_map()
-    if traverse:                                                 # 0.98.14: the orbital picture under the map's line
+    if traverse and map_pictures:                                # 0.98.14: the orbital picture under the map's line
         try:
             was = (json.loads(index.read_text(encoding="utf-8")).get("traverse") or {}).get("ortho")
         except (OSError, ValueError):
@@ -990,6 +1063,10 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
                         fourth = dict(var, key=TERRAIN_3D[0], label=TERRAIN_3D[1], station_mesh=sm, **extra)
                     sc = station_scape(d / sub if sub else d, web, pano_dir)       # 0.99.32: the fifth mode
                     if sc:
+                        # 27 Dec 2026: since 1.0.9 the rover surface is the full 3D file's own rover, made a file: the page loaded
+                        # and drew the same rover twice (20 MB more a station).  Left out where the two are the same
+                        if rs and rover_twice(d / sub if sub else d, rsrc):
+                            extra = {}
                         fifth = dict(var, key=SCAPE_3D[0], label=SCAPE_3D[1], station_mesh=sc, **extra)
                         if "rover" in (sc.get("parts") or []):    # 0.99.33: the sixth mode needs the rover in the file
                             sixth = dict(var, key=DRIVE_3D[0], label=DRIVE_3D[1], station_mesh=dict(sc, drive=drive_settings()), **extra)
@@ -1023,6 +1100,14 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
             if info:
                 entry.update({k: v for k, v in info.items() if k not in entry})
                 break
+        try:                                                     # 28 Dec 2026: whose picture a lent hilltop is
+            from .same_place import lent_land
+            lent = lent_land(d)
+        except Exception as ex:                                  # noqa: BLE001 - the picture is right without the words
+            log.warning("publish: %s: what was lent to it is not in its entry (%s: %s)", d.name, type(ex).__name__, ex)
+            lent = []
+        if lent:
+            entry["lent"] = lent
         if entry["variants"]:
             old[d.name] = entry
             log.info("publish: %s (%s)", d.name, ", ".join(f"{v['key']}: {len(v['views'])}" for v in entry["variants"]))
@@ -1045,9 +1130,11 @@ def publish(out_root: PathLike, web_dir: PathLike, stations: Optional[Sequence[s
             wp = load_waypoints()
         except Exception as e:                                   # noqa: BLE001 - the fields are an extra
             log.info("publish: no waypoint table for %s (%s)", stations_file.STATIONS_FILE, e)
-    for k, e in old.items():
+    from .review import waiting
+    waits = set(waiting(web)) - set(stations or ())              # 1.2.1: the folder holds a version that failed: the public
+    for k, e in old.items():                                     # entry keeps the facts of the version it shows
         try:
-            stations_file.enrich(e, out_root / k if (out_root / k).is_dir() else None, wp)
+            stations_file.enrich(e, out_root / k if (out_root / k).is_dir() and k not in waits else None, wp)
         except Exception as ex:                                  # noqa: BLE001 - one station's record never stops the list
             log.warning("publish: %s: no station facts (%s: %s)", k, type(ex).__name__, ex)
     first = welcome_pano(web, old.get(WELCOME_STATION) or old.get("Sol0052_S003D2046"), pano_dir if files_dir else None)
@@ -1241,6 +1328,7 @@ def upload(web_dir: PathLike, stations: Sequence[str] = (), remote: str = "origi
     paths = [str(web / "panos"), str(web / "panos.json")]
     if (web / "mars2020_stations.json").is_file():                 # 1.1.5.dev24: the stations file beside it
         paths.append(str(web / "mars2020_stations.json"))
+    paths += [str(web / n) for n in ("review.json", "panos_approved.json") if (web / n).is_file()]     # 1.2.1
     # 0.99.36 (Christian, 19 Nov 2026: 'the rpv still has "Mars rover panorama viewer (RPV)" at the upper left'): the
     # page itself too - since the viewer moved to its own repository (ctate7163/rpv, 0.99.13) publish copied the new
     # index.html into it on every run, but only panos/ and panos.json were committed, so the live page stayed at the

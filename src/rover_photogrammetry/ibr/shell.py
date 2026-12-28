@@ -644,6 +644,17 @@ def _terrain_texture_files(d: Path, p: str) -> Optional[Tuple[Path, Path, Path]]
     return f if all(x.is_file() for x in f) else None
 
 
+def _skyline(d: Path, p: str, eye: np.ndarray) -> Optional[np.ndarray]:
+    """The skyline (deg) per column of the panorama: the station's one line (1.2.1, :mod:`rover_photogrammetry.ibr.skyline`), or for a station without
+    one the picture's (:func:`rover_photogrammetry.ibr.station_mesh.pano_skyline`)."""
+    from .sky import the_table_line
+    line = the_table_line(d, p[:-1] if p.endswith("_") else p)
+    if line is not None:
+        return np.asarray(line["both_eyes_el_deg"], np.float32)
+    from .station_mesh import pano_skyline
+    return pano_skyline(eye[..., ::-1])
+
+
 def disc_plan(d: Path, p: str, rng: np.ndarray, eye: np.ndarray, azimuth0_deg: float) -> Optional[Dict[str, Any]]:
     """The new disc's circle before the shell is built (its fine rings go up to it): {"table", "skyline", "S", "rpx",
     "tk_old", "fr", "trec"}; None when the folder has no full 3D terrain texture of this kind."""
@@ -663,8 +674,7 @@ def disc_plan(d: Path, p: str, rng: np.ndarray, eye: np.ndarray, azimuth0_deg: f
     rpx, tk_old, fr = _old_knee(trec, S)
     sk = None
     try:
-        from .station_mesh import pano_skyline
-        sk = pano_skyline(eye[..., ::-1])
+        sk = _skyline(d, p, eye)
     except Exception as e:                                       # noqa: BLE001 - the depth's land alone
         log.warning("shell: no skyline of the panorama (%s) - the disc's circle from the depth alone", e)
     return {"table": knee_table(rng, tk_old, azimuth0_deg, sk), "skyline": sk, "S": S, "rpx": rpx, "tk_old": tk_old, "fr": fr, "trec": trec}
@@ -983,8 +993,7 @@ def write_shell(folder: PathLike, prefix: str, azimuth0_deg: Optional[float] = N
         return rec
     sk_max = None
     try:
-        from .station_mesh import pano_skyline
-        sk = pano_skyline(eye[..., ::-1])
+        sk = _skyline(d, p, eye)
         if sk is not None:
             sk_max = float(np.max(sk))
     except Exception as e:                                       # noqa: BLE001 - the texture's default band
@@ -1047,6 +1056,101 @@ def skin_files(folder: PathLike) -> Dict[str, Path]:
 # panorama (limit 4), no piece wrong
 SHELL_IN_MODEL = True
 
+# 1.2.1 (Christian, 22 Dec 2026: "remove the shell ... Use the real mesh as far as you can.  Make sure there is no gap
+# at the cut"): the model is one surface - the near terrain as it is, and the far surface cut where the terrain ends and
+# sewn to its rim edge for edge (rover_photogrammetry.ibr.one_surface).  No part of the far surface lies over the terrain, it has no back
+# layer, and the terrain does not fade at its rim (nothing is behind it there).  Off: ONE_SURFACE = False (the shell).
+ONE_SURFACE = True
+SKY_BEHIND_LEDGES = True         # 1.2.1.dev9: hidden ground behind a ledge that is the skyline shows the sky's color (rover_photogrammetry.ibr.ledge)
+
+
+def skyline_of(folder: PathLike, prefix: str) -> Optional[Tuple[list, float]]:
+    """(the skyline's elevations in deg, the azimuth step in deg) of the station's skyline table in ``folder``
+    (``<prefix>station_scape_skyline.json`` of :mod:`rover_photogrammetry.ibr.sky`; ``prefix`` with its underscore, like ``Sol0052_``),
+    None without one."""
+    try:
+        r = json.loads((Path(folder) / f"{prefix}{SKYLINE_FILE}").read_text(encoding="utf-8"))
+        sk, step = list(r["skyline_deg"]), float(r["step_deg"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return (sk, step) if sk and step > 0 and abs(len(sk) * step - 360.0) < 1e-6 else None
+
+
+def land_only(folder: PathLike, prefix: str, tV: np.ndarray, tF: np.ndarray) -> Tuple[np.ndarray, Optional[Tuple[list, float]], int]:
+    """1.2.1: the terrain's triangles that are land - none that stands wholly above the station's line (the mesh swells over a near
+    crest, and a sheet of it can hang in the sky; what is there shows the sky's color at a few meters) -, the line the model is cut
+    along, and how many were left out.  Where no frame saw the skyline, the terrain's own top is the line.  A table that is not the
+    line's (a station whose sky was made before 1.2.1) takes nothing from the terrain."""
+    from . import one_surface as OS
+    line = skyline_of(folder, prefix)
+    if line is None:
+        return tF, None, 0
+    try:
+        r = json.loads((Path(folder) / f"{prefix}{SKYLINE_FILE}").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        r = {}
+    if r.get("by") != "the station's line":
+        return tF, line, 0
+    line = (OS.over_unseen(tV, tF, line[0], line[1], r.get("unseen_bins") or ()), line[1])
+    keep = OS.land_faces(tV, tF, line[0], line[1])
+    return tF[keep], line, int((~keep).sum())
+
+
+def far_part(tV: np.ndarray, tF: np.ndarray, tuv: np.ndarray, zs, skyline: Optional[Tuple[list, float]] = None) -> Optional[Dict[str, Any]]:
+    """The far land and sky of a station as the second mesh of the one surface: {"V", "F" (far to near), "uv",
+    "record"} from the terrain part as it goes into the model and the shell file's arrays ``zs`` (V, F, uv, layer).
+    Its first vertices are copies of the terrain's rim, value for value.  None (and a warning) when the two cannot
+    be joined: the caller keeps the shell, and the model's record says so."""
+    from . import one_surface as OS
+    uv_of = None
+    if "knee_table" in zs.files and "disc_params" in zs.files:   # the disc's place of a direction, for the vertices the join adds
+        S_, rpx_, fr_ = (float(x) for x in zs["disc_params"])
+        table_ = zs["knee_table"]
+        uv_of = lambda X: disc_uv(X, int(S_), rpx_, fr_, table_)                                             # noqa: E731
+    try:
+        J = OS.join(tV, tF, tuv, zs["V"], zs["F"], zs["uv"], zs["layer"] if "layer" in zs.files else None, uv_of)
+        sky_rec: Dict[str, Any] = {"cut": False, "why": "the station has no skyline table"}
+        if skyline is not None:                                  # 1.2.1.dev3: no triangle runs from land into sky
+            try:
+                C = OS.cut_at_skyline(J["V"], J["F"], J["uv"], J["part"], skyline[0], skyline[1])
+                sky_rec = dict(C["record"], cut=True, check=OS.skyline_check(C["V"], C["F"], C["part"], C["sky"], skyline[0], skyline[1]))
+                J = dict(J, V=C["V"], F=C["F"], uv=C["uv"], part=C["part"])
+            except Exception as e:                               # noqa: BLE001 - the join stands uncut, and says so
+                sky_rec = {"cut": False, "why": f"{type(e).__name__}: {e}"}
+        ck = OS.check(J["V"], J["F"], J["part"])
+    except Exception as e:                                       # noqa: BLE001 - the shell, flagged by the model's check
+        log.warning("shell: the far surface was not joined to the terrain's rim (%s: %s)", type(e).__name__, e)
+        return None
+    F = J["F"].astype(np.int64)[J["part"] != 0]
+    used = np.unique(F)
+    new = np.full(len(J["V"]), -1, np.int64)
+    new[used] = np.arange(len(used))
+    V = J["V"][used]
+    F = new[F]
+    far_first = np.argsort(-np.linalg.norm(V.astype(np.float64), axis=1)[F].mean(axis=1), kind="stable")
+    rec = dict(J["record"], check=ck, skyline=sky_rec, vertices=int(len(V)), far_part_triangles=int(len(F)))
+    return {"V": V.astype(np.float32), "F": F[far_first].astype(np.uint32), "uv": J["uv"][used].astype(np.float32), "record": rec}
+
+
+def sky_behind_ledges(tV: np.ndarray, tF: np.ndarray, tuv: np.ndarray, one: Dict[str, Any], zs,
+                      skyline: Optional[Tuple[list, float]]) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """1.2.1.dev9: the terrain part (V, F, uv) and, in place, the far part ``one`` with the hidden ground behind a ledge that is the
+    skyline in the color of the sky (:mod:`rover_photogrammetry.ibr.ledge`; colors alone, of ground the mast never saw)."""
+    if not SKY_BEHIND_LEDGES or skyline is None or "knee_table" not in zs.files or "disc_params" not in zs.files:
+        return tV, tF, tuv
+    from .ledge import sky_behind
+    S_, rpx_, fr_ = (float(x) for x in zs["disc_params"])
+    table_ = zs["knee_table"]
+    try:
+        m, rec = sky_behind([(tV, tF, tuv), (one["V"], one["F"], one["uv"])], skyline[0], skyline[1], lambda X: disc_uv(X, int(S_), rpx_, fr_, table_))
+    except Exception as e:                                       # noqa: BLE001 - the ground behind the ledges as it was colored
+        one["record"]["sky_behind_ledges"] = {"error": f"{type(e).__name__}: {e}"}
+        log.warning("shell: the ground behind the ledges keeps its colors (%s: %s)", type(e).__name__, e)
+        return tV, tF, tuv
+    one["record"]["sky_behind_ledges"] = rec
+    (tV, tF, tuv), (one["V"], one["F"], one["uv"]) = m
+    return tV, tF, tuv
+
 
 def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, out: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
     """``<prefix>_station_scape.glb`` in ``folder`` with this module's shell: the meshes "terrain" (the near terrain
@@ -1105,6 +1209,7 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     with np.load(tp[0]) as z:
         tV, tF, tuv = z["V"], z["F"], z["uv"]
     holes_rec = None
+    one = None
     with np.load(sp[0]) as zs:
         if on_disc and "terrain_uv" in zs.files and len(zs["terrain_uv"]) == len(tV):
             tuv_d = zs["terrain_uv"]
@@ -1118,7 +1223,15 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
                 except Exception as e:                           # noqa: BLE001 - the terrain as it was made
                     log.warning("shell: the terrain's holes were not closed (%s: %s)", type(e).__name__, e)
             tF, dropped = terrain_faces(d, stem, tV, tF)
-            parts = [("terrain", tV, tF, tuv_d, sp[1].read_bytes()), ("horizon", zs["V"], zs["F"], zs["uv"], "terrain")]
+            if ONE_SURFACE:
+                land, line, above = land_only(d, stem, tV, tF)
+                one = far_part(tV, land, tuv_d, zs, line)
+            if one is not None:                                  # 1.2.1: one surface (the mesh keeps the name the pages know)
+                one["record"]["terrain_triangles_above_the_line_left_out"] = above
+                tV, land, tuv_d = sky_behind_ledges(tV, land, tuv_d, one, zs, line)
+                parts = [("terrain", tV, land, tuv_d, sp[1].read_bytes()), ("horizon", one["V"], one["F"], one["uv"], "terrain")]
+            else:
+                parts = [("terrain", tV, tF, tuv_d, sp[1].read_bytes()), ("horizon", zs["V"], zs["F"], zs["uv"], "terrain")]
         else:
             on_disc = False
             tF, dropped = terrain_faces(d, stem, tV, tF)
@@ -1143,6 +1256,8 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
                                           "texture": "the terrain's disc (one texture)" if on_disc else "its own: the panorama's left eye"},
                                 "fade_m": t.get("fade_m") or list(SM.FADE_M), "dome_m": recs["shell"].get("dome_m", DOME_M),
                                 "view_radius_m": (recs.get("rover") or {}).get("view_radius_m", SM.VIEW_RADIUS_M)}}
+    if one is not None:                                          # no fade at the rim: the far land begins there
+        extras["station_scape"].update(one_surface=True, fade_m=None, shell=None)
     glb.write_bytes(SM.glb_bytes(parts, extras))
     from .obj import write_beside as _obj              # 1.1.3: the full 3D model in OBJ form too (not published)
     _obj(glb)
@@ -1151,6 +1266,10 @@ def assemble_scape(folder: PathLike, rover_folder: Optional[PathLike] = None, ou
     rec["terrain_triangles_in_the_sky_left_out"] = dropped
     rec["terrain_holes"] = holes_rec
     rec["one_texture"] = bool(on_disc)
+    # 1.2.1: the one surface's record and its check, or why this model still carries the shell (the model's check flags it)
+    rec["one_surface"] = one["record"] if one is not None else ({"error": "the far surface was not joined to the terrain's rim"
+                                                                 if on_disc else "the shell is not on the terrain's disc"}
+                                                                if ONE_SURFACE else None)
     # 1.1.0: the land and sky together (the near terrain and the shell) against the model's limit
     rec["land_sky_triangles"] = int(sum(len(q[2]) for q in parts if q[0] in ("terrain", "horizon")))
     rec["model_triangles_limit"] = int(SM.MODEL_TRIANGLES)

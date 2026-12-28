@@ -1,0 +1,30 @@
+{
+ "about": "Hand points of the stations' skylines (rpp.ibr.skyline): {station: [{\"az_deg\": degrees east of north, \"el_deg\": elevation, \"who\", \"when\", \"why\"}, ...]}. Points less than 10 deg apart are joined by straight lines, and the line follows them there whatever the other witnesses say. A changed point makes the station's views again, nothing else.",
+ "stations": {
+  "Sol0210": [
+   {"az_deg": 117.6, "el_deg": 2.7},
+   {"az_deg": 118.5, "el_deg": 2.4},
+   {"az_deg": 119.3, "el_deg": 2.05},
+   {"az_deg": 119.8, "el_deg": 1.6},
+   {"az_deg": 120.6, "el_deg": 1.25},
+   {"az_deg": 120.9, "el_deg": 1.7},
+   {"az_deg": 121.6, "el_deg": 1.5},
+   {"az_deg": 122.5, "el_deg": 1.15},
+   {"az_deg": 123.4, "el_deg": 1.05}
+  ],
+  "Sol0213_Z34": [
+   {"az_deg": 119.0, "el_deg": 2.3},
+   {"az_deg": 119.4, "el_deg": 2.05},
+   {"az_deg": 119.9, "el_deg": 1.55},
+   {"az_deg": 120.7, "el_deg": 1.25},
+   {"az_deg": 120.9, "el_deg": 1.7},
+   {"az_deg": 121.4, "el_deg": 1.65},
+   {"az_deg": 122.0, "el_deg": 1.4},
+   {"az_deg": 123.0, "el_deg": 1.15}
+  ]
+ },
+ "why": {
+  "Sol0210": "light rocks 26 m off against a sky as bright as they are",
+  "Sol0213_Z34": "the same rocks"
+ }
+}

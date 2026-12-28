@@ -1,5 +1,5 @@
 """
-rover_photogrammetry.ibr.rover_deck - the rover's top deck as a floor for the with-rover station products (0.96, Christian 10 Nov 2026:
+rpp.ibr.rover_deck - the rover's top deck as a floor for the with-rover station products (0.96, Christian 10 Nov 2026:
 "put a minimum height at the rover deck. Things can be above it, but not below ... It doesn't change, so it can be
 hardwired for the with rover parts").
 
@@ -39,7 +39,7 @@ from typing import Any, Dict, Iterable, Optional, Sequence, Tuple
 
 import numpy as np
 
-log = logging.getLogger("rover_photogrammetry.ibr.rover_deck")
+log = logging.getLogger("rpp.ibr.rover_deck")
 
 MECH_IN_RNAV_M = np.array([0.09002, 0.0, -1.13338])     # the RMECH origin in RNAV (m)
 DECK_TOP_MECH_Z_M = 0.0                                  # RMECH z of the top of the deck (+z down)

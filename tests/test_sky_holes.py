@@ -139,4 +139,4 @@ def test_dark_slab_rule_leaves_hazy_far_hills():
     out = S._dark_slabs(es, ms, lr, share, surface)
     assert out[slab].mean() > 0.95
     assert out[hill].mean() < 0.01
-    assert S.SKY_VERSION == 9
+    assert S.SKY_VERSION == 12

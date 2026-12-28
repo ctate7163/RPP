@@ -592,6 +592,27 @@ def test_fusion_key_is_the_dense_code(tmp_path, monkeypatch):
     assert not cli._fusion_cached(ws, {}, {}, 0, a)                 # a cloud of some other dense.py
 
 
+def test_a_station_takes_the_block_of_its_own_site(tmp_path):
+    """1.2.1.dev11 (Sol1155_Z48, 22 Dec 2026): two blocks hold the station's Mastcam-Z frames; the other one comes first in the alphabet,
+    here with more of them.  Without a block of its own site that has the frames: the one with the most, as before."""
+    import json
+    from rover_photogrammetry.ibr import single_sites as SS
+    z = [f"Z{e}0_1155_07694680{k:02d}_818RAD_N0522644ZCAM09193_0480LMA01.png" for k in range(4) for e in "LR"]
+    def block(name, names):
+        (tmp_path / name / "colmap").mkdir(parents=True)
+        (tmp_path / name / "colmap" / "project.json").write_text(json.dumps({"images": [{"name": n} for n in names]}))
+    block("mars2020_sol_0009_rover_deck_zcam", z)
+    block("mars2020_sol_1145_overlook_mountain_zcam", z[:6])
+    block("mars2020_sol_1451_bell_island", ["NLF_1451_0800000000_000RAD_N0600000NCAM00301_0A0295J01.png"])
+    st = {"site": "overlook_mountain", "work": "mars2020_sol_1150_overlook_mountain_zcam", "station": "52_2644",
+          "ods_args": ["--cameras", "Z", "--sols", "1155"]}
+    assert SS.block_folder(st, tmp_path).name == "mars2020_sol_1145_overlook_mountain_zcam"
+    assert SS.block_folder(dict(st, site="bell_island"), tmp_path).name == "mars2020_sol_0009_rover_deck_zcam"      # its own has none
+    assert SS.block_folder({k: v for k, v in st.items() if k != "site"}, tmp_path).name == "mars2020_sol_0009_rover_deck_zcam"
+    shipped = SS.load_config(None)["stations"]
+    assert {shipped[k]["work"] for k in ("Sol1154", "Sol1155_Z48")} == {"mars2020_sol_1145_overlook_mountain_zcam"}
+
+
 def test_freeze3_root_block_order_busy_and_recolor(tmp_path):
     """0.99.50 (Christian, 20 Nov 2026: "always runs rockytop first and then goes to the end of the mission and runs in
     reverse chronological order skipping any that has ran on v0p99 or newer"; "Add a flag for --recolor"; "run
@@ -1489,6 +1510,36 @@ def test_single_sites_runs_a_named_mastcam_z_version(tmp_path, capsys, monkeypat
     assert "Sol0001_Z34: " in out and "\nA: " not in out
     a = p.parse_args(["single-sites", "--config", str(cfgf), "--root", str(tmp_path), "--dry-run", "A"])
     assert SS.cmd_single_sites(a) == 0 and asked == [1]         # the stations of the config named: as before
+
+
+def test_a_run_of_named_stations_takes_no_others(tmp_path, capsys, monkeypatch):
+    """1.2.1.dev19 (25 Dec 2026): "A C_Z34" also made (and would have published) B_Z34, the Mastcam-Z version of A's block, because
+    one named station came from its block.  A run of the whole list still takes every version, right after its Navcam station."""
+    import argparse
+    from rover_photogrammetry.ibr import single_sites as SS
+    cfgf = tmp_path / "ss.json"
+    cfgf.write_text(json.dumps({"stations": {k: {"work": f"m_{k}", "station": f"3_{n}"} for n, k in enumerate(("Sol0001", "Sol0002"), 10)}}))
+    for k in ("Sol0001", "Sol0002"):
+        (tmp_path / f"m_{k}" / "colmap").mkdir(parents=True)
+        (tmp_path / f"m_{k}" / "colmap" / "run_done.json").write_text("{}")
+
+    def companions(c, root, names_of=None):
+        for k in ("Sol0001", "Sol0002"):
+            c["stations"][f"{k}_Z34"] = dict(c["stations"][k], derived_from=k)
+        return {k: f"{k}_Z34" for k in ("Sol0001", "Sol0002")}
+
+    monkeypatch.setattr(SS, "zcam_companions", companions)
+    p = argparse.ArgumentParser()
+    SS.add_parser(p.add_subparsers(dest="cmd"))
+
+    def runs(*named):
+        assert SS.cmd_single_sites(p.parse_args(["single-sites", "--config", str(cfgf), "--root", str(tmp_path), "--dry-run", *named])) == 0
+        out = capsys.readouterr().out
+        return [ln.split(":")[0] for ln in out.splitlines() if ln.startswith("Sol0")]
+
+    assert runs("Sol0001", "Sol0002_Z34") == ["Sol0001", "Sol0002_Z34"]
+    assert runs("Sol0002_Z34", "Sol0001", "Sol0002") == ["Sol0001", "Sol0002", "Sol0002_Z34"]
+    assert runs() == runs("--all") == ["Sol0001", "Sol0001_Z34", "Sol0002", "Sol0002_Z34"]
 
 
 def test_wait_align_skips_stations_until_their_block_is_aligned_again(tmp_path):

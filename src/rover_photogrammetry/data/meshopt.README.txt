@@ -1,0 +1,3 @@
+meshopt_encoder.wasm, meshopt_decoder.wasm: meshoptimizer 1.3 (https://github.com/zeux/meshoptimizer), the WebAssembly inside the npm
+package's meshopt_encoder.js and meshopt_decoder.mjs (the build without SIMD), unpacked. MIT License (meshopt.LICENSE.txt).
+Run by rover_photogrammetry.ibr.compact through the wasmtime Python package. The viewer has the decoder in rover_photogrammetry/viewer/vendor/meshopt_decoder.module.js.

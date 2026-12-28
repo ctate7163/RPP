@@ -82,8 +82,17 @@ def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[D
         if "terrain_uv" in s.files and fd.is_file() and len(s["terrain_uv"]) == len(z["V"]):   # 1.0.9: on the disc
             disc = cv2.imread(str(fd), cv2.IMREAD_COLOR)
             parts[0].update(uv=s["terrain_uv"].astype(np.float32), tex=disc)
-            parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32), "uv": s["uv"].astype(np.float32),
-                          "tex": disc})
+            from . import shell as _sh                            # 1.2.1: what the model shows - the far part of the one surface
+            one = None
+            if _sh.ONE_SURFACE:
+                land, line, _ = _sh.land_only(d, p, parts[0]["V"], parts[0]["F"])
+                one = _sh.far_part(parts[0]["V"], land, parts[0]["uv"], s, line)
+            if one is not None:
+                parts[0].update(zip(("V", "F", "uv"), _sh.sky_behind_ledges(parts[0]["V"], land, parts[0]["uv"], one, s, line)))
+                parts.append({"name": "horizon", "V": one["V"], "F": one["F"], "uv": one["uv"], "tex": disc, "one_surface": one["record"]})
+            else:
+                parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32),
+                              "uv": s["uv"].astype(np.float32), "tex": disc})
         else:
             parts.append({"name": "horizon", "V": s["V"].astype(np.float32), "F": s["F"].astype(np.uint32), "uv": s["uv"].astype(np.float32),
                           "tex": cv2.imread(str(d / f"{p}station_scape_shell.jpg"), cv2.IMREAD_COLOR)})
@@ -91,6 +100,17 @@ def load_parts(folder: PathLike, prefix: str, old_shell: bool = False) -> List[D
         parts.append({"name": "horizon", "V": z["shell_V"].astype(np.float32), "F": z["shell_F"].astype(np.uint32),
                       "uv": z["shell_uv"].astype(np.float32), "tex": tex})
     return parts
+
+
+def one_surface_of(folder: PathLike, prefix: str) -> Optional[Dict[str, Any]]:
+    """The one-surface record of a station's full 3D model (``<prefix>_station_scape.json``: the join and its check,
+    or the error that left the shell in), None without one."""
+    d = Path(folder)
+    p = prefix if prefix.endswith("_") or not prefix else prefix + "_"
+    try:
+        return json.loads((d / f"{p}station_scape.json").read_text(encoding="utf-8")).get("one_surface")
+    except (OSError, ValueError):
+        return None
 
 
 class Caster:
@@ -170,7 +190,8 @@ def directions(width: int, el_range: Tuple[float, float], azimuth0_deg: float = 
 def draw(casters: Sequence[Caster], eye, width: int = WIDTH, el_range: Tuple[float, float] = EL_RANGE, azimuth0_deg: float = 0.0,
          fade_m: Tuple[float, float] = (18.0, 20.0)) -> Dict[str, np.ndarray]:
     """The model seen from ``eye`` (m about the pivot) as an equirectangular band: {"rgb" (h, w, 3) BGR float, "hit"
-    (h, w) 0 nothing / 1 terrain / 2 shell, "t", "curtain" (h, w) bool, "alpha" the terrain's share}."""
+    (h, w) 0 nothing / 1 terrain / 2 shell, "t", "curtain" (h, w) bool, "alpha" the terrain's share}.  The terrain is drawn over the
+    shell and fades out over ``fade_m``; of one surface (1.2.1) the nearer part is seen and nothing fades, as the viewer draws it."""
     d, h, el = directions(width, el_range, azimuth0_deg)
     o = np.asarray(eye, np.float32)[None]
     by = {c.part["name"]: c for c in casters}
@@ -190,7 +211,8 @@ def draw(casters: Sequence[Caster], eye, width: int = WIDTH, el_range: Tuple[flo
         X = o + d * np.where(r["hit"], r["t"], 0.0)[:, None]
         hd = np.hypot(X[:, 0], X[:, 2])
         a = np.where(r["hit"], 1.0 - np.clip((hd - fade_m[0]) / max(fade_m[1] - fade_m[0], 1e-6), 0.0, 1.0), 0.0).astype(np.float32)
-        a = a * a * (3.0 - 2.0 * a) if False else a
+        if "horizon" in by and by["horizon"].part.get("one_surface") is not None:
+            a = (r["hit"] & (r["t"] <= tt)).astype(np.float32)
         out = out * (1.0 - a[:, None]) + r["rgb"] * a[:, None]
         hitk = np.where(a > 0.5, 1, hitk).astype(np.uint8)
         hitk = np.where((a > 0) & (hitk == 0), 1, hitk).astype(np.uint8)
@@ -612,7 +634,7 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
     if eye_f is not None:
         pano = pano_band(cv2.imread(str(eye_f), cv2.IMREAD_COLOR))
         rec["pivot"] = compare_with_panorama(pic, pano)
-    rec["fade_m"] = [round(x, 2) for x in fade]
+    rec["fade_m"] = None if any(q.get("one_surface") is not None for q in parts) else [round(x, 2) for x in fade]
     rec["off_pivot"] = off_pivot(casters, fade_m=fade)
     rec["off_pivot"]["eyes"] = "the viewer's volume: 2 m to the side at 10 cm up, 1 m down; elevation %g to %g deg" % VIEW_EL_RANGE
     de = drive_eyes(casters)
@@ -646,6 +668,24 @@ def check_folder(folder: PathLike, prefix: str, images: bool = False, old_shell:
                          f"view (limit {100 * LAYER_LIMIT:g} %)")
     except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
         rec["layers"] = {"failed": f"{type(e).__name__}: {e}"}
+    try:                                                         # 1.2.1: the model is one surface, without the shell
+        from . import one_surface as _os, shell as _sh
+        if _sh.ONE_SURFACE and not old_shell:
+            one = (one_surface_of(od, p) if od != d else None) or one_surface_of(d, p)   # a model put together elsewhere (out_dir)
+            rec["one_surface"] = one
+            ck = (one or {}).get("check") or {}
+            if not one or one.get("error"):
+                flags.append("one surface: the model still carries the shell (" + ((one or {}).get("error") or "its record has no join") + ")")
+            elif not ck.get("ok"):
+                flags.append(f"one surface: {ck.get('open_edges_outside_terrain')} open edges at the join or in the far land (must be 0), "
+                             f"{ck.get('over_terrain_m2')} m2 of the terrain under another surface (limit {_os.OVER_TERRAIN_M2:g})")
+            sc = ((one or {}).get("skyline") or {}).get("check")
+            if sc and not sc.get("ok"):                          # 1.2.1.dev3: cut along the skyline
+                flags.append(f"skyline: {sc.get('across_skyline')} triangles run across it, {sc.get('land_above_skyline')} of the "
+                             f"land reach above it, {sc.get('sky_below_skyline')} of the sky below it (all must be 0)")
+    except Exception as e:                                       # noqa: BLE001 - recorded, the other checks stand
+        rec["one_surface"] = {"failed": f"{type(e).__name__}: {e}"}
+        flags.append(f"one surface: not checked ({type(e).__name__})")
     rov = rover_offset_m(d)                                      # 1.0.9 (Christian, 28 Nov: Sol1635 "the rover itself is away
     if rov is not None:                                          # from the station"): the rover model about the pivot
         rec["rover_from_pivot_m"] = round(rov, 2)

@@ -637,9 +637,10 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
          steps: Sequence[str] = STEPS, variants: Optional[Sequence[str]] = None, ods_width: Optional[int] = None,
          rover_surface: bool = False, station_mesh: Union[bool, str] = False,
          companions: Optional[Dict[str, str]] = None, block_cameras: Optional[str] = None,
-         terrain: Optional[str] = None) -> List[Dict[str, Any]]:
+         terrain: Optional[str] = None, only_named: bool = False) -> List[Dict[str, Any]]:
     """The runs, in order: one entry per station with its block, its output folder and the commands (argv lists of
-    ``python -m rover_photogrammetry``), grouped by variant."""
+    ``python -m rover_photogrammetry``), grouped by variant.  ``only_named`` (1.2.1.dev19): ``labels`` and no other station, whatever
+    ``companions`` holds."""
     root = Path(root)
     out_root = Path(out_root) if out_root else root / cfg.get("out", "single_sites")
     from .station import station_key
@@ -654,12 +655,15 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
         #                                                                                       station runs only when named
     if companions:                                              # 0.99.43: a Mastcam-Z version right after its Navcam station
         mine = {companions[t] for t in todo if t in companions}     # the versions whose Navcam station runs too
+        # 1.2.1.dev19 (25 Dec 2026): a run that named a Navcam and a Mastcam-Z station took the Mastcam-Z version of every Navcam
+        # station named as well; an upload of the approved stations would have made ones public that nobody had approved
+        allowed = set(todo) if only_named else set(companions.values())
         out_: List[str] = []
         for lab in todo:
             if lab in mine:
                 continue
             out_.append(lab)
-            if lab in companions and companions[lab] in cfg["stations"]:
+            if companions.get(lab) in allowed and companions[lab] in cfg["stations"]:
                 out_.append(companions[lab])
         todo = list(dict.fromkeys(out_))
     # 0.99.51 (Christian, 20 Nov 2026, Sol0362_S011D0108: "many spikes and sky floaters"): a station marked "no_navcam" -
@@ -762,6 +766,9 @@ def plan(cfg: Dict[str, Any], root: PathLike, out_root: Optional[PathLike] = Non
                                                           and not is_zcam_station(o) and o.get("station") == st.get("station")), None)
                         if nav:
                             argv += ["--rover-part-from", str(Path(out_root) / nav / "with_rover")]
+                if step == "ods":                    # 25 Dec 2026: the views the block's alignment dropped (rover_photogrammetry.ibr.placed)
+                    from .placed import ods_argv
+                    argv = ods_argv(argv, lab, st)
                 cmds.append({"variant": v, "step": step, "argv": argv})
         runs.append({"label": lab, "code": station_code_of(st, lab), "old_label": st.get("old_label"),
                      "work": str(work), "out": str(base), "note": st.get("note", ""), "variants": vs,
@@ -779,7 +786,15 @@ NOT_IN_CODE_KEY = ("single_sites.py", "web.py", "hf.py", "sketchfab.py",   # the
                    "shell.py", "model_check.py", "sky.py", "wall_sources.py",    # 1.0.7: made from finished products, with their own stamps
                    "rover_fit.py", "station_table.py",                            # 1.0.9: the rover's placement, stamped with the rover part (rover_current)
                    "image_checks.py",                                             # 1.1.3: checks of finished products (the model check's)
-                   "stations_file.py")                                            # 1.1.5.dev24: the viewer's mars2020_stations.json
+                   "surface_checks.py",                                           # ... and this one, of the finished 3D model (out since 1.2.1.dev20)
+                   "stations_file.py",                                            # 1.1.5.dev24: the viewer's mars2020_stations.json
+                   "one_surface.py",                                              # 1.2.1: the model put together as one surface (from finished products)
+                   "placed.py",                                                   # 25 Dec 2026: dropped frames placed; its version is in the step's command
+                   "compact.py",                                                  # 27 Dec 2026: the viewer's small copies of finished 3D files
+                   "ledge.py",                                                    # 1.2.1.dev9: the model's colors behind a ledge
+                   "orbital_horizon.py", "skyline.py", "gates.py",               # 1.2.1: the skyline and the checks of finished products (no step uses them)
+                   "same_place.py",                                               # 27 Dec 2026: land that another station of the same place lends the skyline
+                   "review.py")                                                  # 1.2.1: a failed station waits, its last good version stays public
 
 # 1.0.5: the code of these hashes makes the same meshes, maps and panoramas as the code of the hash they name, so a
 # station made by that one stands.  {this code's hash (code_hash()): the earlier key its records carry}.
@@ -822,6 +837,11 @@ SAME_PRODUCTS: Dict[str, str] = {
     # land (GAIN: the second skyline over a far ridge).  The meshes and maps are the same; a panorama differs in the
     # strip over its far land: rendered again once by ODS_STAMP (dev15), 20-45 minutes a station.
     "dd72a34dfaa14919": "e9ee0e40e9f43385",
+    # 1.2.1.dev6 against 1.2.0 (a9be52d4eeb26c18): rover_photogrammetry/ibr/orbital_horizon.py is no longer in the hash.  No step of a station
+    # uses it (the skyline of the display step and the checks do), so the same meshes, maps and panoramas.
+    "8cbebceff3501d68": "a9be52d4eeb26c18",
+    # 1.2.1.dev20 against 1.2.0: rover_photogrammetry/ibr/surface_checks.py is no longer in it either: the model check asks it of the finished 3D model
+    "124f0cd8e2d0ca21": "a9be52d4eeb26c18",
     # (1.0.9, 29 Nov: no entry for the cleaned cloud - rover_photogrammetry/ibr/mesh.py drops the points of one place, so the meshes
     # and everything after them change; the finishing pass makes each station again whole, mesh_unclean)
 }
@@ -1197,21 +1217,27 @@ def block_with_frames(st: Dict[str, Any], root: PathLike) -> Optional[Path]:
     """0.99.50: the block under ``root`` with the most frames of this station (``N<site><drive>`` of its ``station``
     "site_drive", Navcam frames - Mastcam-Z for a Mastcam-Z station) - for a root without the station's own block: the
     freeze-3 root has only the Mastcam-Z blocks (..._rockytop_zcam, with every Navcam frame), and other folder names
-    (..._sol_0768_belva_crater_large_zcam for _sol_0770_).  None when no block has two."""
+    (..._sol_0768_belva_crater_large_zcam for _sol_0770_).  None when no block has two.
+    1.2.1.dev11: the block of the station's own site first, however many frames another one has (Sol1155_Z48, 22 Dec 2026:
+    the rover-deck block holds the same Mastcam-Z frames, comes first in the alphabet and has no dense cloud)."""
     import re
     m = re.match(r"^\s*(\d+)_(\d+)\s*$", str(st.get("station") or ""))
     if not m:
         return None
     tok = f"N{int(m.group(1)):03d}{int(m.group(2)):04d}" + ("ZCAM" if is_zcam_station(st) else "NCAM")
-    best, best_n = None, 1
+    from ..waypoints.sites import parse_work_folder
+    best, best_n, best_own = None, 1, False
     try:
         blocks = sorted(p for p in Path(root).iterdir() if (p / "colmap" / "project.json").is_file())
     except OSError:
         return None
     for b in blocks:
         n = sum(1 for x in _block_names(b) if tok in x)
-        if n > best_n or (n == best_n and best is not None and block_aligned(b) and not block_aligned(best)):
-            best, best_n = b, n
+        own = n > 1 and bool(st.get("site")) and parse_work_folder(b)[0] == st["site"]
+        if best_own and not own:
+            continue
+        if (own and not best_own) or n > best_n or (n == best_n and best is not None and block_aligned(b) and not block_aligned(best)):
+            best, best_n, best_own = b, n, own
     return best
 
 
@@ -1546,7 +1572,7 @@ def run_all(runs: List[Dict[str, Any]], out_root: PathLike, squares_only: bool =
     return 1 if bad else 0
 
 
-POST_VERSION = 9                 # (4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again; 8: the sky rule of 1 Dec, the shell from the station's own terrain radius; 9 (2 Dec): the standard view's highlight roll-off - DISPLAY_VERSION 4, its textures and 3D files again)
+POST_VERSION = 10                # (10, 1.2.1: the full 3D model as one surface, no shell - every station gets the fast pass once; 4, 1.0.9: the shell on the disc; 5: at the far field's distances; 6: the rover's 8192 px picture on the page; 7, 1.1.0: the shell in the full 3D model again; 8: the sky rule of 1 Dec, the shell from the station's own terrain radius; 9 (2 Dec): the standard view's highlight roll-off - DISPLAY_VERSION 4, its textures and 3D files again)
 # 1.1.0 (Christian, 1 Dec 2026: "rerun these in two passes: the first does fast processing to improve the looks of the
 # 3d assets currently hosted and a second systematically reprocesses each from the block alignments at high quality"):
 # --fast with --finish-made is the first - the post steps alone on what each station has (its panoramas, its terrain
@@ -1699,13 +1725,21 @@ def post_current(run: Dict[str, Any]) -> bool:
 
 def display_current(run: Dict[str, Any]) -> bool:
     """1.1.0 (2 Dec 2026: DISPLAY_VERSION 4 went out in z9 and the fast pass took every finished station for current -
-    its rule read only post.json): the station's views are of this DISPLAY_VERSION and SKY_VERSION, where it has them."""
+    its rule read only post.json): the station's views are of this DISPLAY_VERSION and SKY_VERSION, where it has them.
+    1.2.1: and of today's skyline (a new hand point or terrain file makes the views again)."""
     from .sky import SKY_VERSION
     f = Path(run["out"]) / "post_display.json"
     if not f.is_file():
         return True                                      # no views made by post_display yet: post_model decides
     d = _read(f)
-    return d.get("version") == DISPLAY_VERSION and d.get("sky") in (None, SKY_VERSION)
+    return d.get("version") == DISPLAY_VERSION and (d.get("sky") is None or (d["sky"] == SKY_VERSION and d.get("line") == line_inputs(f.parent)))
+
+
+def line_inputs(folder: Path) -> Optional[List[str]]:
+    """1.2.1: what the station's skyline is made from (:func:`rover_photogrammetry.ibr.skyline.inputs`); None for a station without one."""
+    from . import sky, skyline
+    eye = next(iter(sorted(Path(folder).glob("*ods_left_16.png"))), None)
+    return skyline.inputs(folder, eye.name[:-len("ods_left_16.png")].rstrip("_")) if eye is not None and sky.SKY_BY_LINE else None
 
 
 POST_SLACK_S = 120.0
@@ -2116,6 +2150,31 @@ def display_check(folder: Path, prefix: str) -> Dict[str, Any]:
     return out
 
 
+def _gates(folder: Path, prefix: str) -> Dict[str, Any]:
+    """1.2.1: the gates of the views just made (:mod:`rover_photogrammetry.ibr.gates`), printed and kept in ``post_display.json``: for whoever reads the log.
+    What holds a station back is asked again when it is published (:func:`rover_photogrammetry.ibr.review.ask`).  Never fails the run."""
+    try:
+        from . import gates
+        r = gates.station(folder, prefix)
+        print(f"######## {folder.name}: gates {r['verdict']} - " + "; ".join(gates.line(g) for g in r["gates"]), flush=True)
+        return r
+    except Exception as e:                                       # noqa: BLE001
+        print(f"######## {folder.name}: the gates broke ({type(e).__name__}: {e}); a station whose gates break is not published", flush=True)
+        return {"verdict": "not checked", "gates": [], "error": f"{type(e).__name__}: {e}"}
+
+
+def line_table(folder: Path, prefix: str) -> None:
+    """1.2.1.dev12: the station's skyline table (:func:`rover_photogrammetry.ibr.sky.skyline_table`: the highest land per degree, from the station's
+    line) as its sky was just made, BEFORE the checks read it and the full 3D model is cut along it.  Until now only the publishing
+    step made it, after both: a station made new had a model that was not cut at all, a station finished again one that was cut
+    along the line of the time before, and the check "one line" would have failed it once its line had changed.  Never fails the run."""
+    try:
+        from .sky import skyline_table
+        skyline_table(folder, prefix)
+    except Exception as e:                                       # noqa: BLE001 - the publishing step tries again
+        print(f"######## {folder.name}: the skyline table was not made ({type(e).__name__}: {e})", flush=True)
+
+
 def post_display(folder: Path, zcam: bool) -> bool:
     """1.0.7: a finished station's 8-bit views and textures made again from its 16-bit panoramas (no rendering:
     :func:`rover_photogrammetry.ibr.linear16.retone`, every variant) with the station's display settings - written first to
@@ -2130,7 +2189,7 @@ def post_display(folder: Path, zcam: bool) -> bool:
         stamp = [f"{f.parent.name}/{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}"
                  for d in folders for f in sorted(d.glob("*ods_*_16.png")) if "depth" not in f.name]
         from .sky import SKY_VERSION                             # 1.0.8: a newer sky rule makes the views again
-        want = {"version": DISPLAY_VERSION, "gain": 1.0 if zcam else ECAM_DISPLAY_GAIN, "paint": 1, "sky": SKY_VERSION, "made_from": stamp}
+        want = {"version": DISPLAY_VERSION, "gain": 1.0 if zcam else ECAM_DISPLAY_GAIN, "paint": 1, "sky": SKY_VERSION, "line": line_inputs(folder), "made_from": stamp}
         cur = settings(folder)
         if cur.get("done") and all(cur.get(k) == v for k, v in want.items()):
             return False
@@ -2145,6 +2204,7 @@ def post_display(folder: Path, zcam: bool) -> bool:
         except Exception as e:                                   # noqa: BLE001 - the sky as rendered
             print(f"######## {folder.name}: no clean sky ({type(e).__name__}: {e})", flush=True)
             sk = None
+        want["line"] = line_inputs(folder)                       # as it is known now: only the line says whether another station lent it land
         # 1.1.0: the enhanced views' levels are found again here, on the panorama as it is shown (the sky painted) - the
         # render finds them before the sky is painted, and a few bright pixels of sky in the terrain band set the
         # white far too high (Sol2022: white 685 for a terrain whose own is 333; its enhanced view came out at mean
@@ -2154,9 +2214,11 @@ def post_display(folder: Path, zcam: bool) -> bool:
         for d in folders:
             retone(d, pre(d), top="left", levels_file=folder / TONE_FILE)
         check = display_check(folder, pre(folder))           # 1.1.0: the enhanced views against the standard one
+        line_table(folder, pre(folder))                      # 1.2.1.dev12: before the check that reads it
+        gate = _gates(folder, pre(folder))                   # 1.2.1: does the picture show sky where the terrain has land?
         (folder / SETTINGS_FILE).write_text(json.dumps({**want, "done": True, "rpp": _rpp_version(), "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                                         "sky_side": (m or {}).get("record"), "clean_sky": (sk or {}).get("record"),
-                                                        "check": check,
+                                                        "check": check, "gates": gate,
                                                         "what": "gain: on the linear values of the standard and original-color views and the "
                                                                 "model's textures; paint: the mesh that hung in the sky painted over in every view"},
                                                        indent=1), encoding="utf-8")
@@ -2174,6 +2236,7 @@ def post_model(folder: Path) -> None:
     prefix = _scape_prefix(folder)
     if prefix is None:
         return
+    line_table(folder, prefix)                                   # 1.2.1.dev12: the model is cut along it (rover_photogrammetry.ibr.shell.land_only)
     try:
         from .shell import write_shell
         rec = write_shell(folder, prefix)
@@ -2332,6 +2395,8 @@ def install(dest: PathLike) -> Path:
 def add_parser(sub) -> None:
     from ..viewer.server import add_parser as _view_parser            # 1.2.0: rpp view, here so that no station's key changes
     _view_parser(sub)
+    from .placed import add_parser as _placed_parser                  # 25 Dec 2026: rpp ods-placed, here for the same reason
+    _placed_parser(sub)
     p = sub.add_parser("single-sites", help="the single-station test sites of rover_photogrammetry/data/single_sites.json - dense, "
                        "mesh, depthmaps, ods, rover masked and shown (rover_photogrammetry.ibr.single_sites)")
     p.add_argument("labels", nargs="*", help="stations of the config (default: all but the experimental ones)")
@@ -2960,7 +3025,8 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
     runs = plan(cfg, root, out_root, a.labels, a.steps, a.variants, ods_width=a.width,
                 rover_surface=getattr(a, "rover_surface", False),
                 station_mesh="only" if getattr(a, "station_mesh_only", False) else getattr(a, "station_mesh", False),
-                companions=pairs, block_cameras=getattr(a, "block_cameras", None), terrain=getattr(a, "terrain", None))
+                companions=pairs, block_cameras=getattr(a, "block_cameras", None), terrain=getattr(a, "terrain", None),
+                only_named=given is not None and not getattr(a, "all", False))
     if getattr(a, "check_done", False):                          # 1.0.5: made? (for a batch file)
         left = [r["label"] for r in runs if not steps_made(r)]
         print(f"single-sites --check-done: {len(runs) - len(left)} of {len(runs)} made" + (f"; not: {', '.join(left)}" if left else ""))
@@ -3114,6 +3180,12 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
             labels = ok_labels
             if not labels:
                 return "not published: no station passed its model check"
+        # 1.2.1 (Christian, 22 Dec 2026: "Yes to all three"): a station that fails a gate keeps its last good public
+        # version; the new one goes to the review list
+        from . import review
+        made = {r["label"]: _remade_at(r) for r in runs if r["label"] in labels}
+        labels, held = review.sort_out(a.publish, [(r["label"], r["out"], made[r["label"]]) for r in runs if r["label"] in labels],
+                                       say=lambda m: print(m, flush=True))
         try:                                                     # z91: a hidden station remade since is let back in
             # 1.1.4.dev14 (Christian, 13 Dec 2026: "Why isn't Bell island live on RPV?"): with or without --publish-passed,
             # and "remade" is the newest of remade.json's time and the panorama steps' own times - a station made again
@@ -3137,7 +3209,14 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         plock = FileLock((git_dir if git_dir.is_dir() else Path(a.publish)) / PUBLISH_LOCK)
         plock.acquire(what="the viewer page")
         try:
-            msg = _publish_and_upload(labels, quiet, titles, use_hf, before)
+            if held:
+                _to_review(held, titles, use_hf)
+            if labels:
+                msg = _publish_and_upload(labels, quiet, titles, use_hf, before)
+            else:
+                msg = "not public: every station failed a check (review.json)"
+                if getattr(a, "upload", False):
+                    msg += " | " + web_upload(a.publish, [h[0] for h in held])["message"]
             if getattr(a, "upload", False) and getattr(a, "zcam_rovers_after", True):   # 1.1.2: a nearer good rover
                 try:
                     _zcam_rovers_and_upload(a, out_root)
@@ -3158,8 +3237,38 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
                     print(f"Sketchfab {lab}: failed ({type(e).__name__}: {e})", flush=True)
         return msg
 
-    def _publish_and_upload(labels, quiet, titles, use_hf, before):
+    def web_upload(where, labels):
         from . import web
+        up = web.upload(where, labels)
+        finish.failed = getattr(finish, "failed", False) or not up["ok"]
+        return up
+
+    def _to_review(held, titles, use_hf):
+        """1.2.1: the entries of the stations that failed a check, made in a folder of their own, on the review list."""
+        import tempfile
+        from . import hf, review, web
+        with tempfile.TemporaryDirectory() as t:
+            files = Path(t) / "files"
+            doc = web.publish(out_root, Path(t) / "web", stations=[h[0] for h in held], width=a.publish_width, titles=titles,
+                              views=[web.OLD_VIEW_NAMES.get(v, v) for v in (a.publish_views or web.DEFAULT_VIEWS)],
+                              files_dir=files, map_pictures=False)
+            api, up = None, None
+            if use_hf:
+                try:
+                    api = hf._api(None)
+                    hf.ensure_dataset(hf.dataset(), api)
+                    up = lambda lab, e: dict(hf.upload_station(lab, e, files, api=api, record=False)["entry"], hosted="huggingface")   # noqa: E731
+                except Exception as e:                           # noqa: BLE001
+                    print(f"######## the review list was not written: the dataset cannot be used ({type(e).__name__}: {e})", flush=True)
+                    finish.failed = True
+                    return
+            bad = review.put(a.publish, held, doc, files, up)
+        if bad:
+            finish.failed = True
+            print(f"######## not on the review list: {', '.join(bad)}", flush=True)
+
+    def _publish_and_upload(labels, quiet, titles, use_hf, before):
+        from . import review, web
         if use_hf:
             from . import hf
             try:                                             # read under the lock: another run may have published
@@ -3172,17 +3281,20 @@ def _single_sites_pass(a: argparse.Namespace) -> int:
         if not web.install_viewer(a.publish):
             print("the viewer page (rover_photogrammetry/viewer/index.html, vendor/) is not in this installation")
         msg = f"published: {len(doc['panos'])} stations in {Path(a.publish) / 'panos.json'}"
-        ok = True
+        ok, not_up = True, {}
         if getattr(a, "upload", False):
             parts = []
             if use_hf:
                 res = hf.publish(a.publish, doc, list(labels), out_root, previous=before, record=getattr(a, "hf_record", True))
-                ok = bool(res["ok"])
+                ok, not_up = bool(res["ok"]), res["failed"]
                 parts.append(res["message"])
+            review.drop(a.publish, [x for x in labels if x not in not_up])      # 1.2.1: public now, before the lists go up
             up = web.upload(a.publish, list(labels))
             ok = ok and bool(up["ok"])
             parts.append(up["message"])
             msg = ("uploaded: " if ok else "NOT (all) uploaded: ") + " | ".join(parts)
+        else:
+            review.drop(a.publish, labels)
         if not quiet:
             print(msg, flush=True)
         finish.failed = getattr(finish, "failed", False) or not ok

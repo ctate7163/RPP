@@ -1,11 +1,11 @@
 """
-rover_photogrammetry.ibr.rover_model - the Perseverance model in the station mesh (0.96.1, Christian 10 Nov 2026: "take this model
+rpp.ibr.rover_model - the Perseverance model in the station mesh (0.96.1, Christian 10 Nov 2026: "take this model
 of perseverance's, simplify it, add it to the mesh, and project the images onto it. The arm is stowed").
 
-``rover_photogrammetry/data/rover/perseverance_rmech.npz`` is NASA's glTF model "Mars Perseverance Rover, 3D Model" (credit
+``rpp/data/rover/perseverance_rmech.npz`` is NASA's glTF model "Mars Perseverance Rover, 3D Model" (credit
 NASA/JPL-Caltech, https://science.nasa.gov/resource/mars-perseverance-rover-3d-model/) with NASA's own triangles (197,539;
 0.96.1-0.97.6: simplified to 59,000-71,000) in the rover mechanical frame RMECH (x forward, y right, z down, z 0 = the deck top; see
-:mod:`rover_photogrammetry.ibr.rover_deck`), built by ``scripts/build_rover_model.py``.  What RPP changed (docs/rover-model.md has
+:mod:`rpp.ibr.rover_deck`), built by ``scripts/build_rover_model.py``.  What RPP changed (docs/rover-model.md has
 the numbers): the model is placed by seven deck fiducial discs (2.2 mm rms); the arm is turned to its stowed pose
 from the arm joint angles of the image labels (:func:`arm_model_angles_deg`); the rear deck block, the high-gain
 antenna (the part "antenna", one neutral pose) and the UHF antenna can are adjusted to the Navcam images; the mast
@@ -16,7 +16,7 @@ arm, the antenna's pointing of a sol and the suspension on rough ground are not 
 With the rover shown, ``rpp mesh`` then
 1. drops the fused points within ``NEAR_M`` of the model (the model stands for them) - what is farther stays and is
    meshed as before (the antenna, cables, anything the model lacks);
-2. adds the model's triangles, placed in the block by the station's rover pose (:func:`rover_photogrammetry.ibr.rover_deck.rover_pose`),
+2. adds the model's triangles, placed in the block by the station's rover pose (:func:`rpp.ibr.rover_deck.rover_pose`),
    to ``mesh.ply``.
 The images are then projected onto it like onto any other surface of the mesh.  The suspension and the wheels are in
 the model's level-ground pose: on rough ground they are off by the rocker-bogie's articulation (``parts`` to leave
@@ -326,7 +326,7 @@ def available() -> bool:
 # 1.0.9 (Christian, 28 Nov 2026, the rover model study: "tweak the rover surfaces until multiple images hit the rover
 # at the same points ... traceable to the fiducial surveyed locations and to the VF locations"; then "Implement 1
 # through 4"): the model refined on five stations' own Navcam frames, triangulated on the rover and placed by
-# rover_photogrammetry.ibr.rover_fit (claude/rover-model-study-2026-11-28-...; scripts/dev/rover_model_study/build_refined.py).  The
+# rpp.ibr.rover_fit (claude/rover-model-study-2026-11-28-...; scripts/dev/rover_model_study/build_refined.py).  The
 # file holds the whole model (vertices, faces, part) after PART_NUDGE and PART_REMOVE and its refinements: pieces of
 # the body moved rigidly where held-out stations confirmed it, the surfaces raised or lowered where the hardware
 # stands off NASA's at every station (the faces there subdivided), the stowed arm's turret and forearm moved onto the
@@ -451,11 +451,11 @@ def _raw() -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict[str, Any]]:
                     got = (d["vertices"].astype(float), d["faces"].astype(np.int64), d["part"], meta0)
                 else:
                     import logging
-                    logging.getLogger("rover_photogrammetry.ibr").warning("rover model: %s was made from another base model - the base "
+                    logging.getLogger("rpp.ibr").warning("rover model: %s was made from another base model - the base "
                                                          "model is used", REFINED_FILE.name)
             except Exception as e:                           # noqa: BLE001 - the base model
                 import logging
-                logging.getLogger("rover_photogrammetry.ibr").warning("rover model: %s not read (%s) - the base model is used", REFINED_FILE.name, e)
+                logging.getLogger("rpp.ibr").warning("rover model: %s not read (%s) - the base model is used", REFINED_FILE.name, e)
         _cache["raw"] = got if got is not None else _base()
     return _cache["raw"]
 
@@ -484,7 +484,7 @@ def part_index() -> Dict[str, int]:
 
 
 # 1.0.9: the six wheels (with the suspension's faces at each: hub, steering actuator), for the per-station moves of
-# rover_photogrammetry.ibr.rover_fit - the model's suspension is in its level-ground pose, the rover's follows the ground.  Front,
+# rpp.ibr.rover_fit - the model's suspension is in its level-ground pose, the rover's follows the ground.  Front,
 # middle and rear by RMECH x (the wheel centers are at about +1.1, -0.2 and -1.2 m); left is -y.
 WHEEL_X_SPLITS_M = (-0.73, 0.43)
 WHEEL_SUSPENSION_MARGIN_M = 0.03
@@ -508,10 +508,10 @@ def wheel_groups(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, An
     return out
 
 
-ARM_GROUP = "ARM"                # 1.1.0: the stowed arm's per-station move (rover_photogrammetry.ibr.rover_fit.fit_arm)
+ARM_GROUP = "ARM"                # 1.1.0: the stowed arm's per-station move (rpp.ibr.rover_fit.fit_arm)
 # 1.1.3 (Christian, 9 Dec 2026: "build the arm fix"; 7 Dec: the arm's movements "must always move the joints with
 # correct kinematics (no free translations of parts)"): the stowed arm's five joint angles corrected per station, in
-# degrees about the stow pose (pose "moves" ARM_JOINTS, rover_photogrammetry.ibr.rover_fit.fit_arm_joints) - the links turned through
+# degrees about the stow pose (pose "moves" ARM_JOINTS, rpp.ibr.rover_fit.fit_arm_joints) - the links turned through
 # NASA's chain (arm_posed), not moved as one block.
 ARM_JOINTS_GROUP = "ARM_JOINTS"
 
@@ -529,7 +529,7 @@ def rigid_move(Vg: np.ndarray, mv: Sequence[float], center: np.ndarray) -> np.nd
 
 
 def apply_moves(V: np.ndarray, F: np.ndarray, P: np.ndarray, meta: Dict[str, Any], moves: Dict[str, Sequence[float]]) -> np.ndarray:
-    """``V`` with each wheel group's vertices translated by its move (RMECH m; rover_photogrammetry.ibr.rover_fit) - and (1.1.0) the
+    """``V`` with each wheel group's vertices translated by its move (RMECH m; rpp.ibr.rover_fit) - and (1.1.0) the
     arm's ("ARM": six numbers, a move and a rotation vector about the arm's own vertex centroid)."""
     V = np.array(V, float, copy=True)
     groups = wheel_groups(V, F, P, meta) if any(k not in (ARM_GROUP, ARM_JOINTS_GROUP, HGA_GROUP) for k in (moves or {})) else {}
@@ -587,7 +587,7 @@ def near_model(points: np.ndarray, pose: Dict[str, Any], near_m: float = NEAR_M,
 
 def model_in_block(pose: Dict[str, Any], parts: Optional[Sequence[str]] = None) -> Tuple[np.ndarray, np.ndarray]:
     """(vertices in the block frame, faces) of the model at the station's rover pose (only the vertices in use).
-    1.0.9: with the pose's wheel moves ("moves", rover_photogrammetry.ibr.rover_fit)."""
+    1.0.9: with the pose's wheel moves ("moves", rpp.ibr.rover_fit)."""
     from .rover_deck import mech_to_block
     V, F, P, meta = load_with_parts(parts)
     if pose.get("moves"):
@@ -600,7 +600,7 @@ def model_in_block(pose: Dict[str, Any], parts: Optional[Sequence[str]] = None) 
 
 
 # 1.1.4 (Christian, 12 Dec 2026: the high-gain antenna "rotated with the real antenna"): the antenna posed from the
-# image label's HGA_ARTICULATION_STATE (AZIMUTH, ELEVATION; rover_photogrammetry.ibr.frame_state).  The model's neutral pose (0.97.0:
+# image label's HGA_ARTICULATION_STATE (AZIMUTH, ELEVATION; rpp.ibr.frame_state).  The model's neutral pose (0.97.0:
 # arm toward +y, the dish tilted 45 deg) IS the labels' parked pose: on sols 52, 461, 477, 1411, 1454, 1965 and 2022
 # the label reads azimuth 65.0, elevation -45.0 deg, and with azimuth = label + HGA_ZERO_AZ_DEG (the arm's direction
 # in NASA's model, 25 deg), tilt = label elevation, the dish's outline falls on the dish through the label cameras of
@@ -667,7 +667,7 @@ MAST_NEAR_M = 0.06                # fused points this close to the mast and its 
 
 
 def mast_masks(sources, pose: Dict[str, Any], dilate_frac: float = MAST_DILATE_FRAC):
-    """Per source frame (:class:`rover_photogrammetry.ibr.ods.SourceImage`) the pixels of the mast and its wind-sensor booms (the
+    """Per source frame (:class:`rpp.ibr.ods.SourceImage`) the pixels of the mast and its wind-sensor booms (the
     model's part "mast"), True = hardware, or None where it is not in the frame (Christian, 10 Nov: "use this to
     predict the location of the wind booms and remove them from the 360").  The mast below the head is fixed to
     the rover - only the head turns - so the part is placed by the rover pose alone and its triangles are projected
@@ -760,7 +760,7 @@ def arm_is_stowed(label_deg, within_deg: float = ARM_STOWED_WITHIN_DEG) -> bool:
 # transform A from NASA's frame to RMECH - and points of each link in the stow pose; the arm faces of the model are
 # given to their links by the nearest of those points.  The link k at the model angles a is at
 #     A W_k(a) W_k(stow)^-1 A^-1   (RMECH, applied to the stowed link),   W_k(a) = prod_{j <= k} L_j Rot_axis_j(a_j).
-# The stowed arm's per-station move (pose "moves" ARM, rover_photogrammetry.ibr.rover_fit) is for the stowed pose: a posed arm starts
+# The stowed arm's per-station move (pose "moves" ARM, rpp.ibr.rover_fit) is for the stowed pose: a posed arm starts
 # from NASA's stowed arm.  ARM_POSED_FROM_DEG: a joint this far from the stow pose poses the arm (else stowed, as the
 # station's model has it).
 ARM_CHAIN_FILE = FILE.with_name("perseverance_arm_chain.npz")

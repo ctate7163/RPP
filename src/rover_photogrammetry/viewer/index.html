@@ -23,6 +23,8 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
   rpp single-sites --upload installs there (this file is rover_photogrammetry/viewer/index.html of the RPP package).
   Link to one view:   https://ctate7163.github.io/rpv/#<station>/<variant>/<view>      e.g.  #Sol0052/rover/enhanced (a 0.99 link #Sol0052_S003D2046/... still opens it)
   Another image list: .../rpv/?index=https://<same origin or CORS-enabled host>/panos.json
+  ?timer=1 shows what each station's loading spends its seconds on; ?compact=0 loads the 3D files themselves, not their small copies;
+  ?terrain=16k the 16384 px terrain pictures in a headset or on a phone too (27 Dec 2026).
   0.99.40: the menu is the terrain - terrain stereo (the panoramas), terrain local 3D (the textured terrain within 20 m
   in front of the terrain-only panorama), terrain full 3D (one textured surface to the horizon and the sky, no
   panorama); the rover button / R shows or hides the rover (in stereo the with-rover panorama, in 3D the 3D rover);
@@ -90,6 +92,8 @@ if (location.hostname === 'ctate7163.github.io' && (/^\/(RPP|MPPP)\/ods(\/|$)/i.
      page date with the RPP version and date the station was made (#ver); the station line (#note); what the device
      can show (#dev).  The lower-right line (#diag: compressed formats, "16K eye as one texture") is gone */
   #perf, #dev { color: #888; font-size: 11px; }
+  #timer { position: fixed; right: 10px; bottom: 8px; margin: 0; padding: 6px 9px; max-width: 92vw; white-space: pre-wrap; z-index: 2; pointer-events: none;
+           color: #cde; background: rgba(0,0,0,0.6); font: 12px/1.5 ui-monospace, Consolas, monospace; border-radius: 6px; }   /* ?timer=1 */
   /* and "Move the ENTER VR box a little higher so that it does not go infront of the the bottom line. Give the box an
      orange outline" */
   #VRButton { bottom: 48px !important; border: 1px solid #ff9500 !important; }
@@ -202,7 +206,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });   // 0.98.14: the
 // 12 Dec 2026 (Christian: "use the high quality compressed texture form"): UASTC in the headset (close to the JPEG;
 // an 8192 px texture is about 90 MB on the GPU as ASTC 4x4, against 45 MB as ETC1S), the ETC1S copy where a station has
 // no UASTC one, then the JPEG.  ?ktx2=etc1s goes back.
-const KTX2_HEADSET_DEFAULT = 'uastc';
+// 26 Dec 2026 (Christian: "Use jpeg textures instead of the compressed textures by default"): the JPEGs on every device,
+// the headset too.  The compressed copies only when asked for: ?ktx2=uastc (or etc1s).
+const KTX2_HEADSET_DEFAULT = null;
 const KTX2_MODE = (() => {
   let m = null;
   try { m = new URLSearchParams(location.search).get('ktx2'); } catch (e) { m = null; }
@@ -728,11 +734,29 @@ function freeSkin(slot) {
   slot.t.dispose(); if (slot.t.image && slot.t.image.close) slot.t.image.close();   // 0.99.52: memory: three 8K textures
   slot.url = null; slot.t = null;                // at once did not fit a headset
 }
+// 27 Dec 2026 (Christian: "headsets, load 8k by default"): the address of a color view's skin - in a headset and on a
+// phone its 8192 px copy where the station has one; the full one is kept in mind, should the copy not load
+const fullSkin = new Map();                      // the copy's address -> the full skin's
+function skinUrlOf(sm, k) {
+  const full = sm && sm.skins && k !== 'raw color' && sm.skins[k], small = full && terrain8k() && sm.skins_8k && sm.skins_8k[k];   // 1.0.6: raw from the file's own
+  if (!full) return null;
+  const url = new URL(small || full, base).href;
+  if (small) fullSkin.set(url, new URL(full, base).href);
+  return url;
+}
+async function skinPicture(url) {
+  const open = async u => { const b = await fetchBlob(u); return timer.time('pictures', () => createImageBitmap(b, skinSize())); };
+  try { return await open(url); } catch (e) {
+    if (!fullSkin.has(url)) throw e;
+    console.warn('skin', url, e);
+    return open(fullSkin.get(url));
+  }
+}
 async function skinOf(slot, url, id, rid) {      // the texture of a skin picture in its slot; null: none (or overtaken)
   if (!url) return null;
   if (slot.url === url && slot.t) return slot.t;
   freeSkin(slot);                                // the last skin freed before the next is decoded
-  const bmp = await createImageBitmap(await fetchBlob(url));
+  const bmp = await skinPicture(url);
   if (id !== swapId || rid !== roverId) { bmp.close(); return undefined; }
   const t = new THREE.Texture(bmp);
   t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace;
@@ -784,19 +808,129 @@ const GLB_CACHE = 6;                                             // 1.0.6, 23 No
 const BLOB_CACHE = 8;
 const blobCache = new Map();                                     // url -> Promise<Blob>
 function fetchBlob(url) {
+  timer.use(url);
   let pr = blobCache.get(url);
   if (pr) { blobCache.delete(url); blobCache.set(url, pr); return pr; }
   pr = fetch(url).then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.blob(); });
+  timer.file(url, pr, 'size');
   pr.catch(() => blobCache.delete(url));
   blobCache.set(url, pr);
   while (blobCache.size > BLOB_CACHE) blobCache.delete(blobCache.keys().next().value);
   return pr;
 }
+// 27 Dec 2026 (Christian: "Are there efficient ways to compress the 3d shape itself?"): a 3D file's small copy
+// ("compact" beside "file": rover_photogrammetry.ibr.compact - the same triangles, the geometry packed by meshoptimizer, points rounded to
+// 0.06 mm, the rover's to 0.015) is loaded in its place; the file itself where there is none or it does not open.
+// ?compact=0 loads the files as before
+const COMPACT = !/^(0|off|no)$/.test(new URLSearchParams(location.search).get('compact') || '');
+// the Mastcam-Z and full-resolution Navcam stations have a 16384 px terrain picture: 1.4 GB of graphics memory with its mipmaps.
+// A headset and a phone (and a device that takes no picture that large) load the copy whose terrain picture is 8192 px
+// ("compact_8k", 0.36 GB) and its color skins at that size ("skins_8k"); a picture without such a copy is reduced as it is opened.
+// ?terrain=16k or ?terrain=8k chooses on any device
+const TERRAIN_Q = (new URLSearchParams(location.search).get('terrain') || '').toLowerCase();
+const terrain8k = () => TERRAIN_Q === '8k' || (TERRAIN_Q !== '16k' && (DEVICE !== 'pc' || maxTex < 16384));
+const skinSize = () => terrain8k() ? { resizeWidth: 8192, resizeQuality: 'medium' } : undefined;      // (a terrain picture is 8192 px wide or more; its height goes with it)
+const glbOf = rs => new URL((COMPACT && ((terrain8k() && rs.compact_8k) || rs.compact)) || rs.file, base).href;      // what openGlb loads first
+let meshoptModule = null;
+function meshopt() {
+  if (!meshoptModule) meshoptModule = import('./vendor/meshopt_decoder.module.js').then(async m => { await m.MeshoptDecoder.ready; return m.MeshoptDecoder; });
+  return meshoptModule;
+}
+async function openGlb(rs) {                                     // -> readGlb's
+  if (COMPACT && rs.compact) {
+    try { return await readGlb(glbOf(rs)); } catch (e) { console.warn('the small copy did not open - the file itself instead', rs.compact, e); }
+  }
+  return readGlb(new URL(rs.file, base).href);
+}
+async function readGlb(url) {                                    // -> {doc, attr(accessor, size), index(accessor), image(i, options)}
+  const buf = await fetchGlb(url);                               // 1.0.6: perhaps fetched ahead
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a .glb file');
+  if (dv.getUint32(8, true) > buf.byteLength) throw new Error('the file is cut short');       // (its pictures would be missing: found here, the fallback still works)
+  const n = dv.getUint32(12, true), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n)));
+  const bin = 28 + n, packed = v => v.extensions && v.extensions.EXT_meshopt_compression, open = new Map();
+  if (doc.bufferViews.some(packed)) {
+    const dec = await meshopt(), t0 = performance.now();
+    doc.bufferViews.forEach((v, i) => {
+      const c = packed(v);
+      if (!c) return;
+      const out = new Uint8Array(c.count * c.byteStride);
+      dec.decodeGltfBuffer(out, c.count, c.byteStride, new Uint8Array(buf, bin + (c.byteOffset || 0), c.byteLength), c.mode, c.filter);
+      open.set(i, out.buffer);
+    });
+    timer.add('unpack', performance.now() - t0);
+  }
+  const arr = (acc, T, k) => {
+    const a = doc.accessors[acc], b = open.get(a.bufferView), v = doc.bufferViews[a.bufferView];
+    if (b) return new T(b, a.byteOffset || 0, a.count * k);
+    return new T(buf.slice(bin + (v.byteOffset || 0), bin + (v.byteOffset || 0) + a.count * k * T.BYTES_PER_ELEMENT));
+  };
+  return { doc,
+    attr: (acc, k) => doc.accessors[acc].componentType === 5123 ? new THREE.BufferAttribute(arr(acc, Uint16Array, k), k, true)      // 0..1 in 16 bits
+      : new THREE.BufferAttribute(arr(acc, Float32Array, k), k),
+    index: acc => new THREE.BufferAttribute(arr(acc, Uint32Array, 1), 1),
+    image: (i, opt) => { const iv = doc.bufferViews[doc.images[i].bufferView];
+      return timer.time('pictures', () => createImageBitmap(new Blob([new Uint8Array(buf, bin + (iv.byteOffset || 0), iv.byteLength)], { type: doc.images[i].mimeType }), opt)); } };
+}
+// a small copy joins the equal corners of the triangles that share none (from index "from" on: the rover, the steep faces'
+// own patches).  For the normal view they get corners of their own again, so each keeps its one flat color
+function unshare(g, from) {
+  const ix = g.getIndex().array, p = g.getAttribute('position'), n = p.count, m = ix.length - from;
+  if (!(m > 0)) return;
+  const q = new Float32Array((n + m) * 3), jx = ix.slice();
+  q.set(p.array);
+  for (let i = 0; i < m; i++) {
+    const a = 3 * ix[from + i], b = 3 * (n + i);
+    q[b] = p.array[a]; q[b + 1] = p.array[a + 1]; q[b + 2] = p.array[a + 2];
+    jx[from + i] = n + i;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(q, 3));
+  g.setIndex(new THREE.BufferAttribute(jx, 1));
+}
+// ?timer=1 (27 Dec 2026): what the seconds of a station's loading go to, in a box at the lower right, the newest first - to be
+// read in the headset's browser after leaving VR.  "download" is the time in which something was still coming; a file fetched
+// ahead for a neighbor counts as here.  "first frame" is the first picture with the new station (the textures go to the
+// graphics chip in it)
+const timer = (() => {
+  const on = new URLSearchParams(location.search).get('timer') === '1', files = new Map(), lines = [];
+  let run = null, box = null;
+  const now = () => performance.now(), s = ms => `${(ms / 1000).toFixed(2)} s`;
+  return {
+    start(name) { if (on) run = { name, t0: now(), urls: new Set(), sums: {}, wait: false }; },
+    file(url, pr, size) {                                        // a download that began: pr its promise
+      if (!on) return;
+      const f = { t0: now(), t1: null, bytes: 0 };
+      files.set(url, f);
+      pr.then(x => { f.t1 = now(); f.bytes = x[size]; }, () => files.delete(url));
+    },
+    use(url) { if (run && !run.wait) run.urls.add(url); },
+    add(k, ms) { if (run) run.sums[k] = (run.sums[k] || 0) + ms; },
+    async time(k, f) { const t = now(); try { return await f(); } finally { this.add(k, now() - t); } },
+    shown() { if (run && !run.wait) { run.wait = true; run.t1 = now(); } },     // all of it is in the scene: the next frame draws it
+    frame(gl) {                                                  // after a frame
+      if (!run || !run.wait) return;
+      gl.finish();
+      const r = run, t2 = now(), f = [...r.urls].map(u => files.get(u)).filter(x => x && x.t1 != null);
+      run = null;
+      const net = f.filter(x => x.t1 > r.t0).map(x => [Math.max(x.t0, r.t0), x.t1]).sort((a, b) => a[0] - b[0]);
+      let ms = 0, end = 0;
+      for (const [a, b] of net) { ms += Math.max(0, b - Math.max(a, end)); end = Math.max(end, b); }
+      const mb = f.reduce((q, x) => q + x.bytes, 0) / 1e6, sums = Object.entries(r.sums).map(([k, v]) => `${k} ${s(v)}`);
+      const line = [`${r.name}: ${s(t2 - r.t0)}`, `${mb.toFixed(1)} MB ${net.length ? `download ${s(ms)}` : 'here already'}`, ...sums, `first frame ${s(t2 - r.t1)}`].join('  |  ');
+      console.info('timer', line);
+      lines.unshift(line); lines.length = Math.min(lines.length, 12);
+      if (!box) { box = document.createElement('pre'); box.id = 'timer'; document.body.appendChild(box); }
+      box.textContent = lines.join('\n');
+    },
+  };
+})();
 const glbCache = new Map();                                      // url -> Promise<ArrayBuffer>
 function fetchGlb(url) {
+  timer.use(url);
   let pr = glbCache.get(url);
   if (pr) { glbCache.delete(url); glbCache.set(url, pr); return pr; }      // the newest last
   pr = fetch(url).then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.arrayBuffer(); });
+  timer.file(url, pr, 'byteLength');
   pr.catch(() => glbCache.delete(url));
   glbCache.set(url, pr);
   while (glbCache.size > GLB_CACHE) glbCache.delete(glbCache.keys().next().value);
@@ -806,7 +940,7 @@ function fileOfStation(q) {                                      // the 3D file 
   if (!q) return null;
   const vs = variants(q), here = (variants(panos[cur.s] || {})[cur.v] || {}).key;
   const v = vs.find(x => x.key === here && x.station_mesh) || vs.find(x => x.key === 'scape3d') || vs.find(x => x.station_mesh);
-  return v && v.station_mesh && v.station_mesh.file ? new URL(v.station_mesh.file, base).href : null;
+  return v && v.station_mesh && v.station_mesh.file ? glbOf(v.station_mesh) : null;
 }
 function picturesOfStation(q) {                                  // 1.0.6, 23 Nov: what the page would open at q besides
   if (!q) return { glbs: [], blobs: [] };                        // its 3D file, in this terrain mode and color view
@@ -817,10 +951,10 @@ function picturesOfStation(q) {                                  // 1.0.6, 23 No
   if (!v) return { glbs: [], blobs: [] };
   const abs = f => f ? new URL(f, base).href : null, glbs = [], blobs = [];
   const rs = color(k) && (navcamRover(q, v) || v.rover_surface);
-  if (rs && rs.file) glbs.push(abs(rs.file));
+  if (rs && rs.file) glbs.push(glbOf(rs));
   if (!isWhole(v) && v.views) blobs.push(abs(v.views[fileView(k)] || v.views.standard));
-  const sm = v.station_mesh, skin = sm && sm.skins && k !== 'raw color' && sm.skins[k];
-  if (skin) blobs.push(abs(skin));
+  const skin = skinUrlOf(v.station_mesh, k);
+  if (skin) blobs.push(skin);
   if (v.ground_mark && v.ground_mark.file) blobs.push(abs(v.ground_mark.file));
   return { glbs: glbs.filter(Boolean), blobs: blobs.filter(Boolean) };
 }
@@ -879,13 +1013,7 @@ function skylineTexture(rs) {                                  // z114: rs.skyli
 }
 async function loadSurface(rs, opt) {                            // -> {made: [meshes], fade: the terrain's fade uniform}
   {
-    const buf = await fetchGlb(new URL(rs.file, base).href);          // 1.0.6: perhaps fetched ahead
-    const dv = new DataView(buf);
-    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a .glb file');
-    const n = dv.getUint32(12, true), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n)));
-    const bin = 28 + n, view = i => doc.bufferViews[i];
-    const arr = (acc, T, k) => { const a = doc.accessors[acc], v = view(a.bufferView); return new T(buf.slice(bin + (v.byteOffset || 0), bin + (v.byteOffset || 0) + a.count * k * T.BYTES_PER_ELEMENT)); };
-    const image = async (i, opt) => { const iv = view(doc.images[i].bufferView); return createImageBitmap(new Blob([new Uint8Array(buf, bin + (iv.byteOffset || 0), iv.byteLength)], { type: doc.images[i].mimeType }), opt); };
+    const { doc, attr, index, image } = await openGlb(rs);
     const pr = doc.asset && doc.asset.extras && doc.asset.extras.projection;
     const made = [], shared = new Map();
     let fadeU = null;
@@ -895,8 +1023,8 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         if (opt.skipRover && kind === 'rover') continue;
         if (opt.skipHorizon && kind === 'horizon') continue;       // 0.99.40: the local 3D terrain from the full 3D file
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(arr(prim.attributes.POSITION, Float32Array, 3), 3));
-        g.setIndex(new THREE.BufferAttribute(arr(prim.indices, Uint32Array, 1), 1));
+        g.setAttribute('position', attr(prim.attributes.POSITION, 3));
+        g.setIndex(index(prim.indices));
         const terrain = kind === 'terrain', horizon = kind === 'horizon', fade = new THREE.Vector2(0, 0);
         if (terrain && rs.fade_m) { fade.set(rs.fade_m[0], rs.fade_m[1]); fadeU = fade; }
         // 1.1.0 (Christian, 30 Nov 2026: "The full-3d model should have a normal map of the actual mesh. this can extend
@@ -905,7 +1033,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         // are (no color space), no gain - in place of the simplified triangles' flat normals and the black beyond 100 m
         let mat, texs = [];
         if (opt.normalSkin && !opt.distance && (terrain || horizon) && prim.attributes.TEXCOORD_0 !== undefined) {
-          g.setAttribute('uv', new THREE.BufferAttribute(arr(prim.attributes.TEXCOORD_0, Float32Array, 2), 2));
+          g.setAttribute('uv', attr(prim.attributes.TEXCOORD_0, 2));
           let nt = shared.get('normal:' + opt.normalSkin);
           if (!nt) {
             nt = new THREE.Texture(await createImageBitmap(await fetchBlob(opt.normalSkin), { colorSpaceConversion: 'none' }));
@@ -916,14 +1044,17 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
           texs = [nt];
           mat = new THREE.ShaderMaterial({ vertexShader: MESH_VERT, fragmentShader: MESH_FRAG, side: THREE.DoubleSide,
             uniforms: { map: { value: nt }, fade: { value: fade }, gain: { value: new THREE.Vector3(1, 1, 1) } },
-            transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
+            transparent: terrain && !!rs.fade_m, depthTest: !(horizon && !rs.one_surface), depthWrite: !(horizon && !rs.one_surface) });
         } else {
-          if (!opt.distance) g.computeVertexNormals();               // 1.1.0: the vertex normals of the normal map
+          if (!opt.distance) {                                       // 1.1.0: the vertex normals of the normal map
+            if (prim.extras && prim.extras.flat_from != null) unshare(g, prim.extras.flat_from);
+            g.computeVertexNormals();
+          }
           const skyT = horizon ? skylineTexture(rs) : null;          // z114: the sky white above the skyline
           if (skyT) texs.push(skyT);
           mat = new THREE.ShaderMaterial({ vertexShader: opt.distance ? DIST_VERT : NORMAL_VERT, fragmentShader: opt.distance ? DIST_FRAG : NORMAL_FRAG, side: THREE.DoubleSide,
             uniforms: { fade: { value: fade }, skyT: { value: skyT }, skyOn: { value: skyT ? 1.0 : 0.0 } },
-            transparent: terrain && !!rs.fade_m, depthTest: !horizon, depthWrite: !horizon });
+            transparent: terrain && !!rs.fade_m, depthTest: !(horizon && !rs.one_surface), depthWrite: !(horizon && !rs.one_surface) });
         }
         const m = new THREE.Mesh(g, mat);
         m.userData.textures = texs; m.userData.kind = kind;
@@ -938,11 +1069,11 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
       if (opt.skipRover && !pr && (me.name || 'rover') === 'rover') continue;   // 0.99.38: the rover from its own file
       if (opt.skipHorizon && !pr && me.name === 'horizon') continue;           // 0.99.40: its shell left out
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(arr(prim.attributes.POSITION, Float32Array, 3), 3));
+      g.setAttribute('position', attr(prim.attributes.POSITION, 3));
       // (22-23 Nov: the shell beyond 90 m was left out for the panorama behind - taken back: "the shell should hold the
       // whole view so that the viewer does not need to hold another large res image as the sky sphere"; the shell's sky
       // is made right in the processing instead, 1.0.7)
-      g.setIndex(new THREE.BufferAttribute(arr(prim.indices, Uint32Array, 1), 1));
+      g.setIndex(index(prim.indices));
       let mat, textures, baseTex = null, upgrade = null;
       if (pr) {                                                  // 0.98.14: the model, colored from the pivot
         const col = await glbTexture(rs, 0, () => image(0));      // 1.0.9: its KTX2 copy with ?ktx2=
@@ -963,7 +1094,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         if (opt.over) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4; }   // in front of the same triangles
         textures = [col, rng];
       } else {                                                   // a file of before 0.98.14
-        g.setAttribute('uv', new THREE.BufferAttribute(arr(prim.attributes.TEXCOORD_0, Float32Array, 2), 2));
+        g.setAttribute('uv', attr(prim.attributes.TEXCOORD_0, 2));
         const src = doc.textures[doc.materials[prim.material].pbrMetallicRoughness.baseColorTexture.index].source;
         // 0.99.41: a color skin of the full 3D texture (opt.skin, a picture beside the file) on the terrain and its shell
         // 1.0.7: the shell's own skin (opt.shellSkin; undefined: a file of before, whose shell wears the terrain's)
@@ -979,7 +1110,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
         let t = shared.get(key);
         textures = [];
         if (!t) {
-          t = (useSkin ? new THREE.Texture(await createImageBitmap(await fetchBlob(skinUrl_))) : await glbTexture(rs, src, () => image(src)));   // 1.0.9
+          t = (useSkin ? new THREE.Texture(await skinPicture(skinUrl_)) : await glbTexture(rs, src, () => image(src, me.name === 'terrain' || me.name === 'horizon' ? skinSize() : undefined)));   // 1.0.9
           t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true;
           t.colorSpace = rs.triangles != null ? THREE.NoColorSpace : THREE.SRGBColorSpace;
           t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -1010,7 +1141,7 @@ async function loadSurface(rs, opt) {                            // -> {made: [m
           if (terrain && rs.fade_m) { fade.set(rs.fade_m[0], rs.fade_m[1]); fadeU = fade; }
           mat = new THREE.ShaderMaterial({ vertexShader: MESH_VERT, fragmentShader: MESH_FRAG, side: THREE.DoubleSide,
             uniforms: { map: { value: t }, fade: { value: fade }, gain: GAIN }, transparent: terrain && !!rs.fade_m,
-            depthTest: !horizon, depthWrite: !horizon });         // the horizon's rings are stored far to near: drawn in order
+            depthTest: !(horizon && !rs.one_surface), depthWrite: !(horizon && !rs.one_surface) });         // the horizon's rings are stored far to near: drawn in order
         } else mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: t });
       }
       const m = new THREE.Mesh(g, mat);
@@ -1093,7 +1224,7 @@ const VIEWER_NAME = 'Rover Photogrammetry Viewer (RPV)';
 const RPV_VERSION = '1.2.2';
 // 1.0.6, 22 Nov: the page's own date, shown beside the version - a viewer fix between versions changes only this, so
 // a phone or headset shows whether it has the newest page (a tab left open keeps the page it loaded)
-const RPV_PAGE = '16 Dec 09:25';
+const RPV_PAGE = '28 Dec 03:03';
 function setVer(made) {                                           // made: "rendered with RPP x (date)" of the station shown
   $('ver').textContent = [`RPV viewer ${RPV_VERSION} (${RPV_PAGE})`, made].filter(Boolean).join('  |  ');
 }
@@ -1234,6 +1365,14 @@ function infoLines() {
   return [p.welcome ? (p.site_name || '') : siteName(p), [sol, cams].filter(Boolean).join('  |  '),
           p.welcome || !sd ? '' : `Site ${parseInt(sd[1], 10)}, Drive ${parseInt(sd[2], 10)}`];
 }
+// 28 Dec 2026: a hilltop that this station's frames cut off and the other station of the same spot photographed (the entry's
+// "lent", rover_photogrammetry.ibr.same_place) is named: where it is, and which images show it
+function lentWords(p) {
+  const by = {};
+  for (const q of p.lent || []) (by[q.from] = by[q.from] || []).push(`${Math.round(q.from_deg)}\u2013${Math.round(q.to_deg)}\u00b0`);
+  return Object.keys(by).map(from => `Hilltop at azimuth ${by[from].join(', ')} from the ${/_Z\d+$/.test(from) ? 'Mastcam-Z' : 'Navcam'} images of sol ${
+    parseInt((/^Sol(\d+)/.exec(from) || [0, 0])[1], 10)}`).join('; ');
+}
 function drawInfo() {
   while (infoPanel.children.length) { const o = infoPanel.children.pop(); o.material.map.dispose(); o.material.dispose(); o.geometry.dispose(); }
   const p = panos[cur.s] || {}, [name, sol, id] = infoLines();
@@ -1251,6 +1390,8 @@ function drawInfo() {
     g.fillStyle = color || '#fff'; g.fillText(t, W / 2, y);
   };
   text(name, 100, 96, 800); text(sol, 215, 84, 700); text(id, 320, 56, 600, '#bcd');
+  const lent = lentWords(p);
+  if (lent) text(lent, 374, 34, 500, '#bcd');                    // between the site's line and the map
   const cross = (mx, my) => {              // 0.98.19 (Christian, 16 Nov 2026: "instead of an orange x, make it square"):
     const r = 20;                          // an orange open square with a dark edge, the station at its center
     g.lineJoin = 'miter';
@@ -1427,7 +1568,11 @@ let mode = 'stereo';
 // chooses another (the menu, V, B, a link).  A station opens in it where it has it (pick falls back to the local 3D,
 // then stereo); the welcome view, a panorama, does not change it
 let want = 'full';
-const modeKeys = m => m === 'stereo' ? (roverOn ? ['rover', 'rover3d'] : ['masked']) : MODE_KEYS[m] || [];
+// 1.2.1 (22 Dec 2026): a Mastcam-Z station whose rover has a Navcam station's colors (rover_from) shows that rover in
+// Stereo; its own with-rover panorama, which came first, has a flat gray one
+const modeKeys = (m, p) => m === 'stereo'
+  ? (roverOn ? (p && p.rover_from ? ['rover3d', 'rover'] : ['rover', 'rover3d']) : ['masked'])
+  : MODE_KEYS[m] || [];
 function modesOf(p) {                            // the terrain modes this station has
   const ks = variants(p).map(q => q.key);
   return TERRAIN_MODES.filter(([m]) => m === 'stereo' ? ks.some(k => MODE_OF[k] === 'stereo') : MODE_KEYS[m].some(k => ks.includes(k)));
@@ -1439,7 +1584,7 @@ const leaveName = () => (panos[cur.s] || {}).welcome ? 'standard' : viewName();
 function pick(p, m, wname) {                     // cur.v and cur.w for terrain mode m and roverOn; the view kept by its name
   const vs = variants(p);
   let j = -1;
-  for (const k of modeKeys(m)) { j = vs.findIndex(q => q.key === k); if (j >= 0) break; }
+  for (const k of modeKeys(m, p)) { j = vs.findIndex(q => q.key === k); if (j >= 0) break; }
   if (j < 0 && MODE_FALLBACK[m]) return pick(p, MODE_FALLBACK[m], wname);
   if (j < 0) j = vs.findIndex(q => MODE_OF[q.key] === 'stereo');
   cur.v = Math.max(j, 0);
@@ -1538,7 +1683,7 @@ function centerFileOf(full) {
 }
 async function decodePano(url) {                                 // a picture as a texture for a sphere
   const blob = await fetchBlob(url);                             // 1.0.6: perhaps fetched ahead
-  let bmp = await createImageBitmap(blob, { imageOrientation: 'flipY' });
+  let bmp = await timer.time('pictures', () => createImageBitmap(blob, { imageOrientation: 'flipY' }));
   if (Math.max(bmp.width, bmp.height) > maxTex) {                // a device with smaller textures: reduce once
     const k = maxTex / Math.max(bmp.width, bmp.height);
     const small = await createImageBitmap(blob, { imageOrientation: 'flipY', resizeWidth: Math.floor(bmp.width * k),
@@ -1779,6 +1924,7 @@ async function show() {
   if (shownStation && shownStation !== p && !discsAll) showDiscs(shownStation, p);   // 1.0.6: where the next one is
   msg(`loading ${p.title || p.id} ...`);
   setEye(wantEye);                                               // 0.99.36: center where this choice has one, else the left eye
+  timer.start(`${p.id} ${modeLabel()}, ${names[cur.w]}`);
   try {
     let size = '';
     if (!whole) {                                                // 0.99.40: the full 3D terrain has its own sphere
@@ -1818,8 +1964,7 @@ async function show() {
     const scape = null;                                          // 0.99.52: no local 3D mode
     const sm = scape ? Object.assign({}, scape.station_mesh, { whole: false, drive: undefined, noHorizon: true }) : vr.station_mesh;
     const dView = /^(distance|range)/.test(names[cur.w] || '');   // 0.99.41: a 3D mode's distance map from its surfaces
-    const skinFile = sm && sm.skins && names[cur.w] !== 'raw color' && sm.skins[names[cur.w]];   // 1.0.6: raw from the file's own      // 0.99.41: the color skin of the full 3D texture
-    const skinUrl = skinFile ? new URL(skinFile, base).href : null;
+    const skinUrl = skinUrlOf(sm, names[cur.w]);                 // 0.99.41: the color skin of the full 3D texture
     const shellFile = sm && sm.shell && sm.shell.skins && names[cur.w] !== 'raw color' && sm.shell.skins[names[cur.w]];
     const shellUrl = sm && sm.shell ? (shellFile ? new URL(shellFile, base).href : null) : undefined;   // 1.0.7: the shell's own skin
     if (hop && whole) { await veilTo(1); if (id !== loadId) return; }   // 1.0.7: the surfaces change behind the veil
@@ -1853,6 +1998,8 @@ async function show() {
                  (p.rpp || p.mppp) ? (p.panorama_rpp ? `panoramas RPP ${p.panorama_rpp}, 3D model RPP ${p.rpp || p.mppp}` : `rendered with RPP ${p.rpp || p.mppp}`) + (whenOf(p) ? ` (${whenOf(p)})` : '') : ''];   // 1.0.7: a station finished from an earlier version's panoramas
     setNote();
     msg('');
+    if (!whole && !hop) surf.then(() => { if (id === loadId) timer.shown(); }, () => {});     // (the rover's surface comes after the panorama)
+    else timer.shown();
     prefetchNeighbors();                                         // 1.0.6: the next and previous stations' 3D files
   } catch (e) { if (id === loadId) { msg(`could not load ${url}: ${e.message || e}`); if (!discsAll) clearDiscs(); } }
   if (id === loadId) veilTo(0);                                  // 1.0.7: the veil off, whatever happened
@@ -2338,6 +2485,7 @@ renderer.setAnimationLoop(() => {
   }
   fixed.rotation.y = world.rotation.y;
   renderer.render(scene, camera);
+  timer.frame(renderer.getContext());
 });
 
 // ---------------------------------------------------------------- what this device can show (0.97.4)

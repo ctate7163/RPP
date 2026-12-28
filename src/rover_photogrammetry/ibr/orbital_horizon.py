@@ -56,7 +56,7 @@ import logging
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -72,6 +72,10 @@ SIGMA_FIT_DEG = 0.02
 BAND_K = 3.0
 PIVOT_RNAV_M = (0.820, 0.553, -1.978)  # the Navcam pivot in the rover nav frame (x forward, y right, z down)
 RIDGE_MIN_DEG = 0.01                  # a new maximum must beat the previous one by this to start a ridge
+AREOID_RADIUS_M = 3394513.0           # 1.2.1: radius - elev_geoid along the traverse is 3,394,499 to 3,394,514 m; the 96 waypoints
+#                                       from sol 1690 on hold -9999 for ``radius``, which put the rover kilometers away
+TERRAIN_FOLDERS = ("msr_trn_tiles", "m2020_trn_tiles")   # under <root>/dem, in the order of DemStack (the first with a height gives it)
+DEM_ROOTS_FALLBACK = (r"D:\rover_blocks\dem",)
 
 
 # ------------------------------------------------------------------------------------------- the terrain model
@@ -129,6 +133,28 @@ class DemTiles:
         return out
 
 
+def terrain(root: Optional[PathLike] = None, folders: Sequence[str] = TERRAIN_FOLDERS) -> Optional["DemStack"]:
+    """1.2.1: the terrain of the landing site as one model: the tiles of ``folders`` under ``<root>/dem``, else under
+    ``RPP_SCAPES``'s ``dem``, else D:\\rover_blocks\\dem.  None where there are none (the horizon is then not checked).  Kept for
+    the process: the tiles are read once."""
+    from .. import env as rpp_env
+    sc = (rpp_env.get("RPP_SCAPES") or "").strip()
+    roots = ([Path(root) / "dem"] if root else []) + ([Path(sc) / "dem"] if sc else []) + [Path(x) for x in DEM_ROOTS_FALLBACK]
+    for d in roots:
+        found = [d / n / "index.json" for n in folders if (d / n / "index.json").is_file()]
+        if found:
+            key = tuple(map(str, found))
+            if key not in _TERRAIN:
+                _TERRAIN.clear()
+                _TERRAIN[key] = DemStack([DemTiles(f) for f in found])
+                _TERRAIN[key].name = ", ".join(f"{f.parent.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in found)
+            return _TERRAIN[key]
+    return None
+
+
+_TERRAIN: Dict[Any, "DemStack"] = {}
+
+
 class DemStack:
     """1.1.1 (Christian, 5 Dec 2026: "look into using the msr dtm to improve the horizon location and a range map from
     a given location"): several terrain models as one - the first that has a height at a place gives it.  The Mars
@@ -137,6 +163,8 @@ class DemStack:
     goes before the Mars 2020 landing mosaic (the crater floor and the delta), whose far field there is only its MOLA
     blend.  Both are 1 m posts on the same sphere and projection; each is cut by ``cut_dtm_tiles.py`` into its own
     folder."""
+
+    name = ""
 
     def __init__(self, dems: Sequence[Any]):
         self.dems = [d for d in dems if d is not None]
@@ -254,11 +282,21 @@ def rnav_to_ned(roll_deg: float, pitch_deg: float, yaw_deg: float) -> np.ndarray
     return Rz @ Ry @ Rx
 
 
+def areoid_radius(wp: Dict[str, Any]) -> float:
+    """1.2.1: the areoid's radius (m) under a waypoint: its ``radius`` less its height, or :data:`AREOID_RADIUS_M` when it
+    has none (missing, 0 or the table's -9999)."""
+    try:
+        r = float(wp.get("radius") or 0.0)
+    except (TypeError, ValueError):
+        r = 0.0
+    return r - float(wp["elev_geoid"]) if r > 1e6 else AREOID_RADIUS_M
+
+
 def pivot_latlon(wp: Dict[str, Any], pivot_rnav: Sequence[float] = PIVOT_RNAV_M) -> Dict[str, float]:
     """The mast pivot on the map: {"lat", "lon" (deg), "h" (m above the areoid), "radius" (m, the areoid under it)}
     from a waypoint's properties and the pivot's place on the rover."""
     ned = rnav_to_ned(float(wp.get("roll", 0)), float(wp.get("pitch", 0)), float(wp.get("yaw", 0))) @ np.asarray(pivot_rnav, float)
-    R = float(wp["radius"]) - float(wp["elev_geoid"]) if wp.get("radius") else MARS_SPHERE_M
+    R = areoid_radius(wp)
     lat = float(wp["lat"]) + math.degrees(ned[0] / R)
     lon = float(wp["lon"]) + math.degrees(ned[1] / (R * math.cos(math.radians(float(wp["lat"])))))
     return {"lat": lat, "lon": lon, "h": float(wp["elev_geoid"]) - float(ned[2]), "radius": R}
@@ -274,14 +312,16 @@ def cast(dem, lat: float, lon: float, h0: float, radius_m: Optional[float] = Non
          s: Optional[np.ndarray] = None, chunk: int = 600, keep_ridges: int = 8) -> Dict[str, Any]:
     """The orbital horizon from (lat, lon, h0): per azimuth (deg clockwise from north, 0 .. 360 - step) the horizon's
     elevation angle (deg) and range (m), and up to ``keep_ridges`` nested ridges (each a new maximum along the ray,
-    near to far: ``ridge_el``, ``ridge_r``, NaN where fewer).  ``radius_m``: the local areoid radius (the waypoint's
-    ``radius - elev_geoid``; default the DTM's sphere)."""
+    near to far: ``ridge_el``, ``ridge_r``, NaN where fewer).  ``known_m`` (1.2.1): how far out the terrain is known without a
+    gap - beyond it higher land may stand, so the horizon is only a floor there.  ``radius_m``: the local areoid radius
+    (:func:`areoid_radius` of the waypoint; default the DTM's sphere)."""
     R = float(radius_m or getattr(dem, "sphere_m", MARS_SPHERE_M))
     s = steps() if s is None else np.asarray(s, float)
     az = np.arange(0.0, 360.0, az_step_deg)
     n = len(az)
     el = np.full(n, np.nan)
     rng = np.full(n, np.nan)
+    known = np.zeros(n)
     rel = np.full((n, keep_ridges), np.nan)
     rr = np.full((n, keep_ridges), np.nan)
     gam = s / R
@@ -294,6 +334,9 @@ def cast(dem, lat: float, lon: float, h0: float, radius_m: Optional[float] = Non
         x, y = latlon_to_dem(la, lo, sph)
         h = dem.sample(x.ravel(), y.ravel()).reshape(x.shape)
         lookups += h.size
+        gap = ~np.isfinite(h)
+        first = np.argmax(gap, axis=1)                                 # 0 as well where there is no gap
+        known[i0:i0 + chunk] = np.where(gap.any(axis=1), np.where(first > 0, s[np.maximum(first - 1, 0)], 0.0), s[-1])
         e = np.arctan2((R + h) * cg - (R + h0), (R + h) * sg)          # NaN where there is no terrain
         e = np.where(np.isfinite(e), e, -np.pi / 2)
         cm = np.maximum.accumulate(e, axis=1)
@@ -320,9 +363,74 @@ def cast(dem, lat: float, lon: float, h0: float, radius_m: Optional[float] = Non
         valid = np.isfinite(h).any(axis=1)
         el[i0:i0 + chunk][~valid] = np.nan
         rng[i0:i0 + chunk][~valid] = np.nan
-    return {"az_deg": az, "el_deg": el, "range_m": rng, "ridge_el_deg": rel, "ridge_range_m": rr,
+    return {"az_deg": az, "el_deg": el, "range_m": rng, "known_m": known, "ridge_el_deg": rel, "ridge_range_m": rr,
             "observer": {"lat": lat, "lon": lon, "h": h0, "radius_m": R}, "lookups": int(lookups),
             "steps": {"s0": float(s[0]), "s1": float(s[-1]), "n": int(len(s))}}
+
+
+# ------------------------------------------------------------------------------------------- the land beyond the terrain files
+FAR_LAND_FILE = "far_land.json"
+_FAR_LAND: Dict[str, List[Dict[str, Any]]] = {}
+
+
+def see(lat: float, lon: float, h: float, radius_m: float, lat2: np.ndarray, lon2: np.ndarray, h2: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(azimuth deg from north, elevation deg, arc distance m) of the places (lat2, lon2, h2) seen from (lat, lon, h)."""
+    p1, p2 = math.radians(lat), np.radians(np.asarray(lat2, float))
+    d = np.radians(np.asarray(lon2, float)) - math.radians(lon)
+    az = np.degrees(np.arctan2(np.sin(d) * np.cos(p2), math.cos(p1) * np.sin(p2) - math.sin(p1) * np.cos(p2) * np.cos(d))) % 360.0
+    g = 2 * np.arcsin(np.sqrt(np.clip(np.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * np.cos(p2) * np.sin(d / 2) ** 2, 0, 1)))
+    R, z = float(radius_m), np.asarray(h2, float)
+    el = np.degrees(np.arctan2((R + z) * np.cos(g) - (R + h), (R + z) * np.sin(g)))
+    return az, el, g * R
+
+
+def far_land(path: Optional[PathLike] = None) -> List[Dict[str, Any]]:
+    """The crests of ``data/far_land.json`` (read once); none without the file."""
+    f = Path(path) if path else Path(__file__).resolve().parents[1] / "data" / FAR_LAND_FILE
+    if str(f) not in _FAR_LAND:
+        try:
+            _FAR_LAND[str(f)] = list(json.loads(f.read_text(encoding="utf-8")).get("crests", []))
+        except (OSError, ValueError):
+            _FAR_LAND[str(f)] = []
+    return _FAR_LAND[str(f)]
+
+
+def far_land_stamp(path: Optional[PathLike] = None) -> str:
+    """The crests in 12 characters: a station's line is found again when one of them changes."""
+    import hashlib
+    return hashlib.sha1(json.dumps(far_land(path), sort_keys=True).encode()).hexdigest()[:12]
+
+
+def with_far_land(hz: Dict[str, Any], path: Optional[PathLike] = None) -> Dict[str, Any]:
+    """1.2.1: the horizon ``hz`` of :func:`cast` with the land that stands beyond the end of the terrain files, as far as the rover's
+    own pictures have shown it (``data/far_land.json``: crests of the crater's far rim and of the hills behind the near rim, placed
+    by what stations up to 13 km apart see of them; they agree within about 0.03 deg).  Where a crest is known, nothing higher
+    stands behind it: ``known_m`` is infinite there.  ``hz`` itself without the file."""
+    crests = far_land(path)
+    if not crests:
+        return hz
+    ob, az = hz["observer"], np.asarray(hz["az_deg"], float)
+    el, rng, known = (np.array(hz[k], float) for k in ("el_deg", "range_m", "known_m"))
+    for crest in crests:
+        if "within_km" in crest:                                 # a crest that a hill hides from farther off (one that no file has)
+            at = np.asarray([crest["seen_from"]], float)
+            if see(ob["lat"], ob["lon"], ob["h"], ob["radius_m"], at[:, 0], at[:, 1], 0 * at[:, 0])[2][0] > 1000.0 * float(crest["within_km"]):
+                continue
+        q = np.asarray(crest["points"], float)
+        a, e, s = see(ob["lat"], ob["lon"], ob["h"], ob["radius_m"], q[:, 0], q[:, 1], q[:, 2])
+        for i in range(len(a) - 1):                              # from each point to the next: they are a quarter of a degree apart
+            step = (a[i + 1] - a[i] + 180.0) % 360.0 - 180.0
+            if not 0 < abs(step) < FAR_LAND_GAP_DEG:
+                continue
+            w = ((az - a[i] + 180.0) % 360.0 - 180.0) / step
+            k = (w >= 0) & (w <= 1)
+            d = s[i] + w * (s[i + 1] - s[i])
+            k &= ~(known > d)                                    # the terrain files reach beyond it
+            v = e[i] + w * (e[i + 1] - e[i])
+            up = k & ~(el >= v)
+            el, rng = np.where(up, v, el), np.where(up, d, rng)
+            known = np.where(k, np.inf, known)
+    return dict(hz, el_deg=el, range_m=rng, known_m=known)
 
 
 def curvature_drop_deg(s_m: float, radius_m: float = MARS_SPHERE_M) -> float:
@@ -416,6 +524,72 @@ def corrected(hz: Dict[str, Any], fit: Dict[str, Any]) -> Dict[str, Any]:
     return dict(hz, el_deg=e, range_m=r0, fit=fit)
 
 
+# 1.2.1 (22 Dec 2026, tested on 32 live pictures): the horizon seated on a picture's skyline that may be wrong in places
+# (hills painted over, slabs of sky left standing).  fit_placement above expects a sure skyline; here each direction has a
+# Cauchy weight, the correction is held small by priors, and land ABOVE the terrain counts a tenth: the terrain files end 5 to 16
+# km out, so there the terrain can only be too low.
+FAR_LAND_GAP_DEG = 1.5                # points of a crest seen farther apart than this are not joined
+SEAT_SCALE_DEG = 0.12                 # a direction this far off counts half
+SEAT_SIGMA = {"heading_deg": 0.7, "tilt_deg": 0.15, "dh_m": 0.7}
+SEAT_SEARCH_DEG = 4.0
+SEAT_ABOVE_DEG, SEAT_ABOVE_WEIGHT = 0.6, 0.1
+SEAT_FAR_M = 150.0                    # nearer land is not in the terrain (rocks, ledges)
+SEAT_MAX_HEADING_DEG = 3.0             # the first days' headings are 2.2 deg off (Sol0009 and Sol0011_Z34 agree to 0.1 deg); later ones at most 1.4
+SEAT_MIN_FAR_DEG = 60.0               # of azimuth with far land and a skyline
+SEAT_AGREE_DEG, SEAT_MIN_AGREE = 0.3, 0.45  # within the first over at least this share of the far land (land beyond the files stands higher)
+
+
+def seat(hz: Dict[str, Any], az_deg: Sequence[float], el_deg: Sequence[float], weight: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+    """The cast horizon ``hz`` moved by the small heading, tilt and height that fit it best to a picture's skyline (elevation
+    ``el_deg`` at ``az_deg``, evenly spaced; NaN: unknown).  {"ok", "why" (when not), "fit" {"heading_deg", "tilt_north_deg",
+    "tilt_east_deg", "dh_m"}, "el_deg", "range_m", "known_m" (the seated horizon at ``az_deg``), "far_deg", "median_abs_deg",
+    "agree_deg" (of azimuth within SEAT_AGREE_DEG)}.
+    Not ok: too little far land to seat it on, a heading of more than SEAT_MAX_HEADING_DEG, or no agreement."""
+    a = np.asarray(az_deg, float) % 360
+    line = np.asarray(el_deg, float)
+    w0 = np.ones_like(line) if weight is None else np.asarray(weight, float)
+    ok = np.isfinite(hz["el_deg"]) & np.isfinite(hz["range_m"])
+    out: Dict[str, Any] = {"ok": False, "fit": None, "far_deg": 0.0, "median_abs_deg": None}
+    if ok.sum() < 10:
+        return dict(out, why="no terrain around the station")
+
+    def at(q, k):
+        v = np.asarray(hz[k], float) if k in hz else np.full(len(ok), np.nan)
+        return np.interp(q % 360, hz["az_deg"][ok], v[ok], period=360)
+    seen = np.isfinite(line)
+    y0 = np.where(seen, line, 0.0)
+    use = w0 * seen * (at(a, "range_m") > SEAT_FAR_M)
+    out["far_deg"] = round(float((use > 0).mean() * 360), 1)
+    if out["far_deg"] < SEAT_MIN_FAR_DEG:
+        return dict(out, why=f"far land with a skyline over {out['far_deg']:.0f} deg only")
+    ar = np.radians(a)
+    P = np.array([1 / SEAT_SIGMA["tilt_deg"], 1 / SEAT_SIGMA["tilt_deg"], 1 / SEAT_SIGMA["dh_m"]]) ** 2
+    n_eff = len(a) / 128.0                                     # neighboring directions are not independent: about 128 are
+    best = None
+    for g in np.arange(-SEAT_SEARCH_DEG, SEAT_SEARCH_DEG + 1e-9, 0.05):
+        e0, rng = at(a - g, "el_deg"), at(a - g, "range_m")
+        J, y, x = np.stack([np.cos(ar), np.sin(ar), -np.degrees(1 / rng)], 1), y0 - e0, np.zeros(3)
+        for _ in range(12):
+            res = y - J @ x
+            w = use / (1 + (res / SEAT_SCALE_DEG) ** 2)
+            w = np.where(res > SEAT_ABOVE_DEG, w * SEAT_ABOVE_WEIGHT, w)
+            x = np.linalg.solve((J * w[:, None]).T @ J / SEAT_SCALE_DEG ** 2 / n_eff + np.diag(P), (J * w[:, None]).T @ y / SEAT_SCALE_DEG ** 2 / n_eff)
+        res = y - J @ x
+        cost = float((use * np.log1p((res / SEAT_SCALE_DEG) ** 2)).sum() / n_eff + (x ** 2 * P).sum() / 2 + (g / SEAT_SIGMA["heading_deg"]) ** 2 / 2)
+        if best is None or cost < best[0]:
+            best = (cost, g, x, e0 + J @ x, rng)
+    _, g, x, e, rng = best
+    out.update(fit={"heading_deg": round(float(g), 3), "tilt_north_deg": round(float(x[0]), 4), "tilt_east_deg": round(float(x[1]), 4), "dh_m": round(float(x[2]), 3)},
+               el_deg=e, range_m=rng, known_m=at(a - g, "known_m"),
+               median_abs_deg=round(float(np.median(np.abs((y0 - e)[use > 0]))), 3),
+               agree_deg=round(float(((np.abs(y0 - e) < SEAT_AGREE_DEG) & (use > 0)).mean() * 360), 1))
+    if abs(g) > SEAT_MAX_HEADING_DEG:
+        return dict(out, why=f"the best heading correction is {g:+.2f} deg")
+    if out["agree_deg"] < SEAT_MIN_AGREE * out["far_deg"]:
+        return dict(out, why=f"the terrain and the skyline agree over {out['agree_deg']:.0f} of {out['far_deg']:.0f} deg only (median {out['median_abs_deg']:.2f} deg apart)")
+    return dict(out, ok=True)
+
+
 # ------------------------------------------------------------------------------------------- the prior
 def sigma_deg(range_m: np.ndarray, sigma_pos_m: float = SIGMA_POS_M, sigma_fit_deg: float = SIGMA_FIT_DEG) -> np.ndarray:
     """The horizon's uncertainty per azimuth (deg): sqrt((sigma_pos / r)^2 + sigma_fit^2)."""
@@ -505,7 +679,7 @@ def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python -m rover_photogrammetry.ibr.orbital_horizon",
                                  description="Cast the orbital horizon of a rover stop through the DTM tiles.")
-    ap.add_argument("--tiles", required=True, help="index.json of cut_dtm_tiles.py")
+    ap.add_argument("--tiles", required=True, nargs="+", help="index.json of cut_dtm_tiles.py; several: the first with a height gives it")
     ap.add_argument("--site", type=int, required=True)
     ap.add_argument("--drive", type=int, required=True)
     ap.add_argument("--out", required=True, help="output stem (.npz and .json)")
@@ -515,7 +689,7 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     wp = waypoint(a.site, a.drive, a.waypoints)
     pv = pivot_latlon(wp)
-    dem = DemTiles(a.tiles)
+    dem = DemStack([DemTiles(x) for x in a.tiles])
     hz = cast(dem, pv["lat"], pv["lon"], pv["h"], pv["radius"], az_step_deg=a.az_step)
     hz["waypoint"] = {k: wp.get(k) for k in ("RMC", "site", "drive", "sol", "lat", "lon", "elev_geoid", "roll", "pitch", "yaw")}
     f = save(hz, a.out)
