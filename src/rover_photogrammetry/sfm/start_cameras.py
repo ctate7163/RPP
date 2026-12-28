@@ -112,12 +112,30 @@ def hazcam_start_camera(instrument: str, images: Sequence[Dict[str, Any]], metas
     return cam, info
 
 
+def navcam_sun(rows: Sequence[Dict[str, Any]]) -> List[np.ndarray]:
+    """1.2.1: the Sun states (:func:`rover_photogrammetry.calib.constrain.sun_state`) of the image rows that have one: the elevation, azimuth and hour
+    of the label, the rover's heading of the station's localization, and - 1.2.1.dev10 - the temperature of the right camera less
+    the left one's, of the rows that show the same moment (an eye without its other eye among the rows has none)."""
+    from ..image import lmst_hours
+    from ..waypoints.heading import rover_heading_deg
+    T: Dict[Any, Dict[str, float]] = {}
+    for r in rows:
+        eye, t = str(r.get("instrument") or "")[:2], r.get("camera_temperature_degC")
+        if eye in ("NL", "NR") and t is not None and r.get("sclk_key") is not None:
+            T.setdefault(r["sclk_key"], {})[eye] = float(t)
+    dT = {k: v["NR"] - v["NL"] for k, v in T.items() if len(v) == 2}
+    out = [calib.constrain.sun_state(r.get("solar_elevation_deg"), r.get("solar_azimuth_deg"), lmst_hours(r.get("lmst")),
+                           rover_heading_deg(r.get("site"), r.get("drive")), dT.get(r.get("sclk_key"))) for r in rows]
+    return [v for v in out if v is not None]
+
+
 def navcam_start_rig(rig: Dict[str, Any], images: Sequence[Dict[str, Any]], family: str = "N",
                      folder: Optional[PathLike] = None) -> Optional[Dict[str, Any]]:
     """
     Start the stereo rig of ``family`` (a ``_rig_from_pairs`` entry, changed in place) from the promoted rig file
     (:func:`rover_photogrammetry.calib.load_rig`): the rotation at the block's median sol (:func:`rover_photogrammetry.calib.rig_at`) and - 0.99.11, a
-    rig file with temperature rates (the rig_T form) - at the block's median camera temperature, the fitted
+    rig file with temperature rates (the rig_T form) - at the block's median camera temperature, 1.2.1 at the images'
+    mean Sun when the file has Sun terms, the fitted
     translation when the file has one (else the block's CAHV baseline).  Returns the info for
     ``settings["navcam_cameras"]["rig"]`` (None when the family has no rig file: the CAHV rig stays); its
     ``thermal`` (T_degC, the rates) is what the temperature bins turn their rigs about
@@ -131,7 +149,8 @@ def navcam_start_rig(rig: Dict[str, Any], images: Sequence[Dict[str, Any]], fami
     Ts = [float(r["camera_temperature_degC"]) for r in rows if r.get("camera_temperature_degC") is not None]
     sol = float(np.median(sols)) if sols else None
     T_med = float(np.median(Ts)) if Ts else None
-    R, t, applied = calib.rig_at(shipped, sol, T_med)
+    # 1.2.1: a rig file with Sun terms: at the mean Sun of the block's Navcam images
+    R, t, applied = calib.rig_at(shipped, sol, T_med, navcam_sun(rows) if calib.constrain.rig_sun_terms(shipped) else None)
     rig["R_sensor_from_ref_cahv"] = rig["R_sensor_from_ref"]
     rig["R_sensor_from_ref"] = R.tolist()
     info: Dict[str, Any] = {"file": shipped["file"], "T_median_degC": float(np.median(Ts)) if Ts else None, **applied}

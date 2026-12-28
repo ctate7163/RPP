@@ -1,4 +1,4 @@
-"""0.97.0: rpp_studies.validation - the pair rotation recovered from synthetic matches, the ledger, the site rules."""
+"""Health checks that only warn, the station rules of the site table, and a run that stopped after its adjustment."""
 import json
 
 

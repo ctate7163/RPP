@@ -1,4 +1,4 @@
-"""The Navcam joint machinery and the consensus candidate (rpp_studies.calibration.joint, rpp_studies.calibration.fit)."""
+"""The epochs in which a Navcam rig is solved (rover_photogrammetry.calib.constrain.sol_epochs)."""
 
 
 def test_sol_epochs():

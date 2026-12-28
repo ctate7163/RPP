@@ -1,5 +1,4 @@
-"""The 0.90 plotting functions, each in its module: camera model vs temperature and rig vs sol (rover_photogrammetry.calib.constrain),
-the block table (rpp_studies.calibration.fit), site map and LMST histograms (rover_photogrammetry.waypoints.blocks), undistortion (rover_photogrammetry.colmap)."""
+"""The picture of a frame before and after its lens model (rover_photogrammetry.colmap.plot_undistorted_example)."""
 
 import numpy as np
 import pytest

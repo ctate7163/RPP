@@ -250,9 +250,83 @@ def _param(model: Dict[str, Any], name: str) -> Optional[float]:
     return None
 
 
+# 1.2.1.dev19: every entry a camera or rig file may hold.  The studies fit the models and write these files, the core uses them, and
+# a term that the core did not know was dropped without a word: the early-mission offsets (October), the deck's baseline
+# (November), the Sun terms (1.1.5).  So a new term gets its name here with the code that applies it; until that is written it
+# goes into NOT_APPLIED, and an alignment refuses a file that has it (:func:`rover_photogrammetry.pipeline.check_camera_models`).
+_RECORD = ("family", "form", "convention", "source", "note", "previous", "verification", "file")
+CAMERA_ENTRIES = _RECORD + ("model", "width", "height", "param_names", "params", "thermal", "early_mission", "eye", "pixel_origin",
+                            "distortion", "fixed_params", "free_params", "sd", "sd_params", "sd_source", "covariance", "fit",
+                            "rig_thermal")
+RIG_ENTRIES = _RECORD + ("R_sensor_from_ref", "t_sensor_from_ref_m", "t_sensor_from_ref", "translation", "drift", "thermal", "sun",
+                         "sensor", "ref", "baseline_m", "rotvec_rad", "sd_mdeg", "translation_source", "translation_fit",
+                         "translation_joint", "translation_deck", "yaw_constant", "yaw_model", "rig_test", "camera_correction_mdeg",
+                         "deck_law", "deck_stereo_scale")
+# a Mastcam-Z focus model: the file, its rig, an eye, the parts of an eye that move a camera, and one focus line
+ZCAM_ENTRIES = _RECORD + ("cameras", "rig", "state", "zoom_mm", "pixel_mm", "calibration", "start_note", "stereo", "units")
+ZCAM_RIG_ENTRIES = _RECORD + ("R_sensor_from_ref", "t_sensor_from_ref", "baseline_m", "rotvec_mdeg", "sd_rotvec_mdeg", "sd_baseline_mm",
+                              "baseline_vs_cahv", "blocks", "per_block", "residuals", "translation_source", "translation_change_mm",
+                              "translation_sd_mm", "translation_deck")
+ZCAM_EYE_ENTRIES = _RECORD + ("f0_px", "slope_px_per_count", "aspect", "reference_focus", "focus_range", "pp0_px", "pp", "lines",
+                              "distortion", "thermal", "trend", "regular_ratio", "regular_ratio_note", "regular_ratio_groups",
+                              "regular_pp_offset_px", "regular_pp_offset", "focus_below_offset_px", "focus_below", "focus_state",
+                              "sequence_offsets", "label_f0_px", "label_slope_px_per_count", "f0_sd_px", "f0_uncertainty", "f0_note",
+                              "fit_rms_px", "n_bins")
+ZCAM_PART_ENTRIES = {"pp": _RECORD + ("cx_px_per_count", "cy_px_per_count", "early"),
+                     "lines": _RECORD + ("backlash", "regular", "reference_focus"),
+                     "distortion": _RECORD + ("names", "params", "sd", "fitted"),
+                     "thermal": _RECORD + ("T0_degC", "f_px_per_degC", "sensor"),
+                     "trend": _RECORD + ("f_px_per_sol", "sol0", "sol_range", "sd_px_per_sol")}
+ZCAM_LINE_ENTRIES = ("a", "b", "sd_a", "sd_b", "form", "derived", "c_per_degC", "T0_degC", "note")
+# ... and the terms inside the parts that move a camera or turn a rig: a number under a name that is not here is an error, a note may stand there
+PART_TERMS = {"thermal": ("ppm_per_degC", "fx_ppm_per_degC", "fy_ppm_per_degC", "cx_px_per_degC", "cy_px_per_degC", "k1_per_degC"),
+              "early_mission": tuple(f"d{t}_px" for t in INTRINSIC_CORE)}
+RIG_PART_TERMS = {"thermal": tuple(f"{a}_mdeg_per_degC" for a in ("pitch", "yaw", "roll")),
+                  "drift": tuple(f"{a}{e}_mdeg_per_sol" for a in ("pitch", "yaw", "roll") for e in ("", "_early"))}
+# numbers there that are no term: what the programs of rpp_studies.calibration write beside the terms (fit, tied, deck_rig, hazfit)
+PART_RECORDS = {"thermal": ("T0_degC",), "early_mission": ("before_sol", "z", "p_value", "p_value_all", "early_images"),
+                "sun": ("height0", "lmst0_h", "dT0_degC"),
+                "drift": ("sol0", "knot_sol", "knot_ref", "knot_sol_range", "sol_range", "T_mean_degC", "blocks", "stations", "fitted_mdeg_per_1000sol")
+                + tuple(f"{a}_{e}" for a in ("pitch", "yaw", "roll") for e in ("fit_mdeg_per_sol", "se", "early_se", "p", "Q2", "tau_mdeg",
+                                                                             "level_mdeg", "at_sol0_mdeg", "T_mdeg_per_degC", "T_se"))}
+RIG_TRANSLATIONS = ("cahv", "fitted", "deck")        # what "translation" may say: "cahv", or no word, keeps the labels' baseline
+NOT_APPLIED = {"entrance_pupil": "the entrance pupil that moves with the angle off the axis (rover_photogrammetry.calib.pupil): the parameters are those "
+                                 "of a camera with it, and the alignment takes the camera as one with a fixed center"}
+
+
+def unknown_entries(model: Dict[str, Any], entries: Tuple[str, ...]) -> List[str]:
+    """The entries of a model file that this version has no name for: it would leave them out without a word."""
+    return [f"entry {k!r}: this version does not know it, so it would not be applied (rover_photogrammetry.calib.forms)"
+            for k in model if k not in entries and k not in NOT_APPLIED]
+
+
+def _holds_a_number(v: Any) -> bool:
+    if isinstance(v, (dict, list, tuple)):
+        return any(_holds_a_number(x) for x in (v.values() if isinstance(v, dict) else v))
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def unknown_terms(part: str, d: Any, known: Tuple[str, ...]) -> List[str]:
+    """The same inside one part of a file: numbers, also in a list or a part of the part, under a name that is neither among ``known``
+    nor in :data:`PART_RECORDS`; sd_ and se_ are records.  Until this check looked at the unit in the name alone, ``bend`` or
+    ``yaw_mdeg_per_sol2`` was left out without a word."""
+    known = tuple(known) + PART_RECORDS.get(part, ())
+    return [f"{part}.{k}: this version does not know the term, so it would not be applied (rover_photogrammetry.calib.forms)"
+            for k, v in (d if isinstance(d, dict) else {}).items() if k not in known and not k.startswith(("sd_", "se_")) and _holds_a_number(v)]
+
+
+def not_applied(model: Dict[str, Any]) -> List[str]:
+    """What a camera file holds that this version knows and its alignment does not apply (:data:`NOT_APPLIED`)."""
+    from .pupil import pupil_of
+    return [f"{k}: {why}" for k, why in NOT_APPLIED.items() if (pupil_of(model) if k == "entrance_pupil" else model.get(k))]
+
+
 def validate_camera(model: Dict[str, Any], form: Form = NAVCAM) -> List[str]:
     """Problems of a Navcam / Hazcam camera file against ``form`` (empty: it follows the form)."""
-    out: List[str] = []
+    out: List[str] = unknown_entries(model, CAMERA_ENTRIES)
+    out += [x for part, known in PART_TERMS.items() for x in unknown_terms(part, model.get(part), known)]
+    out += [f"early_mission.applied_terms: {t!r} is not one of {', '.join(INTRINSIC_CORE)}, so it would not be applied"
+            for t in (model.get("early_mission") or {}).get("applied_terms") or () if t not in INTRINSIC_CORE]
     if model.get("model") != form.colmap_model:
         out.append(f"model {model.get('model')!r}, the form is {form.colmap_model}")
     if (int(model.get("width") or 0), int(model.get("height") or 0)) != form.frame:
@@ -298,7 +372,10 @@ def navcam_form(cameras: Dict[str, Dict[str, Any]], rig: Optional[Dict[str, Any]
 def validate_rig(rig: Dict[str, Any]) -> List[str]:
     """Problems of a stereo rig file (``R_sensor_from_ref``, translation, ``drift`` rates in sol; 0.99.11: the rig_T
     form's ``thermal`` rates - pitch, yaw, roll mdeg/degC about T0_degC)."""
-    out: List[str] = []
+    out: List[str] = unknown_entries(rig, RIG_ENTRIES)
+    out += [x for part, known in RIG_PART_TERMS.items() for x in unknown_terms(part, rig.get(part), known)]
+    if rig.get("translation") not in (None,) + RIG_TRANSLATIONS:      # as on 6 Nov 2026: a word that rig_at did not know, 0.76 mm of baseline
+        out.append(f"translation {rig['translation']!r} is not one of {', '.join(RIG_TRANSLATIONS)}: the blocks would keep the labels' baseline")
     R = rig.get("R_sensor_from_ref")
     if not (isinstance(R, list) and len(R) == 3 and all(isinstance(r, list) and len(r) == 3 for r in R)):
         out.append("R_sensor_from_ref is not a 3 x 3 matrix")
@@ -314,6 +391,18 @@ def validate_rig(rig: Dict[str, Any]) -> List[str]:
             v = th.get(f"{a}_mdeg_per_degC")
             if v is not None and not isinstance(v, (int, float)):
                 out.append(f"thermal.{a}_mdeg_per_degC is not a number")
+    sun = rig.get("sun")                                # 1.2.1: the Sun terms (<angle>_<term>_mdeg)
+    if sun is not None and not isinstance(sun, dict):
+        out.append("sun is not a dict of <angle>_<term>_mdeg")
+    elif isinstance(sun, dict):
+        from .constrain import SUN_DT0_DEGC, SUN_HEIGHT0, SUN_LMST0_H, SUN_TERMS
+        keys = [f"{a}_{t}_mdeg" for a in ("pitch", "yaw", "roll") for t in SUN_TERMS]
+        if any(sun.get(k) for k in keys) and (sun.get("height0"), sun.get("lmst0_h")) != (SUN_HEIGHT0, SUN_LMST0_H):
+            out.append(f"sun.height0, sun.lmst0_h (the Sun of the file's rotation) must be {SUN_HEIGHT0}, {SUN_LMST0_H}")
+        if any(sun.get(f"{a}_dT_mdeg") for a in ("pitch", "yaw", "roll")) and sun.get("dT0_degC") != SUN_DT0_DEGC:     # 1.2.1.dev10
+            out.append(f"sun.dT0_degC (right less left camera temperature of the file's rotation) must be {SUN_DT0_DEGC}")
+        out += [f"sun.{k} is not a number" for k in keys if sun.get(k) is not None and not isinstance(sun[k], (int, float))]
+        out += unknown_terms("sun", sun, tuple(keys))                                                        # 1.2.1.dev19
     dr = rig.get("drift")
     if dr is not None and not isinstance(dr, dict):
         out.append("drift is not a dict of <angle>_mdeg_per_sol rates")
@@ -324,11 +413,15 @@ def validate_rig(rig: Dict[str, Any]) -> List[str]:
 
 def validate_zcam(model: Dict[str, Any]) -> List[str]:
     """Problems of a Mastcam-Z focus-model file (one zoom, ``cameras`` ZL<zoom>, ZR<zoom>)."""
-    out: List[str] = []
     cams = model.get("cameras")
     if not isinstance(cams, dict) or not cams:
         return ["no cameras"]
+    out: List[str] = unknown_entries(model, ZCAM_ENTRIES) + [f"rig: {x}" for x in unknown_entries(model.get("rig") or {}, ZCAM_RIG_ENTRIES)]
     for g, c in cams.items():
+        out += [f"{g}: {x}" for x in unknown_entries(c, ZCAM_EYE_ENTRIES)]
+        out += [f"{g} {part}: {x}" for part, known in ZCAM_PART_ENTRIES.items() for x in unknown_entries(c.get(part) or {}, known)]
+        out += [f"{g} {st} {n}: {x}" for st in ZCAM_STATES for n, e in ((c.get("lines") or {}).get(st) or {}).items()
+                if isinstance(e, dict) for x in unknown_entries(e, ZCAM_LINE_ENTRIES)]
         if not str(g).startswith("Z") or len(str(g)) != 5:
             out.append(f"{g}: not a Mastcam-Z eye and zoom (ZL034 ...)")
         dist = c.get("distortion") or {}

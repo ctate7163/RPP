@@ -616,6 +616,35 @@ def test_split_by_focus_holds_a_zoom_with_too_few_images():
     assert not any(c.get("held_at_model") for c in free.values()) and "cy" not in list(free.values())[0]["fixed_params"]
 
 
+def test_free_f_zooms_refines_the_focal_length_of_a_zoom_with_few_images():
+    """1.2.1.dev18 (Christian, 25 Dec 2026: "The 26 mm really is that variable, so let its focal length move by that amount"):
+    the bins of a zoom in free_f_zooms refine f, even with one image, from the model's value at their own focus; the principal
+    point and the distortion stay at the model; the other zooms are as without it, and so is everything when it is not set."""
+    from rover_photogrammetry.pipeline import Settings
+    from rover_photogrammetry.sfm.project import _split_by_focus
+    from rover_photogrammetry.calib.forms import FULL_OPENCV_PARAMS
+    base = {"model": "FULL_OPENCV", "width": 1648, "height": 1200, "source": "median of label CAHVOR models",
+            "params": [3760.0, 3760.0, 824.0, 600.0, -0.45, 0.3, 0, 0, 0, 0, 0, 0], "fixed_params": ["k3"]}
+    gm = {"f0_px": 3558.0, "reference_focus": -1812.0, "slope_px_per_count": 0.054, "aspect": 1.0, "focus_range": [-1878, -672]}
+    rows = _zrows("ZL026", [-1878, -1746, -672]) + _zrows("ZL100", [2700, 2710])
+    for i, r in enumerate(rows):
+        r["sequence"] = f"ZCAM0003{i}"
+    g100 = dict(gm, f0_px=13500.0, reference_focus=2700.0, focus_range=[2000, 3500])
+    kw = dict(hold_f_images=2, by="sequence", min_zoom_images=6)
+    args = (rows, {"ZL026": dict(base), "ZL100": dict(base)}, {"ZL026": "Z", "ZL100": "Z"}, 30.0, "focal_pp", {"cameras": {"ZL026": gm, "ZL100": g100}})
+    cams, old = _split_by_focus(*args, free_f_zooms=[26], **kw), _split_by_focus(*args, **kw)
+    z26 = {k: c for k, c in cams.items() if k.startswith("ZL026")}
+    assert len(z26) == 3 and all(c["held_except_f"] and not c["held_at_model"] for c in z26.values())
+    assert all(set(FULL_OPENCV_PARAMS) - set(c["fixed_params"]) == {"fx", "fy"} for c in z26.values())
+    assert sorted(round(c["params"][0]) for c in z26.values()) == [3554, 3562, 3620]          # the model's line at each focus
+    assert all(old[k]["held_at_model"] and old[k]["params"] == c["params"] for k, c in z26.items())
+    assert {k: c for k, c in cams.items() if k.startswith("ZL100")} == {k: c for k, c in old.items() if k.startswith("ZL100")}
+    # the run key: unset or without Mastcam-Z it is not in it, so no finished block runs again
+    on, off = Settings(include_zcam=True, zcam_free_f_zooms=[26]), Settings(include_zcam=True)
+    assert "zcam_free_f_zooms" not in off.key_dict() and on.key_dict()["zcam_free_f_zooms"] == [26]
+    assert "zcam_free_f_zooms" not in Settings(zcam_free_f_zooms=[26]).key_dict()
+
+
 # the early-mission Navcam offsets of the camera files (v0p70)
 _P_EARLY = np.array([2956.7, 2956.75, 2591.6, 1944.3, 0.0451, -0.0100, 2.5e-4, 3.6e-4, 0.0030, 0.0, 0.0, 0.0])
 

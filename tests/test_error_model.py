@@ -1,25 +1,13 @@
-"""
-Physics checks of the error model (rpp_studies.error): every test compares the
-vectorized implementation against a closed-form result or an independently
-written naive reference.  A failure here means the physics is wrong, not that
-a plot looks odd.  (v0p90: the former ``rpp_studies.error.selftest``, as pytest tests.)
-"""
+"""Reading a COLMAP text model (rover_photogrammetry.colmap.read_colmap): a quaternion that is none, an image without observations."""
 from __future__ import annotations
 
-import os
 import tempfile
 
 import numpy as np
+import pytest
 
 
-def _check(name, ok, msg=""):
-    assert ok, f"{name}: {msg}"
-
-
-# --------------------------------------------------------------------------
-# 10c. COLMAP round trip: write a synthetic model with KNOWN eps and theta_max,
-#      read it back, and check the calibration recovers them.
-# --------------------------------------------------------------------------
+# -------------------------------------------- a COLMAP model with known errors
 
 def _write_synthetic_colmap(d, eps_intra=0.4, eps_cross=1.1,
                             theta_max_deg=30.0, seed=11):
@@ -118,11 +106,8 @@ def test_colmap_rejects_bad_quaternion():
                 lines[k] = " ".join(t)
                 break
         open(f"{d}/images.txt", "w").write("\n".join(lines))
-        try:
+        with pytest.raises(ValueError, match="(?i)quaternion"):
             read_colmap(d)
-            _check("non-unit quaternion rejected", False, "no error raised")
-        except ValueError as e:
-            _check("non-unit quaternion rejected", "quaternion" in str(e).lower())
 
 
 def test_colmap_handles_empty_observation_lines():
@@ -140,8 +125,4 @@ def test_colmap_handles_empty_observation_lines():
                 blanked += 1
         open(f"{d}/images.txt", "w").write("\n".join(lines))
         m = read_colmap(d)
-        _check("empty observation lines do not desynchronise the parser",
-               len(m.images) == 50 and all(
-                   im.name.startswith("ST") for im in m.images.values()),
-               f"{len(m.images)} images, names "
-               f"{sorted(im.name for im in m.images.values())[:2]}")
+        assert len(m.images) == 50 and all(im.name.startswith("ST") for im in m.images.values())

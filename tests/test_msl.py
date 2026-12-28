@@ -1,5 +1,4 @@
-"""0.99.4 (Christian, 16 Nov 2026: "Prepare a test msl block"): the MSL first-block study's names, archive listing and
-block choice (rpp_studies.msl.first_block); the products themselves are tested on the PC."""
+"""Curiosity's waypoint table, the archive layout of fetched products, and the second source of the example data."""
 from __future__ import annotations
 
 import json

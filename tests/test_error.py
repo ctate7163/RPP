@@ -1,5 +1,4 @@
-"""The error model's readers and fits (rpp_studies.error.waypoints, colmap, alignment): stations from the waypoint
-snapshot, the gate and decorrelation fits, projections.  The physics checks are tests/test_error_model.py."""
+"""RPP's projection of a COLMAP camera with distortion against pycolmap's (rover_photogrammetry.colmap.project_camera)."""
 import pytest
 import numpy as np
 

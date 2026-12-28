@@ -254,18 +254,21 @@ def navcam_fingerprint(folder: Optional[PathLike] = None) -> Optional[str]:
 
 def check_form(folder: Optional[PathLike] = None) -> Dict[str, Any]:
     """Whether the models in ``folder`` (default: in use) follow the frozen forms: {"ok", "errors", "warnings",
-    "folder", "files": {name: sha12}}.  ``errors`` would put wrong cameras into the alignments."""
+    "folder", "files": {name: sha12}, "not_applied"}.  ``errors`` would put wrong cameras into the alignments;
+    ``not_applied`` (1.2.1.dev19) lists what the files hold and this version's alignment does not apply."""
     d = _folder(folder)
     errors: List[str] = []
     warnings: List[str] = []
     files = {n: sha12(d / n) for n in NAVCAM_FILES if (d / n).is_file()}
     missing = [n for n in NAVCAM_FILES if n not in files]
+    idle: List[str] = []
     if missing:
         errors.append(f"missing {', '.join(missing)} in {d}")
-        return {"ok": False, "errors": errors, "warnings": warnings, "folder": str(d), "files": files}
+        return {"ok": False, "errors": errors, "warnings": warnings, "folder": str(d), "files": files, "not_applied": idle}
     for eye in ("L", "R"):
         for p in forms.validate_camera(_read(d / CAMERA_FILE[("N", eye)]), forms.NAVCAM):
             errors.append(f"N{eye}: {p}")
+        idle += [f"N{eye}: {p}" for p in forms.not_applied(_read(d / CAMERA_FILE[("N", eye)]))]
     for p in forms.validate_rig(_read(d / RIG_FILE["N"])):
         errors.append(f"rig: {p}")
     # 0.99.11: the stereo temperature change on the rig (rig_T) or on the principal points (pp_T), not on both
@@ -280,19 +283,43 @@ def check_form(folder: Optional[PathLike] = None) -> Dict[str, Any]:
                 files[f.name] = sha12(f)
                 for p in forms.validate_camera(_read(f), forms.HAZCAM):
                     errors.append(f"{fam}{eye}: {p}")
+                idle += [f"{fam}{eye}: {p}" for p in forms.not_applied(_read(f))]
             else:
                 warnings.append(f"{fam}{eye}: no file; the start model is used")
+        f = d / RIG_FILE[fam]
+        if f.is_file():
+            files[f.name] = sha12(f)
+            errors += [f"{fam} rig: {p}" for p in forms.validate_rig(_read(f))]
     for z, f in zcam_files(d).items():
         files[f.name] = sha12(f)
         for p in forms.validate_zcam(_read(f)):
             errors.append(f"ZCAM{z:03d}: {p}")
-    return {"ok": not errors, "errors": errors, "warnings": warnings, "folder": str(d), "files": files,
-            "navcam_form": nform}
+    warnings += foreign_mounts(d)
+    return {"ok": not errors, "errors": errors, "warnings": warnings + [f"not applied by an alignment - {p}" for p in idle],
+            "folder": str(d), "files": files, "navcam_form": nform, "not_applied": idle}
+
+
+def foreign_mounts(folder: Optional[PathLike] = None, prefix: str = "M2020_") -> List[str]:
+    """1.2.1: the camera files of a folder (names from ``prefix`` on) that its mast file's mounts were not fitted with.  A mount belongs
+    to its lens model: a principal point that moves turns the camera on its mount."""
+    from ..mast import MAST_FILE, mast_file
+    f = mast_file(folder)
+    made_with = (_read(f).get("cameras") or {}) if f.is_file() else {}
+    now = {n: sha12(p) if (p := _resolve(folder, n)).is_file() else None for n in made_with if n.startswith(prefix)}
+    return [f"the mounts of {MAST_FILE} were fitted with another {n} ({made_with[n]}): its pointing and this lens model do not belong together"
+            for n, s in now.items() if s != made_with[n]]
+
+
+def _sun(rig: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    from .constrain import rig_sun_terms
+    return rig_sun_terms(rig)
 
 
 def describe(folder: Optional[PathLike] = None) -> List[str]:
     """Printable lines: the models in ``folder`` (default: in use) - fingerprints, thermal terms, rig, zooms."""
+    from ..mast import MAST_FILE
     from .constrain import thermal_terms
+    from .pupil import pupil_of
     d = _folder(folder)
     out = [f"camera models in use: {d} (fingerprint {models_fingerprint(d)})"]
     for fam in ("N", "F", "R"):
@@ -310,6 +337,7 @@ def describe(folder: Optional[PathLike] = None) -> List[str]:
                        f"thermal fx {t['fx_ppm']:+.1f} fy {t['fy_ppm']:+.1f} ppm/degC, cx {t['cx_px']:+.4f} cy "
                        f"{t['cy_px']:+.4f} px/degC, k1 {t['k1']:+.2e}/degC about {t['T0']:g} degC"
                        + (f"; early offsets before sol {float(em['before_sol']):g}" if em else "")
+                       + (f"; entrance pupil E {', '.join(f'{1e3 * v:.1f}' for v in E)} mm" if (E := pupil_of(j)) else "")
                        + f"; {j.get('source', '')[:60]}")
     for fam in ("N", "F", "R"):
         f = d / RIG_FILE[fam]
@@ -324,7 +352,10 @@ def describe(folder: Optional[PathLike] = None) -> List[str]:
                    + (("; thermal mdeg/degC " + ", ".join(f"{a} {float(th.get(f'{a}_mdeg_per_degC') or 0):+.3f}"
                                                         for a in ("pitch", "yaw", "roll"))
                        + f" about {float(th.get('T0_degC', -20.0)):g} degC")
-                      if isinstance(th, dict) and any(th.get(f"{a}_mdeg_per_degC") for a in ("pitch", "yaw", "roll")) else ""))
+                      if isinstance(th, dict) and any(th.get(f"{a}_mdeg_per_degC") for a in ("pitch", "yaw", "roll")) else "")
+                   + (("; Sun terms (height, hour, ahead, side, right less left degC) mdeg " + ", ".join(
+                       f"{a} " + " ".join(f"{v:+.2f}" for v in sun[a]) for a in ("pitch", "yaw", "roll") if any(sun[a])))
+                      if (sun := _sun(j)) else ""))
     for z, f in zcam_files(d).items():
         j = _read(f)
         cams = j.get("cameras") or {}
@@ -332,6 +363,8 @@ def describe(folder: Optional[PathLike] = None) -> List[str]:
             f"{g} f0 {float(c.get('f0_px', 0)):.1f} px, slope {float(c.get('slope_px_per_count', 0)):.4f} px/count, "
             f"regular ratio {float(c.get('regular_ratio', 1.0)):.4f}" for g, c in cams.items())
             + ("; rig" if j.get("rig") else ""))
+    if (d / MAST_FILE).is_file():
+        out.append(f"  {MAST_FILE} {sha12(d / MAST_FILE)}: {_read(d / MAST_FILE).get('source')}")
     return out
 
 
@@ -373,7 +406,8 @@ def _target_name(fname: str) -> Optional[str]:
     ``M2020_ZCAM034_focus_model.json``); None for a file that is not a model this package knows."""
     if _MSL_CAMERA_RE.fullmatch(fname) or _MSL_RIG_RE.fullmatch(fname):
         return fname
-    if fname in NAVCAM_FILES or fname in CAMERA_FILE.values() or fname in RIG_FILE.values():
+    from ..mast import MAST_FILE                       # 1.2.1: a promotion and a release had left it out without a word
+    if fname in NAVCAM_FILES or fname in CAMERA_FILE.values() or fname in RIG_FILE.values() or fname == MAST_FILE:
         return fname
     m = _ZCAM_RE.fullmatch(fname)
     return f"M2020_ZCAM{m.group(1)}_focus_model.json" if m else None
@@ -392,7 +426,7 @@ def collect(sources: Sequence[PathLike]) -> Dict[str, Path]:
                 out[t] = f
         if s.is_file() and _target_name(s.name) is None:
             raise ValueError(f"{s.name} is not a camera model file this package knows ({', '.join(NAVCAM_FILES)}, "
-                             f"M2020_<F|R><L|R>.json, M2020_ZCAM<zoom>_focus_model*.json)")
+                             f"M2020_<F|R><L|R>.json, M2020_ZCAM<zoom>_focus_model*.json, M2020_mast.json)")
     return out
 
 
@@ -401,6 +435,16 @@ def check_file(name: str, f: PathLike) -> str:
     d = _read(Path(f))
     if name.startswith("MSL_"):
         return check_msl_file(name, d)
+    from .. import mast
+    if name == mast.MAST_FILE:
+        bad = [f"{k}: this version does not know it, so it would not be applied (rover_photogrammetry.mast.KNOWN)" for k in mast.unknown_terms(d)]
+        if d.get("form") != "mast-v1":
+            bad.append(f"form {d.get('form')!r}, not mast-v1")
+        if bad:
+            raise ValueError("; ".join(bad))
+        for e in "LR":                                 # every parameter is there
+            mast.chain_pose(d["chain"], e, 0.0, 1.5, 0.0)
+        return f"mast chain, {d.get('source')}"
     if name in RIG_FILE.values():
         bad = forms.validate_rig(d)
         if bad:
@@ -567,6 +611,10 @@ def promote(sources: Sequence[PathLike], note: str = "", folder: Optional[PathLi
         raise ValueError("the promotion would leave the Navcam with principal-point temperature slopes and rig temperature "
                          "rates at once (the stereo temperature change counted twice): promote the rig_T rig with its two "
                          "camera files (slopes 0), or the pp_T cameras with a rig without thermal rates")
+    from ..mast import MAST_FILE
+    posed = [n for k, n in CAMERA_FILE.items() if k != ("N", "R") and n in todo]      # the right Navcam stands by the rig file
+    if posed and MAST_FILE not in todo:
+        log.warning("no %s among them: rpp cmod build will place %s on mounts that were fitted with the cameras before", MAST_FILE, ", ".join(posed))
     if dry_run:
         return {"folder": str(dst), "files": {n: sha12(f) for n, f in todo.items()}, "checked": desc, "stamp": None}
     dst.mkdir(parents=True, exist_ok=True)

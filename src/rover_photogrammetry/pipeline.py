@@ -189,6 +189,7 @@ class Settings:
                                                               num_octaves=None, first_octave=-1))   # num_octaves None: 6 with Mastcam-Z, else 4
     match_mode: str = "exhaustive"                # the matcher (0.94.4, Christian 23 Oct: SIFT again - the LightGlue A/B on Chal Rocks tiny: 13.6k Navcam-Mastcam-Z ties with SIFT, 7.6k with LightGlue, residual median 0.22 vs 0.37 px; 0.93.9 had LightGlue): "lightglue" (SIFT + LightGlue on the GPU; COLMAP's SIFT matcher when torch / kornia are missing or it would take over 3 h), "exhaustive" (COLMAP's SIFT matcher), "sift+lightglue" (0.94.4: both, LightGlue's inliers added to SIFT's) or "prior_pairs" (quick / CPU); over max_exhaustive_images images the prior-overlap pairs
     max_exhaustive_images: int = 300              # 21-22 Oct: above this many images "exhaustive" matches the prior-overlap pairs instead (Issole Z34: 2713 images, 3.7 M pairs, > 9 h; 300 from 22 Oct, Christian); 0 = never (not in the run key)
+    connect_pieces: bool = False                  # True: a block that comes out in pieces (stations tied to the others by fewer than 50 points) gets matches between them (rover_photogrammetry.sfm.connect) and is adjusted once more; a whole block is as before.  Off until it is held against a block whose pieces' true places are known (in the run key only when on)
     exclude_list: bool = True                     # 22 Oct: leave out the images of rover_photogrammetry/data/exclude_images.txt (Mastcam-Z movies and other observations unfit for photogrammetry); False: keep them (not in the run key)
     match: Dict[str, Any] = field(default_factory=lambda: dict(max_ratio=0.9, max_distance=1.0, cross_check=True,
                                                                guided_matching=False, max_error_px=6.0,
@@ -208,6 +209,7 @@ class Settings:
     no_position_prior_at: List[str] = field(default_factory=list)   # stations (S###D####) whose position priors are left out (flagged localizations)
     prior_gauge_recentre: bool = True             # after each adjustment the block is moved onto its position priors (their mean residual)
     exclude_outliers: bool = True                 # drop frames that do not align with the majority, then re-adjust
+    zcam_free_f_zooms: Any = ()                   # 1.2.1.dev18: Mastcam-Z zooms (mm) whose bins refine f however few images they have, e.g. [26]
     zcam_line_skip: Any = ()                      # 1.1.0: sequences kept off the focus lines ("ZCAM08114" or "ZCAM08114:63"; rover_photogrammetry.sfm.zcam)
     outlier_thresholds: Dict[str, Any] = field(default_factory=dict)   # e.g. {"residual_factor": 3.0, "min_shift_m": 0.25}
     min_frame_observations: int = 20              # frames with fewer tie-point observations are held at their prior and excluded as outliers
@@ -265,6 +267,10 @@ class Settings:
             d.pop("zcam_bin_by", None)               # 0.94.4: likewise
         if not d.get("zcam_line_skip"):
             d.pop("zcam_line_skip", None)            # 1.1.0: none, the keys stay what they were
+        if not d.get("zcam_free_f_zooms") or not d.get("include_zcam"):
+            d.pop("zcam_free_f_zooms", None)         # 1.2.1.dev18: likewise
+        if not d.get("connect_pieces"):
+            d.pop("connect_pieces", None)            # 1.2.1.dev20: off, the keys stay what they were
         if not d.get("zcam_rig_epoch_span_sols"):
             d.pop("zcam_rig_epoch_span_sols", None)  # 0.97.0: a site within 100 sols keeps its key
         if not d.get("zcam_zooms_only"):
@@ -356,7 +362,8 @@ def _key_mask_name(spec: str) -> str:
 
 
 NOT_IN_KEY = {"pds_dir", "scapes_root", "gpu_python", "colmap_bat", "workers", "gui_files", "sites_file",
-              "source", "variant", "max_exhaustive_images", "exclude_list", "keep_databases", "export_level"}
+              "source", "variant", "max_exhaustive_images", "exclude_list", "keep_databases",
+              "export_level"}
 SETTING_NAMES = tuple(f.name for f in fields(Settings))
 
 
@@ -1018,6 +1025,7 @@ def wanted_project_settings(s: Settings, work: Path) -> Dict[str, Any]:
             "navcam_distortion": "fisheye_tangential", "navcam_rig": s.navcam_rig,
             "zcam_hold_f_images": int(s.zcam_hold_f_images) if s.zcam_intrinsics == "focus_model" else None,
             "zcam_min_zoom_images": int(s.zcam_min_zoom_images) if z else None,       # 0.95.0
+            "zcam_free_f_zooms": (sorted({int(x) for x in s.zcam_free_f_zooms or ()}) or None) if z else None,   # 1.2.1.dev18
             "prior_R_corrected": True,
             "navcam_distortion_fit": s.navcam_distortion_fit, "navcam_k4": "consensus",
             "navcam_rig_yaw": s.navcam_rig_yaw, "navcam_rig_roll": s.navcam_rig_roll, "navcam_pp": s.navcam_pp,
@@ -1033,7 +1041,8 @@ def _hazcam_settings_changed(proj, s: Settings) -> bool:
 
 
 def check_camera_models(s: Settings) -> Dict[str, Any]:
-    """The camera models this run starts from, logged; raises when they do not follow the frozen forms."""
+    """The camera models this run starts from, logged; raises when they do not follow the frozen forms, or (1.2.1.dev19) when
+    they hold a term that the alignment does not apply: it would align with other cameras than the file says."""
     from .calib import check_form, describe
     for line in describe(s.navcam_cameras):
         log.info("%s", line)
@@ -1043,6 +1052,9 @@ def check_camera_models(s: Settings) -> Dict[str, Any]:
     if not form["ok"]:
         raise RuntimeError("the camera models do not follow the frozen forms: "
                            + "; ".join(form["errors"]))
+    if form["not_applied"]:
+        raise RuntimeError(f"the camera models in {form['folder']} hold a term that this version's alignment does not apply: "
+                           + "; ".join(form["not_applied"]))
     return form
 
 
@@ -1087,6 +1099,7 @@ def build_project(work: PathLike, images: List[Dict[str, Any]], settings: Settin
                                  zcam_bin_by=s.zcam_bin_by or "focus",
                                  navcam_rig=s.navcam_rig, zcam_hold_f_images=s.zcam_hold_f_images,
                                  zcam_min_zoom_images=s.zcam_min_zoom_images,
+                                 zcam_free_f_zooms=(s.zcam_free_f_zooms or ()) if z else (),
                                  navcam_cameras=s.navcam_cameras,
                                  zcam_zero_terms=zzero if z else None, zcam_rig_refine=s.zcam_rig_refine,
                                  zcam_low_backlash=s.zcam_low_backlash, zcam_low_backlash_found=found,
@@ -1198,6 +1211,9 @@ def extract_and_match(proj, settings: Settings, reuse_from: Sequence[PathLike] =
         kw["pairs"] = pairs
     out["match"] = match(proj, mode=mode, **kw)
     log.info("matching: %s", out["match"])
+    if s.connect_pieces:
+        from .sfm.connect import restore_ties
+        out["ties"] = restore_ties(proj)                    # of an earlier run, found by the poses (connect_pieces below)
     return out
 
 
@@ -1314,6 +1330,49 @@ def reconstruct_project(proj, settings: Settings) -> Tuple[Any, Dict[str, Any]]:
     return rec, summary
 
 
+def _connected(root: Path) -> Optional[bool]:
+    """What ``connect.json`` says of the run whose settings are on disk: True: the pieces were looked at and the block adjusted
+    with what was found; False: the ties are in the database, but the run stopped in the adjustment with them; None: nothing."""
+    f = root / "connect.json"
+    try:
+        if f.stat().st_mtime <= (root / RUN_SETTINGS).stat().st_mtime:
+            return None
+        return json.loads(f.read_text(encoding="utf-8")).get("adjusted", True) is not False
+    except (OSError, ValueError):
+        return None
+
+
+def connect_pieces(proj, rec, summary: Dict[str, Any], settings: Settings) -> Tuple[Any, Dict[str, Any]]:
+    """A block in pieces (``summary["station_components"]``) gets ties between them (:func:`rover_photogrammetry.sfm.connect.connect`) and
+    is adjusted once more; ``connect.json`` and ``proj.settings["connect"]`` say what was tied and what stays loose.
+    The ties are kept in ``ties.npz``, so a later run of the block starts with them.  Returns ``(rec, summary)``, a whole
+    block's as they came."""
+    pieces = summary.get("station_components") or []
+    proj.settings.pop("connect", None)
+    if not settings.connect_pieces or len(pieces) < 2:
+        return rec, summary
+    f = proj.root / "connect.json"
+    stopped = _connected(proj.root) is False            # its ties are in the database already, so none of them counts as new
+    from .sfm.connect import connect
+    log.info("the block is in %d pieces: %s", len(pieces), "; ".join(
+        f"{len(p)} stations" if len(p) > 3 else ", ".join(p) for p in pieces))
+    try:
+        report = connect(rec, proj)                          # it finds the pieces by name; the summary has labels ("Sol0060 S003D0024")
+    except Exception as e:                                    # noqa: BLE001 - a block in pieces is still a block
+        log.warning("the pieces are not tied (%s: %s)", type(e).__name__, e)
+        report = {"pieces": pieces, "tried": 0, "links": 0, "joined": [], "left": [], "error": f"{type(e).__name__}: {e}"}
+    if report["links"] or (stopped and report["joined"]):
+        f.write_text(json.dumps(dict(report, adjusted=False), indent=1), encoding="utf-8")
+        rec, summary = reconstruct_project(proj, settings)
+        report["pieces_after"] = summary.get("station_components") or []
+        log.info("adjusted again with %d ties between the pieces: %d pieces before, %d now", report["links"], len(pieces),
+                 len(report["pieces_after"]))
+    f.write_text(json.dumps(dict(report, adjusted=True), indent=1), encoding="utf-8")
+    proj.settings["connect"] = {k: report.get(k) for k in ("tried", "links", "joined", "left", "pieces_after", "seconds", "error")}
+    proj.save()
+    return rec, summary
+
+
 # ------------------------------------------------------------------------------------------------- 7-8. health, export
 def health(proj, rec) -> Tuple[Dict[str, Any], Dict[str, str]]:
     """The alignment health report, logged and written to ``<project>/health/``; the Mastcam-Z focus breathing
@@ -1417,6 +1476,8 @@ def align(work: PathLike, settings: Settings, stop_after: Optional[str] = None) 
             proj, rec, summary = got
             log.info("the adjustment and the export of this run key are on disk (the run before failed after them): "
                      "health report and run_done only")
+            if not _connected(root):                        # not looked at yet, or stopped in the second adjustment
+                rec, summary = connect_pieces(proj, rec, summary, s)
             report, files = health(proj, rec)
             report.update(summary=summary, files=files, run_key=key, project=str(proj.root), resumed=True)
             report["run_done"] = finish(proj, report, summary, s, st.name, key, None)
@@ -1444,6 +1505,7 @@ def align(work: PathLike, settings: Settings, stop_after: Optional[str] = None) 
     if stop_after in ("features", "database", "match"):
         return dict(out, project=str(proj.root), run_key=key)
     rec, summary = reconstruct_project(proj, s)
+    rec, summary = connect_pieces(proj, rec, summary, s)
     if stop_after == "reconstruct":
         return {"project": str(proj.root), "summary": summary, "run_key": key}
     report, files = health(proj, rec)

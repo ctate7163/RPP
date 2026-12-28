@@ -151,14 +151,87 @@ def thermal_offset_mdeg(rig: Dict[str, Any], T_degC: float, T_ref_degC: Optional
     return {f"{a}_mdeg": th[a] * (float(T_degC) - ref) for a in RIG_ANGLES}
 
 
-def rig_at(rig: Dict[str, Any], sol: Optional[float] = None,
-           T_degC: Optional[float] = None) -> Tuple[np.ndarray, Optional[np.ndarray], Dict[str, Any]]:
+# 1.2.1 (Christian, 24 Dec 2026: "the roll with time of day trend could be quadratic ... also measure the trend with
+# rover heading"): the stereo rotation follows the Sun.  Its place at an image is four numbers, each 0 at the reference:
+# 1.2.1.dev10 (Christian, 24 Dec 2026, 18:40: "let's fit a linear yaw term to the difference of the left and right temps"): the
+# fifth is what the Sun does to the two cameras: the right one's temperature less the left one's, less its mean.  In 1,730
+# pairs of 22 blocks the yaw rises by 0.93 +- 0.14 mdeg per degC, in a straight line, and the Sun's side adds nothing to it.
+SUN_TERMS = ("height", "hour", "ahead", "side", "dT")
+SUN_HEIGHT0, SUN_LMST0_H = 0.75, 14.0      # the medians of the Navcam pairs: the Sun a file's rotation holds at
+SUN_DT0_DEGC = -1.3                        # ... and the mean of the right camera's temperature less the left one's
+
+
+def sun_state(elevation_deg: Any, azimuth_deg: Any = None, lmst_h: Any = None, heading_deg: Any = None,
+              right_minus_left_degC: Any = None) -> Optional[np.ndarray]:
+    """1.2.1: the Sun at an image as (height, hour, ahead, side, dT): the sine of its elevation less :data:`SUN_HEIGHT0`; the
+    local mean solar time less :data:`SUN_LMST0_H` (hours); and how far it stands ahead of (+) or behind the rover and to
+    its right (+) or left, cos(elevation) x the cosine and sine of its azimuth from the rover's heading (degrees from
+    north, clockwise, both); dT the right camera's temperature less the left one's, less :data:`SUN_DT0_DEGC`.  None without
+    an elevation or an hour; ahead and side 0 without a heading, dT 0 without both temperatures."""
+    def num(v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if np.isfinite(v) else None
+    el, az, h, head, dT = num(elevation_deg), num(azimuth_deg), num(lmst_h), num(heading_deg), num(right_minus_left_degC)
+    if el is None or h is None:
+        return None
+    a = None if az is None or head is None else np.radians(az - head)
+    c = float(np.cos(np.radians(el)))
+    return np.array([float(np.sin(np.radians(el))) - SUN_HEIGHT0, h - SUN_LMST0_H,
+                     0.0 if a is None else c * float(np.cos(a)), 0.0 if a is None else c * float(np.sin(a)),
+                     0.0 if dT is None else dT - SUN_DT0_DEGC])
+
+
+def full_sun(v: Any) -> np.ndarray:
+    """Sun states (or an angle's terms) with all of :data:`SUN_TERMS`: a record from before a term was added has 0 for it."""
+    a = np.asarray(v, float)
+    short = len(SUN_TERMS) - a.shape[-1]
+    return a if short <= 0 else np.concatenate([a, np.zeros(a.shape[:-1] + (short,))], axis=-1)
+
+
+def sun_mean(sun: Any) -> Optional[np.ndarray]:
+    """1.2.1: one Sun state of one or of many images (their mean: a rig that stands for all of them)."""
+    if sun is None:
+        return None
+    s = np.atleast_2d(np.asarray([v for v in np.atleast_2d(np.asarray(sun, float)) if np.all(np.isfinite(v))], float))
+    return full_sun(s.mean(0)) if s.size else None
+
+
+def rig_sun_terms(rig: Optional[Dict[str, Any]]) -> Optional[Dict[str, Tuple[float, ...]]]:
+    """1.2.1: the Sun terms {"pitch": (height, hour, ahead, side, dT) mdeg, "yaw": ..., "roll": ...} of a rig file's
+    ``sun`` entry (``<angle>_<term>_mdeg``; dT per degC), None when the file has none (every file up to pf3).  With the hour and the
+    Sun's side in the fit the roll falls by 19 mdeg from the horizon to the zenith, and it does not follow the camera
+    temperature (24 Dec 2026: 2,027 pairs at 274 stations of 30 blocks)."""
+    d = (rig or {}).get("sun") or {}
+    if not isinstance(d, dict):
+        return None
+    out = {a: tuple(float(d.get(f"{a}_{t}_mdeg") or 0.0) for t in SUN_TERMS) for a in RIG_ANGLES}
+    return out if any(any(v) for v in out.values()) else None
+
+
+def sun_offset_mdeg(rig: Dict[str, Any], sun: Any, sun_ref: Any = None) -> Dict[str, float]:
+    """1.2.1: the rig rotation offset (pitch, yaw, roll mdeg) of a rig file's Sun terms at the Sun state ``sun``
+    (:func:`sun_state`; many: their mean), against the reference or against ``sun_ref``."""
+    t, s = rig_sun_terms(rig), sun_mean(sun)
+    if t is None or s is None:
+        return {f"{a}_mdeg": 0.0 for a in RIG_ANGLES}
+    r = sun_mean(sun_ref)
+    s = s if r is None else s - r
+    return {f"{a}_mdeg": float(np.dot(t[a], s)) for a in RIG_ANGLES}
+
+
+def rig_at(rig: Dict[str, Any], sol: Optional[float] = None, T_degC: Optional[float] = None,
+           sun: Any = None) -> Tuple[np.ndarray, Optional[np.ndarray], Dict[str, Any]]:
     """
     The stereo rig (x_sensor = R x_ref + t) of a rig file at ``sol`` and camera temperature ``T_degC``: the file's
     rotation turned by the drift offset at that sol (:func:`drift_offset_mdeg`; pitch, yaw, roll about x, y, z of the
     sensor camera) and - 0.99.11, the rig_T Navcam form - by the temperature offset at that temperature
     (:func:`thermal_offset_mdeg`, when the file has a ``thermal`` entry; without ``T_degC`` none, the rotation at the
-    file's T0).  Returns (R, t, applied): ``t`` is the file's translation when the projects use it (``translation``
+    file's T0) and - 1.2.1 - by the Sun terms at ``sun`` (one Sun state, or those of the images
+    the rig stands for; :func:`sun_offset_mdeg`, when the file has a ``sun`` entry; without a Sun none, the rotation at
+    the reference Sun).  Returns (R, t, applied): ``t`` is the file's translation when the projects use it (``translation``
     "fitted" or "deck": the length set from the rover-deck survey) or None when the block keeps its CAHV baseline.
     0.95.5: "deck" was ignored before - the 6 Nov 2026 rig file (423.60 mm) left every block at its CAHV baseline
     (~424.36 mm).
@@ -180,6 +253,13 @@ def rig_at(rig: Dict[str, Any], sol: Optional[float] = None,
         applied["thermal"] = {"T_degC": float(T_degC), "T0_degC": th["T0"],
                               "rates_mdeg_per_degC": {a: th[a] for a in RIG_ANGLES},
                               "offset_mdeg": {a: off[f"{a}_mdeg"] for a in RIG_ANGLES}}
+    sun_terms_, sun_ = rig_sun_terms(rig), sun_mean(sun)
+    if sun_terms_ is not None and sun_ is not None:
+        off = sun_offset_mdeg(rig, sun_)
+        rv += np.radians(1e-3 * np.array([off[f"{a}_mdeg"] for a in RIG_ANGLES]))
+        applied["sun"] = {"state": sun_.tolist(), "images": len(np.atleast_2d(np.asarray(sun, float))),
+                          "terms_mdeg": {a: list(sun_terms_[a]) for a in RIG_ANGLES},
+                          "offset_mdeg": {a: off[f"{a}_mdeg"] for a in RIG_ANGLES}}
     if np.any(rv):
         R = Rotation.from_rotvec(rv).as_matrix() @ R
     t = None
@@ -318,6 +398,37 @@ def zcam_camera_at(zoom_model: Dict[str, Any], group: str, focus: float, state: 
     # the zoom's fixed distortion terms (forms.ZCAM_FIXED_TERMS) are not forced here: the promoted model's own k1, k2
     # belong together (k1 and k2 correlate 0.98); the block BA holds the fixed values and the joint fits with them
     return forms.ZCAM.colmap_model, p, {"source": f"{group} at focus {float(focus):g} ({src})", "lines": sorted(vals)}
+
+
+def zcam_sequence(gm: Dict[str, Any], sol: Optional[float], sequence: Optional[str]) -> Optional[Dict[str, Any]]:
+    """1.2.1: what the joint recorded of an image's own sequence (a row of ``sequence_offsets`` of a zoom file's ``cameras`` entry: the
+    backlash states it was fitted in, its focal offset); None for a sequence that was not in the joint."""
+    return next((r for r in (gm.get("sequence_offsets") or {}).get("rows") or [] if r.get("sequence") == sequence and r.get("sol") == sol), None)
+
+
+def zcam_image_offsets(gm: Dict[str, Any], sol: Optional[float] = None, sequence: Optional[str] = None,
+                       from_below: bool = False) -> Tuple[List[float], List[str]]:
+    """
+    1.2.1: how far one image's camera stands from the lines of its eye and zoom (``gm``, a zoom file's ``cameras`` entry), as the joint and
+    the blocks have it: the right eye's principal point early in the mission (``pp.early``), a focus that came into place from below
+    (``from_below``), and the focal length of the image's own sequence, where the joint measured one (``sequence_offsets``; for one it
+    did not, their scatter is said).  Returns ([dfx, dfy, dcx, dcy] in full-frame px, [in words]).
+    """
+    df, dc, words = 0.0, [0.0, 0.0], []
+    ea = (gm.get("pp") or {}).get("early") or {}
+    if ea.get("applied") and sol is not None and float(sol) < float(ea.get("before_sol") or 0):
+        dc = [float(ea.get("dcx_px") or 0.0), float(ea.get("dcy_px") or 0.0)]
+        words.append(f"principal point {dc[0]:+.2f}, {dc[1]:+.2f} px before sol {float(ea['before_sol']):g}")
+    if from_below and gm.get("focus_below_offset_px"):
+        df += float(gm["focus_below_offset_px"])
+        words.append(f"fx {df:+.2f} px, its focus came into place from below")
+    own, sd = zcam_sequence(gm, sol, sequence), (gm.get("sequence_offsets") or {}).get("sd_ppm")
+    if own and not own.get("held"):
+        df += float(own["offset_px"])
+        words.append(f"fx {float(own['offset_px']):+.2f} px, as the joint measured this sequence ({own.get('images')} images of {own.get('block')})")
+    elif sd:
+        words.append(f"the joint did not measure this sequence: sequences scatter by {1e-4 * float(sd):.2f} % (1 sigma) in focal length")
+    return [df, df * float(gm.get("aspect") or 1.0), *dc], words
 
 
 # -------------------------------------------------------------------------------------------- label fallback

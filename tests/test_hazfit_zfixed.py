@@ -1,5 +1,4 @@
-"""0.93.1: the Hazcam fit from block results (rpp_studies.calibration.hazfit), the fixed Mastcam-Z distortion terms per zoom, the
-Z joint's fixed globals, and the new Windows scripts."""
+"""Mastcam-Z distortion terms held per zoom, and the stations, frames and exclusions of the shipped site table."""
 import json
 from pathlib import Path
 

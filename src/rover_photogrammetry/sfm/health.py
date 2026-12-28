@@ -63,8 +63,11 @@ DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     "mistied_frames": (0, 1e9, "above"),                    # 0.95.0: any far-field mis-tie warns, none fails
     "held_frame_fraction": (0.02, 0.10, "above"),
     "obs_per_image_p05": (100, 50, "below"),              # warn 100 in 1.1.0 (200 before; 124-171 on good blocks)
-    "cross_station_fraction": (0.008, 0.005, "below"),    # warn 0.008 in 1.1.0 (0.02 before; 0.009-0.019 on good 3-station blocks)
+    # warn 0.008 in 1.1.0 (0.02 before; 0.009-0.019 on good 3-station blocks); fail 0.004 in 1.2.1 (0.005 before; Christian,
+    # 23 Dec 2026, "raise the limits": La Orotava Crater, 0.0043)
+    "cross_station_fraction": (0.008, 0.004, "below"),
     "tied_block_fraction": (0.8, 0.5, "below"),
+    "loose_stations": (0, 1e9, "above"),                    # any station that no tie point holds warns, none fails
     "residual_median_px": (0.5, 1.0, "above"),
     "residual_p95_px": (2.0, 4.0, "above"),
     "residual_eye_ratio": (1.3, 2.0, "above"),
@@ -94,7 +97,9 @@ DEFAULT_THRESHOLDS: Dict[str, tuple] = {
     # attitude_change_p95_deg (block rotation + per-frame scatter) is reported without a verdict; the
     # two parts are judged separately: block_rotation_deg and attitude_residual_p95_deg (label pointing
     # knowledge is ~0.1-0.35 deg per frame; the p95 over nine sites was 0.23-0.69 deg)
-    "attitude_residual_p95_deg": (1.5, 2.0, "above"),      # warn 1.5 in 1.1.0 (0.75 before; 0.18-1.24 on good blocks); fail 2.0 kept (Bell Island Large 2.82)
+    # warn 1.5 in 1.1.0 (0.75 before; 0.18-1.24 on good blocks); fail 3.0 in 1.2.1 (2.0 before; Christian, 23 Dec 2026, "raise
+    # the limits": Bell Island Large, 2.82 with a median of 0.25)
+    "attitude_residual_p95_deg": (1.5, 3.0, "above"),
     "within_station_shift_spread_m": (0.1, 0.4, "above"),   # doubled in v0p20 (user request)
     # 0.97.0 (Christian, 12 Nov 2026: "the arm-workspace station flag should not fail a block"): a station the rover
     # stayed at over several sols (an arm workspace: Taylorfjellet S079D0732, sols 1635-1640, 0.65 m) is judged apart
@@ -665,6 +670,10 @@ def assess_alignment(project: SfmProject, rec, thresholds: Optional[Dict[str, tu
     check("tie points", "tied_block_fraction", (len(comps[0]) / n_st) if comps else None,
           f"largest tied block {len(comps[0]) if comps else 0} of {n_st} stations; "
           f"{sum(len(c) == 1 for c in comps)} stations with no cross-station ties")
+    loose = [", ".join(c) for c in comps[1:]]
+    check("tie points", "loose_stations", sum(len(c) for c in comps[1:]),
+          f"held by their waypoints and label attitudes alone: {'; '.join(loose)}; the setting connect_pieces=true looks for ties through "
+          "far land and adjusts the block once more" if loose else "")
 
     bg = beyond_ground(rec)
     check("tie points", "beyond_ground_fraction", bg["fraction"],

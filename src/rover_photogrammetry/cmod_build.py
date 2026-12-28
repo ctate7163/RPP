@@ -1,6 +1,6 @@
 """
-``rpp cmod build``: RPP's camera model for one Mars 2020 product, as a CAHVOR / CAHVORE written like the
-``GEOMETRIC_CAMERA_MODEL`` group of a PDS label, in ``<product name>.cahvor`` (1.1.3).
+``rpp cmod build``: RPP's camera model for one Mars 2020 product, as a CAHVOR / CAHVORE in ``<product name>.cahvor``:
+as a file of JPL's ``cmod`` library, and like the ``GEOMETRIC_CAMERA_MODEL`` group of a PDS label.
 
 For people who want the camera models and nothing else: it reads the product's label only (no image, no mask
 model, no COLMAP, no GPU) and needs the base install (numpy, scipy, pdr).
@@ -11,12 +11,12 @@ What it does, for a Navcam, Hazcam or Mastcam-Z product:
    the downsampling and the subframe;
 2. RPP's model for that camera (``rpp cmods``: the Navcam / Hazcam law at the temperature and sol; the Mastcam-Z
    zoom model at the focus count and backlash state) gives the intrinsics in the product's own pixels;
-3. a CAHVOR (Mastcam-Z) or CAHVORE (Navcam, Hazcam: the label's own type) is fitted to it over the frame, and the
-   fit's residual is reported;
+3. a CAHVOR (Mastcam-Z) or CAHVORE (Navcam: the general type 3; Hazcam: the fish-eye type 2) is fitted to it over the
+   frame, and the fit's residual is reported.  A camera file's entrance pupil goes into the CAHVORE's E as it is;
 4. the camera is placed with RPP's own pose in the rover navigation frame (``rover_photogrammetry.mast``, the mast file of the
    camera-model folder): a Navcam through the mast's kinematic chain at the label's azimuth and elevation resolver
-   angles and the Navcam temperature (the right camera through the Navcam rig at the sol and temperature); a Hazcam
-   at its mount on the body; a Mastcam-Z camera at its zoom's mount on the mast head.  Where the mast file has no
+   angles and the Navcam temperature (the right camera through the Navcam rig at the sol, the temperature and the
+   Sun of the label); a Hazcam at its mount on the body; a Mastcam-Z camera at its zoom's mount on the mast head.  Where the mast file has no
    mount (Mastcam-Z until the head mounts are fitted from the aligned blocks) or the label has no resolver angles,
    the pose is the label's: its position, pointed to agree best with the label model's rays - and the file says so.
    Both differences from the label are reported: the lens model's in pixels after the best rotation, and the pose's.
@@ -27,8 +27,8 @@ frame).  Pixel coordinates are the label's convention: (0, 0) is the center of t
     rpp cmod build ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.IMG
     -> ZL0_0464_0708130229_159RAD_N0260630ZCAM03381_0340LMA01.cahvor
 
-Read it back with any PDS3 / ODL reader, e.g. ``pvl.load(path)["GEOMETRIC_CAMERA_MODEL"]``, or with
-:func:`read_cahvor`.
+Read it back with JPL's ``cmod_read``, with mrcal (``mrcal.cameramodel(path)``), with any PDS3 / ODL reader, e.g.
+``pvl.load(path)["GEOMETRIC_CAMERA_MODEL"]``, or with :func:`read_cahvor`.
 """
 from __future__ import annotations
 
@@ -82,11 +82,13 @@ def rpp_camera(label: Dict[str, Any], name: str, cmods: Optional[PathLike] = Non
     """
     RPP's camera for a product, as COLMAP parameters in the product's own pixels (corner origin):
     {"model", "params", "width", "height", "geometry", "family", "eye", "sol", "source": [lines], "inputs": {...},
-    "files": {name: sha12}, "extrapolated": [reasons]}.  ``name``: the product's file name; ``cmods``: a camera-model
+    "files": {name: sha12}, "extrapolated": [reasons], "pupil": (e0, e1, e2) in meters or None}.  With a pupil the parameters are those of
+    a camera whose rays start ahead of its center (:mod:`rover_photogrammetry.calib.pupil`).  ``name``: the product's file name; ``cmods``: a camera-model
     folder (default the models in use, ``rpp cmods status``).  Raises :class:`NoModel` when RPP has none.
     """
     from . import calib
     from .calib import models as M
+    from .calib.pupil import KEY, pupil_of
     from .filenames import parse_filename
     from .labels import camera_temperature, label_float
     fn = parse_filename(Path(name).name)
@@ -96,7 +98,7 @@ def rpp_camera(label: Dict[str, Any], name: str, cmods: Optional[PathLike] = Non
                       f"instrument {fn.instrument!r}")
     geo = frame_geometry(label, fam, fn.downsample_scale)
     out: Dict[str, Any] = {"family": fam, "eye": eye, "sol": int(fn.sol), "geometry": geo, "source": [], "files": {},
-                           "extrapolated": [], "inputs": {"sol": int(fn.sol)}}
+                           "extrapolated": [], "inputs": {"sol": int(fn.sol)}, "pupil": None}
     if fam in ("N", "F", "R"):
         if not M.has_camera_file(fam, eye, cmods):
             raise NoModel(f"no RPP model for the {INSTRUMENT_NAMES[fam]} {eye} in {M._folder(cmods)}")
@@ -114,6 +116,9 @@ def rpp_camera(label: Dict[str, Any], name: str, cmods: Optional[PathLike] = Non
             out["source"].append(f"early-mission offsets applied (before sol {applied['early_mission']['before_sol']:g})")
         if T is None:
             out["extrapolated"].append("no camera temperature in the label: the model is at its reference temperature")
+        out["pupil"] = pupil_of(model)
+        out["extrapolated"] += [f"the model holds a term that this file does not - {p}" for p in calib.forms.not_applied(model)     # 1.2.1.dev19
+                                if not p.startswith(KEY)]                  # the pupil goes into E (build)
     else:
         zoom = fn.zoom_mm
         zm = M.load_zcam(int(zoom), cmods) if zoom else None
@@ -126,19 +131,26 @@ def rpp_camera(label: Dict[str, Any], name: str, cmods: Optional[PathLike] = Non
             raise NoModel("the label has no INSTRUMENT_STATE_PARMS.FOCUS_POSITION_COUNT: the Mastcam-Z model needs it")
         if fn.camera_group not in (zm.get("cameras") or {}):
             raise NoModel(f"{fn.camera_group} is not in {Path(zm['file']).name} ({sorted(zm.get('cameras') or {})})")
-        from .sfm.backlash import default_found_path, is_low_backlash, load_low_backlash
-        listed = is_low_backlash({"stem": fn.stem, "sequence": fn.sequence, "sol": fn.sol, "camera_group": fn.camera_group},
-                                 load_low_backlash(found=default_found_path()))
-        state = calib.focus_state(listed, fn.camera_group)
+        from .sfm.backlash import default_found_path, is_focus_from_below, is_low_backlash, load_focus_below, load_low_backlash
+        gm = zm["cameras"][fn.camera_group]
+        row = {"stem": fn.stem, "sequence": fn.sequence, "sol": fn.sol, "camera_group": fn.camera_group}
+        listed = is_low_backlash(row, load_low_backlash(found=default_found_path()))
+        # the state that the joint fitted this sequence in, before the lists: some of its low sequences are only on the found list, which
+        # is where the blocks ran and nowhere else (27 Dec 2026: 24 of 376, 451 images; 0.3 to 0.9 % in focal length)
+        own = (calib.constrain.zcam_sequence(gm, int(fn.sol), fn.sequence) or {}).get("states") or []
+        state = calib.focus_state(own == ["regular"] if len(own) == 1 else listed, fn.camera_group)
         mname, params, info = calib.zcam_camera_at(zm, fn.camera_group, focus, state)
+        below = bool(gm.get("focus_below_offset_px")) and is_focus_from_below(row, load_focus_below())
+        d, words = calib.constrain.zcam_image_offsets(gm, int(fn.sol), fn.sequence, below)
+        params[:4] = [float(p + v) for p, v in zip(params[:4], d)]
         f = Path(zm["file"])
         out["files"][f.name] = M.sha12(f)
         low = "low" if state == "regular" else ("single" if calib.forms.is_single_state(fn.camera_group) else "high")
         out["inputs"].update(zoom_mm=int(zoom), focus_position_count=float(focus), backlash_state=low)
         out["source"].append(f"{f.name}: {fn.camera_group} at focus count {focus:g}, backlash state {low}"
-                             + (" (the sequence is on RPP's low-state list)" if listed else "")
-                             + f"; from its {', '.join(info['lines']) or 'f0 and slope'} lines")
-        fr = (zm["cameras"][fn.camera_group].get("focus_range") or [None, None])
+                             + (" (the joint's, for this sequence)" if len(own) == 1 else " (the sequence is on RPP's low-state list)" if listed else "")
+                             + f"; from its {', '.join(info['lines']) or 'f0 and slope'} lines" + "".join(f"; {x}" for x in words))
+        fr = gm.get("focus_range") or [None, None]
         if fr[0] is not None and not (float(fr[0]) <= float(focus) <= float(fr[1])):
             out["extrapolated"].append(f"focus count {focus:g} is outside the calibrated range {fr[0]:g} to {fr[1]:g}")
     last = last_calibrated_sol()
@@ -154,11 +166,13 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
           step: Optional[float] = None, pose: str = "rpp") -> Dict[str, Any]:
     """
     RPP's CAHVOR(E) for a product from its label (module docstring).  ``kind``: ``"CAHVOR"`` or ``"CAHVORE"``
-    (default: the type of the label's own model).  Returns {"model" (:class:`rover_photogrammetry.cmod.CameraModel`, in the label's
+    (default: the kind of the label's own model).  Returns {"model" (:class:`rover_photogrammetry.cmod.CameraModel`, in the label's
     reference frame), "fit" (the CAHVOR(E)'s residual against RPP's model, px), "label_difference" (against the
     label's model after the best rotation, px; None when the label has none), "camera" (:func:`rpp_camera`),
     "reference": {...}, "text" (the file's contents)}.
     """
+    from dataclasses import replace
+
     from .cmod import CameraModel, PixelCamera, compare_cameras, fit_to_colmap
     from .labels import label_get
     cam = rpp_camera(label, name, cmods)
@@ -167,7 +181,9 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
     lab = CameraModel.from_label(gcm, w, h) if gcm and gcm.get("MODEL_COMPONENT_1") is not None else None
     ltype = str((gcm or {}).get("MODEL_TYPE", "")).upper()
     kind = (kind or (ltype if ltype in ("CAHVOR", "CAHVORE") else ("CAHVORE" if cam["family"] != "Z" else "CAHVOR"))).upper()
-    mtype = int(lab.mtype) if (lab is not None and lab.mtype) else 2
+    # Christian, 27 Dec 2026: the general type for the Navcams.  The labels' type, a pure fish-eye (2), misses them by up to 4.8 px in the
+    # far corners, the general one by 1.5.  For the Hazcams it gains nothing (0.002 px rms)
+    mtype = 3 if cam["family"] == "N" else 2
     step = float(step or max(8.0, 48.0 * max(w, h) / 5120.0))
     try:
         fit, rep = fit_to_colmap(cam["model"], cam["params"], w, h, kind, mtype, step=step,
@@ -179,10 +195,17 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
     diff = None
     cmp_ = None
     if lab is not None:
-        # RPP's camera against the label's: the rotation that makes their rays agree best, and what is left
-        cmp_ = compare_cameras(PixelCamera.colmap(cam["model"], cam["params"], w, h), PixelCamera.cahv(lab), step=step)
+        # RPP's camera against the label's: the rotation that makes their rays agree best, and what is left.  Both without their entrance
+        # pupils, which do not act on far points.  The Navcam labels of sols 9 to 242 have one, up to 8 px at 1 m; with it in, only the middle
+        # sixth of the frame passed as invertible, and sol 9 read 0.8 px rms in place of 2.8
+        far = replace(lab, E=np.zeros(3)) if lab.E is not None else lab
+        cmp_ = compare_cameras(PixelCamera.colmap(cam["model"], cam["params"], w, h), PixelCamera.cahv(far), step=step)
         diff = {k: float(cmp_[k]) for k in ("rms_px", "p95_px", "max_px", "rotation_deg", "coverage")}
         diff["center_rms_px"], diff["corner_rms_px"] = float(cmp_["centre_rms_px"]), float(cmp_["corner_rms_px"])
+    if cam["pupil"] and fit.E is not None:                       # after the fit, which is to the rays of far points
+        fit.E = np.array(cam["pupil"])
+    elif cam["pupil"]:
+        cam["extrapolated"].append("a CAHVOR has no place for this camera's entrance pupil: " + _pupil_text(cam))
     # 1. RPP's own pose: the mast chain at the label's resolver angles, the rigs and the mounts (rover_photogrammetry.mast)
     from . import mast as MM
     from .labels import camera_temperature
@@ -197,7 +220,8 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
         ref = {"name": "ROVER_NAV_FRAME", "index": ref.get("index"), "solution_id": ref.get("solution_id")}
         pose_text = "RPP's own: " + "; ".join(P["source"][1:])
         cam["source"].append("pose: " + P["source"][0])
-        cam["files"][Path(mast["file"]).name] = _sha12(mast["file"])
+        cam["files"].update({Path(x).name: _sha12(x) for x in [mast["file"], *P["files"]]})
+        cam["extrapolated"] += P["extrapolated"]
         if cmp_ is not None:                                     # how far RPP's pose is from the label's
             _, R_lab_from_ref = lab.camera_frame()
             R_fit = cmp_["R_b_from_a"].T @ R_lab_from_ref        # the label's pointing for RPP's intrinsics
@@ -215,7 +239,7 @@ def build(label: Dict[str, Any], name: str, kind: Optional[str] = None, cmods: O
     else:
         model = fit
         ref = {"name": "CAMERA_FRAME", "index": None, "solution_id": None}
-        pose_text = f"none: the model is in its own camera frame, C = 0, A = z ({P['why']}; the label has no camera model)"
+        pose_text = f"none: the model is in its own camera frame, C at 0, A along z ({P['why']}; the label has no camera model)"
         pose_kind = "camera"
     pose = pose_text
     model.width, model.height = w, h
@@ -231,13 +255,24 @@ def _sha12(f: PathLike) -> str:
     return sha12(f)
 
 
+def _pupil_text(cam: Dict[str, Any], deg: float = 48.0, m: float = 2.0) -> str:
+    """What a camera's entrance pupil does, in words (48 deg: a Navcam's side edge)."""
+    from .calib.pupil import pupil_shift
+    th = np.radians(deg)
+    s = float(pupil_shift(th, cam["pupil"]))
+    return (f"a ray {deg:g} deg off the axis starts {1e3 * s:.2f} mm ahead of the center, which moves a point {m:g} m away by "
+            f"{abs(cam['params'][0] * s * np.sin(th) / m):.1f} px")
+
+
 def _vec(v: Sequence[float], precision: int) -> str:
     return "(" + ",".join(f"{float(x):.{precision}g}" for x in v) + ")"
 
 
 def cahvor_text(res: Dict[str, Any], precision: int = 12) -> str:
-    """The ``.cahvor`` file: comment lines with what the model is and where it comes from, then the model as a PDS3
-    ``GEOMETRIC_CAMERA_MODEL`` group, then ``END``."""
+    """The ``.cahvor`` file: comment lines with what the model is and where it comes from, the model as a file of JPL's
+    ``cmod`` library (inside a comment, so that a PDS reader passes over it), the same model as a PDS3
+    ``GEOMETRIC_CAMERA_MODEL`` group, then ``END``.  JPL's reader looks for "C =", "A =" ... from the top of the file on,
+    comments included, so no comment line holds an equals sign."""
     from . import __version__
     m, cam, rep, diff, ref = res["model"], res["camera"], res["fit"], res["label_difference"], res["reference"]
     g = cam["geometry"]
@@ -248,11 +283,13 @@ def cahvor_text(res: Dict[str, Any], precision: int = 12) -> str:
          f"instrument: {INSTRUMENT_NAMES[cam['family']]} {cam['eye']}".rstrip() + f"; sol {cam['sol']}",
          *[f"model: {s}" for s in cam["source"]],
          f"model files: {files}",
-         f"pixels: this product's own, {g['width']} x {g['height']}, (0, 0) = the center of its first pixel"
+         f"pixels: this product's own, {g['width']} x {g['height']}, (0, 0) is the center of its first pixel"
          + (f"; downsampled x{1 / g['scale']:g}" if g["scale"] != 1 else "")
          + (f"; sub-frame at ({g['left']}, {g['top']})" if (g["left"] or g["top"]) else ""),
          f"pose: {res['pose']}",
-         f"{m.kind} fit to RPP's model over the frame: rms {rep['rms_px']:.3f} px, max {rep['max_px']:.3f} px"]
+         f"{m.kind}{'' if m.E is None else f' of type {m.mtype}'} fit to RPP's model over the frame: rms {rep['rms_px']:.3f} px, max {rep['max_px']:.3f} px"]
+    if m.E is not None and np.any(m.E):
+        C.append("entrance pupil: E is RPP's own, " + _pupil_text(cam))
     if diff:
         C.append(f"lens model against the label's own, after the best rotation: rms {diff['rms_px']:.2f} px, 95 % "
                  f"{diff['p95_px']:.2f} px, max {diff['max_px']:.2f} px")
@@ -264,7 +301,8 @@ def cahvor_text(res: Dict[str, Any], precision: int = 12) -> str:
         C.append("EXTRAPOLATED: " + e)
     ids = [c for c in COMPONENTS[:4 if m.O is None else (6 if m.E is None else 9)]]
     d = m.to_label_dict(precision)
-    L = [f"/* {c} */" for c in C] + [""]
+    C.append("the model stands here twice: for JPL's cmod library and mrcal, and as a PDS label group")
+    L = [f"/* {c.replace('=', ':')} */" for c in C] + ["", "/*", m.jpl_text(precision), "*/", ""]
     kv: List[Tuple[str, str]] = [
         ("CALIBRATION_SOURCE_ID", '"RPP_' + __version__ + "_" + "_".join(cam["files"].values()) + '"'),
         ("MODEL_DESC", '"' + RESEARCH_NOTE + '"'),
@@ -297,21 +335,25 @@ def summary(res: Dict[str, Any]) -> Dict[str, Any]:
             "instrument": f"{INSTRUMENT_NAMES[cam['family']]} {cam['eye']}".strip(), "inputs": cam["inputs"],
             "geometry": cam["geometry"], "source": cam["source"], "model_files": cam["files"],
             "colmap": {"model": cam["model"], "params": cam["params"], "width": cam["width"], "height": cam["height"],
-                       "pixel_origin": "corner of the first pixel"},
+                       "pixel_origin": "corner of the first pixel",
+                       # the parameters belong to it: without it near points are off (rover_photogrammetry.calib.pupil.apply_pupil takes it into account)
+                       "entrance_pupil_m": list(cam["pupil"]) if cam["pupil"] else None},
             "fit": {k: v for k, v in res["fit"].items() if isinstance(v, (int, float, str, bool)) or v is None},
             "label_difference": res["label_difference"], "extrapolated": cam["extrapolated"]}
 
 
 def read_cahvor(path: PathLike):
-    """A ``.cahvor`` file (or any text with a PDS3 ``GEOMETRIC_CAMERA_MODEL`` group) as a
-    :class:`rover_photogrammetry.cmod.CameraModel`: ``project(X)`` gives pixels (pixel-center origin) for points in the file's
-    reference frame."""
-    import pvl
-
+    """A ``.cahvor`` file as a :class:`rover_photogrammetry.cmod.CameraModel`: ``project(X)`` gives pixels (pixel-center origin) for points
+    in the file's reference frame.  Takes RPP's files, those of JPL's ``cmod`` library and of mrcal, and any text with a
+    PDS3 ``GEOMETRIC_CAMERA_MODEL`` group (RPP's own before 1.2.1)."""
     from .cmod import CameraModel
-    from .labels import _plain
-    g = _plain(pvl.load(str(path)))["GEOMETRIC_CAMERA_MODEL"]
-    return CameraModel.from_label(g)
+    cm = CameraModel.from_jpl_text(Path(path).read_text(encoding="utf-8"))
+    if cm is None:
+        import pvl
+
+        from .labels import _plain
+        cm = CameraModel.from_label(_plain(pvl.load(str(path)))["GEOMETRIC_CAMERA_MODEL"])
+    return cm
 
 
 def build_file(product: PathLike, out_dir: Optional[PathLike] = None, kind: Optional[str] = None,

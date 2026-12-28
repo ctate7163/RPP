@@ -1,4 +1,4 @@
-"""The 0.96 freeze driver (rpp_studies.calibration.freeze): its steps in a dry run, the mask gate, the status."""
+"""The smallest triangulation angle that two sites of the shipped table ask for."""
 from __future__ import annotations
 
 

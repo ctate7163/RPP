@@ -125,6 +125,24 @@ def test_align_refuses_a_folder_without_processed(tmp_path, capsys, clean_env):
     assert '"state": "failed"' in capsys.readouterr().out
 
 
+def test_cli_doctor(capsys):
+    from rover_photogrammetry.cli import main
+    rc = main(["doctor"])
+    out = capsys.readouterr().out
+    assert rc in (0, 1) and "camera models" in out and "pycolmap" in out
+
+
+def test_a_studys_command_is_not_there_without_the_studies(monkeypatch, capsys):
+    """`rpp calib`, `rpp zcam-states` and `rpp maps` come with the authors' own package; without it RPP does not have them."""
+    from rover_photogrammetry.cli import main
+    for m in ("rpp_studies", "rpp_studies.calibration.cli", "rpp_studies.sites.cli"):
+        monkeypatch.setitem(sys.modules, m, None)                                             # as if they were not there
+    for command in ("calib navcam --blocks x", "maps all", "zcam-states"):
+        with pytest.raises(SystemExit) as stopped:
+            main(command.split())
+        assert stopped.value.code == 2 and "invalid choice" in capsys.readouterr().err
+
+
 def test_gui_command_writes_open_in_colmap(tmp_path):
     """22 Oct: batch runs had no open_in_colmap.bat; GUI files are now on by default and `rpp gui` writes them for
     finished projects."""

@@ -341,7 +341,7 @@ class SfmProject:
                zcam_low_backlash: Optional[PathLike] = None, zcam_line_params: Optional[Dict[str, Any]] = None,
                zcam_low_backlash_found: Optional[PathLike] = None, zcam_rig_fit: Optional[str] = None,
                navcam_distortion: str = "fisheye_tangential", zcam_hold_f_images: int = ZCAM_HOLD_F_IMAGES,
-               zcam_min_zoom_images: int = ZCAM_MIN_ZOOM_IMAGES,
+               zcam_min_zoom_images: int = ZCAM_MIN_ZOOM_IMAGES, zcam_free_f_zooms: Sequence[int] = (),
                navcam_rig: str = NAVCAM_RIG, navcam_cameras: Optional[PathLike] = None,
                zcam_zero_terms: Optional[Sequence[str]] = None,
                zcam_focus_model_file: Optional[PathLike] = None,
@@ -371,6 +371,8 @@ class SfmProject:
         the project records its path and SHA-256 (``settings["zcam_focus_model"]``).
         ``zcam_min_zoom_images`` (0.95.0, default 6): an eye and zoom with fewer images at the site keeps every bin
         at the model (``held_at_model``: all parameters fixed; the lines and the health checks leave it alone).
+        ``zcam_free_f_zooms`` (1.2.1.dev18, default none): zooms in mm whose bins refine their focal length however few
+        images they have, from the model's value on; the principal point and the distortion stay at the model.
         ``zcam_hold_f_images`` (default 2): with ``"focus_model"``, bins of at most this many images hold their
         focal length at the model (a bin of one or two images constrains it poorly).
         Mastcam-Z left and right exposures have different spacecraft clocks, so they are separate frames (no rig
@@ -571,7 +573,7 @@ class SfmProject:
             cameras = _split_by_focus(images, cameras, instruments, float(zcam_focus_bin), zcam_bin_refine,
                                       fmodel, int(zcam_hold_f_images), line_params=zcam_line_params,
                                       line_form=zcam_line_form, by=zcam_bin_by,
-                                      min_zoom_images=int(zcam_min_zoom_images))
+                                      min_zoom_images=int(zcam_min_zoom_images), free_f_zooms=zcam_free_f_zooms)
 
         _align_priors_to_cameras(images, cameras)
         rig = _rig_from_pairs([r for r in images if instruments.get(r["camera_group"]) != "Z"])
@@ -624,6 +626,7 @@ class SfmProject:
                     "zcam_hold_f_images": int(zcam_hold_f_images) if zcam_intrinsics == "focus_model" else None,
                     "zcam_min_zoom_images": (int(zcam_min_zoom_images)      # 0.95.0 (a Mastcam-Z setting)
                                              if any(f == "Z" for f in instruments.values()) else None),
+                    "zcam_free_f_zooms": sorted({int(z) for z in zcam_free_f_zooms or ()}) or None,   # 1.2.1.dev18
                     "zcam_focus_model": focus_info,
                     "zcam_focus_bin": float(zcam_focus_bin) if zcam_focus_bin else None,
                     "zcam_bin_by": zcam_bin_by if any(f == "Z" for f in instruments.values()) else None,
@@ -659,6 +662,7 @@ class SfmProject:
                     # 0.99.11: the rig_T form's temperature rates and the block's reference temperature (the rig and
                     # eye cameras are set at it; the temperature bins turn their rigs about it), else False
                     "navcam_rig_thermal": ((nav_info.get("rig") or {}).get("thermal") or False),
+                    **({"navcam_rig_sun": nav_info["rig"]["sun"]} if (nav_info.get("rig") or {}).get("sun") else {}),
                     "navcam_cameras": {"dir": str(nav_dir), "fingerprint": navcam_cameras_fingerprint(nav_dir),
                                        "models_fingerprint": calib.models_fingerprint(nav_dir), **nav_info}})
         haz = sorted(k for k, f in instruments.items() if f in HAZCAM_FAMILIES)
@@ -843,7 +847,8 @@ from .backlash import DEFAULT_BACKLASH_RATIO as ZCAM_NO_MODEL_HIGH_RATIO  # noqa
 def _split_by_focus(images: List[Dict[str, Any]], cameras: Dict[str, Dict[str, Any]], families: Dict[str, str],
                     width: float, refine: str, model: Optional[Dict[str, Any]] = None,
                     hold_f_images: int = 0, line_params: Optional[Dict[str, Any]] = None,
-                    line_form: Any = None, by: str = "focus", min_zoom_images: int = 0) -> Dict[str, Dict[str, Any]]:
+                    line_form: Any = None, by: str = "focus", min_zoom_images: int = 0,
+                    free_f_zooms: Sequence[int] = ()) -> Dict[str, Dict[str, Any]]:
     """Replace each Mastcam-Z camera by one camera per focus bin (see ``SfmProject.create``).  ``model``: the
     focal-length model (:func:`zcam_focus_model`); bins then start from it, and bins of at most ``hold_f_images``
     images hold f there.  The model's temperature and sol terms are evaluated at the bin's median focal-plane
@@ -855,6 +860,10 @@ def _split_by_focus(images: List[Dict[str, Any]], cameras: Dict[str, Dict[str, A
         rows = [r for r in images if r["camera_group"] == group]
         # 0.95.0: too few images of this eye and zoom at the site - every bin held at the model
         held_zoom = bool(min_zoom_images) and 0 < len(rows) < int(min_zoom_images)
+        # 1.2.1.dev18 (Christian, 25 Dec 2026: "The 26 mm really is that variable, so let its focal length move by that
+        # amount"): held at a focal length 4 to 6 % too long, the 26 mm frames of Seitah Overlook and Chal Rocks slid 0.7
+        # to 2.2 m and 0.17 m back along their line of sight
+        free_f = forms.zcam_key_zoom(group) in {int(z) for z in free_f_zooms or ()}
         bins = focus_bins([r["focus_count"] for r in rows], width)
         gm = (model or {}).get("cameras", {}).get(group)
         all_counts = [r["focus_count"] for r in rows if r["focus_count"] is not None]
@@ -1002,7 +1011,11 @@ def _split_by_focus(images: List[Dict[str, Any]], cameras: Dict[str, Dict[str, A
                 seqs = sorted({str(r.get("sequence")) for r in members if r.get("sequence")})
                 sols_ = sorted({int(r["sol"]) for r in members if r.get("sol") is not None})
                 extra = dict(extra, sequence=seqs[0] if len(seqs) == 1 else None, sequence_sol=sols_[0] if len(sols_) == 1 else None)
-            if held_zoom and not gm:
+            if free_f:
+                fixed = [n_ for n_ in FULL_OPENCV_NAMES if n_ not in ("fx", "fy")]
+                src += "; principal point and distortion held, f refined (zcam_free_f_zooms)"
+                extra = dict(extra, held_at_model=False, held_except_f=True)
+            elif held_zoom and not gm:
                 # 0.99.11 (Seitah Overlook sol 121): a zoom without a focus model has no model to hold its few images
                 # at - its start is the label's f (x the high-state ratio), about 1 % off.  Held, a frame slides along
                 # the boresight (26 mm: 3.4 m at 340 m; the station-shift test then drops it): the principal point and
@@ -1197,6 +1210,9 @@ def navcam_rig_epochs(images: List[Dict[str, Any]], rig: Dict[str, Any], gap: fl
     if T_rig is None:
         _T = [float(r["camera_temperature_degC"]) for r in nav if r.get("camera_temperature_degC") is not None]
         T_rig = float(np.median(_T)) if _T else None
+    # 1.2.1: Sun terms at the block's mean Sun as well: the temperature bins turn every epoch rig about it
+    from .start_cameras import navcam_sun
+    sun = (navcam_sun(nav) or None) if shipped and calib.constrain.rig_sun_terms(shipped) else None
     table = []
     for k, (a, b) in enumerate(eps):
         key = "N" if k == 0 else f"N#{k}"
@@ -1218,10 +1234,10 @@ def navcam_rig_epochs(images: List[Dict[str, Any]], rig: Dict[str, Any], gap: fl
                 r["instrument"] = f"{r['instrument']}#{k}"
         else:
             rig["N"]["epoch"] = ep
-        if shipped and (shipped.get("drift") or calib.rig_thermal_terms(shipped)):
+        if shipped and (shipped.get("drift") or calib.rig_thermal_terms(shipped) or sun):
             # 0.99.11: a rig with temperature rates (the rig_T form) at the block's reference temperature - the one the
             # start rig and the eye cameras were set at - so that the temperature bins turn every epoch rig about it
-            R2, _, applied = calib.rig_at(shipped, float(np.median(sols)), T_rig)
+            R2, _, applied = calib.rig_at(shipped, float(np.median(sols)), T_rig, sun)
             ent["R_sensor_from_ref"] = R2.tolist()
             ent["epoch"]["drift_applied"] = applied
         ent["rotation_source"] = (base.get("rotation_source", "CAHV")

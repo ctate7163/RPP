@@ -239,6 +239,41 @@ class CameraModel:
             lines.append(f"  {k:<32s}= {val}")
         return "\n".join(lines)
 
+    def jpl_text(self, precision: int = 12) -> str:
+        """The model as a file of JPL's ``cmod`` library, which its ``cmod_read`` and mrcal read: one vector a line, zeros
+        for the covariances (not given), then the scale factors, the principal point and the angle between the axes."""
+        num = lambda x: repr(float(f"{x:.{precision}g}"))                  # noqa: E731  "1.0", never "1": mrcal stops at a vector of integers
+        kind = {"CAHV": "CAHV = perspective, linear", "CAHVOR": "CAHVOR = perspective, distortion"}.get(self.kind)
+        if kind is None:
+            mtype = self.mtype or 1
+            kind = f"CAHVORE{mtype}" + {1: " = perspective, distortion, pupil", 2: " = fish-eye"}.get(
+                mtype, f",{num(self.mparm)} = general")
+        zeros = lambda n: [" 0" * n] * n                                   # noqa: E731
+        names = [k for k in "CAHVORE" if getattr(self, k) is not None]
+        _, lin = self.decompose()
+        th = -lin["hv_angle_deg"]                                          # as cmod_cahv_internal signs it
+        return "\n".join(
+            [f"Model = {kind}", ""]
+            + ([f"Dimensions = {self.width} {self.height}", ""] if self.width and self.height else [])
+            + [f"{k} = " + " ".join(f"{num(x):>19s}" for x in getattr(self, k)) for k in names]
+            + ["", "S =", *zeros(3 * len(names)), ""]
+            + [f"{k:<5s} = {num(v)}" for k, v in (("Hs", lin["hs"]), ("Hc", lin["hc"]), ("Vs", lin["vs"]), ("Vc", lin["vc"]))]
+            + [f"Theta = {num(np.radians(th))} ({th:.6f} deg)", "", "S internal =", *zeros(5)])
+
+    @classmethod
+    def from_jpl_text(cls, text: str) -> Optional["CameraModel"]:
+        """The model in a file of JPL's ``cmod`` library or of mrcal (:meth:`jpl_text`); None when ``text`` has no such lines."""
+        import re                                                          # here: an import at the top would make every station again
+        kv = dict(re.findall(r"^[ \t]*(Model|Dimensions|[CAHVORE])[ \t]*=[ \t]*(\S.*?)[ \t\r]*$", text, re.M))
+        if not all(k in kv for k in "CAHV"):
+            return None
+        t = re.match(r"CAHVORE\s*(\d)(?:\s*,\s*([-+.\deE]+))?", kv.get("Model", ""))
+        if "E" in kv and t is None:
+            raise ValueError("a CAHVORE needs its type, a line such as 'Model = CAHVORE2 = fish-eye'")
+        w, h = (int(float(x)) for x in kv["Dimensions"].split()[:2]) if "Dimensions" in kv else (None, None)
+        return cls(*(np.array(kv[k].split(), float) if k in kv else None for k in "CAHVORE"), int(t[1]) if t else None,
+                   float(t[2] or 0) if t else 0.0, w, h, meta={"source": "JPL cmod file"})
+
 
 # ---------------------------------------------------------------- COLMAP bridge
 def pixel_grid(width: int, height: int, step: float = 64.0, margin: float = 0.5) -> np.ndarray:

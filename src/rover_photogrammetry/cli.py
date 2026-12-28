@@ -875,10 +875,10 @@ LOOSE_FUSION_CODES = FUSION_CODES_0P99 + (DENSE_CODE_0P99, FUSION_CODE_1P0)
 
 
 def fusion_code() -> str:
-    """A hash of the fusion's code, ``sfm/dense.py``."""
+    """A hash of the fusion's code, ``sfm/dense.py``, read as under the package's old name (1.2.2)."""
     import hashlib
     f = Path(__file__).resolve().parent / "sfm" / "dense.py"
-    return hashlib.sha1(b"dense.py" + f.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+    return hashlib.sha1(b"dense.py" + f.read_bytes().replace(b"\r\n", b"\n").replace(b"rover_photogrammetry", b"rpp")).hexdigest()[:16]
 
 
 def _fusion_record(ws, so, fo, size, a, write: bool = False):

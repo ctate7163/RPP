@@ -311,6 +311,19 @@ def split_by_temperature(rec, project, temps: Dict[str, Dict[str, Any]], bin_deg
             ts_ = [frame_T[f] for f, e in fbin.items() if e == b and f in frame_T]
             if ts_:
                 bin_T[b] = float(np.median(ts_))
+    # 1.2.1: and by the rig's Sun terms, from the mean Sun the block's rigs were set at to the mean Sun of the frames that
+    # each rig has in the bin
+    rig_sun = (thermal_model or {}).get("rig_sun")
+    bin_sun: Dict[Any, np.ndarray] = {}
+    if rig_sun:
+        from .start_cameras import navcam_sun
+        row_of = {r["name"]: r for r in project.images}
+        by_rig: Dict[Any, List[Dict[str, Any]]] = {}
+        for f, b in fbin.items():
+            by_rig.setdefault((int(rec.frames[f].rig_id), b), []).extend(
+                row_of[rec.images[d.id].name] for d in rec.frames[f].data_ids
+                if d.id in reg and rec.images[d.id].camera_id in nav_cids and rec.images[d.id].name in row_of)
+        bin_sun = {k: calib.constrain.sun_mean(v) for k, rows_ in by_rig.items() if (v := navcam_sun(rows_))}
     turned: List[Dict[str, Any]] = []
 
     def _rig_of(rid: int, b) -> int:
@@ -326,6 +339,9 @@ def split_by_temperature(rec, project, temps: Dict[str, Dict[str, Any]], bin_deg
             if rig_th and ref in nav_cids and sid.id in nav_cids and b in bin_T:
                 pose_, d_ = _turn_rig(pose_, rig_th, bin_T[b])
                 turned.append({"rig": int(rid), "bin_degC": list(b), "T_bin_degC": bin_T[b], "offset_mdeg": d_})
+            if rig_sun and ref in nav_cids and sid.id in nav_cids and (int(rid), b) in bin_sun:
+                pose_, d_ = _turn_rig_sun(pose_, rig_sun, bin_sun[(int(rid), b)])
+                turned.append({"rig": int(rid), "bin_degC": list(b), "sun": bin_sun[(int(rid), b)].tolist(), "sun_offset_mdeg": d_})
             r.add_sensor(sensor(_bin_cam(sid.id, b)), pose_)
         new.add_rig(r)
         rig_for[(rid, b)] = next_rid
@@ -360,22 +376,38 @@ def split_by_temperature(rec, project, temps: Dict[str, Dict[str, Any]], bin_deg
         new.add_point3D(pt.xyz, tr, pt.color)
     if rig_th:
         proj.settings["navcam_bin_rigs_turned"] = {"rig_thermal": dict(rig_th), "rigs": turned}
+    if rig_sun:
+        proj.settings.setdefault("navcam_bin_rigs_turned", {"rigs": turned})["rig_sun"] = dict(rig_sun)
     return new, proj, rows
+
+
+def _turn_rig_sun(pose, rig_sun: Dict[str, Any], sun: np.ndarray):
+    """1.2.1: a Navcam rig's sensor_from_rig turned by the rig's Sun terms from the Sun the block's rig was set at
+    (``rig_sun["state"]``) to ``sun``; the right camera's center in the reference frame is kept (:func:`_turn_rig`)."""
+    full = calib.constrain.full_sun
+    ds = full(sun) - full(rig_sun["state"])
+    d = {a: float(np.dot(full(rig_sun["terms_mdeg"][a]), ds)) for a in ("pitch", "yaw", "roll")}
+    return _turned(pose, d), d
 
 
 def _turn_rig(pose, rig_th: Dict[str, float], T_bin: float):
     """0.99.11: a Navcam rig's sensor_from_rig turned by the rig's temperature rates from ``rig_th["T0_degC"]`` (the
     temperature the block's rig was set at) to ``T_bin``: R' = Rot(rates (T_bin - T0)) R, with the right camera's center
     in the reference frame kept (t' = R' R^T t).  Returns (the new pose, {pitch, yaw, roll} mdeg)."""
-    import pycolmap
-    from scipy.spatial.transform import Rotation
     dT = float(T_bin) - float(rig_th["T0_degC"])
     d = {a: float(rig_th.get(f"{a}_mdeg_per_degC") or 0.0) * dT for a in ("pitch", "yaw", "roll")}
+    return _turned(pose, d), d
+
+
+def _turned(pose, d: Dict[str, float]):
+    """A sensor_from_rig pose turned by {pitch, yaw, roll} mdeg about the sensor's own center."""
+    import pycolmap
+    from scipy.spatial.transform import Rotation
     R = np.asarray(pose.rotation.matrix(), float)
     t = np.asarray(pose.translation, float)
     Rn = Rotation.from_rotvec(np.radians(1e-3 * np.array([d["pitch"], d["yaw"], d["roll"]]))).as_matrix() @ R
     tn = Rn @ (R.T @ t)
-    return pycolmap.Rigid3d(pycolmap.Rotation3d(Rn), tn), d
+    return pycolmap.Rigid3d(pycolmap.Rotation3d(Rn), tn)
 
 
 def _stats(rec, project) -> Dict[str, float]:
@@ -577,4 +609,7 @@ def thermal_model_for_project(project) -> Optional[Dict[str, Dict[str, float]]]:
         rates = {a: float(rt["rates_mdeg_per_degC"].get(a) or 0.0) for a in ("pitch", "yaw", "roll")}
         if any(rates.values()):
             out["rig"] = {"T0_degC": float(rt["T_degC"]), **{f"{a}_mdeg_per_degC": v for a, v in rates.items()}}
+    sun = project.settings.get("navcam_rig_sun") or (nav.get("rig") or {}).get("sun")          # 1.2.1
+    if isinstance(sun, dict) and sun.get("state") is not None and sun.get("terms_mdeg"):
+        out["rig_sun"] = {k: sun[k] for k in ("state", "terms_mdeg")}
     return out or None

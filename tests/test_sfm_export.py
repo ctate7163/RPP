@@ -275,5 +275,5 @@ def test_dense_maps_as_images_and_the_bat_prepares_the_masks(tmp_path):
         root = tmp_path
         settings: dict = {}
     t = write_dense_bat(P()).read_text()
-    assert "rpp dense \"%~dp0.\" --prepare --no-bat" in t and "rpp_env.bat" in t and ":prepared" in t
+    assert "python -m rover_photogrammetry dense \"%~dp0.\" --prepare --no-bat" in t and "rpp_env.bat" in t and ":prepared" in t
     assert t.index("--no-bat") < t.index("image_undistorter")
