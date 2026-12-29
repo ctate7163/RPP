@@ -494,7 +494,8 @@ def test_the_page_draws_a_one_surface_far_part_with_the_depth_test():
         pytest.skip("node is not installed")
     m = re.search(r'<script type="module">(.*?)</script>', page, re.S)
     assert m
-    r = subprocess.run([node, "--input-type=module", "--check"], input=m.group(1), capture_output=True, text=True)
+    r = subprocess.run([node, "--input-type=module", "--check"], input=m.group(1), capture_output=True, text=True,
+                       encoding="utf-8")                              # Windows would write it as cp1252, which has no arrow
     assert r.returncode == 0, r.stderr[-600:]
 
 

@@ -24,7 +24,7 @@ const variants = p => p.variants, views = () => ['standard'];
 const p = {json.dumps(station)};
 pick(p, {json.dumps(mode)}, 'standard');
 console.log(p.variants[cur.v].key);"""
-    r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
 

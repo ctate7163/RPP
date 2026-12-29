@@ -1,5 +1,6 @@
 """1.2.1: the workflows parse, the macOS check stands alone, and only a job that never got a machine is run again."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -30,7 +31,8 @@ def test_the_rerun_watches_workflows_that_exist():
     assert r["jobs"]["rerun"]["permissions"] == {"actions": "write"} and "run_attempt < 4" in r["jobs"]["rerun"]["if"]
 
 
-@pytest.mark.skipif(not (shutil.which("jq") and shutil.which("bash")), reason="needs jq and bash")
+@pytest.mark.skipif(os.name == "nt" or not (shutil.which("jq") and shutil.which("bash")),
+                    reason="the step runs on GitHub's Linux machines; it needs jq and bash (Windows may start the bash of WSL)")
 @pytest.mark.parametrize("jobs, again", [
     ([("success", 9), ("failure", 0)], True),                 # 23 Dec 2026: the one macOS job never started
     ([("success", 9), ("cancelled", 0)], True),
@@ -43,7 +45,7 @@ def test_only_jobs_without_a_machine_are_run_again(tmp_path, jobs, again):
     (tmp_path / "answer.json").write_text(json.dumps(rows))
     stub = ('gh() { if [ "$1" = api ]; then cat answer.json; else echo "$@" >> reruns.txt; fi; }\nsleep() { :; }\n')
     p = subprocess.run(["bash", "-e", "-c", stub + run], cwd=tmp_path, capture_output=True, text=True,
-                       env={"PATH": __import__("os").environ["PATH"], "GH_REPO": "o/r", "RUN": "7", "ATTEMPT": "1"})
+                       env={"PATH": os.environ["PATH"], "GH_REPO": "o/r", "RUN": "7", "ATTEMPT": "1"})
     assert p.returncode == 0, p.stderr
     done = tmp_path / "reruns.txt"
     assert done.is_file() == again

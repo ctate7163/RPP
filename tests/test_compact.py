@@ -311,7 +311,7 @@ for (const v of doc.bufferViews) {{
 }}
 fs.writeFileSync(process.argv[3], Buffer.concat(out));
 """, encoding="utf-8")
-    r = subprocess.run([node, str(js), str(f), str(tmp_path / "o.bin")], capture_output=True, text=True)
+    r = subprocess.run([node, str(js), str(f), str(tmp_path / "o.bin")], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         pytest.fail(r.stderr[-800:])
     want = b"".join(C._decode(d[c["byteOffset"]:c["byteOffset"] + c["byteLength"]], c["count"], c["byteStride"], c["mode"], c.get("filter", "NONE"))
